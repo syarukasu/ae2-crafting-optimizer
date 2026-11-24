@@ -37,7 +37,6 @@
     "CraftingPlanSummaryWidePlanMixin",
     "CraftingCpuLogicExecutionBudgetMixin",
     "CraftingCpuLogicBatchSourceReceiptMixin",
-    "CraftingCpuLogicTransactionalBatchV2Mixin",
     "CraftingCpuClusterTransactionAccessMixin",
     "CraftingBlockEntityTransactionAccessMixin",
     "CraftingProviderRefreshCoalescingMixin",

@@ -3,7 +3,10 @@ package com.syaru.ae2craftingoptimizer.mixin;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.me.service.CraftingService;
+import com.syaru.ae2craftingoptimizer.access.CraftingLogicTransactionAccess;
+import com.syaru.ae2craftingoptimizer.access.ExactCraftingJobAccess;
 import com.syaru.ae2craftingoptimizer.optimization.CountedCraftingDispatch;
+import com.syaru.ae2craftingoptimizer.optimization.TransactionalCraftingExecutorV2;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
@@ -13,22 +16,50 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** After exact/V2 ownership checks. Unknown acceptance never falls back on a later tick. */
-@Mixin(value = CraftingCpuLogic.class, remap = false, priority = 900)
+/** Single entry for AE2 dispatch. The CPU retains inventory, grants and completion. */
+@Mixin(value = CraftingCpuLogic.class, remap = false)
 public abstract class CraftingCpuLogicCountedTransferMixin {
     @Unique private boolean aco$countedTransferFaulted;
+    @Unique private boolean aco$dispatching;
 
     @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true, require = 1)
-    private void aco$deliverCounted(int grant, CraftingService service, IEnergyService energy,
+    private void aco$dispatchCrafting(int grant, CraftingService service, IEnergyService energy,
             Level level, CallbackInfoReturnable<Integer> cir) {
-        if (aco$countedTransferFaulted) { cir.setReturnValue(0); return; }
+        if (aco$countedTransferFaulted || aco$dispatching) {
+            cir.setReturnValue(0);
+            return;
+        }
+        var access = this instanceof CraftingLogicTransactionAccess owner ? owner : null;
+        if (access != null && access.aco$getExecutingJob() instanceof ExactCraftingJobAccess exact
+                && exact.aco$isExactJob()) {
+            // The exact tick path owns this job and has its own receipt lifecycle.
+            cir.setReturnValue(0);
+            return;
+        }
+        aco$dispatching = true;
         try {
-            int accepted = CountedCraftingDispatch.execute(this, grant, service, energy, level);
-            if (accepted != CountedCraftingDispatch.NOT_HANDLED) cir.setReturnValue(accepted);
+            int accepted = TransactionalCraftingExecutorV2.tryExecute(this, grant, service, energy, level);
+            if (accepted == TransactionalCraftingExecutorV2.NOT_HANDLED) {
+                accepted = aco$tryCounted(grant, service, energy, level, access);
+            }
+            if (accepted != CountedCraftingDispatch.NOT_HANDLED) {
+                cir.setReturnValue(accepted);
+            }
+        } finally {
+            aco$dispatching = false;
+        }
+    }
+
+    @Unique
+    private int aco$tryCounted(int grant, CraftingService service, IEnergyService energy,
+            Level level, CraftingLogicTransactionAccess access) {
+        try {
+            return CountedCraftingDispatch.execute(this, grant, service, energy, level);
         } catch (RuntimeException | LinkageError failure) {
             aco$countedTransferFaulted = true;
-            if (this instanceof com.syaru.ae2craftingoptimizer.access.CraftingLogicTransactionAccess access)
+            if (access != null) {
                 access.aco$getCraftingOwner().aco$markCraftingOwnerDirty();
+            }
             throw failure;
         }
     }

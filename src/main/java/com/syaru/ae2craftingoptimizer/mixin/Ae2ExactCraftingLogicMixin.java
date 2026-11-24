@@ -4,7 +4,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import com.syaru.ae2craftingoptimizer.integration.ExactSubmissionScope;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.config.Actionable;
-import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
@@ -16,7 +15,6 @@ import com.syaru.ae2craftingoptimizer.access.ExactCraftingLogicAccess;
 import com.syaru.ae2craftingoptimizer.integration.Ae2BigCraftingExecutionManager;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionBudget;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -49,19 +47,6 @@ public abstract class Ae2ExactCraftingLogicMixin implements ExactCraftingLogicAc
     private int aco$excludeExactJobFromNativeTick(int availableOperations) {
         // Issue #125: executeCraftingの外側Batchより先に分離し、取消・idle搬入・予算履歴はAE2へ残す。
         return CraftingExecutionBudget.nativeTickOperations(job, availableOperations);
-    }
-
-    @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true, require = 1)
-    private void aco$keepExactJobOnPhysicalExecutor(
-            int maxPatterns,
-            CraftingService craftingService,
-            IEnergyService energyService,
-            Level level,
-            CallbackInfoReturnable<Integer> cir) {
-        // exact Jobだけを止め、通常AE2 Jobと他アドオンの通常実行は変更しない。
-        if (job instanceof ExactCraftingJobAccess exact && exact.aco$isExactJob()) {
-            cir.setReturnValue(0);
-        }
     }
 
     @Inject(method = "insert", at = @At("HEAD"), cancellable = true, require = 1)
