@@ -29,7 +29,7 @@ public final class StorageBusNetworkTotals {
         Set<Object> groups = Collections.newSetFromMap(new IdentityHashMap<>());
         for (var entry : seed) {
             AEKey key = entry.getKey();
-            if (!isStockKey(key) || entry.getLongValue() == 0 || !groups.add(key.getPrimaryKey())) {
+            if (!isStockKey(key) || !isPositiveBounded(entry.getLongValue()) || !groups.add(key.getPrimaryKey())) {
                 return null;
             }
         }
@@ -54,22 +54,27 @@ public final class StorageBusNetworkTotals {
             return true;
         }
         Map<AEKey, Long> changes = new HashMap<>();
-        if (!current.collectChangesSince(appliedMounts, change -> {
-            if (!isStockKey(change.key())) return false;
-            changes.merge(change.key(), change.after() - change.before(), Long::sum);
-            return true;
-        })) {
-            return false;
-        }
-        for (var change : changes.entrySet()) {
-            long before = totals.get(change.getKey());
-            // Match AE2 long arithmetic, including overflow. When a key enters or leaves the
-            // index, perform the native rebuild to reproduce insertion and removal order.
-            long after = before + change.getValue();
-            if (before == 0L || after == 0L) {
+        try {
+            if (!current.collectChangesSince(appliedMounts, change -> {
+                if (!isStockKey(change.key())
+                        || !isBounded(change.before()) || !isBounded(change.after())) return false;
+                changes.merge(change.key(), Math.subtractExact(change.after(), change.before()), Math::addExact);
+                return true;
+            })) {
                 return false;
             }
-            change.setValue(after);
+            for (var change : changes.entrySet()) {
+                long before = totals.get(change.getKey());
+                long after = Math.addExact(before, change.getValue());
+                // A new or removed key can change watcher order. Boundary quantities use
+                // AE2's existing collection; the separate BigInteger snapshot owns exact values.
+                if (!isPositiveBounded(before) || !isPositiveBounded(after)) {
+                    return false;
+                }
+                change.setValue(after);
+            }
+        } catch (ArithmeticException overflow) {
+            return false;
         }
         changes.forEach(totals::set);
         target.addAll(totals);
@@ -79,5 +84,13 @@ public final class StorageBusNetworkTotals {
 
     private static boolean isStockKey(AEKey key) {
         return key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class;
+    }
+
+    private static boolean isPositiveBounded(long amount) {
+        return amount > 0 && amount < Long.MAX_VALUE;
+    }
+
+    private static boolean isBounded(long amount) {
+        return amount == 0 || isPositiveBounded(amount);
     }
 }

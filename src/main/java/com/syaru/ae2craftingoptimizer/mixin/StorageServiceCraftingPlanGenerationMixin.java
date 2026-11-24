@@ -74,6 +74,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         if (aco$refreshInProgress) {
             // The outer comparison no longer proves the state copied after watcher callbacks.
             aco$invalidatePublication();
+            aco$networkTotals = null;
             boolean outerRevisionAdvanced = aco$storageContentsChangedWhileRefreshing;
             aco$storageContentsChangedWhileRefreshing = false;
             try {
@@ -142,6 +143,10 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         StorageBusReadSet<AEKey> observed = null;
         for (var list : priorities.values()) {
             for (var storage : list) {
+                // Forge AE2's built-in crafting sink accepts deliveries but has no available stock.
+                if (storage.getClass().getName().equals("appeng.me.service.helpers.CraftingServiceStorage$1")) {
+                    continue;
+                }
                 if (!(storage instanceof StorageBusPublicationAccess bus)) {
                     return null;
                 }

@@ -61,7 +61,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
 
     @Redirect(method = "update", at = @At(value = "INVOKE",
             target = "Lit/unimi/dsi/fastutil/objects/Object2LongMap$Entry;getLongValue()J"),
-            require = 1)
+            require = 1, allow = 1)
     private long aco$compareCurrentAmount(Object2LongMap.Entry<AEKey> entry) {
         long amount = entry.getLongValue();
         if (aco$publication != null && amount != 0) {
