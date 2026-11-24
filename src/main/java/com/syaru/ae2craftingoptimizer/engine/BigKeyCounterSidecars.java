@@ -213,6 +213,34 @@ public final class BigKeyCounterSidecars {
             complete &= contribution.complete();
         }
 
+        /**
+         * Merge a mount whose only available amounts are the facade counts.
+         * The facade stays saturated while the accumulator keeps the precise sum.
+         */
+        public boolean addPositiveFacade(KeyCounter contribution, KeyCounter target) {
+            // The incomplete fallback projects overflowed keys before the positive entries.
+            // Select it before touching either destination so that its ordering is retained.
+            for (var entry : contribution) {
+                if (entry.getLongValue() < 0L) {
+                    return false;
+                }
+            }
+            for (var entry : contribution) {
+                AEKey key = entry.getKey();
+                long incoming = entry.getLongValue();
+                if (incoming > 0L) {
+                    amounts.merge(key, BigInteger.valueOf(incoming), BigInteger::add);
+                    if (complete) {
+                        exactKeys.add(key);
+                    }
+                    long current = target.get(key);
+                    target.set(key, current < 0L || current > Long.MAX_VALUE - incoming
+                            ? Long.MAX_VALUE : current + incoming);
+                }
+            }
+            return true;
+        }
+
         public Snapshot snapshot() {
             return new Snapshot(amounts, complete, exactKeys);
         }

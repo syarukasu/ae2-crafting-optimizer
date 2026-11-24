@@ -1,9 +1,15 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.me.service.StorageService;
 import appeng.me.storage.NetworkStorage;
+import com.syaru.ae2craftingoptimizer.access.NetworkStorageMountsAccess;
 import com.syaru.ae2craftingoptimizer.access.StorageRevisionAccess;
+import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusPublicationAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionTracker;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionState;
 import org.spongepowered.asm.mixin.Final;
@@ -12,6 +18,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** AE2が外部mountの変更を検出した時点で、旧計画を新要求から分離する。 */
@@ -21,12 +28,22 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique
     private final StorageRevisionState aco$storageRevision = new StorageRevisionState();
 
-    @Unique
-    private boolean aco$storageContentsChangedWhileRefreshing;
+    @Unique private StorageBusReadSet<AEKey> aco$watcherBaseline;
+    @Unique private StorageBusReadSet<AEKey> aco$collectedPublications;
+    @Unique private StorageBusNetworkTotals aco$networkTotals;
+    @Unique private boolean aco$storageContentsChangedWhileRefreshing;
+    @Unique private boolean aco$skipUnchangedWatcherScan;
+    @Unique private boolean aco$refreshInProgress;
+    @Unique private boolean aco$refreshInvalidated;
 
     @Shadow
     @Final
     private NetworkStorage storage;
+
+    @Shadow
+    private void updateCachedStacks() {
+        throw new AssertionError();
+    }
 
     @Inject(method = "<init>", at = @At("RETURN"), require = 1)
     private void aco$registerNetworkStorageOwner(CallbackInfo ci) {
@@ -50,26 +67,138 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         aco$storageRevision.advance();
     }
 
-    @Inject(method = "updateCachedStacks", at = @At("HEAD"), require = 1)
-    private void aco$beginStorageRefresh(CallbackInfo ci) {
+    @Redirect(method = {"onServerEndTick", "getCachedInventory"},
+            at = @At(value = "INVOKE", target = "Lappeng/me/service/StorageService;updateCachedStacks()V"),
+            require = 2)
+    private void aco$runStorageRefresh(StorageService owner) {
+        if (aco$refreshInProgress) {
+            // The outer comparison no longer proves the state copied after watcher callbacks.
+            aco$invalidatePublication();
+            aco$networkTotals = null;
+            boolean outerRevisionAdvanced = aco$storageContentsChangedWhileRefreshing;
+            aco$storageContentsChangedWhileRefreshing = false;
+            try {
+                updateCachedStacks();
+            } finally {
+                aco$storageContentsChangedWhileRefreshing = outerRevisionAdvanced;
+            }
+            return;
+        }
+        aco$refreshInProgress = true;
+        aco$refreshInvalidated = false;
         aco$storageContentsChangedWhileRefreshing = false;
+        aco$skipUnchangedWatcherScan = false;
+        aco$collectedPublications = null;
+        boolean success = false;
+        try {
+            updateCachedStacks();
+            success = true;
+        } finally {
+            aco$watcherBaseline = success && !aco$refreshInvalidated ? aco$collectedPublications : null;
+            if (!success) {
+                aco$networkTotals = null;
+            }
+            aco$collectedPublications = null;
+            aco$refreshInProgress = false;
+            aco$storageContentsChangedWhileRefreshing = false;
+            aco$skipUnchangedWatcherScan = false;
+        }
+    }
+
+    @Redirect(method = "updateCachedStacks", at = @At(value = "INVOKE",
+            target = "Lappeng/me/storage/NetworkStorage;getAvailableStacks(Lappeng/api/stacks/KeyCounter;)V"),
+            require = 1)
+    private void aco$collectStorageRefresh(NetworkStorage network, KeyCounter cached) {
+        var previous = aco$watcherBaseline;
+        aco$watcherBaseline = null;
+        var before = aco$observeStorageBuses(network);
+        boolean usedTotals = before != null && aco$networkTotals != null
+                && aco$networkTotals.write(before, cached);
+        if (!usedTotals) {
+            aco$networkTotals = null;
+            network.getAvailableStacks(cached);
+        }
+        // A synchronous rebuild invokes external code during collection. Keep the normal watcher
+        // scan in that case because the shared cached counter can be observed or changed reentrantly.
+        if (!aco$refreshInvalidated && before != null && before.stayedPublished()) {
+            if (!usedTotals) {
+                aco$networkTotals = StorageBusNetworkTotals.capture(cached, before);
+            }
+            aco$collectedPublications = before;
+            aco$skipUnchangedWatcherScan = before.followsUnchanged(previous);
+        }
+    }
+
+    @Unique
+    private StorageBusReadSet<AEKey> aco$observeStorageBuses(NetworkStorage network) {
+        if (!aco$refreshInProgress || aco$refreshInvalidated || !ACOConfig.enableExactBigIntegerInventorySnapshots()
+                || network.getClass() != NetworkStorage.class
+                || !(network instanceof NetworkStorageMountsAccess mounts) || mounts.aco$areMountsInUse()) {
+            return null;
+        }
+        var priorities = mounts.aco$getPriorityInventory();
+        if (priorities.isEmpty()) {
+            return null;
+        }
+        StorageBusReadSet<AEKey> observed = null;
+        for (var list : priorities.values()) {
+            for (var storage : list) {
+                // Forge AE2's built-in crafting sink accepts deliveries but has no available stock.
+                if (storage.getClass().getName().equals("appeng.me.service.helpers.CraftingServiceStorage$1")) {
+                    continue;
+                }
+                if (!(storage instanceof StorageBusPublicationAccess bus)) {
+                    return null;
+                }
+                var source = bus.aco$unfilteredStoragePublication();
+                if (source == null || source.latest() == null) {
+                    return null;
+                }
+                if (observed == null) {
+                    observed = new StorageBusReadSet<>();
+                }
+                if (!observed.add(source)) {
+                    return null;
+                }
+            }
+        }
+        return observed;
+    }
+
+    @Inject(method = "updateCachedStacks", at = @At(value = "INVOKE",
+            target = "Lappeng/api/stacks/KeyCounter;removeEmptySubmaps()V", shift = At.Shift.AFTER),
+            cancellable = true, require = 1)
+    private void aco$skipUnchangedWatcherScan(CallbackInfo ci) {
+        if (aco$skipUnchangedWatcherScan && !aco$refreshInvalidated) {
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "invalidateCache", at = @At("HEAD"), require = 1)
+    private void aco$invalidateWatcherBaseline(CallbackInfo ci) {
+        aco$invalidatePublication();
+        aco$networkTotals = null;
+    }
+
+    @Unique
+    private void aco$invalidatePublication() {
+        aco$watcherBaseline = null;
+        aco$collectedPublications = null;
+        aco$skipUnchangedWatcherScan = false;
+        aco$refreshInvalidated = true;
     }
 
     @Inject(method = "postWatcherUpdate", at = @At("HEAD"), require = 1)
     private void aco$rememberObservedStorageChange(AEKey what, long newAmount, CallbackInfo ci) {
+        // Watchers can modify the shared available-stacks counter before vanilla copies it.
+        aco$invalidatePublication();
         // 同じrefresh内の二件目以降は、一つ目で進めたrevisionを共有する。
-        if (aco$storageContentsChangedWhileRefreshing) {
+        if (aco$storageContentsChangedWhileRefreshing && aco$refreshInProgress) {
             return;
         }
         aco$storageContentsChangedWhileRefreshing = true;
         // watcherが例外を投げても変更済みcacheを旧revisionで公開しないよう、差分確定時に進める。
         aco$storageRevision.advance();
-    }
-
-    @Inject(method = "updateCachedStacks", at = @At("RETURN"), require = 1)
-    private void aco$finishStorageRefresh(CallbackInfo ci) {
-        // 次のrefreshが同じbooleanを再利用しないよう、正常終了時にも明示的に解除する。
-        aco$storageContentsChangedWhileRefreshing = false;
     }
 
 }
