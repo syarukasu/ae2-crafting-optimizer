@@ -5,15 +5,16 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuLogic;
+import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.CraftingLogicTransactionAccess;
-import com.syaru.ae2craftingoptimizer.access.ExactCraftingJobAccess;
 import com.syaru.ae2craftingoptimizer.optimization.CountedCraftingDispatch;
 import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecution;
 import com.syaru.ae2craftingoptimizer.optimization.TransactionalCraftingExecutorV2;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -24,6 +25,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** Single entry for AE2 dispatch. The CPU retains inventory, grants and completion. */
 @Mixin(value = CraftingCpuLogic.class, remap = false)
 public abstract class CraftingCpuLogicCountedTransferMixin {
+    @Shadow private ExecutingCraftingJob job;
     @Unique private boolean aco$countedTransferFaulted;
     @Unique private boolean aco$dispatching;
 
@@ -34,13 +36,12 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
             cir.setReturnValue(0);
             return;
         }
-        var access = this instanceof CraftingLogicTransactionAccess owner ? owner : null;
-        if (access != null && access.aco$getExecutingJob() instanceof ExactCraftingJobAccess exact
-                && exact.aco$isExactJob()) {
+        if (SingleCraftingProviderExecution.isOwnedByExactExecution(job)) {
             // The exact tick path owns this job and has its own receipt lifecycle.
             cir.setReturnValue(0);
             return;
         }
+        var access = this instanceof CraftingLogicTransactionAccess owner ? owner : null;
         aco$dispatching = true;
         try {
             int accepted = TransactionalCraftingExecutorV2.tryExecute(this, grant, service, energy, level);

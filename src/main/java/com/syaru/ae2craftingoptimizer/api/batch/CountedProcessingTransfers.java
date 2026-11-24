@@ -150,7 +150,11 @@ public final class CountedProcessingTransfers {
         var count = BigInteger.valueOf(offered);
         for (var entry : produced.entrySet()) {
             var amount = entry.getValue().multiply(count);
-            amount.longValueExact();
+            if (amount.compareTo(LONG_MAX) > 0) {
+                // The live admission probes have run. Stop this counted offer without
+                // faulting an uncommitted CPU or retrying the offer through another route.
+                return EMPTY;
+            }
             outputs.put(entry.getKey(), amount);
         }
         var result = new Result(Math.toIntExact(offered), outputs);

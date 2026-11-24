@@ -2,20 +2,26 @@ package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedPatternBatchTarget;
+import com.syaru.ae2craftingoptimizer.access.ExactCraftingJobAccess;
+import com.syaru.ae2craftingoptimizer.engine.BigIntegerCraftingPlan;
+import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobState;
 import com.syaru.ae2craftingoptimizer.mixin.CountedProviderListMixin;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
 
 /** Standalone calls against the Forge AE2 API without initializing the game. */
 public final class SingleCraftingProviderExecutionFixture {
     public static void main(String[] args) throws ReflectiveOperationException {
         verifyProviderCursor();
         verifyAcceptanceCallback();
+        verifyOwnershipCheck();
         System.out.println("R01 provider cursor and single acceptance fixture passed");
     }
 
@@ -70,6 +76,36 @@ public final class SingleCraftingProviderExecutionFixture {
             throw new AssertionError("provider failure was swallowed");
         } catch (IllegalStateException thrown) {
             check(thrown == failures && provider.calls.size() == 7, "fault is propagated without retry");
+        }
+    }
+
+    private static void verifyOwnershipCheck() {
+        check(!SingleCraftingProviderExecution.isOwnedByExactExecution(null), "idle CPU");
+        check(!SingleCraftingProviderExecution.isOwnedByExactExecution(new Object()), "ordinary owner");
+        for (boolean exact : new boolean[] {false, true}) {
+            check(SingleCraftingProviderExecution.isOwnedByExactExecution(new Job(exact)) == exact,
+                    "exact owner predicate");
+        }
+    }
+
+    private record Job(boolean exact) implements ExactCraftingJobAccess {
+        @Override public boolean aco$isExactJob() { return exact; }
+        @Override public void aco$installExactState(BigIntegerCraftingPlan plan) { throw unexpectedJobAccess(); }
+        @Override public void aco$loadExactState(CompoundTag owner) { throw unexpectedJobAccess(); }
+        @Override public void aco$writeExactState(CompoundTag owner) { throw unexpectedJobAccess(); }
+        @Override public ExactCraftingJobState aco$getExactState() { throw unexpectedJobAccess(); }
+        @Override public Map<AEItemKey, BigInteger> aco$getExactRemainingTasks() { throw unexpectedJobAccess(); }
+        @Override public Map<AEKey, BigInteger> aco$getExactWaitingFor() { throw unexpectedJobAccess(); }
+        @Override public BigInteger aco$getExactRemainingOutput() { throw unexpectedJobAccess(); }
+        @Override public boolean aco$isExactAccountingBalanced() { throw unexpectedJobAccess(); }
+        @Override public void aco$reconcileExactAccounting(Map<AEItemKey, BigInteger> dispatchedTasks,
+                Map<AEKey, BigInteger> introducedOutputs, Map<AEKey, BigInteger> creditedOutputs,
+                BigInteger remainingOutput) {
+            throw unexpectedJobAccess();
+        }
+
+        private AssertionError unexpectedJobAccess() {
+            return new AssertionError("classification must not read or mutate exact accounting");
         }
     }
 

@@ -28,6 +28,7 @@ import com.syaru.ae2craftingoptimizer.access.CraftingJobTransactionAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingLogicTransactionAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingOwnerTransactionAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingTaskProgressAccess;
+import com.syaru.ae2craftingoptimizer.access.PatternProviderTargetAccess;
 import com.syaru.ae2craftingoptimizer.batch.Ae2BatchSourceReconciler;
 import com.syaru.ae2craftingoptimizer.batch.NativePatternBatchSupport;
 import com.syaru.ae2craftingoptimizer.batch.PatternTaskFingerprint;
@@ -503,6 +504,12 @@ public final class TransactionalCraftingExecutorV2 {
             UUID craftingJobId,
             Level level) {
         for (ICraftingProvider provider : PatternProviderRoutingCache.candidates(service, details)) {
+            // These are the only contracts that can supply a V2 destination.
+            // Other providers keep their first live observation in the ordinary loop.
+            if (!(provider instanceof ProviderOwnedPatternBatchTarget)
+                    && !(provider instanceof PatternProviderTargetAccess)) {
+                continue;
+            }
             if (provider.isBusy()) {
                 continue;
             }
