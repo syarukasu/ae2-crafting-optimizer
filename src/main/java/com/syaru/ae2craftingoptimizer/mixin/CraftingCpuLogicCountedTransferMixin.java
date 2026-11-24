@@ -29,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Single entry for AE2 dispatch. The CPU retains inventory, grants and completion. */
-@Mixin(value = CraftingCpuLogic.class, remap = false)
+@Mixin(value = CraftingCpuLogic.class, remap = false, priority = 900)
 public abstract class CraftingCpuLogicCountedTransferMixin {
     @Shadow private ExecutingCraftingJob job;
     @Unique private boolean aco$countedTransferFaulted;
@@ -60,7 +60,7 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
             if (accepted == TransactionalCraftingExecutorV2.NOT_HANDLED) {
                 accepted = aco$tryCounted(grant, service, energy, level, access, attempt);
             }
-            if (accepted != CountedCraftingDispatch.NOT_HANDLED) {
+            if (accepted >= 0) {
                 cir.setReturnValue(accepted);
             } else if (attempt.hasLiveWork()) {
                 aco$nativeContinuation = attempt;

@@ -111,7 +111,9 @@ public final class CraftingProviderAttempt {
         public boolean nativeBusy(ICraftingProvider provider) {
             var candidate = nativeCandidate;
             if (candidate == null || candidate.provider() != provider) return provider.isBusy();
-            return candidate.countedBlocked || candidate.isBusy();
+            return candidate.countedBlocked
+                    || (candidate.machineAdmission != null && candidate.machineAdmission.failed())
+                    || candidate.isBusy();
         }
 
         public boolean nativePush(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
@@ -190,7 +192,14 @@ public final class CraftingProviderAttempt {
         }
 
         public boolean isBusy() {
-            if (busy == null) busy = provider.isBusy();
+            if (busy == null) {
+                try {
+                    busy = provider.isBusy();
+                } catch (RuntimeException | LinkageError failure) {
+                    busy = true;
+                    throw failure;
+                }
+            }
             return busy;
         }
 

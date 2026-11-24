@@ -16,6 +16,7 @@ public final class CraftingMachineAdmission {
     private final BooleanSupplier initialBusy;
     private Observation observation;
     private Observation nativeObservation;
+    private boolean failed;
 
     CraftingMachineAdmission(ICraftingProvider provider, BooleanSupplier initialBusy) {
         this.provider = provider;
@@ -48,10 +49,15 @@ public final class CraftingMachineAdmission {
         }
         var existing = admission.find(level, pos, side, target);
         if (existing != null) return existing.acceptsPlans();
-        var machine = ICraftingMachine.of(level, pos, side, target);
-        boolean acceptsPlans = machine != null && machine.acceptsPlans();
-        admission.observation = new Observation(level, pos, side, target, machine, acceptsPlans);
-        return acceptsPlans;
+        try {
+            var machine = ICraftingMachine.of(level, pos, side, target);
+            boolean acceptsPlans = machine != null && machine.acceptsPlans();
+            admission.observation = new Observation(level, pos, side, target, machine, acceptsPlans);
+            return acceptsPlans;
+        } catch (RuntimeException | LinkageError failure) {
+            admission.failed = true;
+            throw failure;
+        }
     }
 
     public static ICraftingMachine nativeMachine(ICraftingProvider provider, Level level, BlockPos pos,
@@ -81,6 +87,10 @@ public final class CraftingMachineAdmission {
     private static CraftingMachineAdmission forProvider(ICraftingProvider provider) {
         var current = ACTIVE.get();
         return current != null && current.provider == provider ? current : null;
+    }
+
+    boolean failed() {
+        return failed;
     }
 
     private Observation find(Level level, BlockPos pos, Direction side, BlockEntity target) {

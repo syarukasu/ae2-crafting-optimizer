@@ -58,6 +58,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class TransactionalCraftingExecutorV2 {
     public static final int NOT_HANDLED = -1;
+    public static final int CONTINUE_NATIVE = -2;
     private static final Set<String> FAILURES_LOGGED =
             Collections.newSetFromMap(new ConcurrentHashMap<>());
 
@@ -111,13 +112,13 @@ public final class TransactionalCraftingExecutorV2 {
                     energyService,
                     level,
                     acceptedTotal == 0 ? initialAttempt : new CraftingProviderAttempt());
-            if (result == NOT_HANDLED) {
+            if (result < 0) {
                 recordInstantDispatch(instantDispatch, committed, acceptedTotal);
                 // 一件もV2所有へ移らなかった呼出だけ、AE2標準実行への委譲として数える。
                 if (acceptedTotal == 0) {
                     OptimizationMetrics.recordTransactionalV2StandardFallback();
                 }
-                return acceptedTotal == 0 ? NOT_HANDLED : acceptedTotal;
+                return acceptedTotal == 0 ? result : acceptedTotal;
             }
             attempted++;
             if (result <= 0) {
@@ -171,6 +172,8 @@ public final class TransactionalCraftingExecutorV2 {
         }
 
         int scannedTasks = 0;
+        BlockPos claimedTarget = null;
+        boolean openingReceipt = false;
         try {
             if (!(logic instanceof CraftingLogicTransactionAccess logicAccess)) {
                 throw new IllegalStateException(
@@ -321,9 +324,11 @@ public final class TransactionalCraftingExecutorV2 {
                     safeRollbackPrepared(selection, prepared);
                     continue;
                 }
+                claimedTarget = targetPos;
                 var sourceData = Ae2BatchSourceReconciler.createSourceData(
                         logic, owner, details, power, remaining);
                 String patternFingerprint = NativePatternBatchSupport.fingerprint(selection.context());
+                openingReceipt = true;
                 BatchTransactionCoordinator.Handle transaction = BatchTransactionCoordinator.open(
                         serverLevel.getServer(),
                         selection.adapter().id(),
@@ -484,9 +489,11 @@ public final class TransactionalCraftingExecutorV2 {
             return NOT_HANDLED;
         } catch (RuntimeException | LinkageError failure) {
             logFailure(logic.getClass(), failure);
-            // An exception in live admission cannot be turned into another attempt. Return
-            // zero here so the outer loop still accounts for any earlier accepted transaction.
-            return attempt.hasLiveWork() ? 0 : NOT_HANDLED;
+            if (openingReceipt) return 0;
+            if (claimedTarget != null) TransactionalBatchTargetGuard.release(level, claimedTarget);
+            // Before opening a receipt, adapter preparation is read-only by contract.
+            // Continue the existing wave in AE2 without attempting another batch admission.
+            return attempt.hasLiveWork() ? CONTINUE_NATIVE : NOT_HANDLED;
         } finally {
             OptimizationMetrics.recordTransactionalV2TasksScanned(scannedTasks);
         }
