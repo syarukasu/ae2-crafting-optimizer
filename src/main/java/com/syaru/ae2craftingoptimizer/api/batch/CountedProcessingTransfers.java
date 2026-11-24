@@ -73,7 +73,7 @@ public final class CountedProcessingTransfers {
         var observations = continuation != null && !nativePreview
                 ? continuation.inputObservations(pattern, level) : null;
         var inputs = observations == null ? pattern.getInputs() : observations.inputs();
-        if (inputs.length == 0) return null;
+        if (inputs.length == 0 || (observations != null && observations.hasSharedInputs())) return null;
         long offered = remaining.min(BigInteger.valueOf(logicalBudget)).longValueExact();
         var exact = nativePreview ? previewNativeInputs(inputs, source, offered, supported) : null;
         if (exact == NativePreview.BLOCKED) return EMPTY;

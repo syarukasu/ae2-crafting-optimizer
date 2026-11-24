@@ -211,9 +211,6 @@ public final class TransactionalCraftingExecutorV2 {
                     continue;
                 }
                 if (!TransactionalExactPatternCache.supports(details)) continue;
-                long providerGeneration = ProviderPatternGenerationTracker.generation();
-                var providers = PatternProviderRoutingCache.probeCandidates(craftingService, details);
-                if (!hasV2Candidate(providers)) continue;
                 var route = attempt.route(details);
                 var observations = route.inputObservations(details, level);
                 TransactionalExactPatternCache.Lookup compiledLookup =
@@ -236,14 +233,15 @@ public final class TransactionalCraftingExecutorV2 {
                 }
                 // 一回だけの作業台クラフトもAAC実Workerへ渡し、注文量で実行経路を変えない。
                 ExactPlan plan = ExactPlan.create(compiledLookup.pattern(), inventory, observations);
+                if (!compiledLookup.isCurrent()) {
+                    route.invalidateInputSelection();
+                    continue;
+                }
                 if (plan == null) {
                     continue;
                 }
-                if (providerGeneration != ProviderPatternGenerationTracker.generation()) {
-                    providers = PatternProviderRoutingCache.probeCandidates(craftingService, details);
-                }
                 V2Selection selection = selectProvider(
-                        providers,
+                        PatternProviderRoutingCache.probeCandidates(craftingService, details),
                         details,
                         plan,
                         jobAccess.aco$getCraftingJobId(),
@@ -534,13 +532,6 @@ public final class TransactionalCraftingExecutorV2 {
 
     private static boolean supportsV2Candidate(ICraftingProvider provider) {
         return provider instanceof ProviderOwnedPatternBatchTarget || provider instanceof PatternProviderTargetAccess;
-    }
-
-    private static boolean hasV2Candidate(List<ICraftingProvider> providers) {
-        for (var provider : providers) {
-            if (supportsV2Candidate(provider)) return true;
-        }
-        return false;
     }
 
     @Nullable
