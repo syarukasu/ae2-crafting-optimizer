@@ -138,11 +138,13 @@ public final class CraftingInputObservations {
         }
 
         public boolean valid(IInput input, AEKey key) {
+            if (!resume) return observations.valid(input, key);
             var slot = observations.slots.get(input);
             return consume(slot == null ? null : slot.valid, key, () -> input.isValid(key, observations.level));
         }
 
         public AEKey remainder(IInput input, AEKey key) {
+            if (!resume) return observations.remainder(input, key);
             var slot = observations.slots.get(input);
             return consume(slot == null ? null : slot.remainders, key, () -> input.getRemainingKey(key));
         }

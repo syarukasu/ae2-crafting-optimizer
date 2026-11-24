@@ -211,6 +211,7 @@ public final class TransactionalCraftingExecutorV2 {
                     continue;
                 }
                 if (!TransactionalExactPatternCache.supports(details)) continue;
+                long providerGeneration = ProviderPatternGenerationTracker.generation();
                 var providers = PatternProviderRoutingCache.probeCandidates(craftingService, details);
                 if (!hasV2Candidate(providers)) continue;
                 var route = attempt.route(details);
@@ -220,6 +221,9 @@ public final class TransactionalCraftingExecutorV2 {
                 // 取得後に世代が進んだmetadataは使わず、このwaveの現在値だけを直接読む。
                 if (compiledLookup.state() == TransactionalExactPatternCache.State.UNSTABLE
                         || !compiledLookup.isCurrent()) {
+                    // A changed provider generation is a new metadata observation, even before delivery.
+                    route.invalidateInputSelection();
+                    observations = route.inputObservations(details, level);
                     compiledLookup = TransactionalExactPatternCache.compileUncached(observations);
                 }
                 // Unknown Pattern metadata stays outside V2 before fingerprint generation.
@@ -234,6 +238,9 @@ public final class TransactionalCraftingExecutorV2 {
                 ExactPlan plan = ExactPlan.create(compiledLookup.pattern(), inventory, observations);
                 if (plan == null) {
                     continue;
+                }
+                if (providerGeneration != ProviderPatternGenerationTracker.generation()) {
+                    providers = PatternProviderRoutingCache.probeCandidates(craftingService, details);
                 }
                 V2Selection selection = selectProvider(
                         providers,
