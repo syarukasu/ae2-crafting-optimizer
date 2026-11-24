@@ -210,33 +210,39 @@ public final class TransactionalCraftingExecutorV2 {
                 if (remaining < 1L) {
                     continue;
                 }
+                if (!TransactionalExactPatternCache.supports(details)) continue;
+                var providers = PatternProviderRoutingCache.probeCandidates(craftingService, details);
+                if (!hasV2Candidate(providers)) continue;
+                var route = attempt.route(details);
+                var observations = route.inputObservations(details, level);
                 TransactionalExactPatternCache.Lookup compiledLookup =
-                        TransactionalExactPatternCache.lookup(details);
+                        TransactionalExactPatternCache.lookup(details, observations);
                 // 取得後に世代が進んだmetadataは使わず、このwaveの現在値だけを直接読む。
                 if (compiledLookup.state() == TransactionalExactPatternCache.State.UNSTABLE
                         || !compiledLookup.isCurrent()) {
-                    compiledLookup = TransactionalExactPatternCache.compileUncached(details);
+                    compiledLookup = TransactionalExactPatternCache.compileUncached(observations);
                 }
                 // Unknown Pattern metadata stays outside V2 before fingerprint generation.
                 if (compiledLookup.state() != TransactionalExactPatternCache.State.SUPPORTED) {
                     continue;
                 }
-                String taskFingerprint = PatternTaskFingerprint.of(details);
+                String taskFingerprint = PatternTaskFingerprint.of(details, observations);
                 if (sourceReceipts.aco$hasUnresolvedBatchSourceReceipt(taskFingerprint)) {
                     return 0;
                 }
                 // 一回だけの作業台クラフトもAAC実Workerへ渡し、注文量で実行経路を変えない。
-                ExactPlan plan = ExactPlan.create(compiledLookup.pattern(), inventory, level);
+                ExactPlan plan = ExactPlan.create(compiledLookup.pattern(), inventory, observations);
                 if (plan == null) {
                     continue;
                 }
                 V2Selection selection = selectProvider(
-                        craftingService,
+                        providers,
                         details,
                         plan,
                         jobAccess.aco$getCraftingJobId(),
                         level,
-                        attempt);
+                        route,
+                        observations);
                 if (selection == null) {
                     continue;
                 }
@@ -372,6 +378,7 @@ public final class TransactionalCraftingExecutorV2 {
                     sourceReceipts.aco$advanceBatchSourceReceipt(
                             transactionId, BatchSourceReceipt.State.EXTRACTING, 0, level.getGameTime());
                     owner.aco$markCraftingOwnerDirty();
+                    attempt.invalidateInputSelections();
                     boolean extractionComplete = extractBatch(
                             plan,
                             inventory,
@@ -518,22 +525,33 @@ public final class TransactionalCraftingExecutorV2 {
         return deadlineNanos == Long.MAX_VALUE || System.nanoTime() < deadlineNanos;
     }
 
+    private static boolean supportsV2Candidate(ICraftingProvider provider) {
+        return provider instanceof ProviderOwnedPatternBatchTarget || provider instanceof PatternProviderTargetAccess;
+    }
+
+    private static boolean hasV2Candidate(List<ICraftingProvider> providers) {
+        for (var provider : providers) {
+            if (supportsV2Candidate(provider)) return true;
+        }
+        return false;
+    }
+
     @Nullable
     private static V2Selection selectProvider(
-            CraftingService service,
+            List<ICraftingProvider> providers,
             IPatternDetails details,
             ExactPlan plan,
             UUID craftingJobId,
             Level level,
-            CraftingProviderAttempt attempt) {
-        for (var provider : PatternProviderRoutingCache.probeCandidates(service, details)) {
+            CraftingProviderAttempt.Route route,
+            CraftingInputObservations observations) {
+        for (var provider : providers) {
             // These are the only contracts that can supply a V2 destination.
             // Other providers keep their first live observation in the ordinary loop.
-            if (!(provider instanceof ProviderOwnedPatternBatchTarget)
-                    && !(provider instanceof PatternProviderTargetAccess)) {
+            if (!supportsV2Candidate(provider)) {
                 continue;
             }
-            var admission = attempt.route(service, details).probe(provider);
+            var admission = route.probe(provider);
             if (admission.isBusy()) {
                 continue;
             }
@@ -554,7 +572,7 @@ public final class TransactionalCraftingExecutorV2 {
                 }
             }
             PatternProviderBatchEligibility.BatchTarget target = admission.observeMachine(
-                    () -> PatternProviderBatchEligibility.inspectV2(provider, details, level));
+                    () -> PatternProviderBatchEligibility.inspectV2(provider, details, level, observations));
             if (target == null) {
                 continue;
             }
@@ -908,7 +926,7 @@ public final class TransactionalCraftingExecutorV2 {
         private static ExactPlan create(
                 TransactionalExactPatternCache.CompiledPattern compiled,
                 ICraftingInventory inventory,
-                Level level) {
+                CraftingInputObservations observations) {
             // 静的metadataを証明できないPatternはV2で所有せず、AE2へ残す。
             if (compiled == null) {
                 return null;
@@ -922,7 +940,7 @@ public final class TransactionalCraftingExecutorV2 {
                     SelectedInput selected = selectConcreteInput(
                             compiledInput,
                             inventory,
-                            level);
+                            observations);
                     // 有効な候補がないPatternはこのwaveのV2対象にしない。
                     if (selected == null) {
                         return null;
@@ -935,14 +953,14 @@ public final class TransactionalCraftingExecutorV2 {
                 for (int index = 0; index < compiledInputs.length; index++) {
                     TransactionalExactPatternCache.CompiledInput compiledInput = compiledInputs[index];
                     AEKey selectedKey = firstKey(inputs[index]);
-                    AEKey remainingKey = compiledInput.input().getRemainingKey(selectedKey);
+                    AEKey remainingKey = observations.remainder(compiledInput.input(), selectedKey);
                     // 返却物が定義されたslotだけを一実行分の出力会計へ加える。
                     if (remainingKey != null) {
                         remainingOutputs.set(
                                 remainingKey,
                                 Math.addExact(
                                         remainingOutputs.get(remainingKey),
-                                        compiledInput.input().getMultiplier()));
+                                        observations.multiplier(compiledInput.input())));
                     }
                 }
                 return new ExactPlan(inputs, compiled.outputsPerExecution(), remainingOutputs);
@@ -955,14 +973,14 @@ public final class TransactionalCraftingExecutorV2 {
         private static SelectedInput selectConcreteInput(
                 TransactionalExactPatternCache.CompiledInput input,
                 ICraftingInventory inventory,
-                Level level) {
+                CraftingInputObservations observations) {
             TransactionalExactPatternCache.Candidate[] candidates = input.candidates();
             if (candidates.length == 1) {
                 TransactionalExactPatternCache.Candidate only = candidates[0];
                 GenericStack stack = only.stack();
                 if (stack == null
                         || stack.amount() <= 0L
-                        || !input.input().isValid(stack.what(), level)
+                        || !observations.valid(input.input(), stack.what())
                         || only.amountPerExecution() <= 0L) {
                     return null;
                 }
@@ -977,7 +995,7 @@ public final class TransactionalCraftingExecutorV2 {
                 // null・非正量・現在worldで無効な候補を従来と同じ順序で除外する。
                 if (stack == null
                         || stack.amount() <= 0L
-                        || !input.input().isValid(stack.what(), level)) {
+                        || !observations.valid(input.input(), stack.what())) {
                     continue;
                 }
                 // checked乗算に収まらない候補は、isValid確認後に従来どおり除外する。

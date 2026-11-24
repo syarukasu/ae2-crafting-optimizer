@@ -4,6 +4,8 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedPatternBatchTarget;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingJobAccess;
@@ -14,7 +16,13 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 /** Standalone calls against the Forge AE2 API without initializing the game. */
 public final class SingleCraftingProviderExecutionFixture {
@@ -22,7 +30,8 @@ public final class SingleCraftingProviderExecutionFixture {
         verifyProviderCursor();
         verifyAcceptanceCallback();
         verifyOwnershipCheck();
-        System.out.println("R01 provider cursor and single acceptance fixture passed");
+        verifyRemainderContinuation();
+        System.out.println("R01 provider cursor, single acceptance and remainder continuation fixture passed");
     }
 
     private static void verifyProviderCursor() throws ReflectiveOperationException {
@@ -101,6 +110,44 @@ public final class SingleCraftingProviderExecutionFixture {
         for (boolean exact : new boolean[] {false, true}) {
             check(SingleCraftingProviderExecution.isOwnedByExactExecution(new Job(exact)) == exact,
                     "exact owner predicate");
+        }
+    }
+
+    private static void verifyRemainderContinuation() {
+        var ingredient = new FixtureKey();
+        var container = new FixtureKey();
+        var calls = new ArrayList<AEKey>();
+        var input = new IPatternDetails.IInput() {
+            @Override public GenericStack[] getPossibleInputs() { return new GenericStack[0]; }
+            @Override public long getMultiplier() { return 1; }
+            @Override public boolean isValid(AEKey key, Level level) { return true; }
+            @Override public AEKey getRemainingKey(AEKey key) {
+                calls.add(key);
+                return key == ingredient && calls.size() == 1 ? container : null;
+            }
+        };
+        var attempt = new CraftingInputObservations(null, null);
+        check(attempt.remainder(input, ingredient) == container, "counted precheck sees a returned container");
+        var nativeInputs = new CraftingInputObservations.Extraction(attempt, null, new KeyCounter(), true);
+        check(nativeInputs.remainder(input, ingredient) == container && calls.equals(List.of(ingredient)),
+                "single continuation keeps the first container without calling the input again");
+        check(nativeInputs.remainder(input, ingredient) == null && calls.equals(List.of(ingredient, ingredient)),
+                "another native occurrence is a new callback");
+    }
+
+    private static final class FixtureKey extends AEKey {
+        @Override public Object getPrimaryKey() { return this; }
+        @Override public AEKey dropSecondary() { return this; }
+        @Override public AEKeyType getType() { throw unexpectedKeyAccess(); }
+        @Override public CompoundTag toTag() { throw unexpectedKeyAccess(); }
+        @Override public ResourceLocation getId() { throw unexpectedKeyAccess(); }
+        @Override public void writeToPacket(FriendlyByteBuf buffer) { throw unexpectedKeyAccess(); }
+        @Override protected Component computeDisplayName() { throw unexpectedKeyAccess(); }
+        @Override public void addDrops(long amount, List<ItemStack> drops, Level level, BlockPos pos) {
+            throw unexpectedKeyAccess();
+        }
+        private AssertionError unexpectedKeyAccess() {
+            return new AssertionError("input continuation needs only key identity");
         }
     }
 

@@ -16,11 +16,16 @@ public final class CraftingExecutionTemplates {
     private CraftingExecutionTemplates() {}
 
     public static Iterable<InputTemplate> get(ICraftingInventory inventory, IPatternDetails.IInput input, Level level) {
-        var possible = input.getPossibleInputs();
+        return get(inventory, input, level, null);
+    }
+
+    public static Iterable<InputTemplate> get(ICraftingInventory inventory, IPatternDetails.IInput input, Level level,
+            CraftingInputObservations.Extraction extraction) {
+        var possible = extraction == null ? input.getPossibleInputs() : extraction.possibleInputs(input);
         if (possible.length == 1) {
             var definition = possible[0];
             var keys = snapshot(inventory.findFuzzyTemplates(definition.what()));
-            return keys.isEmpty() ? List.of() : new Candidates(input, level, keys, definition.amount());
+            return keys.isEmpty() ? List.of() : new Candidates(input, level, keys, definition.amount(), extraction);
         }
         List<Group> groups = null;
         for (var definition : possible) {
@@ -29,7 +34,7 @@ public final class CraftingExecutionTemplates {
             if (groups == null) groups = new ArrayList<>(1);
             groups.add(new Group(keys, definition.amount()));
         }
-        return groups == null ? List.of() : new GroupedCandidates(input, level, groups);
+        return groups == null ? List.of() : new GroupedCandidates(input, level, groups, extraction);
     }
 
     private static List<AEKey> snapshot(Iterable<AEKey> candidates) {
@@ -48,7 +53,8 @@ public final class CraftingExecutionTemplates {
 
     private record Group(List<AEKey> keys, long amount) {}
 
-    private record GroupedCandidates(IPatternDetails.IInput input, Level level, List<Group> groups)
+    private record GroupedCandidates(IPatternDetails.IInput input, Level level, List<Group> groups,
+            CraftingInputObservations.Extraction extraction)
             implements Iterable<InputTemplate> {
         @Override public Iterator<InputTemplate> iterator() {
             return new AbstractIterator<>() {
@@ -61,7 +67,9 @@ public final class CraftingExecutionTemplates {
                         Group group = groups.get(groupIndex);
                         while (keyIndex < group.keys().size()) {
                             AEKey key = group.keys().get(keyIndex++);
-                            if (input.isValid(key, level)) return new InputTemplate(key, group.amount());
+                            if (extraction == null ? input.isValid(key, level) : extraction.valid(input, key)) {
+                                return new InputTemplate(key, group.amount());
+                            }
                         }
                         groupIndex++;
                         keyIndex = 0;
@@ -72,7 +80,8 @@ public final class CraftingExecutionTemplates {
         }
     }
 
-    private record Candidates(IPatternDetails.IInput input, Level level, List<AEKey> keys, long amount)
+    private record Candidates(IPatternDetails.IInput input, Level level, List<AEKey> keys, long amount,
+            CraftingInputObservations.Extraction extraction)
             implements Iterable<InputTemplate> {
         @Override public Iterator<InputTemplate> iterator() {
             var candidates = keys.iterator();
@@ -80,7 +89,9 @@ public final class CraftingExecutionTemplates {
                 @Override protected InputTemplate computeNext() {
                     while (candidates.hasNext()) {
                         AEKey key = candidates.next();
-                        if (input.isValid(key, level)) return new InputTemplate(key, amount);
+                        if (extraction == null ? input.isValid(key, level) : extraction.valid(input, key)) {
+                            return new InputTemplate(key, amount);
+                        }
                     }
                     return endOfData();
                 }

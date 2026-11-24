@@ -23,7 +23,6 @@ import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.Collections;
 import java.util.Map;
-import java.util.function.BiConsumer;
 
 /** Synchronous counted transfer. The caller retains exact order and CPU job accounting. */
 public final class CountedProcessingTransfers {
@@ -61,7 +60,7 @@ public final class CountedProcessingTransfers {
     public static Result transfer(IPatternDetails pattern, BigInteger remaining, int logicalBudget,
             ICraftingInventory source, ICraftingInventory waiting, ICraftingProvider provider,
             IEnergyService energy, Level level, CraftingProviderAttempt.Candidate admission,
-            BiConsumer<KeyCounter[], KeyCounter> prepareSingle) {
+            CraftingProviderAttempt.Route continuation) {
         if (!enabled() || pattern == null
                 || !(provider instanceof CountedPatternBatchTarget target)) return null;
         if (logicalBudget <= 0 || remaining.signum() <= 0
@@ -71,7 +70,9 @@ public final class CountedProcessingTransfers {
                 && source.getClass() == ListCraftingInventory.class
                 && (!(source instanceof ExactCraftingInventoryAccess access) || !access.aco$hasExactCounts());
         if (!supported && !nativePreview) return null;
-        var inputs = pattern.getInputs();
+        var observations = continuation != null && !nativePreview
+                ? continuation.inputObservations(pattern, level) : null;
+        var inputs = observations == null ? pattern.getInputs() : observations.inputs();
         if (inputs.length == 0) return null;
         long offered = remaining.min(BigInteger.valueOf(logicalBudget)).longValueExact();
         var exact = nativePreview ? previewNativeInputs(inputs, source, offered, supported) : null;
@@ -80,26 +81,30 @@ public final class CountedProcessingTransfers {
         Map<AEKey, BigInteger> required;
         KeyCounter[] perSlot;
         var singleOutputs = new KeyCounter();
+        KeyCounter singleContainers = null;
         if (exact != null) {
             offered = exact.limit();
             required = exact.required();
             perSlot = exact.slots();
         } else {
             for (var input : inputs) {
-                var alternatives = input.getPossibleInputs();
-                long multiplier = input.getMultiplier();
+                var alternatives = observations == null ? input.getPossibleInputs() : observations.possibleInputs(input);
+                long multiplier = observations == null ? input.getMultiplier() : observations.multiplier(input);
                 if (alternatives.length == 0 || multiplier <= 0) return null;
                 for (var alternative : alternatives) {
                     if (alternative == null || alternative.amount() <= 0
-                            || input.getRemainingKey(alternative.what()) != null
+                            || (observations == null ? input.getRemainingKey(alternative.what())
+                                    : observations.remainder(input, alternative.what())) != null
                             || alternative.amount() > Long.MAX_VALUE / multiplier) return null;
                 }
             }
-            var containers = new KeyCounter();
-            perSlot = CraftingCpuHelper.extractPatternInputs(pattern, new CountedInputPreview(source),
-                    level, singleOutputs, containers);
+            singleContainers = new KeyCounter();
+            var preview = new CountedInputPreview(source);
+            perSlot = observations == null
+                    ? CraftingCpuHelper.extractPatternInputs(pattern, preview, level, singleOutputs, singleContainers)
+                    : observations.extract(preview, singleOutputs, singleContainers, false);
             if (perSlot == null) return EMPTY;
-            if (!containers.isEmpty()) return null;
+            if (!singleContainers.isEmpty()) return decline(continuation, perSlot, singleOutputs, singleContainers);
             required = new LinkedHashMap<>();
             for (var slot : perSlot) {
                 for (var input : slot) {
@@ -108,15 +113,18 @@ public final class CountedProcessingTransfers {
                         required.merge(input.getKey(), BigInteger.valueOf(input.getLongValue()), BigInteger::add);
                 }
             }
-            if (required.isEmpty()) return null;
+            if (required.isEmpty()) return decline(continuation, perSlot, singleOutputs, singleContainers);
         }
         Map<AEKey, BigInteger> produced = new LinkedHashMap<>();
-        for (var output : pattern.getOutputs()) {
-            if (output == null || output.amount() <= 0) return null;
+        var declaredOutputs = observations == null ? pattern.getOutputs() : observations.outputs();
+        for (var output : declaredOutputs) {
+            if (output == null || output.amount() <= 0) {
+                return exact == null ? decline(continuation, perSlot, singleOutputs, singleContainers) : null;
+            }
             produced.merge(output.what(), BigInteger.valueOf(output.amount()), BigInteger::add);
             if (exact != null) singleOutputs.add(output.what(), output.amount());
         }
-        if (produced.isEmpty()) return null;
+        if (produced.isEmpty()) return decline(continuation, perSlot, singleOutputs, singleContainers);
         if (exact == null) {
             for (var entry : required.entrySet()) {
                 long available = source.extract(entry.getKey(), Long.MAX_VALUE, Actionable.SIMULATE);
@@ -134,8 +142,7 @@ public final class CountedProcessingTransfers {
         long targetLimit = admission == null ? target.aco$countedExecutionLimit(pattern, requiredView, initialOffer)
                 : admission.observeMachine(() -> target.aco$countedExecutionLimit(pattern, requiredView, initialOffer));
         if (targetLimit == -1) {
-            if (prepareSingle != null) prepareSingle.accept(perSlot, singleOutputs);
-            return null;
+            return decline(continuation, perSlot, singleOutputs, singleContainers);
         }
         if (targetLimit < 0 || targetLimit > offered) throw new IllegalStateException("invalid counted target limit");
         offered = targetLimit;
@@ -143,16 +150,14 @@ public final class CountedProcessingTransfers {
         var payload = scale(perSlot, offered);
         double power = CraftingCpuHelper.calculatePatternPower(payload);
         if (!Double.isFinite(power) || power <= 0) {
-            if (prepareSingle != null) prepareSingle.accept(perSlot, singleOutputs);
-            return null;
+            return decline(continuation, perSlot, singleOutputs, singleContainers);
         }
         double availablePower = energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG);
         if (Double.isNaN(availablePower) || availablePower < 0) return EMPTY;
         if (availablePower < power - 0.01) {
             double perExecution = CraftingCpuHelper.calculatePatternPower(perSlot);
             if (!Double.isFinite(perExecution) || perExecution <= 0) {
-                if (prepareSingle != null) prepareSingle.accept(perSlot, singleOutputs);
-                return null;
+                return decline(continuation, perSlot, singleOutputs, singleContainers);
             }
             long powered = (long) Math.floor(Math.max(0, availablePower) / perExecution);
             offered = Math.min(offered, powered);
@@ -183,6 +188,7 @@ public final class CountedProcessingTransfers {
             outputs.put(entry.getKey(), amount);
         }
         var result = new Result(Math.toIntExact(offered), outputs);
+        if (continuation != null) continuation.invalidateInputSelection();
         var extracted = new KeyCounter[payload.length];
         for (int i = 0; i < payload.length; i++) {
             extracted[i] = new KeyCounter();
@@ -226,6 +232,12 @@ public final class CountedProcessingTransfers {
         // Same native ordering: acceptance, then actual ME power. No fallback after this point.
         energy.extractAEPower(power, Actionable.MODULATE, PowerMultiplier.CONFIG);
         return result;
+    }
+
+    private static Result decline(CraftingProviderAttempt.Route continuation, KeyCounter[] inputs,
+            KeyCounter outputs, KeyCounter containers) {
+        if (continuation != null) continuation.rememberInputs(inputs, outputs, containers);
+        return null;
     }
 
     private static NativePreview previewNativeInputs(IPatternDetails.IInput[] inputs, ICraftingInventory source,
