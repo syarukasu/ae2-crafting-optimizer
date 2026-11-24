@@ -29,6 +29,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
         }
+        if (simpleName.equals("AdvancedAeCraftingCpuExecutionMixin") && !isSupportedAdvancedAe()) {
+            return false;
+        }
         // VM owns calculation; ordinary AE2 dispatch keeps its own waves and face rotation.
         if (NATIVE_VM_EXCLUDED.contains(simpleName)
                 && FMLLoader.getLoadingModList().getModFileById("ae2vm_aco") != null) {
@@ -47,6 +50,21 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     private static String simpleMixinName(String mixinClassName) {
         int separator = mixinClassName.lastIndexOf('.');
         return separator >= 0 ? mixinClassName.substring(separator + 1) : mixinClassName;
+    }
+
+    private static boolean isSupportedAdvancedAe() {
+        var loading = FMLLoader.getLoadingModList();
+        var modFile = loading == null ? null : loading.getModFileById("advanced_ae");
+        if (modFile == null) {
+            return false;
+        }
+        for (var mod : modFile.getMods()) {
+            if ("advanced_ae".equals(mod.getModId())) {
+                String version = mod.getVersion().toString();
+                return version.equals("1.3.5-1.20.1") || version.equals("1.3.6-1.20.1");
+            }
+        }
+        return false;
     }
 
     private static boolean isUelmLoadedDuringBootstrap() {

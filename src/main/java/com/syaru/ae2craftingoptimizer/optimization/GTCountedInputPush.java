@@ -18,7 +18,7 @@ public final class GTCountedInputPush {
     public static boolean push(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
         var previous = ACTIVE.get();
         ACTIVE.set(new Payload(pattern, inputs));
-        try { return provider.pushPattern(pattern, inputs); }
+        try { return SingleCraftingProviderExecution.push(provider, pattern, inputs); }
         finally {
             if (previous == null) ACTIVE.remove();
             else ACTIVE.set(previous);

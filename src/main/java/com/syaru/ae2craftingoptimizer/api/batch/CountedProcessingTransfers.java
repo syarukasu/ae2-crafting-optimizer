@@ -144,6 +144,16 @@ public final class CountedProcessingTransfers {
                 if (!(energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG) >= power - 0.01)) return EMPTY;
             }
         }
+        // Resolve the bounded waiting-for deltas before extracting or calling the provider.
+        // The public result still carries exact values for existing external owners.
+        Map<AEKey, BigInteger> outputs = new LinkedHashMap<>();
+        var count = BigInteger.valueOf(offered);
+        for (var entry : produced.entrySet()) {
+            var amount = entry.getValue().multiply(count);
+            amount.longValueExact();
+            outputs.put(entry.getKey(), amount);
+        }
+        var result = new Result(Math.toIntExact(offered), outputs);
         var extracted = new KeyCounter[payload.length];
         for (int i = 0; i < payload.length; i++) {
             extracted[i] = new KeyCounter();
@@ -186,10 +196,7 @@ public final class CountedProcessingTransfers {
         }
         // Same native ordering: acceptance, then actual ME power. No fallback after this point.
         energy.extractAEPower(power, Actionable.MODULATE, PowerMultiplier.CONFIG);
-        Map<AEKey, BigInteger> outputs = new LinkedHashMap<>();
-        var count = BigInteger.valueOf(offered);
-        produced.forEach((key, amount) -> outputs.put(key, amount.multiply(count)));
-        return new Result(Math.toIntExact(offered), outputs);
+        return result;
     }
 
     private static NativePreview previewNativeInputs(IPatternDetails.IInput[] inputs, ICraftingInventory source,

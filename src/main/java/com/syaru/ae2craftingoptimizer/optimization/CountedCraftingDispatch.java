@@ -4,15 +4,16 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.me.service.CraftingService;
+import com.syaru.ae2craftingoptimizer.access.CountedProviderListAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingJobTransactionAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingLogicTransactionAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingTaskProgressAccess;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingJobAccess;
-import com.syaru.ae2craftingoptimizer.api.batch.CountedPatternBatchTarget;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedProcessingTransfers;
 import com.syaru.ae2craftingoptimizer.api.batch.v2.BatchSourceReceiptStore;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collections;
 import net.minecraft.world.level.Level;
 
 /** Native AE2 accounting only; the original CPU grant is not enlarged. */
@@ -37,15 +38,18 @@ public final class CountedCraftingDispatch {
             if (!(entry.getValue() instanceof CraftingTaskProgressAccess progress)) return NOT_HANDLED;
             BigInteger remaining = progress.aco$getExactTaskProgress();
             if (remaining.signum() <= 0) continue;
-            var providers = new ArrayList<ICraftingProvider>();
-            // The native iterable carries a live round-robin cursor, not just topology.
-            for (var provider : service.getProviders(entry.getKey())) {
-                // Preserve opaque callbacks and routing before any source ownership changes.
-                if (!(provider instanceof CountedPatternBatchTarget)) return NOT_HANDLED;
+            var route = service.getProviders(entry.getKey());
+            if (route == Collections.<ICraftingProvider>emptyList()) continue;
+            if (!(route instanceof CountedProviderListAccess topology)) return NOT_HANDLED;
+            int count = topology.aco$countedProviderCount();
+            if (count == 0) continue;
+            if (count < 0 || grant <= count) return NOT_HANDLED;
+            var providers = new ArrayList<ICraftingProvider>(count);
+            // Only the selected counted route advances the live cycle. Preserve the original
+            // complete rotation before any provider gets a callback.
+            for (var provider : route) {
                 providers.add(provider);
             }
-            if (providers.isEmpty()) continue;
-            if (grant <= providers.size()) return NOT_HANDLED;
             inspected = true;
             int accepted = 0;
             for (int i = 0; i < providers.size() && accepted < grant && remaining.signum() > 0; i++) {

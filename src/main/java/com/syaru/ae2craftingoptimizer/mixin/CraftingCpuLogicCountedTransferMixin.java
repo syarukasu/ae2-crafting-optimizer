@@ -1,11 +1,15 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
+import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.CraftingLogicTransactionAccess;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingJobAccess;
 import com.syaru.ae2craftingoptimizer.optimization.CountedCraftingDispatch;
+import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecution;
 import com.syaru.ae2craftingoptimizer.optimization.TransactionalCraftingExecutorV2;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
@@ -13,6 +17,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -62,6 +67,14 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
             }
             throw failure;
         }
+    }
+
+    @Redirect(method = "executeCrafting", at = @At(value = "INVOKE",
+            target = "Lappeng/api/networking/crafting/ICraftingProvider;"
+                    + "pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),
+            require = 0)
+    private boolean aco$pushOrdinaryPattern(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
+        return SingleCraftingProviderExecution.push(provider, pattern, inputs);
     }
 
     @Inject(method = "writeToNBT", at = @At("RETURN"), require = 1)
