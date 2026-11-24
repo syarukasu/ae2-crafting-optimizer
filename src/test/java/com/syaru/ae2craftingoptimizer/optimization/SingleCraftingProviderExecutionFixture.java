@@ -117,10 +117,14 @@ public final class SingleCraftingProviderExecutionFixture {
         var ingredient = new FixtureKey();
         var container = new FixtureKey();
         var calls = new ArrayList<AEKey>();
+        var validityCalls = new ArrayList<AEKey>();
         var input = new IPatternDetails.IInput() {
             @Override public GenericStack[] getPossibleInputs() { return new GenericStack[0]; }
             @Override public long getMultiplier() { return 1; }
-            @Override public boolean isValid(AEKey key, Level level) { return true; }
+            @Override public boolean isValid(AEKey key, Level level) {
+                validityCalls.add(key);
+                return validityCalls.size() == 1;
+            }
             @Override public AEKey getRemainingKey(AEKey key) {
                 calls.add(key);
                 return key == ingredient && calls.size() == 1 ? container : null;
@@ -128,10 +132,18 @@ public final class SingleCraftingProviderExecutionFixture {
         };
         var attempt = new CraftingInputObservations(null, null);
         check(attempt.remainder(input, ingredient) == container, "counted precheck sees a returned container");
+        for (int candidate = 0; candidate < 2; candidate++) {
+            var preview = new CraftingInputObservations.Extraction(attempt, null, new KeyCounter(), false);
+            check(preview.valid(input, ingredient) && preview.remainder(input, ingredient) == container,
+                    "each preview keeps the first validity and container answers");
+        }
         var nativeInputs = new CraftingInputObservations.Extraction(attempt, null, new KeyCounter(), true);
-        check(nativeInputs.remainder(input, ingredient) == container && calls.equals(List.of(ingredient)),
-                "single continuation keeps the first container without calling the input again");
-        check(nativeInputs.remainder(input, ingredient) == null && calls.equals(List.of(ingredient, ingredient)),
+        check(nativeInputs.valid(input, ingredient) && nativeInputs.remainder(input, ingredient) == container
+                        && validityCalls.equals(List.of(ingredient)) && calls.equals(List.of(ingredient)),
+                "single continuation keeps both answers without repeating either callback");
+        check(!nativeInputs.valid(input, ingredient) && nativeInputs.remainder(input, ingredient) == null
+                        && validityCalls.equals(List.of(ingredient, ingredient))
+                        && calls.equals(List.of(ingredient, ingredient)),
                 "another native occurrence is a new callback");
     }
 
