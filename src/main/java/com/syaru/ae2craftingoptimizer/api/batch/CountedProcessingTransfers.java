@@ -5,8 +5,6 @@ import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
-import appeng.api.stacks.AEFluidKey;
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
@@ -17,6 +15,7 @@ import net.minecraft.world.level.Level;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.optimization.CountedInputPreview;
+import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingProviderAttempt;
 import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
 import java.math.BigInteger;
@@ -75,7 +74,9 @@ public final class CountedProcessingTransfers {
         var inputs = observations == null ? pattern.getInputs() : observations.inputs();
         if (inputs.length == 0 || (observations != null && observations.hasSharedInputs())) return null;
         long offered = remaining.min(BigInteger.valueOf(logicalBudget)).longValueExact();
-        var exact = nativePreview ? previewNativeInputs(inputs, source, offered, supported) : null;
+        var nativeRequirements = !nativePreview ? null : continuation == null
+                ? CountedNativeContracts.processingRequirements(inputs) : continuation.processingRequirements(inputs);
+        var exact = nativeRequirements == null ? null : previewNativeInputs(nativeRequirements, source, offered, supported);
         if (exact == NativePreview.BLOCKED) return EMPTY;
         if (!supported) return null;
         Map<AEKey, BigInteger> required;
@@ -115,14 +116,20 @@ public final class CountedProcessingTransfers {
             }
             if (required.isEmpty()) return decline(continuation, perSlot, singleOutputs, singleContainers);
         }
-        Map<AEKey, BigInteger> produced = new LinkedHashMap<>();
-        var declaredOutputs = observations == null ? pattern.getOutputs() : observations.outputs();
-        for (var output : declaredOutputs) {
-            if (output == null || output.amount() <= 0) {
-                return exact == null ? decline(continuation, perSlot, singleOutputs, singleContainers) : null;
-            }
-            produced.merge(output.what(), BigInteger.valueOf(output.amount()), BigInteger::add);
-            if (exact != null) singleOutputs.add(output.what(), output.amount());
+        var declaredOutputs = observations == null ? pattern.getOutputs() : null;
+        Map<AEKey, BigInteger> produced;
+        if (observations != null) {
+            produced = observations.countedOutputs();
+        } else if (exact != null && continuation != null) {
+            produced = continuation.processingOutputTotals(declaredOutputs);
+        } else {
+            produced = CountedNativeContracts.countedOutputs(declaredOutputs);
+        }
+        if (produced == null) {
+            return exact == null ? decline(continuation, perSlot, singleOutputs, singleContainers) : null;
+        }
+        if (exact != null) {
+            for (var output : declaredOutputs) singleOutputs.add(output.what(), output.amount());
         }
         if (produced.isEmpty()) return decline(continuation, perSlot, singleOutputs, singleContainers);
         if (exact == null) {
@@ -137,7 +144,7 @@ public final class CountedProcessingTransfers {
             if (pending < 0) throw new IllegalStateException("negative native waiting count");
             offered = bounded(offered, LONG_MAX.subtract(BigInteger.valueOf(pending)).divide(entry.getValue()));
         }
-        var requiredView = Collections.unmodifiableMap(required);
+        var requiredView = exact == null ? Collections.unmodifiableMap(required) : required;
         long initialOffer = offered;
         long targetLimit = admission == null ? target.aco$countedExecutionLimit(pattern, requiredView, initialOffer)
                 : admission.observeMachine(() -> target.aco$countedExecutionLimit(pattern, requiredView, initialOffer));
@@ -240,20 +247,8 @@ public final class CountedProcessingTransfers {
         return null;
     }
 
-    private static NativePreview previewNativeInputs(IPatternDetails.IInput[] inputs, ICraftingInventory source,
+    private static NativePreview previewNativeInputs(Map<AEKey, BigInteger> required, ICraftingInventory source,
             long offered, boolean buildPayload) {
-        // AE2's native processing slots use equality, have no remainders, and are already condensed.
-        Map<AEKey, BigInteger> required = new LinkedHashMap<>();
-        for (var input : inputs) {
-            var alternatives = input.getPossibleInputs();
-            long multiplier = input.getMultiplier();
-            if (alternatives.length != 1 || multiplier <= 0) return null;
-            var stack = alternatives[0];
-            if (stack == null || stack.amount() != 1) return null;
-            var key = stack.what();
-            if (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class) return null;
-            if (required.putIfAbsent(key, BigInteger.valueOf(multiplier)) != null) return null;
-        }
         for (var entry : required.entrySet()) {
             long available = source.extract(entry.getKey(), Long.MAX_VALUE, Actionable.SIMULATE);
             if (available < 0) throw new IllegalStateException("negative native CPU stock");
@@ -262,7 +257,7 @@ public final class CountedProcessingTransfers {
         }
         // A native-only route uses the stock proof to skip blocked work, never a second payload.
         if (!buildPayload) return null;
-        var slots = new KeyCounter[inputs.length];
+        var slots = new KeyCounter[required.size()];
         int slot = 0;
         for (var entry : required.entrySet()) {
             var counter = new KeyCounter();

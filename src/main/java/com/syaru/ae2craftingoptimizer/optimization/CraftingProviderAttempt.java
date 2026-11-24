@@ -3,13 +3,17 @@ package com.syaru.ae2craftingoptimizer.optimization;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.inv.ICraftingInventory;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.world.level.Level;
 
@@ -49,6 +53,9 @@ public final class CraftingProviderAttempt {
         private KeyCounter preparedOutputs;
         private KeyCounter preparedContainers;
         private CraftingInputObservations inputObservations;
+        private Map<AEKey, BigInteger> processingRequirements;
+        private GenericStack[] processingOutputs;
+        private Map<AEKey, BigInteger> processingOutputTotals;
         private boolean countedBlocked;
 
         Route(Iterable<ICraftingProvider> source) {
@@ -70,6 +77,32 @@ public final class CraftingProviderAttempt {
             if (inputObservations == null) inputObservations = new CraftingInputObservations(pattern, level);
             live = true;
             return inputObservations;
+        }
+
+        public Map<AEKey, BigInteger> processingRequirements(IPatternDetails.IInput[] inputs) {
+            // The exact native pattern exposes its arrays. Validate their ordered contents
+            // before sharing the immutable internal quantities with another provider.
+            if (processingRequirements == null
+                    || !CountedNativeContracts.matchesProcessingRequirements(processingRequirements, inputs)) {
+                processingRequirements = CountedNativeContracts.processingRequirements(inputs);
+            }
+            return processingRequirements;
+        }
+
+        public Map<AEKey, BigInteger> processingOutputTotals(GenericStack[] outputs) {
+            if (processingOutputs == null || !sameDeclaredOutputs(processingOutputs, outputs)) {
+                processingOutputTotals = CountedNativeContracts.countedOutputs(outputs);
+                processingOutputs = outputs.clone();
+            }
+            return processingOutputTotals;
+        }
+
+        private static boolean sameDeclaredOutputs(GenericStack[] previous, GenericStack[] current) {
+            if (previous.length != current.length) return false;
+            for (int i = 0; i < previous.length; i++) {
+                if (previous[i] != current[i]) return false;
+            }
+            return true;
         }
 
         public Candidate probe(ICraftingProvider provider) {

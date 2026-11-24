@@ -7,6 +7,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.inv.ICraftingInventory;
+import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -22,6 +23,7 @@ public final class CraftingInputObservations {
     private final Map<IInput, Slot> slots = new IdentityHashMap<>();
     private IInput[] inputs;
     private GenericStack[] outputs;
+    private Map<AEKey, BigInteger> countedOutputs;
     private Boolean sharedInputs;
     private CallbackFailure failure;
 
@@ -54,6 +56,11 @@ public final class CraftingInputObservations {
     public GenericStack[] outputs() {
         if (outputs == null) outputs = observe(Access.OUTPUTS, null, null, () -> pattern.getOutputs().clone());
         return outputs;
+    }
+
+    public Map<AEKey, BigInteger> countedOutputs() {
+        if (countedOutputs == null) countedOutputs = CountedNativeContracts.countedOutputs(outputs());
+        return countedOutputs;
     }
 
     public GenericStack[] possibleInputs(IInput input) {
