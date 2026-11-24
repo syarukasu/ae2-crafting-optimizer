@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.optimization;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderLogic;
@@ -75,11 +76,15 @@ public final class GTCountedInputPush {
                 || payload.pattern != pattern || payload.inputs != inputs) {
             return PatternTargetQueryScope.open(inputs, patternInputs);
         }
-        var required = payload.required;
-        if (required != null) return PatternTargetQueryScope.open(required);
+        if (payload.typesCaptured) return PatternTargetQueryScope.open(payload.firstType, payload.secondType);
         var scope = PatternTargetQueryScope.openForSharing(inputs, patternInputs);
-        payload.required = scope.snapshotForNativeKeys();
-        if (payload.required == null) payload.shareTypes = false;
+        if (scope.hasOnlyNativeTypes()) {
+            payload.firstType = scope.firstType();
+            payload.secondType = scope.secondType();
+            payload.typesCaptured = true;
+        } else {
+            payload.shareTypes = false;
+        }
         return scope;
     }
 
@@ -89,7 +94,9 @@ public final class GTCountedInputPush {
         private final KeyCounter[] inputs;
         private boolean shareTypes;
         private boolean entered;
-        private PatternTargetQueryScope.RequiredTypes required;
+        private boolean typesCaptured;
+        private AEKeyType firstType;
+        private AEKeyType secondType;
 
         private Payload(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs, boolean shareTypes) {
             this.provider = provider;

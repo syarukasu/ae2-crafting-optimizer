@@ -31,10 +31,10 @@ public final class PatternTargetQueryScope implements AutoCloseable {
         ACTIVE.set(this);
     }
 
-    private PatternTargetQueryScope(RequiredTypes required) {
+    private PatternTargetQueryScope(AEKeyType first, AEKeyType second) {
         previous = ACTIVE.get();
-        firstType = required.first();
-        secondType = required.second();
+        firstType = first;
+        secondType = second;
         ACTIVE.set(this);
     }
 
@@ -69,15 +69,21 @@ public final class PatternTargetQueryScope implements AutoCloseable {
         return new PatternTargetQueryScope(inputs, patternInputs, true);
     }
 
-    static PatternTargetQueryScope open(RequiredTypes required) {
-        return new PatternTargetQueryScope(required);
+    static PatternTargetQueryScope open(AEKeyType first, AEKeyType second) {
+        return new PatternTargetQueryScope(first, second);
     }
 
-    RequiredTypes snapshotForNativeKeys() {
-        return nativeKeysOnly && additionalTypes == null ? new RequiredTypes(firstType, secondType) : null;
+    boolean hasOnlyNativeTypes() {
+        return nativeKeysOnly && additionalTypes == null;
     }
 
-    record RequiredTypes(AEKeyType first, AEKeyType second) {}
+    AEKeyType firstType() {
+        return firstType;
+    }
+
+    AEKeyType secondType() {
+        return secondType;
+    }
 
     public static void bind(Object cache) {
         var scope = ACTIVE.get();

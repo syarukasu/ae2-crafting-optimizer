@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogic;
@@ -35,15 +34,13 @@ public abstract class PatternProviderTargetQueryMixin {
         GTCountedInputPush.invalidateSharedTypes();
     }
 
-    @Redirect(method = "pushPattern", at = @At(value = "INVOKE", target =
+    @Inject(method = "pushPattern", at = @At(value = "INVOKE", target =
             "Lappeng/api/implementations/blockentities/ICraftingMachine;pushPattern("
                     + "Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;"
                     + "Lnet/minecraft/core/Direction;)Z"), require = 1)
-    private boolean aco$releasePayload(ICraftingMachine machine, IPatternDetails pattern, KeyCounter[] inputs,
-            Direction side) {
+    private void aco$releasePayload(CallbackInfoReturnable<Boolean> cir) {
         // A machine may keep or modify the array, including when it declines.
         GTCountedInputPush.invalidateSharedTypes();
-        return machine.pushPattern(pattern, inputs, side);
     }
 
     @Redirect(method = "pushPattern", at = @At(value = "INVOKE", target =
