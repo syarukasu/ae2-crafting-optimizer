@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Supplier;
 
 /** Continues the provider cycle and its admission observations within one CPU wave. */
 public final class CraftingProviderAttempt {
@@ -30,9 +31,14 @@ public final class CraftingProviderAttempt {
         return live;
     }
 
+    public void afterNativeAcceptance() {
+        if (routes != null) routes.values().forEach(Route::invalidateAdmissions);
+    }
+
     public final class Route {
-        private final Iterable<ICraftingProvider> source;
+        private Iterable<ICraftingProvider> source;
         private final List<Candidate> visited = new ArrayList<>();
+        private IdentityHashMap<ICraftingProvider, Candidate> probes;
         private Iterator<ICraftingProvider> cursor;
         private Candidate nativeCandidate;
         private KeyCounter[] preparedInputs;
@@ -45,6 +51,19 @@ public final class CraftingProviderAttempt {
 
         public Iterable<ICraftingProvider> source() {
             return source;
+        }
+
+        public void useCurrentRoute(Iterable<ICraftingProvider> current) {
+            if (cursor == null && source != current) {
+                source = current;
+                probes = null;
+            }
+        }
+
+        public Candidate probe(ICraftingProvider provider) {
+            live = true;
+            if (probes == null) probes = new IdentityHashMap<>();
+            return probes.computeIfAbsent(provider, Candidate::new);
         }
 
         public Iterable<Candidate> candidates() {
@@ -64,7 +83,8 @@ public final class CraftingProviderAttempt {
                         if (cursor == null) cursor = source.iterator();
                         live = true;
                         var provider = cursor.next();
-                        visited.add(new Candidate(provider));
+                        var previousProbe = probes == null ? null : probes.remove(provider);
+                        visited.add(previousProbe == null ? new Candidate(provider) : previousProbe);
                     }
                     return visited.get(index++);
                 }
@@ -94,6 +114,14 @@ public final class CraftingProviderAttempt {
             return candidate.countedBlocked || candidate.isBusy();
         }
 
+        public boolean nativePush(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
+            var candidate = nativeCandidate;
+            if (candidate == null || candidate.provider() != provider || candidate.machineAdmission == null) {
+                return SingleCraftingProviderExecution.push(provider, pattern, inputs);
+            }
+            return candidate.machineAdmission.observe(() -> SingleCraftingProviderExecution.push(provider, pattern, inputs));
+        }
+
         public void blockCountedRoute() {
             countedBlocked = true;
         }
@@ -105,6 +133,18 @@ public final class CraftingProviderAttempt {
         public void rememberInputs(KeyCounter[] inputs, KeyCounter outputs) {
             preparedInputs = inputs;
             preparedOutputs = outputs;
+        }
+
+        private void invalidateAdmissions() {
+            probes = null;
+            for (var candidate : visited) {
+                candidate.busy = null;
+                candidate.countedBlocked = false;
+                candidate.machineAdmission = null;
+            }
+            preparedInputs = null;
+            preparedOutputs = null;
+            countedBlocked = false;
         }
 
         public boolean hasPreparedInputs() {
@@ -139,6 +179,7 @@ public final class CraftingProviderAttempt {
         private final ICraftingProvider provider;
         private Boolean busy;
         private boolean countedBlocked;
+        private CraftingMachineAdmission machineAdmission;
 
         private Candidate(ICraftingProvider provider) {
             this.provider = provider;
@@ -151,6 +192,13 @@ public final class CraftingProviderAttempt {
         public boolean isBusy() {
             if (busy == null) busy = provider.isBusy();
             return busy;
+        }
+
+        public <T> T observeMachine(Supplier<T> callback) {
+            if (machineAdmission == null) {
+                machineAdmission = new CraftingMachineAdmission(provider, this::isBusy);
+            }
+            return machineAdmission.observe(callback);
         }
 
         public void blockCounted() {

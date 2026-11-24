@@ -13,6 +13,11 @@ public abstract class CountedProviderListMixin implements CountedProviderListAcc
     @Shadow @Final private List<ICraftingProvider> providers;
 
     @Override
+    public List<ICraftingProvider> aco$copyProviderOrderWithoutRotation() {
+        return List.copyOf(providers);
+    }
+
+    @Override
     public int aco$countedProviderCount() {
         for (var provider : providers) {
             if (!(provider instanceof CountedPatternBatchTarget)) {

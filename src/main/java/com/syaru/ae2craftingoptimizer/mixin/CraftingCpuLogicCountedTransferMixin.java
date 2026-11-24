@@ -100,7 +100,11 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
             var route = continuation.find(pattern);
             if (route != null) {
                 if (route.isCountedBlocked()) return null;
-                if (route.hasPreparedInputs()) return route.extractPreparedInputs(source, outputs);
+                if (route.hasPreparedInputs()) {
+                    var extracted = route.extractPreparedInputs(source, outputs);
+                    if (extracted != null) return extracted;
+                    // The source changed after preview. Let native select a currently usable alternative.
+                }
             }
             return CraftingCpuHelper.extractPatternInputs(pattern, source, level, outputs, containers);
         } finally {
@@ -113,7 +117,10 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
                     + "Lappeng/api/crafting/IPatternDetails;)Ljava/lang/Iterable;"), require = 1)
     private Iterable<ICraftingProvider> aco$continueProviderRoute(CraftingService service, IPatternDetails pattern) {
         aco$nativeRoute = aco$nativeContinuation == null ? null : aco$nativeContinuation.find(pattern);
-        return aco$nativeRoute == null ? service.getProviders(pattern) : aco$nativeRoute.nativeProviders();
+        var current = service.getProviders(pattern);
+        if (aco$nativeRoute == null) return current;
+        aco$nativeRoute.useCurrentRoute(current);
+        return aco$nativeRoute.nativeProviders();
     }
 
     @Redirect(method = "executeCrafting", at = @At(value = "INVOKE",
@@ -149,7 +156,10 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
         if (aco$nativeContinuation == null) return SingleCraftingProviderExecution.push(provider, pattern, inputs);
         aco$dispatching = true;
         try {
-            return SingleCraftingProviderExecution.push(provider, pattern, inputs);
+            boolean accepted = aco$nativeRoute == null ? SingleCraftingProviderExecution.push(provider, pattern, inputs)
+                    : aco$nativeRoute.nativePush(provider, pattern, inputs);
+            if (accepted) aco$nativeContinuation.afterNativeAcceptance();
+            return accepted;
         } finally {
             aco$dispatching = false;
         }

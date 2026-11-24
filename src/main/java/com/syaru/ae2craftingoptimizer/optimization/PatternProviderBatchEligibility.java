@@ -3,7 +3,6 @@ package com.syaru.ae2craftingoptimizer.optimization;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.config.Settings;
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.util.IConfigManager;
 import com.syaru.ae2craftingoptimizer.access.PatternProviderTargetAccess;
@@ -40,52 +39,38 @@ public final class PatternProviderBatchEligibility {
             return null;
         }
 
-        try {
-            if (!access.aco$isProviderBlocking()) {
-                return null;
-            }
-            IConfigManager configManager = access.aco$getProviderConfigManager();
-            if (configManager == null
-                    || configManager.getSetting(Settings.LOCK_CRAFTING_MODE) != LockCraftingMode.NONE) {
-                return null;
-            }
-            if (directionalAdvancedPattern(pattern)) {
-                return null;
-            }
-
-            BlockEntity providerBlockEntity = access.aco$getProviderBlockEntity();
-            Collection<Direction> rawTargets = access.aco$getProviderTargets();
-            if (providerBlockEntity == null
-                    || providerBlockEntity.getLevel() != level
-                    || rawTargets == null
-                    || rawTargets.isEmpty()) {
-                return null;
-            }
-
-            // V2取引は一つのTargetだけを所有し、曖昧な配送先へは介入しない。
-            if (rawTargets.size() != 1) {
-                return null;
-            }
-
-            BlockPos providerPos = providerBlockEntity.getBlockPos();
-            Direction providerSide = rawTargets.iterator().next();
-            BlockPos targetPos = providerPos.relative(providerSide);
-            // Provider ReceiptとTargetを同じChunk保存単位へ閉じ込める。
-            if ((providerPos.getX() >> 4) != (targetPos.getX() >> 4)
-                    || (providerPos.getZ() >> 4) != (targetPos.getZ() >> 4)) {
-                return null;
-            }
-
-            BlockEntity target = level.getBlockEntity(targetPos);
-            Direction targetSide = providerSide.getOpposite();
-            if (target == null || isDedicatedCraftingMachine(level, targetPos, targetSide, target)) {
-                return null;
-            }
-            return new BatchTarget(providerSide, targetSide, target, true);
-        } catch (RuntimeException | LinkageError ignored) {
-            // 外部Providerの照会が失敗した時点では所有権がないため、AE2標準経路へ返す。
+        if (!access.aco$isProviderBlocking()) {
             return null;
         }
+        IConfigManager configManager = access.aco$getProviderConfigManager();
+        if (configManager == null
+                || configManager.getSetting(Settings.LOCK_CRAFTING_MODE) != LockCraftingMode.NONE
+                || directionalAdvancedPattern(pattern)) {
+            return null;
+        }
+
+        BlockEntity providerBlockEntity = access.aco$getProviderBlockEntity();
+        Collection<Direction> rawTargets = access.aco$getProviderTargets();
+        // V2 owns one unambiguous destination in the same chunk.
+        if (providerBlockEntity == null || providerBlockEntity.getLevel() != level
+                || rawTargets == null || rawTargets.size() != 1) {
+            return null;
+        }
+
+        BlockPos providerPos = providerBlockEntity.getBlockPos();
+        Direction providerSide = rawTargets.iterator().next();
+        BlockPos targetPos = providerPos.relative(providerSide);
+        if ((providerPos.getX() >> 4) != (targetPos.getX() >> 4)
+                || (providerPos.getZ() >> 4) != (targetPos.getZ() >> 4)) {
+            return null;
+        }
+
+        BlockEntity target = level.getBlockEntity(targetPos);
+        Direction targetSide = providerSide.getOpposite();
+        if (target == null || CraftingMachineAdmission.probe(provider, level, targetPos, targetSide, target)) {
+            return null;
+        }
+        return new BatchTarget(providerSide, targetSide, target, true);
     }
 
     private static boolean isSafeProcessingPattern(IPatternDetails pattern) {
@@ -124,15 +109,6 @@ public final class PatternProviderBatchEligibility {
     private static boolean directionalAdvancedPattern(IPatternDetails pattern) {
         return ModList.get().isLoaded("advanced_ae")
                 && AdvancedAePatternProviderAccess.hasDirectionalInputs(pattern);
-    }
-
-    private static boolean isDedicatedCraftingMachine(
-            Level level,
-            BlockPos targetPos,
-            Direction targetSide,
-            BlockEntity target) {
-        ICraftingMachine craftingMachine = ICraftingMachine.of(level, targetPos, targetSide, target);
-        return craftingMachine != null && craftingMachine.acceptsPlans();
     }
 
     public record BatchTarget(

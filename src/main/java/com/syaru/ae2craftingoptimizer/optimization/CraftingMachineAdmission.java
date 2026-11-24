@@ -1,0 +1,94 @@
+package com.syaru.ae2craftingoptimizer.optimization;
+
+import appeng.api.implementations.blockentities.ICraftingMachine;
+import appeng.api.networking.crafting.ICraftingProvider;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+
+/** Carries a destination observation from batch admission to the ordinary provider call. */
+public final class CraftingMachineAdmission {
+    private static final ThreadLocal<CraftingMachineAdmission> ACTIVE = new ThreadLocal<>();
+    private final ICraftingProvider provider;
+    private final BooleanSupplier initialBusy;
+    private Observation observation;
+    private Observation nativeObservation;
+
+    CraftingMachineAdmission(ICraftingProvider provider, BooleanSupplier initialBusy) {
+        this.provider = provider;
+        this.initialBusy = initialBusy;
+    }
+
+    public static boolean providerBusy(ICraftingProvider provider) {
+        var admission = forProvider(provider);
+        return admission == null ? provider.isBusy() : admission.initialBusy.getAsBoolean();
+    }
+
+    <T> T observe(Supplier<T> action) {
+        var previous = ACTIVE.get();
+        ACTIVE.set(this);
+        try {
+            return action.get();
+        } finally {
+            nativeObservation = null;
+            if (previous == null) ACTIVE.remove();
+            else ACTIVE.set(previous);
+        }
+    }
+
+    public static boolean probe(ICraftingProvider provider, Level level, BlockPos pos, Direction side,
+            BlockEntity target) {
+        var admission = forProvider(provider);
+        if (admission == null) {
+            var machine = ICraftingMachine.of(level, pos, side, target);
+            return machine != null && machine.acceptsPlans();
+        }
+        var existing = admission.find(level, pos, side, target);
+        if (existing != null) return existing.acceptsPlans();
+        var machine = ICraftingMachine.of(level, pos, side, target);
+        boolean acceptsPlans = machine != null && machine.acceptsPlans();
+        admission.observation = new Observation(level, pos, side, target, machine, acceptsPlans);
+        return acceptsPlans;
+    }
+
+    public static ICraftingMachine nativeMachine(ICraftingProvider provider, Level level, BlockPos pos,
+            Direction side, BlockEntity target) {
+        var admission = forProvider(provider);
+        if (admission != null) {
+            admission.nativeObservation = admission.find(level, pos, side, target);
+            if (admission.nativeObservation != null) {
+                admission.observation = null;
+                return admission.nativeObservation.machine();
+            }
+        }
+        return ICraftingMachine.of(level, pos, side, target);
+    }
+
+    public static boolean nativeAcceptsPlans(ICraftingProvider provider, ICraftingMachine machine) {
+        var admission = forProvider(provider);
+        if (admission != null && admission.nativeObservation != null
+                && admission.nativeObservation.machine() == machine) {
+            boolean acceptsPlans = admission.nativeObservation.acceptsPlans();
+            admission.nativeObservation = null;
+            return acceptsPlans;
+        }
+        return machine.acceptsPlans();
+    }
+
+    private static CraftingMachineAdmission forProvider(ICraftingProvider provider) {
+        var current = ACTIVE.get();
+        return current != null && current.provider == provider ? current : null;
+    }
+
+    private Observation find(Level level, BlockPos pos, Direction side, BlockEntity target) {
+        var observed = observation;
+        return observed != null && observed.level() == level && observed.pos().equals(pos)
+                && observed.side() == side && observed.target() == target ? observed : null;
+    }
+
+    private record Observation(Level level, BlockPos pos, Direction side, BlockEntity target,
+            ICraftingMachine machine, boolean acceptsPlans) {}
+}

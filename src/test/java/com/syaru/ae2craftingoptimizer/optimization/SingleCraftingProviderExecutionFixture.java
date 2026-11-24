@@ -49,6 +49,8 @@ public final class SingleCraftingProviderExecutionFixture {
 
         check(nativeList.iterator().next() == one, "the first selection starts the native cycle");
         check(scope.aco$countedProviderCount() == -1, "mixed routes decline structurally");
+        check(scope.aco$copyProviderOrderWithoutRotation().equals(List.of(one, other, two)),
+                "V2 classification reads the structural list without rotating the native route");
         check(nativeList.iterator().next() == other, "mixed decline leaves the next provider unchanged");
         check(nativeList.iterator().next() == two, "native order and cursor are retained");
 

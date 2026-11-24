@@ -17,13 +17,13 @@ import net.minecraft.world.level.Level;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.optimization.CountedInputPreview;
+import com.syaru.ae2craftingoptimizer.optimization.CraftingProviderAttempt;
 import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
 import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.Collections;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.BooleanSupplier;
 
 /** Synchronous counted transfer. The caller retains exact order and CPU job accounting. */
 public final class CountedProcessingTransfers {
@@ -54,17 +54,18 @@ public final class CountedProcessingTransfers {
             ICraftingInventory source, ICraftingInventory waiting,
             ICraftingProvider provider, IEnergyService energy, Level level) {
         return transfer(pattern, remaining, logicalBudget, source, waiting, provider, energy, level,
-                () -> provider.isBusy(), null);
+                null, null);
     }
 
     /** Internal CPU continuation for a declined counted offer with prepared single inputs. */
     public static Result transfer(IPatternDetails pattern, BigInteger remaining, int logicalBudget,
             ICraftingInventory source, ICraftingInventory waiting, ICraftingProvider provider,
-            IEnergyService energy, Level level, BooleanSupplier initialBusy,
+            IEnergyService energy, Level level, CraftingProviderAttempt.Candidate admission,
             BiConsumer<KeyCounter[], KeyCounter> prepareSingle) {
         if (!enabled() || pattern == null
                 || !(provider instanceof CountedPatternBatchTarget target)) return null;
-        if (logicalBudget <= 0 || remaining.signum() <= 0 || initialBusy.getAsBoolean()) return EMPTY;
+        if (logicalBudget <= 0 || remaining.signum() <= 0
+                || (admission == null ? provider.isBusy() : admission.isBusy())) return EMPTY;
         boolean supported = target.aco$supportsCountedPattern(pattern);
         boolean nativePreview = pattern.getClass() == AEProcessingPattern.class
                 && source.getClass() == ListCraftingInventory.class
@@ -129,7 +130,9 @@ public final class CountedProcessingTransfers {
             offered = bounded(offered, LONG_MAX.subtract(BigInteger.valueOf(pending)).divide(entry.getValue()));
         }
         var requiredView = Collections.unmodifiableMap(required);
-        long targetLimit = target.aco$countedExecutionLimit(pattern, requiredView, offered);
+        long initialOffer = offered;
+        long targetLimit = admission == null ? target.aco$countedExecutionLimit(pattern, requiredView, initialOffer)
+                : admission.observeMachine(() -> target.aco$countedExecutionLimit(pattern, requiredView, initialOffer));
         if (targetLimit == -1) {
             if (prepareSingle != null) prepareSingle.accept(perSlot, singleOutputs);
             return null;

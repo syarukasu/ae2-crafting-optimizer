@@ -33,6 +33,7 @@ import com.syaru.ae2craftingoptimizer.batch.Ae2BatchSourceReconciler;
 import com.syaru.ae2craftingoptimizer.batch.NativePatternBatchSupport;
 import com.syaru.ae2craftingoptimizer.batch.PatternTaskFingerprint;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.scheduler.PatternProviderRoutingCache;
 import com.syaru.ae2craftingoptimizer.transaction.BatchTransactionCoordinator;
 import com.syaru.ae2craftingoptimizer.transaction.BatchTransactionRecord;
 import java.math.BigInteger;
@@ -483,8 +484,9 @@ public final class TransactionalCraftingExecutorV2 {
             return NOT_HANDLED;
         } catch (RuntimeException | LinkageError failure) {
             logFailure(logic.getClass(), failure);
-            if (attempt.hasLiveWork()) throw failure;
-            return NOT_HANDLED;
+            // An exception in live admission cannot be turned into another attempt. Return
+            // zero here so the outer loop still accounts for any earlier accepted transaction.
+            return attempt.hasLiveWork() ? 0 : NOT_HANDLED;
         } finally {
             OptimizationMetrics.recordTransactionalV2TasksScanned(scannedTasks);
         }
@@ -508,15 +510,15 @@ public final class TransactionalCraftingExecutorV2 {
             UUID craftingJobId,
             Level level,
             CraftingProviderAttempt attempt) {
-        for (var candidate : attempt.route(service, details).candidates()) {
-            var provider = candidate.provider();
+        for (var provider : PatternProviderRoutingCache.probeCandidates(service, details)) {
             // These are the only contracts that can supply a V2 destination.
             // Other providers keep their first live observation in the ordinary loop.
             if (!(provider instanceof ProviderOwnedPatternBatchTarget)
                     && !(provider instanceof PatternProviderTargetAccess)) {
                 continue;
             }
-            if (candidate.isBusy()) {
+            var admission = attempt.route(service, details).probe(provider);
+            if (admission.isBusy()) {
                 continue;
             }
             if (provider instanceof ProviderOwnedPatternBatchTarget ownedTarget) {
@@ -535,8 +537,8 @@ public final class TransactionalCraftingExecutorV2 {
                     return new V2Selection(ownedAdapter, ownedContext);
                 }
             }
-            PatternProviderBatchEligibility.BatchTarget target =
-                    PatternProviderBatchEligibility.inspectV2(provider, details, level);
+            PatternProviderBatchEligibility.BatchTarget target = admission.observeMachine(
+                    () -> PatternProviderBatchEligibility.inspectV2(provider, details, level));
             if (target == null) {
                 continue;
             }
