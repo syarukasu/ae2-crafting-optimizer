@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * NetworkStorageが各mountを集計する境界で、AE2用long FacadeとBigInteger正本を分離する。
@@ -68,6 +69,13 @@ public final class BigIntegerStorageSnapshotBridge {
             BigKeyCounterSidecars.Snapshot exactContribution =
                     captureExactContribution(storage, facadeContribution);
 
+            if (exactContribution == null) {
+                if (accumulator != null) {
+                    accumulator.addFacade(facadeContribution, target);
+                    return;
+                }
+                exactContribution = BigKeyCounterSidecars.fromFacade(facadeContribution);
+            }
             // 単独呼出しの公開契約は維持し、一括captureだけ全量再コピーを省略する。
             if (accumulator == null) {
                 BigKeyCounterSidecars.merge(target, exactContribution);
@@ -83,6 +91,7 @@ public final class BigIntegerStorageSnapshotBridge {
         }
     }
 
+    @Nullable
     private static BigKeyCounterSidecars.Snapshot captureExactContribution(
             MEStorage storage,
             KeyCounter facadeContribution) {
@@ -124,7 +133,7 @@ public final class BigIntegerStorageSnapshotBridge {
                     "ExtendedAE Plus BigInteger cell accessor was not applied"));
             return incompleteFacadeSnapshot(facadeContribution);
         }
-        return BigKeyCounterSidecars.fromFacade(facadeContribution);
+        return null;
     }
 
     /** 公開Providerの可変Mapを有限契約で検査し、このmountが公開するキーだけ複製する。 */
