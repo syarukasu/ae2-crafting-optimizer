@@ -2,8 +2,11 @@ package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
+import appeng.helpers.patternprovider.PatternProviderLogic;
+import java.util.Set;
 
 /** One synchronous counted payload, not a stock or acceptance cache. */
 public final class GTCountedInputPush {
@@ -16,8 +19,19 @@ public final class GTCountedInputPush {
     }
 
     public static boolean push(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
+        return push(provider, pattern, inputs, false);
+    }
+
+    /** The counted CPU has just allocated this payload and has never passed it to a callback. */
+    public static boolean pushNewExtraction(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
+        return push(provider, pattern, inputs, provider.getClass() == PatternProviderLogic.class);
+    }
+
+    private static boolean push(
+            ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs, boolean shareTypes) {
         var previous = ACTIVE.get();
-        ACTIVE.set(new Payload(pattern, inputs));
+        if (previous != null) previous.shareTypes = false;
+        ACTIVE.set(new Payload(provider, pattern, inputs, shareTypes));
         try { return SingleCraftingProviderExecution.push(provider, pattern, inputs); }
         finally {
             if (previous == null) ACTIVE.remove();
@@ -39,6 +53,50 @@ public final class GTCountedInputPush {
         }
     }
 
-    private record Payload(IPatternDetails pattern, KeyCounter[] inputs) {}
+    public static void enterNativePush(PatternProviderLogic provider, IPatternDetails pattern, KeyCounter[] inputs) {
+        var payload = ACTIVE.get();
+        if (payload == null || !payload.shareTypes) return;
+        if (payload.entered || payload.provider != provider || payload.pattern != pattern || payload.inputs != inputs) {
+            payload.shareTypes = false;
+        } else {
+            payload.entered = true;
+        }
+    }
+
+    public static void invalidateSharedTypes() {
+        var payload = ACTIVE.get();
+        if (payload != null) payload.shareTypes = false;
+    }
+
+    public static PatternTargetQueryScope openTargetQuery(
+            PatternProviderLogic provider, IPatternDetails pattern, KeyCounter[] inputs, Set<AEKey> patternInputs) {
+        var payload = ACTIVE.get();
+        if (payload == null || !payload.entered || !payload.shareTypes || payload.provider != provider
+                || payload.pattern != pattern || payload.inputs != inputs) {
+            return PatternTargetQueryScope.open(inputs, patternInputs);
+        }
+        var required = payload.required;
+        if (required != null) return PatternTargetQueryScope.open(required);
+        var scope = PatternTargetQueryScope.openForSharing(inputs, patternInputs);
+        payload.required = scope.snapshotForNativeKeys();
+        if (payload.required == null) payload.shareTypes = false;
+        return scope;
+    }
+
+    private static final class Payload {
+        private final ICraftingProvider provider;
+        private final IPatternDetails pattern;
+        private final KeyCounter[] inputs;
+        private boolean shareTypes;
+        private boolean entered;
+        private PatternTargetQueryScope.RequiredTypes required;
+
+        private Payload(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs, boolean shareTypes) {
+            this.provider = provider;
+            this.pattern = pattern;
+            this.inputs = inputs;
+            this.shareTypes = shareTypes;
+        }
+    }
 }
 

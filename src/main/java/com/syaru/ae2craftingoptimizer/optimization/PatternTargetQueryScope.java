@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.behaviors.ExternalStorageStrategy;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
@@ -16,18 +18,31 @@ public final class PatternTargetQueryScope implements AutoCloseable {
     private AEKeyType firstType;
     private AEKeyType secondType;
     private Set<AEKeyType> additionalTypes;
+    private boolean nativeKeysOnly;
     private Object owner;
 
-    private PatternTargetQueryScope(KeyCounter[] inputs, Set<AEKey> patternInputs) {
+    private PatternTargetQueryScope(KeyCounter[] inputs, Set<AEKey> patternInputs, boolean shareable) {
         previous = ACTIVE.get();
+        nativeKeysOnly = shareable;
         for (var slot : inputs) for (var entry : slot)
-            if (entry.getLongValue() > 0) addRequired(entry.getKey().getType());
+            if (entry.getLongValue() > 0) addRequired(entry.getKey());
         // Blocking checks may examine inputs advertised by other patterns on this provider.
-        for (var key : patternInputs) addRequired(key.getType());
+        for (var key : patternInputs) addRequired(key);
         ACTIVE.set(this);
     }
 
-    private void addRequired(AEKeyType type) {
+    private PatternTargetQueryScope(RequiredTypes required) {
+        previous = ACTIVE.get();
+        firstType = required.first();
+        secondType = required.second();
+        ACTIVE.set(this);
+    }
+
+    private void addRequired(AEKey key) {
+        if (nativeKeysOnly && key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class) {
+            nativeKeysOnly = false;
+        }
+        AEKeyType type = key.getType();
         if (type == null || type == firstType || type == secondType) return;
         if (firstType == null) {
             firstType = type;
@@ -47,8 +62,22 @@ public final class PatternTargetQueryScope implements AutoCloseable {
     }
 
     public static PatternTargetQueryScope open(KeyCounter[] inputs, Set<AEKey> patternInputs) {
-        return new PatternTargetQueryScope(inputs, patternInputs);
+        return new PatternTargetQueryScope(inputs, patternInputs, false);
     }
+
+    static PatternTargetQueryScope openForSharing(KeyCounter[] inputs, Set<AEKey> patternInputs) {
+        return new PatternTargetQueryScope(inputs, patternInputs, true);
+    }
+
+    static PatternTargetQueryScope open(RequiredTypes required) {
+        return new PatternTargetQueryScope(required);
+    }
+
+    RequiredTypes snapshotForNativeKeys() {
+        return nativeKeysOnly && additionalTypes == null ? new RequiredTypes(firstType, secondType) : null;
+    }
+
+    record RequiredTypes(AEKeyType first, AEKeyType second) {}
 
     public static void bind(Object cache) {
         var scope = ACTIVE.get();

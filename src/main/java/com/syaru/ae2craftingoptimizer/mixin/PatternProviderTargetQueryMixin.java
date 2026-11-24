@@ -1,25 +1,50 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
-import com.syaru.ae2craftingoptimizer.optimization.PatternTargetQueryScope;
+import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
 import java.util.Set;
 import net.minecraft.core.Direction;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = PatternProviderLogic.class, remap = false)
 public abstract class PatternProviderTargetQueryMixin {
     @Shadow @Final private Set<AEKey> patternInputs;
     @Shadow private PatternProviderTarget findAdapter(Direction side) { throw new AssertionError(); }
+
+    @Inject(method = "pushPattern", at = @At("HEAD"), require = 1)
+    private void aco$enterPush(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
+        GTCountedInputPush.enterNativePush((PatternProviderLogic) (Object) this, pattern, inputs);
+    }
+
+    @Inject(method = "updatePatterns", at = @At("HEAD"), require = 1)
+    private void aco$invalidatePatternTypes(CallbackInfo ci) {
+        GTCountedInputPush.invalidateSharedTypes();
+    }
+
+    @Redirect(method = "pushPattern", at = @At(value = "INVOKE", target =
+            "Lappeng/api/implementations/blockentities/ICraftingMachine;pushPattern("
+                    + "Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;"
+                    + "Lnet/minecraft/core/Direction;)Z"), require = 1)
+    private boolean aco$releasePayload(ICraftingMachine machine, IPatternDetails pattern, KeyCounter[] inputs,
+            Direction side) {
+        // A machine may keep or modify the array, including when it declines.
+        GTCountedInputPush.invalidateSharedTypes();
+        return machine.pushPattern(pattern, inputs, side);
+    }
 
     @Redirect(method = "pushPattern", at = @At(value = "INVOKE", target =
             "Lappeng/helpers/patternprovider/PatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"), require = 1)
@@ -28,7 +53,7 @@ public abstract class PatternProviderTargetQueryMixin {
         if (!ACOConfig.enableCountedProcessingTransfers()
                 || !CountedNativeContracts.defaultExternalPush(pattern)) return findAdapter(side);
         // #245: retain native find/insert and close even when an addon callback throws.
-        try (var scope = PatternTargetQueryScope.open(inputs, patternInputs)) {
+        try (var scope = GTCountedInputPush.openTargetQuery(provider, pattern, inputs, patternInputs)) {
             return findAdapter(side);
         }
     }

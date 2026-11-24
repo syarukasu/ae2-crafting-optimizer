@@ -232,7 +232,7 @@ public final class CountedProcessingTransfers {
             return EMPTY;
         }
         // Issue #161: the real provider still performs formed/active/pattern/input acceptance.
-        if (!GTCountedInputPush.push(provider, pattern, extracted)) {
+        if (!GTCountedInputPush.pushNewExtraction(provider, pattern, extracted)) {
             CraftingCpuHelper.reinjectPatternInputs(source, extracted);
             return EMPTY;
         }
