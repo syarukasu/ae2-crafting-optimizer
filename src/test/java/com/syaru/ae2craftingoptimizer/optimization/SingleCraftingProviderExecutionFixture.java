@@ -29,7 +29,8 @@ public final class SingleCraftingProviderExecutionFixture {
         Class<?> type = Class.forName("appeng.me.service.helpers.NetworkCraftingProviders$CraftingProviderList");
         var constructor = type.getDeclaredConstructor();
         constructor.setAccessible(true);
-        var nativeList = (Iterable<?>) constructor.newInstance();
+        @SuppressWarnings("unchecked")
+        var nativeList = (Iterable<ICraftingProvider>) constructor.newInstance();
         var add = type.getDeclaredMethod("add", ICraftingProvider.class);
         add.setAccessible(true);
         var one = new CountedProvider();
@@ -56,6 +57,19 @@ public final class SingleCraftingProviderExecutionFixture {
         remove.invoke(nativeList, other);
         check(scope.aco$countedProviderCount() == 2, "the full counted route is eligible");
         check(nativeList.iterator().next() == one, "eligibility check does not consume the counted first provider");
+
+        var attempt = new CraftingProviderAttempt();
+        var route = attempt.new Route(nativeList);
+        var counted = route.candidates().iterator();
+        check(counted.hasNext(), "one position remains after the native rotation");
+        var declined = counted.next();
+        check(declined.provider() == two && !declined.isBusy(), "counted admission at the current cursor");
+        var ordinary = route.nativeProviders().iterator();
+        check(ordinary.next() == two && !route.nativeBusy(two) && two.busyCalls == 1,
+                "single continuation reuses the declined provider admission");
+        check(ordinary.hasNext() && ordinary.next() == one && !route.nativeBusy(one) && one.busyCalls == 1,
+                "ordinary continues at the next provider in the same cycle");
+        check(!ordinary.hasNext() && nativeList.iterator().next() == two, "no second native cycle was consumed");
     }
 
     private static void verifyAcceptanceCallback() {
@@ -130,6 +144,13 @@ public final class SingleCraftingProviderExecutionFixture {
     }
 
     private static final class CountedProvider extends Provider implements CountedPatternBatchTarget {
+        int busyCalls;
+
+        @Override public boolean isBusy() {
+            if (++busyCalls > 1) throw new AssertionError("provider admission was replayed");
+            return false;
+        }
+
         @Override public long aco$countedExecutionLimit(IPatternDetails pattern, Map<AEKey, BigInteger> inputs,
                 long offered) {
             throw new AssertionError("eligibility probed live headroom");

@@ -35,7 +35,6 @@ import com.syaru.ae2craftingoptimizer.batch.PatternTaskFingerprint;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.transaction.BatchTransactionCoordinator;
 import com.syaru.ae2craftingoptimizer.transaction.BatchTransactionRecord;
-import com.syaru.ae2craftingoptimizer.scheduler.PatternProviderRoutingCache;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,7 +68,8 @@ public final class TransactionalCraftingExecutorV2 {
             int maxPatterns,
             CraftingService craftingService,
             IEnergyService energyService,
-            Level level) {
+            Level level,
+            CraftingProviderAttempt initialAttempt) {
         if (!ACOConfig.enableTransactionalBatchingV2()
                 || logic == null
                 || maxPatterns < 1
@@ -108,7 +108,8 @@ public final class TransactionalCraftingExecutorV2 {
                     maxPatterns - acceptedTotal,
                     craftingService,
                     energyService,
-                    level);
+                    level,
+                    acceptedTotal == 0 ? initialAttempt : new CraftingProviderAttempt());
             if (result == NOT_HANDLED) {
                 recordInstantDispatch(instantDispatch, committed, acceptedTotal);
                 // 一件もV2所有へ移らなかった呼出だけ、AE2標準実行への委譲として数える。
@@ -146,7 +147,8 @@ public final class TransactionalCraftingExecutorV2 {
             int maxPatterns,
             CraftingService craftingService,
             IEnergyService energyService,
-            Level level) {
+            Level level,
+            CraftingProviderAttempt attempt) {
         if (logic == null) {
             return NOT_HANDLED;
         }
@@ -227,7 +229,8 @@ public final class TransactionalCraftingExecutorV2 {
                         details,
                         plan,
                         jobAccess.aco$getCraftingJobId(),
-                        level);
+                        level,
+                        attempt);
                 if (selection == null) {
                     continue;
                 }
@@ -480,6 +483,7 @@ public final class TransactionalCraftingExecutorV2 {
             return NOT_HANDLED;
         } catch (RuntimeException | LinkageError failure) {
             logFailure(logic.getClass(), failure);
+            if (attempt.hasLiveWork()) throw failure;
             return NOT_HANDLED;
         } finally {
             OptimizationMetrics.recordTransactionalV2TasksScanned(scannedTasks);
@@ -502,15 +506,17 @@ public final class TransactionalCraftingExecutorV2 {
             IPatternDetails details,
             ExactPlan plan,
             UUID craftingJobId,
-            Level level) {
-        for (ICraftingProvider provider : PatternProviderRoutingCache.candidates(service, details)) {
+            Level level,
+            CraftingProviderAttempt attempt) {
+        for (var candidate : attempt.route(service, details).candidates()) {
+            var provider = candidate.provider();
             // These are the only contracts that can supply a V2 destination.
             // Other providers keep their first live observation in the ordinary loop.
             if (!(provider instanceof ProviderOwnedPatternBatchTarget)
                     && !(provider instanceof PatternProviderTargetAccess)) {
                 continue;
             }
-            if (provider.isBusy()) {
+            if (candidate.isBusy()) {
                 continue;
             }
             if (provider instanceof ProviderOwnedPatternBatchTarget ownedTarget) {

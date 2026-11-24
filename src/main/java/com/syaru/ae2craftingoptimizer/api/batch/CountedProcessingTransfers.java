@@ -22,6 +22,8 @@ import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.Collections;
 import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 
 /** Synchronous counted transfer. The caller retains exact order and CPU job accounting. */
 public final class CountedProcessingTransfers {
@@ -51,9 +53,18 @@ public final class CountedProcessingTransfers {
     public static Result transfer(IPatternDetails pattern, BigInteger remaining, int logicalBudget,
             ICraftingInventory source, ICraftingInventory waiting,
             ICraftingProvider provider, IEnergyService energy, Level level) {
+        return transfer(pattern, remaining, logicalBudget, source, waiting, provider, energy, level,
+                () -> provider.isBusy(), null);
+    }
+
+    /** Internal CPU continuation for a declined counted offer with prepared single inputs. */
+    public static Result transfer(IPatternDetails pattern, BigInteger remaining, int logicalBudget,
+            ICraftingInventory source, ICraftingInventory waiting, ICraftingProvider provider,
+            IEnergyService energy, Level level, BooleanSupplier initialBusy,
+            BiConsumer<KeyCounter[], KeyCounter> prepareSingle) {
         if (!enabled() || pattern == null
                 || !(provider instanceof CountedPatternBatchTarget target)) return null;
-        if (logicalBudget <= 0 || remaining.signum() <= 0 || provider.isBusy()) return EMPTY;
+        if (logicalBudget <= 0 || remaining.signum() <= 0 || initialBusy.getAsBoolean()) return EMPTY;
         boolean supported = target.aco$supportsCountedPattern(pattern);
         boolean nativePreview = pattern.getClass() == AEProcessingPattern.class
                 && source.getClass() == ListCraftingInventory.class
@@ -67,6 +78,7 @@ public final class CountedProcessingTransfers {
         if (!supported) return null;
         Map<AEKey, BigInteger> required;
         KeyCounter[] perSlot;
+        var singleOutputs = new KeyCounter();
         if (exact != null) {
             offered = exact.limit();
             required = exact.required();
@@ -84,7 +96,7 @@ public final class CountedProcessingTransfers {
             }
             var containers = new KeyCounter();
             perSlot = CraftingCpuHelper.extractPatternInputs(pattern, new CountedInputPreview(source),
-                    level, new KeyCounter(), containers);
+                    level, singleOutputs, containers);
             if (perSlot == null) return EMPTY;
             if (!containers.isEmpty()) return null;
             required = new LinkedHashMap<>();
@@ -101,6 +113,7 @@ public final class CountedProcessingTransfers {
         for (var output : pattern.getOutputs()) {
             if (output == null || output.amount() <= 0) return null;
             produced.merge(output.what(), BigInteger.valueOf(output.amount()), BigInteger::add);
+            if (exact != null) singleOutputs.add(output.what(), output.amount());
         }
         if (produced.isEmpty()) return null;
         if (exact == null) {
@@ -117,18 +130,27 @@ public final class CountedProcessingTransfers {
         }
         var requiredView = Collections.unmodifiableMap(required);
         long targetLimit = target.aco$countedExecutionLimit(pattern, requiredView, offered);
-        if (targetLimit == -1) return null;
+        if (targetLimit == -1) {
+            if (prepareSingle != null) prepareSingle.accept(perSlot, singleOutputs);
+            return null;
+        }
         if (targetLimit < 0 || targetLimit > offered) throw new IllegalStateException("invalid counted target limit");
         offered = targetLimit;
         if (offered == 0) return EMPTY;
         var payload = scale(perSlot, offered);
         double power = CraftingCpuHelper.calculatePatternPower(payload);
-        if (!Double.isFinite(power) || power <= 0) return null;
+        if (!Double.isFinite(power) || power <= 0) {
+            if (prepareSingle != null) prepareSingle.accept(perSlot, singleOutputs);
+            return null;
+        }
         double availablePower = energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG);
         if (Double.isNaN(availablePower) || availablePower < 0) return EMPTY;
         if (availablePower < power - 0.01) {
             double perExecution = CraftingCpuHelper.calculatePatternPower(perSlot);
-            if (!Double.isFinite(perExecution) || perExecution <= 0) return null;
+            if (!Double.isFinite(perExecution) || perExecution <= 0) {
+                if (prepareSingle != null) prepareSingle.accept(perSlot, singleOutputs);
+                return null;
+            }
             long powered = (long) Math.floor(Math.max(0, availablePower) / perExecution);
             offered = Math.min(offered, powered);
             if (offered <= 0) return EMPTY;

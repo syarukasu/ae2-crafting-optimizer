@@ -1,14 +1,20 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.config.Actionable;
+import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
+import appeng.crafting.inv.ICraftingInventory;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.CraftingLogicTransactionAccess;
+import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.optimization.CountedCraftingDispatch;
+import com.syaru.ae2craftingoptimizer.optimization.CraftingProviderAttempt;
 import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecution;
 import com.syaru.ae2craftingoptimizer.optimization.TransactionalCraftingExecutorV2;
 import net.minecraft.nbt.CompoundTag;
@@ -28,6 +34,8 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
     @Shadow private ExecutingCraftingJob job;
     @Unique private boolean aco$countedTransferFaulted;
     @Unique private boolean aco$dispatching;
+    @Unique private CraftingProviderAttempt aco$nativeContinuation;
+    @Unique private CraftingProviderAttempt.Route aco$nativeRoute;
 
     @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$dispatchCrafting(int grant, CraftingService service, IEnergyService energy,
@@ -36,20 +44,26 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
             cir.setReturnValue(0);
             return;
         }
+        aco$nativeContinuation = null;
+        aco$nativeRoute = null;
         if (SingleCraftingProviderExecution.isOwnedByExactExecution(job)) {
             // The exact tick path owns this job and has its own receipt lifecycle.
             cir.setReturnValue(0);
             return;
         }
+        if (!ACOConfig.enableTransactionalBatchingV2() && !ACOConfig.enableCountedProcessingTransfers()) return;
         var access = this instanceof CraftingLogicTransactionAccess owner ? owner : null;
+        var attempt = new CraftingProviderAttempt();
         aco$dispatching = true;
         try {
-            int accepted = TransactionalCraftingExecutorV2.tryExecute(this, grant, service, energy, level);
+            int accepted = TransactionalCraftingExecutorV2.tryExecute(this, grant, service, energy, level, attempt);
             if (accepted == TransactionalCraftingExecutorV2.NOT_HANDLED) {
-                accepted = aco$tryCounted(grant, service, energy, level, access);
+                accepted = aco$tryCounted(grant, service, energy, level, access, attempt);
             }
             if (accepted != CountedCraftingDispatch.NOT_HANDLED) {
                 cir.setReturnValue(accepted);
+            } else if (attempt.hasLiveWork()) {
+                aco$nativeContinuation = attempt;
             }
         } finally {
             aco$dispatching = false;
@@ -58,9 +72,9 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
 
     @Unique
     private int aco$tryCounted(int grant, CraftingService service, IEnergyService energy,
-            Level level, CraftingLogicTransactionAccess access) {
+            Level level, CraftingLogicTransactionAccess access, CraftingProviderAttempt attempt) {
         try {
-            return CountedCraftingDispatch.execute(this, grant, service, energy, level);
+            return CountedCraftingDispatch.execute(this, grant, service, energy, level, attempt);
         } catch (RuntimeException | LinkageError failure) {
             aco$countedTransferFaulted = true;
             if (access != null) {
@@ -71,11 +85,81 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
     }
 
     @Redirect(method = "executeCrafting", at = @At(value = "INVOKE",
+            target = "Lappeng/crafting/execution/CraftingCpuHelper;extractPatternInputs("
+                    + "Lappeng/api/crafting/IPatternDetails;Lappeng/crafting/inv/ICraftingInventory;"
+                    + "Lnet/minecraft/world/level/Level;Lappeng/api/stacks/KeyCounter;"
+                    + "Lappeng/api/stacks/KeyCounter;)[Lappeng/api/stacks/KeyCounter;"), require = 2)
+    private KeyCounter[] aco$extractInputs(IPatternDetails pattern, ICraftingInventory source, Level level,
+            KeyCounter outputs, KeyCounter containers) {
+        var continuation = aco$nativeContinuation;
+        if (continuation == null) {
+            return CraftingCpuHelper.extractPatternInputs(pattern, source, level, outputs, containers);
+        }
+        aco$dispatching = true;
+        try {
+            var route = continuation.find(pattern);
+            if (route != null) {
+                if (route.isCountedBlocked()) return null;
+                if (route.hasPreparedInputs()) return route.extractPreparedInputs(source, outputs);
+            }
+            return CraftingCpuHelper.extractPatternInputs(pattern, source, level, outputs, containers);
+        } finally {
+            aco$dispatching = false;
+        }
+    }
+
+    @Redirect(method = "executeCrafting", at = @At(value = "INVOKE",
+            target = "Lappeng/me/service/CraftingService;getProviders("
+                    + "Lappeng/api/crafting/IPatternDetails;)Ljava/lang/Iterable;"), require = 1)
+    private Iterable<ICraftingProvider> aco$continueProviderRoute(CraftingService service, IPatternDetails pattern) {
+        aco$nativeRoute = aco$nativeContinuation == null ? null : aco$nativeContinuation.find(pattern);
+        return aco$nativeRoute == null ? service.getProviders(pattern) : aco$nativeRoute.nativeProviders();
+    }
+
+    @Redirect(method = "executeCrafting", at = @At(value = "INVOKE",
+            target = "Lappeng/api/networking/crafting/ICraftingProvider;isBusy()Z"), require = 1)
+    private boolean aco$continueProviderAdmission(ICraftingProvider provider) {
+        if (aco$nativeContinuation == null) return provider.isBusy();
+        aco$dispatching = true;
+        try {
+            return aco$nativeRoute == null ? provider.isBusy() : aco$nativeRoute.nativeBusy(provider);
+        } finally {
+            aco$dispatching = false;
+        }
+    }
+
+    @Redirect(method = "executeCrafting", at = @At(value = "INVOKE",
+            target = "Lappeng/api/networking/energy/IEnergyService;"
+                    + "extractAEPower(DLappeng/api/config/Actionable;Lappeng/api/config/PowerMultiplier;)D"), require = 2)
+    private double aco$extractPower(IEnergyService energy, double amount, Actionable mode, PowerMultiplier multiplier) {
+        if (aco$nativeContinuation == null) return energy.extractAEPower(amount, mode, multiplier);
+        aco$dispatching = true;
+        try {
+            return energy.extractAEPower(amount, mode, multiplier);
+        } finally {
+            aco$dispatching = false;
+        }
+    }
+
+    @Redirect(method = "executeCrafting", at = @At(value = "INVOKE",
             target = "Lappeng/api/networking/crafting/ICraftingProvider;"
                     + "pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),
             require = 0)
     private boolean aco$pushOrdinaryPattern(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
-        return SingleCraftingProviderExecution.push(provider, pattern, inputs);
+        if (aco$nativeContinuation == null) return SingleCraftingProviderExecution.push(provider, pattern, inputs);
+        aco$dispatching = true;
+        try {
+            return SingleCraftingProviderExecution.push(provider, pattern, inputs);
+        } finally {
+            aco$dispatching = false;
+        }
+    }
+
+    @Inject(method = "executeCrafting", at = @At("RETURN"), require = 1)
+    private void aco$clearNativeContinuation(int grant, CraftingService service, IEnergyService energy,
+            Level level, CallbackInfoReturnable<Integer> cir) {
+        aco$nativeContinuation = null;
+        aco$nativeRoute = null;
     }
 
     @Inject(method = "writeToNBT", at = @At("RETURN"), require = 1)
