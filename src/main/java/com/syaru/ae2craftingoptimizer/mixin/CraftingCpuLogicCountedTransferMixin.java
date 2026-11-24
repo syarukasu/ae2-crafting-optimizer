@@ -102,11 +102,7 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
             var route = continuation.find(pattern);
             if (route != null) {
                 if (route.isCountedBlocked()) return null;
-                if (route.hasPreparedInputs()) {
-                    var extracted = route.extractPreparedInputs(source, outputs);
-                    if (extracted != null) return extracted;
-                    // The source changed after preview. Let native select a currently usable alternative.
-                }
+                return route.extractNativeInputs(pattern, source, level, outputs, containers);
             }
             return CraftingCpuHelper.extractPatternInputs(pattern, source, level, outputs, containers);
         } finally {

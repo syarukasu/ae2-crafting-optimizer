@@ -38,7 +38,7 @@ public final class CountedCraftingDispatch {
             if (!(entry.getValue() instanceof CraftingTaskProgressAccess progress)) return NOT_HANDLED;
             BigInteger remaining = progress.aco$getExactTaskProgress();
             if (remaining.signum() <= 0) continue;
-            var continuation = attempt.route(service, entry.getKey());
+            var continuation = attempt.route(entry.getKey());
             continuation.useCurrentRoute(service.getProviders(entry.getKey()));
             var route = continuation.source();
             if (route == Collections.<ICraftingProvider>emptyList()) continue;
@@ -60,7 +60,7 @@ public final class CountedCraftingDispatch {
                 var candidate = providers.get(i);
                 var result = CountedProcessingTransfers.transfer(entry.getKey(), remaining, share,
                         access.aco$getCraftingInventory(), job.aco$getWaitingFor(),
-                        candidate.provider(), energy, level, candidate, continuation::rememberInputs);
+                        candidate.provider(), energy, level, candidate, continuation);
                 if (result == null) return accepted == 0 ? NOT_HANDLED : accepted;
                 if (result.executions() == 0) {
                     candidate.blockCounted();

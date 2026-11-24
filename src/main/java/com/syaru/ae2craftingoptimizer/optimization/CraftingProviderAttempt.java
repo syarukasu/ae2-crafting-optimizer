@@ -6,21 +6,21 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.inv.ICraftingInventory;
-import appeng.me.service.CraftingService;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.world.level.Level;
 
 /** Continues the provider cycle and its admission observations within one CPU wave. */
 public final class CraftingProviderAttempt {
     private IdentityHashMap<IPatternDetails, Route> routes;
     private boolean live;
 
-    public Route route(CraftingService service, IPatternDetails pattern) {
+    public Route route(IPatternDetails pattern) {
         if (routes == null) routes = new IdentityHashMap<>();
-        return routes.computeIfAbsent(pattern, key -> new Route(service.getProviders(key)));
+        return routes.computeIfAbsent(pattern, key -> new Route(null));
     }
 
     public Route find(IPatternDetails pattern) {
@@ -35,6 +35,10 @@ public final class CraftingProviderAttempt {
         if (routes != null) routes.values().forEach(Route::invalidateAdmissions);
     }
 
+    public void invalidateInputSelections() {
+        if (routes != null) routes.values().forEach(Route::invalidateInputSelection);
+    }
+
     public final class Route {
         private Iterable<ICraftingProvider> source;
         private final List<Candidate> visited = new ArrayList<>();
@@ -43,6 +47,8 @@ public final class CraftingProviderAttempt {
         private Candidate nativeCandidate;
         private KeyCounter[] preparedInputs;
         private KeyCounter preparedOutputs;
+        private KeyCounter preparedContainers;
+        private CraftingInputObservations inputObservations;
         private boolean countedBlocked;
 
         Route(Iterable<ICraftingProvider> source) {
@@ -55,9 +61,15 @@ public final class CraftingProviderAttempt {
 
         public void useCurrentRoute(Iterable<ICraftingProvider> current) {
             if (cursor == null && source != current) {
+                if (source != null) probes = null;
                 source = current;
-                probes = null;
             }
+        }
+
+        public CraftingInputObservations inputObservations(IPatternDetails pattern, Level level) {
+            if (inputObservations == null) inputObservations = new CraftingInputObservations(pattern, level);
+            live = true;
+            return inputObservations;
         }
 
         public Candidate probe(ICraftingProvider provider) {
@@ -129,12 +141,13 @@ public final class CraftingProviderAttempt {
         }
 
         public boolean isCountedBlocked() {
-            return countedBlocked;
+            return countedBlocked || (inputObservations != null && inputObservations.failed());
         }
 
-        public void rememberInputs(KeyCounter[] inputs, KeyCounter outputs) {
+        public void rememberInputs(KeyCounter[] inputs, KeyCounter outputs, KeyCounter containers) {
             preparedInputs = inputs;
             preparedOutputs = outputs;
+            preparedContainers = containers;
         }
 
         private void invalidateAdmissions() {
@@ -144,23 +157,48 @@ public final class CraftingProviderAttempt {
                 candidate.countedBlocked = false;
                 candidate.machineAdmission = null;
             }
-            preparedInputs = null;
-            preparedOutputs = null;
+            invalidateInputSelection();
             countedBlocked = false;
         }
 
-        public boolean hasPreparedInputs() {
-            return preparedInputs != null;
+        public void invalidateInputSelection() {
+            preparedInputs = null;
+            preparedOutputs = null;
+            preparedContainers = null;
+            inputObservations = null;
         }
 
-        public KeyCounter[] extractPreparedInputs(ICraftingInventory source, KeyCounter outputs) {
+        public KeyCounter[] extractNativeInputs(IPatternDetails pattern, ICraftingInventory inventory, Level level,
+                KeyCounter outputs, KeyCounter containers) {
+            if (preparedInputs != null) {
+                var extracted = extractPreparedInputs(inventory, outputs, containers);
+                inputObservations = null;
+                if (extracted != null) return extracted;
+                // The input stock changed. Start the native selection from current stock and rules.
+            }
+            var observations = inputObservations;
+            inputObservations = null;
+            return observations == null
+                    ? CraftingCpuHelper.extractPatternInputs(pattern, inventory, level, outputs, containers)
+                    : observations.extract(inventory, outputs, containers, true);
+        }
+
+        private KeyCounter[] extractPreparedInputs(ICraftingInventory source, KeyCounter outputs, KeyCounter containers) {
             var inputs = preparedInputs;
+            var expectedOutputs = preparedOutputs;
+            var expectedContainers = preparedContainers;
             preparedInputs = null;
+            preparedOutputs = null;
+            preparedContainers = null;
             var extracted = new KeyCounter[inputs.length];
             for (int i = 0; i < inputs.length; i++) {
                 extracted[i] = new KeyCounter();
                 for (var entry : inputs[i]) {
                     long wanted = entry.getLongValue();
+                    if (wanted == 0) {
+                        extracted[i].add(entry.getKey(), 0);
+                        continue;
+                    }
                     long actual = source.extract(entry.getKey(), wanted, Actionable.MODULATE);
                     if (actual < 0 || actual > wanted) {
                         throw new IllegalStateException("invalid native extraction");
@@ -172,7 +210,8 @@ public final class CraftingProviderAttempt {
                     }
                 }
             }
-            outputs.addAll(preparedOutputs);
+            outputs.addAll(expectedOutputs);
+            if (expectedContainers != null) containers.addAll(expectedContainers);
             return extracted;
         }
     }

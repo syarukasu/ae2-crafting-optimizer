@@ -28,6 +28,12 @@ public final class PatternProviderBatchEligibility {
             ICraftingProvider provider,
             IPatternDetails pattern,
             Level level) {
+        return inspectV2(provider, pattern, level, null);
+    }
+
+    @Nullable
+    static BatchTarget inspectV2(ICraftingProvider provider, IPatternDetails pattern, Level level,
+            CraftingInputObservations observations) {
         if (!ACOConfig.enableTransactionalBatchingV2()) {
             return null;
         }
@@ -35,7 +41,7 @@ public final class PatternProviderBatchEligibility {
                 || pattern == null
                 || level == null
                 || !(provider instanceof PatternProviderTargetAccess access)
-                || !isSafeProcessingPattern(pattern)) {
+                || !isSafeProcessingPattern(pattern, observations)) {
             return null;
         }
 
@@ -73,18 +79,21 @@ public final class PatternProviderBatchEligibility {
         return new BatchTarget(providerSide, targetSide, target, true);
     }
 
-    private static boolean isSafeProcessingPattern(IPatternDetails pattern) {
+    private static boolean isSafeProcessingPattern(IPatternDetails pattern, CraftingInputObservations observations) {
         if (!pattern.supportsPushInputsToExternalInventory()) {
             return false;
         }
         // 各入力が単一候補かつ返却物なしであることを証明する。
-        for (IPatternDetails.IInput input : pattern.getInputs()) {
-            if (input.getMultiplier() <= 0 || !hasOneConsumableInput(input)) {
+        var inputs = observations == null ? pattern.getInputs() : observations.inputs();
+        for (IPatternDetails.IInput input : inputs) {
+            long multiplier = observations == null ? input.getMultiplier() : observations.multiplier(input);
+            if (multiplier <= 0 || !hasOneConsumableInput(input, observations)) {
                 return false;
             }
         }
         // 宣言出力が正の数量だけで構成されることを証明する。
-        for (var output : pattern.getOutputs()) {
+        var outputs = observations == null ? pattern.getOutputs() : observations.outputs();
+        for (var output : outputs) {
             if (output.amount() <= 0) {
                 return false;
             }
@@ -92,14 +101,15 @@ public final class PatternProviderBatchEligibility {
         return true;
     }
 
-    private static boolean hasOneConsumableInput(IPatternDetails.IInput input) {
-        var possibleInputs = input.getPossibleInputs();
+    private static boolean hasOneConsumableInput(IPatternDetails.IInput input, CraftingInputObservations observations) {
+        var possibleInputs = observations == null ? input.getPossibleInputs() : observations.possibleInputs(input);
         if (possibleInputs.length != 1) {
             return false;
         }
         // 単一候補でも触媒・容器返却を含む入力はV2へ渡さない。
         for (var possibleInput : possibleInputs) {
-            if (possibleInput.amount() <= 0 || input.getRemainingKey(possibleInput.what()) != null) {
+            if (possibleInput.amount() <= 0 || (observations == null ? input.getRemainingKey(possibleInput.what())
+                    : observations.remainder(input, possibleInput.what())) != null) {
                 return false;
             }
         }

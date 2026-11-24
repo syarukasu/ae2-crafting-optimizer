@@ -22,10 +22,14 @@ public final class TransactionalExactPatternCache {
     private TransactionalExactPatternCache() {
     }
 
-    static Lookup lookup(IPatternDetails details) {
+    static boolean supports(IPatternDetails details) {
+        return details instanceof IMolecularAssemblerSupportedPattern
+                || (details != null && details.getClass() == AEProcessingPattern.class);
+    }
+
+    static Lookup lookup(IPatternDetails details, CraftingInputObservations observations) {
         long generation = ProviderPatternGenerationTracker.generation();
-        if (!(details instanceof IMolecularAssemblerSupportedPattern)
-                && (details == null || details.getClass() != AEProcessingPattern.class)) {
+        if (!supports(details)) {
             return Compilation.UNSUPPORTED.lookup(generation);
         }
         synchronized (CACHE) {
@@ -42,7 +46,7 @@ public final class TransactionalExactPatternCache {
             }
         }
 
-        Compilation compiled = compile(details);
+        Compilation compiled = compile(observations);
         synchronized (CACHE) {
             // compile中にProvider構成が変化したmetadataは公開せず、従来の直接読取へ戻す。
             if (generation != ProviderPatternGenerationTracker.generation()
@@ -63,9 +67,9 @@ public final class TransactionalExactPatternCache {
     }
 
     /** 世代が不安定なwaveで、metadataを共有せず現在のPatternを一度だけ直接読む。 */
-    static Lookup compileUncached(IPatternDetails details) {
+    static Lookup compileUncached(CraftingInputObservations observations) {
         long generation = ProviderPatternGenerationTracker.generation();
-        Compilation compiled = compile(details);
+        Compilation compiled = compile(observations);
         // 直接読取中にも世代が進んだ場合、そのwaveではV2が所有権を取らない。
         if (generation != ProviderPatternGenerationTracker.generation()) {
             OptimizationMetrics.recordTransactionalV2PatternMetadataUnstable();
@@ -81,30 +85,25 @@ public final class TransactionalExactPatternCache {
         }
     }
 
-    private static Compilation compile(IPatternDetails details) {
-        // Issue #227: known processing metadata is eligible; only an opt-in adapter can own work.
-        if (!(details instanceof IMolecularAssemblerSupportedPattern)
-                && (details == null || details.getClass() != AEProcessingPattern.class)) {
-            return Compilation.unsupported();
-        }
-
-        IPatternDetails.IInput[] sourceInputs = details.getInputs();
+    private static Compilation compile(CraftingInputObservations observations) {
+        IPatternDetails.IInput[] sourceInputs = observations.inputs();
         CompiledInput[] inputs = new CompiledInput[sourceInputs.length];
         // Pattern入力slotの順序を保持したまま、静的な候補と係数だけを一度コンパイルする。
         for (int index = 0; index < sourceInputs.length; index++) {
             IPatternDetails.IInput input = sourceInputs[index];
-            GenericStack[] possibleInputs = input.getPossibleInputs();
+            GenericStack[] possibleInputs = observations.possibleInputs(input);
+            long multiplier = observations.multiplier(input);
             // 非正係数または候補なしは従来経路と同じくV2対象外にする。
-            if (input.getMultiplier() <= 0L || possibleInputs.length == 0) {
+            if (multiplier <= 0L || possibleInputs.length == 0) {
                 return Compilation.unsupported();
             }
-            inputs[index] = compileInput(input, possibleInputs);
+            inputs[index] = compileInput(input, possibleInputs, multiplier);
         }
 
         KeyCounter outputs = new KeyCounter();
         try {
             // 複数出力と同一キーの重複を、従来のKeyCounter会計と同じ順序で集約する。
-            for (GenericStack output : details.getOutputs()) {
+            for (GenericStack output : observations.outputs()) {
                 // 非正出力はExact Batchとして証明できないため採用しない。
                 if (output.amount() <= 0L) {
                     return Compilation.unsupported();
@@ -119,7 +118,7 @@ public final class TransactionalExactPatternCache {
 
     private static CompiledInput compileInput(
             IPatternDetails.IInput input,
-            GenericStack[] possibleInputs) {
+            GenericStack[] possibleInputs, long multiplier) {
         Candidate[] candidates = new Candidate[possibleInputs.length];
         // AE2が返した候補順を変更せず、各候補の一実行量だけをchecked longで固定する。
         for (int index = 0; index < possibleInputs.length; index++) {
@@ -128,7 +127,7 @@ public final class TransactionalExactPatternCache {
             // 0は「静的に使用不能」を表す。isValidと在庫量は実行時に必ず再評価する。
             if (candidate != null && candidate.amount() > 0L) {
                 try {
-                    perExecution = Math.multiplyExact(candidate.amount(), input.getMultiplier());
+                    perExecution = Math.multiplyExact(candidate.amount(), multiplier);
                 } catch (ArithmeticException overflow) {
                     perExecution = 0L;
                 }
