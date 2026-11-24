@@ -217,15 +217,18 @@ public final class BigKeyCounterSidecars {
          * Merge a mount whose only available amounts are the facade counts.
          * The facade stays saturated while the accumulator keeps the precise sum.
          */
-        public void addFacade(KeyCounter contribution, KeyCounter target) {
-            boolean overflow = false;
+        public boolean addPositiveFacade(KeyCounter contribution, KeyCounter target) {
+            // The incomplete fallback projects overflowed keys before the positive entries.
+            // Select it before touching either destination so that its ordering is retained.
+            for (var entry : contribution) {
+                if (entry.getLongValue() < 0L) {
+                    return false;
+                }
+            }
             for (var entry : contribution) {
                 AEKey key = entry.getKey();
                 long incoming = entry.getLongValue();
-                if (incoming < 0L) {
-                    overflow = true;
-                    target.set(key, Long.MAX_VALUE);
-                } else if (incoming > 0L) {
+                if (incoming > 0L) {
                     amounts.merge(key, BigInteger.valueOf(incoming), BigInteger::add);
                     if (complete) {
                         exactKeys.add(key);
@@ -235,11 +238,7 @@ public final class BigKeyCounterSidecars {
                             ? Long.MAX_VALUE : current + incoming);
                 }
             }
-            if (overflow) {
-                // A missing key in an incomplete contribution cannot prove an exact sum.
-                exactKeys.removeIf(key -> contribution.get(key) <= 0L);
-                complete = false;
-            }
+            return true;
         }
 
         public Snapshot snapshot() {

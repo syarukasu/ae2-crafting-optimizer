@@ -70,8 +70,7 @@ public final class BigIntegerStorageSnapshotBridge {
                     captureExactContribution(storage, facadeContribution);
 
             if (exactContribution == null) {
-                if (accumulator != null) {
-                    accumulator.addFacade(facadeContribution, target);
+                if (accumulator != null && accumulator.addPositiveFacade(facadeContribution, target)) {
                     return;
                 }
                 exactContribution = BigKeyCounterSidecars.fromFacade(facadeContribution);
