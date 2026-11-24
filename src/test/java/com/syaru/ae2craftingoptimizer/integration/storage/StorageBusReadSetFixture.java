@@ -38,7 +38,15 @@ public final class StorageBusReadSetFixture {
         }
         check(applied.equals(changed), "delta equals full rebuild");
         check(!unchanged.stayedPublished(), "synchronous rebuild during a read");
-        check(!observe(first, second, first).followsUnchanged(unchanged), "changed mount");
+        var updatedMounts = observe(first, second, first);
+        check(!updatedMounts.followsUnchanged(unchanged), "changed mount");
+        var network = quantities("iron", 42L, "gold", 14L);
+        check(updatedMounts.collectChangesSince(unchanged, change -> {
+            network.merge(change.key(), change.after() - change.before(), Long::sum);
+            return true;
+        }), "contiguous network changes");
+        network.values().removeIf(amount -> amount == 0L);
+        check(network.equals(Map.of("iron", 46L, "copper", 6L)), "network sum includes both copies of the mount");
 
         var beforeFailure = observe(first, second, first);
         check(first.beginUpdate(), "exception scenario enters update");
@@ -59,7 +67,10 @@ public final class StorageBusReadSetFixture {
         var oneGeneration = observe(first);
         publish(first, changed, changed);
         publish(first, changed, changed);
-        check(!observe(first).followsUnchanged(oneGeneration), "skipped generation");
+        var gap = observe(first);
+        check(!gap.followsUnchanged(oneGeneration) && !gap.collectChangesSince(oneGeneration, change -> {
+            throw new AssertionError("incomplete changes reached the network sum");
+        }), "skipped generation");
         System.out.println("SB01 publication and mount comparison fixture passed");
     }
 

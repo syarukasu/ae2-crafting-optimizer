@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.access.NetworkStorageMountsAccess;
 import com.syaru.ae2craftingoptimizer.access.StorageRevisionAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusPublicationAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionTracker;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionState;
@@ -29,6 +30,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Unique private StorageBusReadSet<AEKey> aco$watcherBaseline;
     @Unique private StorageBusReadSet<AEKey> aco$collectedPublications;
+    @Unique private StorageBusNetworkTotals aco$networkTotals;
     @Unique private boolean aco$storageContentsChangedWhileRefreshing;
     @Unique private boolean aco$skipUnchangedWatcherScan;
     @Unique private boolean aco$refreshInProgress;
@@ -92,6 +94,9 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             success = true;
         } finally {
             aco$watcherBaseline = success && !aco$refreshInvalidated ? aco$collectedPublications : null;
+            if (!success) {
+                aco$networkTotals = null;
+            }
             aco$collectedPublications = null;
             aco$refreshInProgress = false;
             aco$storageContentsChangedWhileRefreshing = false;
@@ -106,10 +111,18 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         var previous = aco$watcherBaseline;
         aco$watcherBaseline = null;
         var before = aco$observeStorageBuses(network);
-        network.getAvailableStacks(cached);
+        boolean usedTotals = before != null && aco$networkTotals != null
+                && aco$networkTotals.write(before, cached);
+        if (!usedTotals) {
+            aco$networkTotals = null;
+            network.getAvailableStacks(cached);
+        }
         // A synchronous rebuild invokes external code during collection. Keep the normal watcher
         // scan in that case because the shared cached counter can be observed or changed reentrantly.
         if (!aco$refreshInvalidated && before != null && before.stayedPublished()) {
+            if (!usedTotals) {
+                aco$networkTotals = StorageBusNetworkTotals.capture(cached, before);
+            }
             aco$collectedPublications = before;
             aco$skipUnchangedWatcherScan = before.followsUnchanged(previous);
         }
@@ -118,6 +131,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique
     private StorageBusReadSet<AEKey> aco$observeStorageBuses(NetworkStorage network) {
         if (!aco$refreshInProgress || aco$refreshInvalidated || !ACOConfig.enableExactBigIntegerInventorySnapshots()
+                || network.getClass() != NetworkStorage.class
                 || !(network instanceof NetworkStorageMountsAccess mounts) || mounts.aco$areMountsInUse()) {
             return null;
         }
@@ -158,6 +172,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Inject(method = "invalidateCache", at = @At("HEAD"), require = 1)
     private void aco$invalidateWatcherBaseline(CallbackInfo ci) {
         aco$invalidatePublication();
+        aco$networkTotals = null;
     }
 
     @Unique

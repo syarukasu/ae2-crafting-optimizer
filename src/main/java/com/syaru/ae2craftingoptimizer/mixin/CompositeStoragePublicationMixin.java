@@ -5,6 +5,7 @@ import appeng.me.storage.CompositeStorage;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublication;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublicationAccess;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
@@ -12,7 +13,13 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = CompositeStorage.class, remap = false)
 public abstract class CompositeStoragePublicationMixin implements CompositeStoragePublicationAccess {
+    @Shadow private boolean forceCacheRebuild;
     @Unique private CompositeStoragePublicationAccess.Cache aco$cache;
+
+    @Override
+    public boolean aco$hasSynchronousRebuild() {
+        return forceCacheRebuild;
+    }
 
     @Override
     public CompositeStoragePublication<AEKey> aco$subscribeToStoragePublication() {

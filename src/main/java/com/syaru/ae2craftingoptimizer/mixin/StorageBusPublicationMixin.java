@@ -27,6 +27,7 @@ public abstract class StorageBusPublicationMixin implements StorageBusPublicatio
                 || !(delegate instanceof CompositeStoragePublicationAccess source)) {
             return null;
         }
-        return source.aco$subscribeToStoragePublication();
+        var publication = source.aco$subscribeToStoragePublication();
+        return source.aco$hasSynchronousRebuild() ? null : publication;
     }
 }
