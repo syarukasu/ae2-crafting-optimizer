@@ -87,6 +87,7 @@ public final class TransactionalExactPatternCache {
 
     private static Compilation compile(CraftingInputObservations observations) {
         IPatternDetails.IInput[] sourceInputs = observations.inputs();
+        if (observations.hasSharedInputs()) return Compilation.unsupported();
         CompiledInput[] inputs = new CompiledInput[sourceInputs.length];
         // Pattern入力slotの順序を保持したまま、静的な候補と係数だけを一度コンパイルする。
         for (int index = 0; index < sourceInputs.length; index++) {

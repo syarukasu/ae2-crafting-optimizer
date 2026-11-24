@@ -141,7 +141,7 @@ public final class CraftingProviderAttempt {
         }
 
         public boolean isCountedBlocked() {
-            return countedBlocked || (inputObservations != null && inputObservations.failed());
+            return countedBlocked;
         }
 
         public void rememberInputs(KeyCounter[] inputs, KeyCounter outputs, KeyCounter containers) {
