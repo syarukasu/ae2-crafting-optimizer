@@ -29,7 +29,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
         }
-        if (simpleName.equals("AdvancedAeCraftingCpuExecutionMixin") && !isSupportedAdvancedAe()) {
+        if (targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic")
+                && (simpleName.equals("AdvancedAeCraftingCpuExecutionMixin")
+                    || simpleName.equals("CraftingCpuLogicCountedTransferMixin"))
+                && !isSupportedAdvancedAe()) {
             return false;
         }
         // VM owns calculation; ordinary AE2 dispatch keeps its own waves and face rotation.
