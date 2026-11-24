@@ -173,7 +173,9 @@ public final class TransactionalCraftingExecutorV2 {
 
         int scannedTasks = 0;
         BlockPos claimedTarget = null;
-        boolean openingReceipt = false;
+        V2Selection pendingSelection = null;
+        PreparedPatternBatch pendingBatch = null;
+        BatchTransactionCoordinator.Handle openedTransaction = null;
         try {
             if (!(logic instanceof CraftingLogicTransactionAccess logicAccess)) {
                 throw new IllegalStateException(
@@ -297,14 +299,16 @@ public final class TransactionalCraftingExecutorV2 {
                 long preparedLimit = requested;
                 PreparedPatternBatch prepared = selection.adapter().prepare(
                         selection.context(), budget, transactionId);
+                pendingSelection = selection;
+                pendingBatch = prepared;
                 validatePreparedOffer(selection, transactionId, preparedLimit, prepared);
                 requested = prepared.offeredExecutions();
                 if (requested < 1L) {
                     safeRollbackPrepared(selection, prepared);
+                    pendingBatch = null;
                     continue;
                 }
                 if (!matchesPreparedBatch(prepared, plan, requested)) {
-                    safeRollbackPrepared(selection, prepared);
                     throw new IllegalStateException(
                             "V2 adapter prepared inputs or outputs that do not match the exact AE2 pattern plan");
                 }
@@ -317,18 +321,19 @@ public final class TransactionalCraftingExecutorV2 {
                                         requested));
                 if (!Double.isFinite(power) || power < 0.0D) {
                     safeRollbackPrepared(selection, prepared);
+                    pendingBatch = null;
                     continue;
                 }
                 BlockPos targetPos = selection.context().target().getBlockPos();
                 if (!TransactionalBatchTargetGuard.tryClaim(level, targetPos)) {
                     safeRollbackPrepared(selection, prepared);
+                    pendingBatch = null;
                     continue;
                 }
                 claimedTarget = targetPos;
                 var sourceData = Ae2BatchSourceReconciler.createSourceData(
                         logic, owner, details, power, remaining);
                 String patternFingerprint = NativePatternBatchSupport.fingerprint(selection.context());
-                openingReceipt = true;
                 BatchTransactionCoordinator.Handle transaction = BatchTransactionCoordinator.open(
                         serverLevel.getServer(),
                         selection.adapter().id(),
@@ -339,6 +344,7 @@ public final class TransactionalCraftingExecutorV2 {
                         patternFingerprint,
                         sourceData,
                         level.getGameTime());
+                openedTransaction = transaction;
                 if (transaction == null) {
                     safeRollbackPrepared(selection, prepared);
                     TransactionalBatchTargetGuard.release(level, targetPos);
@@ -489,10 +495,13 @@ public final class TransactionalCraftingExecutorV2 {
             return NOT_HANDLED;
         } catch (RuntimeException | LinkageError failure) {
             logFailure(logic.getClass(), failure);
-            if (openingReceipt) return 0;
+            if (openedTransaction != null) {
+                safeReconciliation(openedTransaction, level.getGameTime(), "V2 setup failed after opening the journal");
+                return 0;
+            }
+            if (pendingBatch != null) safeRollbackPrepared(pendingSelection, pendingBatch);
             if (claimedTarget != null) TransactionalBatchTargetGuard.release(level, claimedTarget);
-            // Before opening a receipt, adapter preparation is read-only by contract.
-            // Continue the existing wave in AE2 without attempting another batch admission.
+            // Nothing was extracted or delivered. Continue in AE2 without another batch probe.
             return attempt.hasLiveWork() ? CONTINUE_NATIVE : NOT_HANDLED;
         } finally {
             OptimizationMetrics.recordTransactionalV2TasksScanned(scannedTasks);

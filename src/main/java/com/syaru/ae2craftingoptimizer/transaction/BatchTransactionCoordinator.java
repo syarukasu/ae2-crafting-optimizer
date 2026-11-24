@@ -45,10 +45,11 @@ public final class BatchTransactionCoordinator {
                 sourceData,
                 prepared.adapterData(),
                 "");
+        Handle handle = new Handle(journal, record.id());
         if (!journal.putPrepared(record, ACOConfig.getBatchTransactionJournalMaximumEntries())) {
             return null;
         }
-        return new Handle(journal, record.id());
+        return handle;
     }
 
     public static BatchTransactionJournal journal(MinecraftServer server) {
