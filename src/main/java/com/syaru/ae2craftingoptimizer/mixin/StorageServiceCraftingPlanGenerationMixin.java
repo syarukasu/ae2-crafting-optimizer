@@ -125,14 +125,20 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         if (priorities.isEmpty()) {
             return null;
         }
-        var observed = new StorageBusReadSet<AEKey>();
+        StorageBusReadSet<AEKey> observed = null;
         for (var list : priorities.values()) {
             for (var storage : list) {
                 if (!(storage instanceof StorageBusPublicationAccess bus)) {
                     return null;
                 }
                 var source = bus.aco$unfilteredStoragePublication();
-                if (source == null || !observed.add(source)) {
+                if (source == null || source.latest() == null) {
+                    return null;
+                }
+                if (observed == null) {
+                    observed = new StorageBusReadSet<>();
+                }
+                if (!observed.add(source)) {
                     return null;
                 }
             }
