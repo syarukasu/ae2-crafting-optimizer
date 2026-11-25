@@ -4,7 +4,9 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.InputTemplate;
 import appeng.crafting.inv.ICraftingInventory;
+import appeng.crafting.inv.ListCraftingInventory;
 import com.google.common.collect.AbstractIterator;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -15,6 +17,11 @@ import net.minecraft.world.level.Level;
 public final class CraftingExecutionTemplates {
     private CraftingExecutionTemplates() {}
 
+    /** Present on the KeyCounter of the inspected AE2 version only. */
+    public interface NativeFuzzyEntries {
+        Iterator<Object2LongMap.Entry<AEKey>> aco$findFuzzyEntries(AEKey key);
+    }
+
     public static Iterable<InputTemplate> get(ICraftingInventory inventory, IPatternDetails.IInput input, Level level) {
         return get(inventory, input, level, null);
     }
@@ -22,19 +29,21 @@ public final class CraftingExecutionTemplates {
     public static Iterable<InputTemplate> get(ICraftingInventory inventory, IPatternDetails.IInput input, Level level,
             CraftingInputObservations.Extraction extraction) {
         var possible = extraction == null ? input.getPossibleInputs() : extraction.possibleInputs(input);
+        var nativeEntries = nativeEntries(inventory);
         if (possible.length == 1) {
             var definition = possible[0];
-            var candidates = inventory.findFuzzyTemplates(definition.what()).iterator();
+            var candidates = find(inventory, nativeEntries, definition.what());
             if (!candidates.hasNext()) return List.of();
-            AEKey firstKey = candidates.next();
+            AEKey firstKey = nextKey(candidates, nativeEntries != null);
             if (!candidates.hasNext()) {
                 return new SingleCandidate(input, level, firstKey, definition.amount(), extraction);
             }
-            return new Candidates(input, level, snapshot(firstKey, candidates), definition.amount(), extraction);
+            return new Candidates(input, level, snapshot(firstKey, candidates, nativeEntries != null),
+                    definition.amount(), extraction);
         }
         List<Group> groups = null;
         for (var definition : possible) {
-            var keys = snapshot(inventory.findFuzzyTemplates(definition.what()));
+            var keys = snapshot(find(inventory, nativeEntries, definition.what()), nativeEntries != null);
             if (keys.isEmpty()) continue;
             if (groups == null) groups = new ArrayList<>(1);
             groups.add(new Group(keys, definition.amount()));
@@ -42,20 +51,34 @@ public final class CraftingExecutionTemplates {
         return groups == null ? List.of() : new GroupedCandidates(input, level, groups, extraction);
     }
 
-    private static List<AEKey> snapshot(Iterable<AEKey> candidates) {
-        // Complete enumeration before isValid, even if no candidate is accepted later.
-        var iterator = candidates.iterator();
-        if (!iterator.hasNext()) return List.of();
-        AEKey first = iterator.next();
-        if (!iterator.hasNext()) return Collections.singletonList(first);
-        return snapshot(first, iterator);
+    private static NativeFuzzyEntries nativeEntries(ICraftingInventory inventory) {
+        if (inventory instanceof ListCraftingInventory list && list.getClass() == ListCraftingInventory.class
+                && (Object) list.list instanceof NativeFuzzyEntries nativeEntries) return nativeEntries;
+        return null;
     }
 
-    private static List<AEKey> snapshot(AEKey first, Iterator<AEKey> iterator) {
+    private static Iterator<?> find(ICraftingInventory inventory, NativeFuzzyEntries nativeEntries, AEKey key) {
+        return nativeEntries == null ? inventory.findFuzzyTemplates(key).iterator() : nativeEntries.aco$findFuzzyEntries(key);
+    }
+
+    private static AEKey nextKey(Iterator<?> candidates, boolean nativeEntries) {
+        Object next = candidates.next();
+        return nativeEntries ? (AEKey) ((Object2LongMap.Entry<?>) next).getKey() : (AEKey) next;
+    }
+
+    private static List<AEKey> snapshot(Iterator<?> iterator, boolean nativeEntries) {
+        // Complete enumeration before isValid, even if no candidate is accepted later.
+        if (!iterator.hasNext()) return List.of();
+        AEKey first = nextKey(iterator, nativeEntries);
+        if (!iterator.hasNext()) return Collections.singletonList(first);
+        return snapshot(first, iterator, nativeEntries);
+    }
+
+    private static List<AEKey> snapshot(AEKey first, Iterator<?> iterator, boolean nativeEntries) {
         var keys = new ArrayList<AEKey>();
         keys.add(first);
         do {
-            keys.add(iterator.next());
+            keys.add(nextKey(iterator, nativeEntries));
         } while (iterator.hasNext());
         return keys;
     }

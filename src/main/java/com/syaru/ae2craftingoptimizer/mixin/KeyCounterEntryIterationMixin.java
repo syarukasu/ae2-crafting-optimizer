@@ -1,7 +1,9 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.config.FuzzyMode;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
@@ -11,12 +13,18 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 @Mixin(value = KeyCounter.class, remap = false)
-public abstract class KeyCounterEntryIterationMixin implements KeyCounterEntryIterator.SmallCounterAccess {
+public abstract class KeyCounterEntryIterationMixin
+        implements KeyCounterEntryIterator.SmallCounterAccess, CraftingExecutionTemplates.NativeFuzzyEntries {
     // AE2's package-private VariantCounter implements Iterable<Entry<AEKey>>.
     @Shadow @Final private Reference2ObjectMap<Object, ? extends Iterable<Object2LongMap.Entry<AEKey>>> lists;
 
     @Override
     public Iterator<Object2LongMap.Entry<AEKey>> aco$iterateSmallEntryGroups() {
         return KeyCounterEntryIterator.trySmallGroups(lists);
+    }
+
+    @Override
+    public Iterator<Object2LongMap.Entry<AEKey>> aco$findFuzzyEntries(AEKey key) {
+        return ((KeyCounter) (Object) this).findFuzzy(key, FuzzyMode.IGNORE_ALL).iterator();
     }
 }
