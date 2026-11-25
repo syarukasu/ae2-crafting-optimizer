@@ -20,7 +20,6 @@ import com.syaru.ae2craftingoptimizer.optimization.TransactionalCraftingExecutor
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -28,10 +27,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Shared native CPU entry. Each CPU keeps its own scheduling, grants and accounting. */
-@Pseudo
-@Mixin(value = CraftingCpuLogic.class, targets = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic",
-        remap = false, priority = 900)
+/** AE2's native CPU entry, including the transaction and continuation hooks. */
+@Mixin(value = CraftingCpuLogic.class, remap = false, priority = 900)
 public abstract class CraftingCpuLogicCountedTransferMixin {
     @Unique private boolean aco$countedTransferFaulted;
     @Unique private boolean aco$dispatching;
@@ -53,8 +50,6 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
             cir.setReturnValue(0);
             return;
         }
-        // AdvancedAE's ordinary loop uses the same callback boundaries. Only AE2 currently
-        // provides the existing batch transaction and receipt contract.
         if (!(this instanceof CraftingLogicTransactionAccess access)) return;
         if (!ACOConfig.enableTransactionalBatchingV2() && !ACOConfig.enableCountedProcessingTransfers()) return;
         var attempt = new CraftingProviderAttempt();

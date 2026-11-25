@@ -46,8 +46,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && isSupportedAdvancedAe() && isPinnedAe2() && !isUelmLoadedDuringBootstrap();
         }
         if (targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic")
-                && (simpleName.equals("AdvancedAeCraftingCpuExecutionMixin")
-                    || simpleName.equals("CraftingCpuLogicCountedTransferMixin"))
+                && simpleName.equals("AdvancedAeCraftingCpuExecutionMixin")
                 && !isSupportedAdvancedAe()) {
             return false;
         }
