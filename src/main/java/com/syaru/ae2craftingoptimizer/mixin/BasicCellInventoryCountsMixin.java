@@ -291,7 +291,7 @@ public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicat
                 && map.getClass() == Object2LongOpenHashMap.class && map.defaultReturnValue() == 0
                 && ((Object) this).getClass() == BasicCellInventory.class
                 && cellType != null && cellType.getClass() == BasicStorageCell.class
-                && ACOConfig.enableExactBigIntegerInventorySnapshots();
+                && ACOConfig.isLoaded() && ACOConfig.enableExactBigIntegerInventorySnapshots();
     }
 
     @Unique
