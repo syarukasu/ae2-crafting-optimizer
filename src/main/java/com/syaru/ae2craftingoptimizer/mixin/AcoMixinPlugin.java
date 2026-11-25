@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.integration.Ae2UelmCompatibility;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Set;
 import net.minecraftforge.fml.loading.FMLLoader;
@@ -50,6 +51,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 && !isSupportedAdvancedAe()) {
             return false;
         }
+        if (simpleName.equals("CraftingCpuLogicCountedTransferMixin") && hasMachinesCraftingHandoff()) {
+            // This addon owns both extraction calls. Partial continuation would replay callbacks.
+            return false;
+        }
         // VM owns calculation; ordinary AE2 dispatch keeps its own waves and face rotation.
         if (NATIVE_VM_EXCLUDED.contains(simpleName)
                 && FMLLoader.getLoadingModList().getModFileById("ae2vm_aco") != null) {
@@ -87,6 +92,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
 
     private static boolean isPinnedAe2() {
         return hasPinnedModVersion("ae2", "15.4.10");
+    }
+
+    private static boolean hasMachinesCraftingHandoff() {
+        var loading = FMLLoader.getLoadingModList();
+        var machines = loading == null ? null : loading.getModFileById("ae2machines");
+        return machines != null && Files.isRegularFile(machines.getFile().findResource(
+                "com/syaru/ae2machines/mixin/CraftingCpuHandoffMixin.class"));
     }
 
     private static boolean hasPinnedModVersion(String modId, String version) {

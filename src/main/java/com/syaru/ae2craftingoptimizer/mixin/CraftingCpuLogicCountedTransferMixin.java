@@ -11,26 +11,22 @@ import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.inv.ICraftingInventory;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.CraftingLogicTransactionAccess;
-import com.syaru.ae2craftingoptimizer.access.NativeCraftingExecutionOwner;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.optimization.CountedCraftingDispatch;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingProviderAttempt;
 import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecution;
 import com.syaru.ae2craftingoptimizer.optimization.TransactionalCraftingExecutorV2;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** AE2's native CPU entry, including the transaction and continuation hooks. */
 @Mixin(value = CraftingCpuLogic.class, remap = false, priority = 900)
 public abstract class CraftingCpuLogicCountedTransferMixin {
-    @Unique private boolean aco$countedTransferFaulted;
     @Unique private boolean aco$dispatching;
     @Unique private CraftingProviderAttempt aco$nativeContinuation;
     @Unique private CraftingProviderAttempt.Route aco$nativeRoute;
@@ -38,19 +34,17 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
     @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$dispatchCrafting(int grant, CraftingService service, IEnergyService energy,
             Level level, CallbackInfoReturnable<Integer> cir) {
-        if (aco$countedTransferFaulted || aco$dispatching) {
+        if (aco$dispatching) {
             cir.setReturnValue(0);
             return;
         }
         aco$nativeContinuation = null;
         aco$nativeRoute = null;
-        if (this instanceof NativeCraftingExecutionOwner owner
-                && SingleCraftingProviderExecution.isOwnedByExactExecution(owner.aco$getExecutingJob())) {
-            // The exact tick path owns this job and has its own receipt lifecycle.
+        if (!(this instanceof CraftingLogicTransactionAccess access)) return;
+        if (access.aco$isOrdinaryCraftingBlocked()) {
             cir.setReturnValue(0);
             return;
         }
-        if (!(this instanceof CraftingLogicTransactionAccess access)) return;
         if (!ACOConfig.enableTransactionalBatchingV2() && !ACOConfig.enableCountedProcessingTransfers()) return;
         var attempt = new CraftingProviderAttempt();
         aco$dispatching = true;
@@ -75,7 +69,7 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
         try {
             return CountedCraftingDispatch.execute(this, grant, service, energy, level, attempt);
         } catch (RuntimeException | LinkageError failure) {
-            aco$countedTransferFaulted = true;
+            access.aco$flagCountedTransferFault();
             access.aco$getCraftingOwner().aco$markCraftingOwnerDirty();
             throw failure;
         }
@@ -163,23 +157,5 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
             Level level, CallbackInfoReturnable<Integer> cir) {
         aco$nativeContinuation = null;
         aco$nativeRoute = null;
-    }
-
-    @Inject(method = "writeToNBT", at = @At("RETURN"), require = 1)
-    private void aco$saveCountedFault(CompoundTag tag, CallbackInfo ci) {
-        if (!(this instanceof CraftingLogicTransactionAccess)) return;
-        if (aco$countedTransferFaulted) tag.putBoolean("acoCountedTransferFaulted", true);
-        else tag.remove("acoCountedTransferFaulted");
-    }
-
-    @Inject(method = "readFromNBT", at = @At("RETURN"), require = 1)
-    private void aco$loadCountedFault(CompoundTag tag, CallbackInfo ci) {
-        if (!(this instanceof CraftingLogicTransactionAccess)) return;
-        aco$countedTransferFaulted = tag.getBoolean("acoCountedTransferFaulted");
-    }
-
-    @Inject(method = "finishJob", at = @At("HEAD"), require = 1)
-    private void aco$clearCountedFault(boolean successful, CallbackInfo ci) {
-        aco$countedTransferFaulted = false;
     }
 }
