@@ -526,6 +526,10 @@ public final class ACOConfig {
     public static boolean profilerEnabled() { return PROFILER_ENABLED.get(); }
     public static boolean profilerDetailedEnabled() { return profilerEnabled() && PROFILER_DETAILED_ENABLED.get(); }
 
+    public static boolean isLoaded() {
+        return SPEC.isLoaded();
+    }
+
     public static boolean enableNativeExecutionQueries() {
         return SPEC.isLoaded()
                 && OptimizationFeatureGate.allows(OptimizationFeature.NATIVE_EXECUTION_QUERIES, true);

@@ -27,11 +27,12 @@ public abstract class ExternalFluidStorageSimulationMixin extends ExternalStorag
                     + "Lnet/minecraftforge/fluids/capability/IFluidHandler$FluidAction;)"
                     + "Lnet/minecraftforge/fluids/FluidStack;"),
             cancellable = true, locals = LocalCapture.CAPTURE_FAILSOFT, require = 0, allow = 1)
-    private void aco$appendSingleVanillaFluid(KeyCounter out, CallbackInfo ci, int slot, FluidStack stack) {
-        if (!ACOConfig.enableExactBigIntegerInventorySnapshots() || !extractableOnly || slot != 0
+    private void aco$appendSingleGtFluid(KeyCounter out, CallbackInfo ci, int slot, FluidStack stack) {
+        if (!extractableOnly || slot != 0
                 || stack == null || stack.getClass() != FluidStack.class
                 || !handler.getClass().getName()
-                        .equals("com.gregtechceu.gtceu.api.machine.trait.NotifiableFluidTank")) {
+                        .equals("com.gregtechceu.gtceu.api.machine.trait.NotifiableFluidTank")
+                || !ACOConfig.isLoaded() || !ACOConfig.enableExactBigIntegerInventorySnapshots()) {
             return;
         }
         if (!GTCEuFluidStorageAccess.isExtractableSingleTank(handler, stack) || stack.isEmpty()
