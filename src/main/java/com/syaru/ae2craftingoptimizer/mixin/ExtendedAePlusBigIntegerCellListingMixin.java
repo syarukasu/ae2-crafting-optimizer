@@ -1,6 +1,10 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.storage.ExtendedAePlusStockIterator;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import it.unimi.dsi.fastutil.objects.ObjectSet;
@@ -17,12 +21,16 @@ public abstract class ExtendedAePlusBigIntegerCellListingMixin {
             target = "Lit/unimi/dsi/fastutil/objects/ObjectSet;iterator()Lit/unimi/dsi/fastutil/objects/ObjectIterator;"),
             require = 0, allow = 1)
     private ObjectIterator<Object2ObjectMap.Entry<AEKey, BigInteger>> aco$iterateStoredAmounts(
-            ObjectSet<Object2ObjectMap.Entry<AEKey, BigInteger>> entries) {
+            ObjectSet<Object2ObjectMap.Entry<AEKey, BigInteger>> entries, KeyCounter target) {
         // The inspected listing consumes both fields before advancing. This map's fast iterator
         // follows the same order and reuses one entry while the original method writes its facade.
         if (entries.getClass().getName().equals("it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap$MapEntrySet")
                 && entries instanceof Object2ObjectMap.FastEntrySet<AEKey, BigInteger> fastEntries) {
-            return fastEntries.fastIterator();
+            var rows = fastEntries.fastIterator();
+            if (ACOConfig.enableCountedProcessingTransfers() && (Object) target instanceof NativeStockCounterAccess access) {
+                return new ExtendedAePlusStockIterator(rows, access);
+            }
+            return rows;
         }
         return entries.iterator();
     }

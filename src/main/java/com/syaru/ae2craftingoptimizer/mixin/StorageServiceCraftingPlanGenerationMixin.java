@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.me.service.StorageService;
@@ -11,8 +13,10 @@ import com.syaru.ae2craftingoptimizer.integration.storage.BasicCellPublicationAc
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusPublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageWatcherHistory;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionTracker;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionState;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -36,10 +40,15 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique private boolean aco$skipUnchangedWatcherScan;
     @Unique private boolean aco$refreshInProgress;
     @Unique private boolean aco$refreshInvalidated;
+    @Unique private StorageWatcherHistory aco$watcherHistory;
+    @Unique private StorageWatcherHistory aco$capturingWatcherHistory;
+    @Unique private boolean aco$watcherHistoryUnavailable;
 
     @Shadow
     @Final
     private NetworkStorage storage;
+
+    @Shadow @Final private KeyCounter cachedAvailableStacks;
 
     @Shadow
     private void updateCachedStacks() {
@@ -76,6 +85,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             // The outer comparison no longer proves the state copied after watcher callbacks.
             aco$invalidatePublication();
             aco$networkTotals = null;
+            aco$watcherHistory = null;
+            aco$capturingWatcherHistory = null;
             boolean outerRevisionAdvanced = aco$storageContentsChangedWhileRefreshing;
             aco$storageContentsChangedWhileRefreshing = false;
             try {
@@ -98,7 +109,9 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             aco$watcherBaseline = success && !aco$refreshInvalidated ? aco$collectedPublications : null;
             if (!success) {
                 aco$networkTotals = null;
+                aco$watcherHistory = null;
             }
+            aco$capturingWatcherHistory = null;
             aco$collectedPublications = null;
             aco$refreshInProgress = false;
             aco$storageContentsChangedWhileRefreshing = false;
@@ -171,6 +184,49 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     private void aco$skipUnchangedWatcherScan(CallbackInfo ci) {
         if (aco$skipUnchangedWatcherScan && !aco$refreshInvalidated) {
             ci.cancel();
+            return;
+        }
+        if (aco$refreshInProgress && !aco$refreshInvalidated && aco$watcherHistory != null
+                && ACOConfig.enableExactBigIntegerInventorySnapshots()) {
+            if (aco$watcherHistory.matches(cachedAvailableStacks)) {
+                // Equal quantities and identical keys in the same order leave AE2's private map unchanged.
+                ci.cancel();
+                return;
+            }
+            // Equal-but-recreated keys or a differing traversal would make repeated capture wasteful.
+            aco$watcherHistoryUnavailable = true;
+        }
+        aco$watcherHistory = null;
+    }
+
+    @Inject(method = "updateCachedStacks", at = @At(value = "INVOKE",
+            target = "Lit/unimi/dsi/fastutil/objects/Object2LongMap;clear()V"), require = 1)
+    private void aco$beginWatcherHistory(CallbackInfo ci) {
+        if (aco$refreshInProgress && !aco$refreshInvalidated && !aco$watcherHistoryUnavailable
+                && ACOConfig.enableExactBigIntegerInventorySnapshots()) {
+            aco$capturingWatcherHistory = new StorageWatcherHistory();
+        }
+    }
+
+    @Redirect(method = "updateCachedStacks", at = @At(value = "INVOKE",
+            target = "Lit/unimi/dsi/fastutil/objects/Object2LongMap;put(Ljava/lang/Object;J)J"), require = 1)
+    private long aco$writeWatcherHistory(Object2LongMap<AEKey> knownAmounts, Object key, long amount) {
+        long previous = knownAmounts.put((AEKey) key, amount);
+        if (aco$capturingWatcherHistory != null) {
+            if (amount > 0 && (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class)) {
+                aco$capturingWatcherHistory.record((AEKey) key, amount);
+            } else {
+                aco$capturingWatcherHistory = null;
+                aco$watcherHistoryUnavailable = true;
+            }
+        }
+        return previous;
+    }
+
+    @Inject(method = "updateCachedStacks", at = @At("RETURN"), require = 1)
+    private void aco$finishWatcherHistory(CallbackInfo ci) {
+        if (aco$capturingWatcherHistory != null && !aco$refreshInvalidated) {
+            aco$watcherHistory = aco$capturingWatcherHistory;
         }
     }
 
@@ -190,6 +246,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Inject(method = "postWatcherUpdate", at = @At("HEAD"), require = 1)
     private void aco$rememberObservedStorageChange(AEKey what, long newAmount, CallbackInfo ci) {
+        aco$watcherHistoryUnavailable = false;
         // Watchers can modify the shared available-stacks counter before vanilla copies it.
         aco$invalidatePublication();
         // 同じrefresh内の二件目以降は、一つ目で進めたrevisionを共有する。
