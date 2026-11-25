@@ -24,8 +24,13 @@ public final class PatternTargetQueryScope implements AutoCloseable {
     private PatternTargetQueryScope(KeyCounter[] inputs, Set<AEKey> patternInputs, boolean shareable) {
         previous = ACTIVE.get();
         nativeKeysOnly = shareable;
-        for (var slot : inputs) for (var entry : slot)
-            if (entry.getLongValue() > 0) addRequired(entry.getKey());
+        for (var slot : inputs) {
+            var entries = KeyCounterEntryIterator.forCrafting(slot);
+            while (entries.hasNext()) {
+                var entry = entries.next();
+                if (entry.getLongValue() > 0) addRequired(entry.getKey());
+            }
+        }
         // Blocking checks may examine inputs advertised by other patterns on this provider.
         for (var key : patternInputs) addRequired(key);
         ACTIVE.set(this);

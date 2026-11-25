@@ -47,8 +47,13 @@ public final class GTCountedInputPush {
                 && pattern.getClass() == AEProcessingPattern.class) {
             // #245: sparse native reconstruction forwards one recipe, not the counted payload.
             // GT's original sink merges by key; sparse slot order is irrelevant here.
-            for (var slot : inputs)
-                for (var entry : slot) sink.pushInput(entry.getKey(), entry.getLongValue());
+            for (var slot : inputs) {
+                var entries = KeyCounterEntryIterator.forCrafting(slot);
+                while (entries.hasNext()) {
+                    var entry = entries.next();
+                    sink.pushInput(entry.getKey(), entry.getLongValue());
+                }
+            }
         } else {
             pattern.pushInputsToExternalInventory(inputs, sink);
         }

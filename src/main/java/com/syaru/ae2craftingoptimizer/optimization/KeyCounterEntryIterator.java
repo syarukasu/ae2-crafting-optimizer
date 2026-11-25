@@ -1,12 +1,33 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 
 /** Flat traversal of AE2's live primary groups, in their original order. */
 public final class KeyCounterEntryIterator implements Iterator<Object2LongMap.Entry<AEKey>> {
+    public interface SmallCounterAccess {
+        Iterator<Object2LongMap.Entry<AEKey>> aco$iterateSmallEntryGroups();
+    }
+
+    public static Iterator<Object2LongMap.Entry<AEKey>> forCrafting(KeyCounter counter) {
+        if (ACOConfig.enableKeyCounterEntryIteration() && (Object) counter instanceof SmallCounterAccess access) {
+            var entries = access.aco$iterateSmallEntryGroups();
+            if (entries != null) return entries;
+        }
+        return counter.iterator();
+    }
+
+    public static KeyCounterEntryIterator trySmallGroups(
+            Reference2ObjectMap<Object, ? extends Iterable<Object2LongMap.Entry<AEKey>>> groups) {
+        // Larger counters retain AE2's native iterator, even when used by a crafting addon.
+        return groups.size() <= 8 ? new KeyCounterEntryIterator(groups.values().iterator()) : null;
+    }
+
     private Iterator<? extends Iterable<Object2LongMap.Entry<AEKey>>> groups;
     private Iterator<Object2LongMap.Entry<AEKey>> entries;
     private Iterator<Object2LongMap.Entry<AEKey>> lastReturnedFrom;

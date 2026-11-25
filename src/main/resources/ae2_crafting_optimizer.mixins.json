@@ -8,6 +8,7 @@
     "CraftingPatternExecutionRemainderMixin",
     "CraftingCpuHelperExecutionMixin",
     "KeyCounterEntryIterationMixin",
+    "CraftingCpuHelperEntryIterationMixin",
     "IOBusFilterTypeMetadataMixin",
     "NativeBusFilterTypesMixin",
     "StackTransferContextFilterTypesMixin",
