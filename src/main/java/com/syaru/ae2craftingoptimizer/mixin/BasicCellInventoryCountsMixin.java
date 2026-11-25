@@ -44,7 +44,7 @@ public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicat
     @Unique private int aco$writesInProgress;
     @Unique private boolean aco$hasNegativeCellAmount;
     @Unique private Object2LongMap<AEKey> aco$sourceLoadedMap;
-    @Unique private BasicCellPublication<AEKey> aco$sourcePublication;
+    @Unique private volatile BasicCellPublication<AEKey> aco$sourcePublication;
 
     @Unique private Object2LongMap<AEKey> aco$verifiedMap;
     @Unique private int aco$verifiedSize;
@@ -307,24 +307,35 @@ public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicat
             return null;
         }
         int size = map.size();
-        if (aco$sourcePublication == null || !aco$sourcePublication.belongsTo(map)) {
+        var publication = aco$sourcePublication;
+        if (publication == null || !publication.belongsTo(map)) {
             aco$invalidateCellPublication();
-            aco$sourcePublication = new BasicCellPublication<>(map, size);
+            publication = new BasicCellPublication<>(map, size);
+            aco$sourcePublication = publication;
         }
-        return aco$sourcePublication.publish(size);
+        // A foreign writer may have denied the cell just before the owner installed the new source.
+        if (aco$mapUntrusted) {
+            aco$invalidateCellPublication();
+            return null;
+        }
+        return publication.publish(size);
     }
 
     @Unique
     private BasicCellPublication<AEKey> aco$beginPublishedWrite(Object2LongMap<AEKey> map) {
         var publication = aco$sourcePublication;
         if (publication == null) return null;
-        if (aco$writesInProgress != 1 || map != aco$sourceLoadedMap
-                || !publication.belongsTo(map) || !aco$supportsCounts(map)) {
-            aco$invalidateCellPublication();
-            return null;
+        try {
+            if (aco$cellWriter == Thread.currentThread() && !aco$mapUntrusted && aco$writesInProgress == 1
+                    && map == aco$sourceLoadedMap && publication.belongsTo(map) && aco$supportsCounts(map)) {
+                publication.beginWrite();
+                return publication;
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // The optional publication cannot prevent the native map write.
         }
-        publication.beginWrite();
-        return publication;
+        aco$invalidateCellPublication();
+        return null;
     }
 
     @Unique
@@ -350,8 +361,10 @@ public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicat
 
     @Unique
     private void aco$invalidateCellPublication() {
-        if (aco$sourcePublication != null) {
-            aco$sourcePublication.invalidate();
+        var publication = aco$sourcePublication;
+        if (publication == null) return;
+        publication.invalidate();
+        if (aco$cellWriter == Thread.currentThread()) {
             aco$sourcePublication = null;
         }
     }

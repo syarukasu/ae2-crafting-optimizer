@@ -62,9 +62,6 @@ public final class BasicCellPublication<K> {
     }
 
     public void invalidate() {
-        beginWrite();
-        publication.finishUpdate(false);
-        pending = false;
-        dirty = null;
+        publication.revoke();
     }
 }

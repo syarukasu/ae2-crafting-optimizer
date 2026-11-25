@@ -11,9 +11,16 @@ public final class CompositeStoragePublication<K> {
     private long previousGeneration;
     private List<Change<K>> pending;
     private Delta<K> latest;
+    private volatile boolean revoked;
 
     public Delta<K> latest() {
-        return latest;
+        var observed = latest;
+        return revoked ? null : observed;
+    }
+
+    // A foreign cell writer can revoke a retained source without editing the owner's update state.
+    void revoke() {
+        revoked = true;
     }
 
     public boolean beginUpdate() {
