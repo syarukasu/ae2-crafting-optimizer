@@ -4,6 +4,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.me.storage.ExternalStorageFacade;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.gtceu.GTCEuFluidStorageAccess;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
@@ -12,6 +13,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -29,12 +31,8 @@ public abstract class ExternalFluidStorageSimulationMixin extends ExternalStorag
             cancellable = true, locals = LocalCapture.CAPTURE_FAILSOFT, require = 0)
     private void aco$appendSingleVanillaFluid(KeyCounter out, CallbackInfo ci, int slot, FluidStack stack) {
         if (!ACOConfig.enableExactBigIntegerInventorySnapshots() || !extractableOnly || slot != 0
-                || handler.getClass() != FluidTank.class || stack.getClass() != FluidStack.class) {
-            return;
-        }
-        var tank = (FluidTank) handler;
-        if (tank.getTanks() != 1 || tank.getFluid() != stack
-                || stack.isEmpty() || stack.getAmount() <= 0 || stack.getTag() != null) {
+                || stack.getClass() != FluidStack.class || !aco$isExtractableSingleTank(stack) || stack.isEmpty()
+                || stack.getAmount() <= 0 || stack.getTag() != null) {
             return;
         }
         var fluid = stack.getFluid();
@@ -42,10 +40,19 @@ public abstract class ExternalFluidStorageSimulationMixin extends ExternalStorag
         var registry = ForgeRegistries.FLUIDS;
         var holder = registry.getDelegate(fluid).orElse(null);
         if (registry.getKey(fluid) == null || holder == null || !holder.isBound() || holder.value() != fluid) return;
-
-        // The fixed tank's simulated drain can only create a nonempty copy here.
+        // The audited single-tank simulations only create nonempty copies here.
         // The scan publishes the original stack's key and amount, with no simulated result to expose.
         out.add(AEFluidKey.of(stack), stack.getAmount());
         ci.cancel();
+    }
+
+    @Unique
+    private boolean aco$isExtractableSingleTank(FluidStack stack) {
+        if (handler.getClass() == FluidTank.class) {
+            var tank = (FluidTank) handler;
+            return tank.getTanks() == 1 && tank.getFluid() == stack;
+        }
+        return handler.getClass().getName().equals("com.gregtechceu.gtceu.api.machine.trait.NotifiableFluidTank")
+                && GTCEuFluidStorageAccess.isExtractableSingleTank(handler, stack);
     }
 }
