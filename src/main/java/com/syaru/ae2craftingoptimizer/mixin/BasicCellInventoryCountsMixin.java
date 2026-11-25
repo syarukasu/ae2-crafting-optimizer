@@ -119,7 +119,12 @@ public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicat
             long oldAmount = map.put((AEKey) key, amount);
             aco$verifiedMap = null;
             aco$writtenMap = null;
-            aco$recordPublishedWrite(publication, map, epoch, (AEKey) key, oldAmount, amount);
+            if (amount == 0) {
+                // AE2's listing can include a stored zero, even if the numeric delta is empty.
+                aco$invalidateCellPublication();
+            } else {
+                aco$recordPublishedWrite(publication, map, epoch, (AEKey) key, oldAmount, amount);
+            }
             if (total >= 0 && aco$writeEpoch == epoch) {
                 int size = map.size();
                 if (size == oldSize || size == oldSize + 1) {
