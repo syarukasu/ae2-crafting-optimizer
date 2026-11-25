@@ -14,8 +14,7 @@ public abstract class StackTransferContextFilterTypesMixin {
             target = "Lappeng/util/prioritylist/IPartitionList;getItems()Ljava/lang/Iterable;"), require = 0)
     private Iterable<AEKey> aco$useNativeTypeRepresentatives(IPartitionList filter) {
         if (filter instanceof BusFilterTypeMetadata metadata && ACOConfig.enableNativeExecutionQueries()) {
-            var representatives = metadata.aco$filterTypeRepresentatives();
-            if (representatives != null) return representatives;
+            return metadata.aco$filterItems();
         }
         return filter.getItems();
     }
