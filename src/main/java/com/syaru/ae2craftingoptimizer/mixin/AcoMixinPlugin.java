@@ -38,7 +38,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             if (!isPinnedAe2() || isUelmLoadedDuringBootstrap()) {
                 return false;
             }
-            return !simpleName.equals("ExternalFluidStorageSimulationMixin") || isPinnedForge();
+            return !simpleName.equals("ExternalFluidStorageSimulationMixin")
+                    || (isPinnedForge() && hasPinnedModVersion("gtceu", "7.5.3"));
         }
         if (simpleName.equals("AdvancedAeDirectionalTargetCacheMixin")) {
             return targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache")
@@ -86,11 +87,15 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean isPinnedAe2() {
+        return hasPinnedModVersion("ae2", "15.4.10");
+    }
+
+    private static boolean hasPinnedModVersion(String modId, String version) {
         try {
             var loading = FMLLoader.getLoadingModList();
-            var modFile = loading == null ? null : loading.getModFileById("ae2");
+            var modFile = loading == null ? null : loading.getModFileById(modId);
             return modFile != null && modFile.getMods().stream()
-                    .anyMatch(mod -> "ae2".equals(mod.getModId()) && "15.4.10".equals(mod.getVersion().toString()));
+                    .anyMatch(mod -> modId.equals(mod.getModId()) && version.equals(mod.getVersion().toString()));
         } catch (RuntimeException | LinkageError ignored) {
             return false;
         }
