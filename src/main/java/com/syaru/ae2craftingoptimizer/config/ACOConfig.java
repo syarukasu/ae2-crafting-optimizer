@@ -504,6 +504,8 @@ public final class ACOConfig {
         SPEC = builder.build();
     }
 
+    private static volatile boolean keyCounterEntryIterationEnabled;
+
     private ACOConfig() {
     }
 
@@ -512,14 +514,22 @@ public final class ACOConfig {
                 ModConfig.Type.COMMON,
                 SPEC,
                 "ae2_crafting_optimizer-common.toml");
-        FMLJavaModLoadingContext.get().getModEventBus().addListener(ACOConfig::onProfilerConfig);
+        FMLJavaModLoadingContext.get().getModEventBus().addListener(ACOConfig::onConfig);
     }
 
-    private static void onProfilerConfig(ModConfigEvent event) {
-        if (event.getConfig().getSpec() == SPEC
-                && (event instanceof ModConfigEvent.Loading || event instanceof ModConfigEvent.Reloading)) {
+    private static void onConfig(ModConfigEvent event) {
+        if (event.getConfig().getSpec() != SPEC) return;
+        if (event instanceof ModConfigEvent.Loading || event instanceof ModConfigEvent.Reloading) {
+            keyCounterEntryIterationEnabled = enableNativeExecutionQueries();
             ProfilerBridge.configure();
+        } else if (event instanceof ModConfigEvent.Unloading) {
+            keyCounterEntryIterationEnabled = false;
         }
+    }
+
+    public static boolean enableKeyCounterEntryIteration() {
+        // This gate runs for every counter traversal, including empty counters.
+        return keyCounterEntryIterationEnabled;
     }
 
     // Issue #221: observation switches do not change planner/execution feature gates.

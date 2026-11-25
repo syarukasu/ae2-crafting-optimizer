@@ -14,6 +14,7 @@ public final class MixinFeatureCatalog {
     private static final Map<String, OptimizationFeature> FEATURES = Map.ofEntries(
             entry("CraftingPatternExecutionRemainderMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("CraftingCpuHelperExecutionMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("KeyCounterEntryIterationMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("IOBusFilterTypeMetadataMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("NativeBusFilterTypesMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("StackTransferContextFilterTypesMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
