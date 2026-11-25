@@ -88,6 +88,7 @@ public final class MixinFeatureCatalog {
             entry("ExtendedAePlusBigIntegerCellInventoryAccessor", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ExtendedAePlusBigIntegerCellConsistencyMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ExtendedAePlusBigIntegerCellListingMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
+            entry("NativeKeyCounterStockMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("NativeVariantCounterStockMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ExtendedAePlusInfinityDataStorageConsistencyMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("CraftAmountScreenLongAmountMixin", OptimizationFeature.LONG_ROOT_AMOUNTS),

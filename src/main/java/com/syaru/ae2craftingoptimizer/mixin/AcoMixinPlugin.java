@@ -40,7 +40,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 && !hasPinnedModVersion("extendedae_plus", "1.5.5")) {
             return false;
         }
-        if (simpleName.equals("NativeVariantCounterStockMixin")) {
+        if (simpleName.equals("NativeKeyCounterStockMixin") || simpleName.equals("NativeVariantCounterStockMixin")) {
             return isPinnedAe2() && hasPinnedModVersion("extendedae_plus", "1.5.5") && !isUelmLoadedDuringBootstrap();
         }
         if (PINNED_AE2_MIXINS.contains(simpleName)) {
