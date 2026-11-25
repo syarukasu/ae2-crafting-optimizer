@@ -45,6 +45,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique private StorageWatcherHistory aco$capturingWatcherHistory;
     @Unique private boolean aco$watcherHistoryUnavailable;
     @Unique private boolean aco$watcherHistoryInvalidated;
+    @Unique private int aco$watcherNotifications;
 
     @Shadow
     @Final
@@ -100,6 +101,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         aco$refreshInProgress = true;
         aco$refreshInvalidated = false;
         aco$watcherHistoryInvalidated = false;
+        aco$watcherNotifications = 0;
         aco$storageContentsChangedWhileRefreshing = false;
         aco$skipUnchangedWatcherScan = false;
         aco$collectedPublications = null;
@@ -198,7 +200,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Override
     public boolean aco$updateWatcherAmounts(KeyCounter current, Object2LongMap<AEKey> previous) {
         if (aco$refreshInProgress && !aco$watcherHistoryInvalidated && aco$watcherHistory != null
-                && ACOConfig.enableExactBigIntegerInventorySnapshots()) {
+                && ACOConfig.enableExactBigIntegerInventorySnapshots()
+                && aco$watcherNotificationsAreSparse(previous.size())) {
             if (aco$watcherHistory.updateAmounts(current, previous)) return true;
             // Recreated identities on otherwise unchanged stock should not cause a new capture every tick.
             aco$watcherHistoryUnavailable = !aco$storageContentsChangedWhileRefreshing;
@@ -210,9 +213,16 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Override
     public void aco$beginWatcherHistory(int previousSize) {
         if (aco$refreshInProgress && !aco$watcherHistoryInvalidated && !aco$watcherHistoryUnavailable
-                && ACOConfig.enableExactBigIntegerInventorySnapshots()) {
+                && ACOConfig.enableExactBigIntegerInventorySnapshots()
+                && aco$watcherNotificationsAreSparse(previousSize)) {
             aco$capturingWatcherHistory = new StorageWatcherHistory(previousSize);
         }
+    }
+
+    @Unique
+    private boolean aco$watcherNotificationsAreSparse(int previousSize) {
+        // Reusing native notifications avoids a separate pass on the common dense-change fallback.
+        return aco$watcherNotifications <= Math.max(8, previousSize >>> 3);
     }
 
     @Override
@@ -257,6 +267,9 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         aco$watcherHistoryUnavailable = false;
         // Watchers can modify the shared available-stacks counter before vanilla copies it.
         aco$invalidatePublication();
+        if (aco$refreshInProgress && aco$watcherNotifications < Integer.MAX_VALUE) {
+            aco$watcherNotifications++;
+        }
         // 同じrefresh内の二件目以降は、一つ目で進めたrevisionを共有する。
         if (aco$storageContentsChangedWhileRefreshing && aco$refreshInProgress) {
             return;
