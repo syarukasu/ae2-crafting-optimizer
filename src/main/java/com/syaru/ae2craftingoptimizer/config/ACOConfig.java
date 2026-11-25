@@ -528,7 +528,7 @@ public final class ACOConfig {
     }
 
     public static boolean enableKeyCounterEntryIteration() {
-        // This gate runs for every counter traversal, including empty counters.
+        // Crafting's power, refund and dispatch loops can check this for every slot.
         return keyCounterEntryIterationEnabled;
     }
 
