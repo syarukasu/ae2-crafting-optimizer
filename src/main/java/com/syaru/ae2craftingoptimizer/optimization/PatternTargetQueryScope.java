@@ -94,6 +94,12 @@ public final class PatternTargetQueryScope implements AutoCloseable {
             ExternalStorageStrategy candidate) {
         var scope = ACTIVE.get();
         if (scope == null || scope.owner != cache || scope.firstType == null) return true;
+        if (candidate != null && scope.additionalTypes == null && strategies.getClass() == IdentityHashMap.class) {
+            // AE2 builds this map by identity. A strategy may be shared by several types, so compare
+            // the live values for the required types and keep the surrounding wrapper loop intact.
+            return strategies.get(scope.firstType) == candidate
+                    || (scope.secondType != null && strategies.get(scope.secondType) == candidate);
+        }
         for (var entry : strategies.entrySet())
             if (entry.getValue() == candidate && scope.isRequired(entry.getKey())) return true;
         return false;
