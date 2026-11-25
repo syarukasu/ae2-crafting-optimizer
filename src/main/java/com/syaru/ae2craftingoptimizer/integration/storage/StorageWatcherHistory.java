@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
@@ -49,12 +50,18 @@ public final class StorageWatcherHistory {
         if (previous.getClass() != Object2LongOpenHashMap.class || previous.size() != size) return false;
         int index = 0;
         int changes = 0;
+        int maxChanges = Math.max(8, size >>> 3);
         for (var entry : current) {
-            if (index == size || entry.getKey() != keys[index]) return false;
+            var key = entry.getKey();
+            if (index == size || key != keys[index]) return false;
+            // A tagged fluid's native map equality is content-based and its exposed tag can change.
+            if (key instanceof AEFluidKey fluid && fluid.hasTag()) return false;
             long amount = entry.getLongValue();
             if (amount <= 0) return false;
             if (amount != amounts[index]) {
-                if (previous.getLong(keys[index]) != amounts[index]) return false;
+                // A dense replacement is cheaper as the original clear and copy.
+                if (changes == maxChanges) return false;
+                if (previous.getLong(key) != amounts[index]) return false;
                 if (changedIndices == null) {
                     changedIndices = new int[16];
                     changedAmounts = new long[16];
