@@ -65,6 +65,7 @@ public final class CountedProcessingTransfers {
         if (logicalBudget <= 0 || remaining.signum() <= 0
                 || (admission == null ? provider.isBusy() : admission.isBusy())) return EMPTY;
         boolean supported = target.aco$supportsCountedPattern(pattern);
+        if (!supported && target.aco$extractsUnsupportedInputsNatively()) return null;
         boolean nativePreview = pattern.getClass() == AEProcessingPattern.class
                 && source.getClass() == ListCraftingInventory.class
                 && (!(source instanceof ExactCraftingInventoryAccess access) || !access.aco$hasExactCounts());

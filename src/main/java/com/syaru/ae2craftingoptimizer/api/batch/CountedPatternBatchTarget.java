@@ -10,6 +10,9 @@ public interface CountedPatternBatchTarget {
     /** False only when this route cannot batch the pattern, regardless of current headroom. */
     default boolean aco$supportsCountedPattern(IPatternDetails pattern) { return true; }
 
+    /** The caller owns input extraction for unsupported patterns. */
+    default boolean aco$extractsUnsupportedInputsNatively() { return false; }
+
     /** Read live headroom without mutation. Return -1 when the contract cannot be certified. */
     long aco$countedExecutionLimit(IPatternDetails pattern, Map<AEKey, BigInteger> inputs, long offered);
 }
