@@ -36,6 +36,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
         }
+        if (simpleName.equals("ExtendedAePlusBigIntegerCellListingMixin")
+                && !hasPinnedModVersion("extendedae_plus", "1.5.5")) {
+            return false;
+        }
         if (PINNED_AE2_MIXINS.contains(simpleName)) {
             if (!isPinnedAe2() || isUelmLoadedDuringBootstrap()) {
                 return false;

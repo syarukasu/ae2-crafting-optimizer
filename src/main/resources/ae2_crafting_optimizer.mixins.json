@@ -80,6 +80,7 @@
     "TaskProgressTransactionAccessMixin",
     "ExtendedAePlusBigIntegerCellInventoryAccessor",
     "ExtendedAePlusBigIntegerCellConsistencyMixin",
+    "ExtendedAePlusBigIntegerCellListingMixin",
     "ExtendedAePlusInfinityDataStorageConsistencyMixin"
   ],
   "client": [

@@ -87,6 +87,7 @@ public final class MixinFeatureCatalog {
             entry("TaskProgressTransactionAccessMixin", OptimizationFeature.TRANSACTIONAL_BATCHING),
             entry("ExtendedAePlusBigIntegerCellInventoryAccessor", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ExtendedAePlusBigIntegerCellConsistencyMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
+            entry("ExtendedAePlusBigIntegerCellListingMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ExtendedAePlusInfinityDataStorageConsistencyMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("CraftAmountScreenLongAmountMixin", OptimizationFeature.LONG_ROOT_AMOUNTS),
             entry("NumberEntryWidgetExactCraftAmountMixin", OptimizationFeature.LONG_ROOT_AMOUNTS),
