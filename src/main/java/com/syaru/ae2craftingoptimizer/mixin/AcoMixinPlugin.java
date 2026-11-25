@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Set;
 import net.minecraftforge.fml.loading.FMLLoader;
+import org.apache.logging.log4j.LogManager;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -53,6 +54,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("CraftingCpuLogicCountedTransferMixin") && hasMachinesCraftingHandoff()) {
             // This addon owns both extraction calls. Partial continuation would replay callbacks.
+            LogManager.getLogger("ACO").info("AE2 Machines owns the standard CPU handoff; ACO counted transfer is inactive.");
             return false;
         }
         // VM owns calculation; ordinary AE2 dispatch keeps its own waves and face rotation.

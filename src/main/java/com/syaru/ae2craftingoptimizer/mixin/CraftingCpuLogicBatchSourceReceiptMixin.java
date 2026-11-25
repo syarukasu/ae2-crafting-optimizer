@@ -17,6 +17,7 @@ import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecuti
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.fml.ModList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
@@ -44,7 +45,7 @@ public abstract class CraftingCpuLogicBatchSourceReceiptMixin
     @Unique
     private boolean aco$countedTransferFaulted;
 
-    @Inject(method = "writeToNBT", at = @At("RETURN"))
+    @Inject(method = "writeToNBT", at = @At("RETURN"), require = 1)
     private void aco$saveBatchSourceReceipts(CompoundTag tag, CallbackInfo ci) {
         if (!aco$batchSourceReceipts.isEmpty()) {
             tag.put("acoBatchSourceReceipts", aco$batchSourceReceipts.save());
@@ -53,7 +54,7 @@ public abstract class CraftingCpuLogicBatchSourceReceiptMixin
         else tag.remove("acoCountedTransferFaulted");
     }
 
-    @Inject(method = "readFromNBT", at = @At("RETURN"))
+    @Inject(method = "readFromNBT", at = @At("RETURN"), require = 1)
     private void aco$loadBatchSourceReceipts(CompoundTag tag, CallbackInfo ci) {
         aco$batchSourceReceipts.load(tag.getCompound("acoBatchSourceReceipts"));
         aco$countedTransferFaulted = tag.getBoolean("acoCountedTransferFaulted");
@@ -62,7 +63,11 @@ public abstract class CraftingCpuLogicBatchSourceReceiptMixin
     @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$guardOrdinaryCrafting(int grant, CraftingService service, IEnergyService energy,
             Level level, CallbackInfoReturnable<Integer> cir) {
-        if (aco$isOrdinaryCraftingBlocked()) cir.setReturnValue(0);
+        if (aco$isOrdinaryCraftingBlocked()
+                || (ModList.get().isLoaded("ae2machines")
+                        && (!aco$isBatchSourceReceiptLedgerHealthy() || aco$hasAnyUnresolvedBatchSourceReceipt()))) {
+            cir.setReturnValue(0);
+        }
     }
 
     @Inject(method = "finishJob", at = @At("HEAD"), require = 1)
