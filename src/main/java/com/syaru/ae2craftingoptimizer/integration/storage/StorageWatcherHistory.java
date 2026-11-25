@@ -15,6 +15,7 @@ public final class StorageWatcherHistory {
     private int[] changedIndices;
     private long[] changedAmounts;
     private int size;
+    private boolean amountUpdatesSupported = true;
 
     public StorageWatcherHistory(int previousSize) {
         this.previousSize = previousSize;
@@ -33,7 +34,13 @@ public final class StorageWatcherHistory {
         }
         keys[size] = key;
         amounts[size++] = amount;
+        // A tagged fluid's equality depends on contents of its publicly exposed tag.
+        if (key instanceof AEFluidKey fluid && fluid.hasTag()) amountUpdatesSupported = false;
         return true;
+    }
+
+    public boolean supportsAmountUpdates() {
+        return amountUpdatesSupported;
     }
 
     public boolean matches(KeyCounter current) {
@@ -47,15 +54,14 @@ public final class StorageWatcherHistory {
     }
 
     public boolean updateAmounts(KeyCounter current, Object2LongMap<AEKey> previous) {
-        if (previous.getClass() != Object2LongOpenHashMap.class || previous.size() != size) return false;
+        if (!amountUpdatesSupported || previous.getClass() != Object2LongOpenHashMap.class
+                || previous.size() != size) return false;
         int index = 0;
         int changes = 0;
         int maxChanges = Math.max(8, size >>> 3);
         for (var entry : current) {
             var key = entry.getKey();
             if (index == size || key != keys[index]) return false;
-            // A tagged fluid's native map equality is content-based and its exposed tag can change.
-            if (key instanceof AEFluidKey fluid && fluid.hasTag()) return false;
             long amount = entry.getLongValue();
             if (amount <= 0) return false;
             if (amount != amounts[index]) {

@@ -46,6 +46,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique private boolean aco$watcherHistoryUnavailable;
     @Unique private boolean aco$watcherHistoryInvalidated;
     @Unique private int aco$watcherNotifications;
+    @Unique private static final int WATCHER_HISTORY_RETRY_REFRESHES = 20;
+    @Unique private int aco$watcherHistoryCaptureBackoff;
 
     @Shadow
     @Final
@@ -102,6 +104,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         aco$refreshInvalidated = false;
         aco$watcherHistoryInvalidated = false;
         aco$watcherNotifications = 0;
+        if (aco$watcherHistoryCaptureBackoff > 0) aco$watcherHistoryCaptureBackoff--;
         aco$storageContentsChangedWhileRefreshing = false;
         aco$skipUnchangedWatcherScan = false;
         aco$collectedPublications = null;
@@ -205,6 +208,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             if (aco$watcherHistory.updateAmounts(current, previous)) return true;
             // Recreated identities on otherwise unchanged stock should not cause a new capture every tick.
             aco$watcherHistoryUnavailable = !aco$storageContentsChangedWhileRefreshing;
+            aco$watcherHistoryCaptureBackoff = WATCHER_HISTORY_RETRY_REFRESHES;
         }
         aco$watcherHistory = null;
         return false;
@@ -214,6 +218,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     public void aco$beginWatcherHistory(int previousSize) {
         if (aco$refreshInProgress && !aco$watcherHistoryInvalidated && !aco$watcherHistoryUnavailable
                 && ACOConfig.enableExactBigIntegerInventorySnapshots()
+                && (aco$watcherHistoryCaptureBackoff == 0 || !aco$storageContentsChangedWhileRefreshing)
                 && aco$watcherNotificationsAreSparse(previousSize)) {
             aco$capturingWatcherHistory = new StorageWatcherHistory(previousSize);
         }
@@ -231,6 +236,12 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             if (amount > 0 && (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class)) {
                 if (!aco$capturingWatcherHistory.record(key, amount)) {
                     aco$capturingWatcherHistory = null;
+                } else if (aco$storageContentsChangedWhileRefreshing
+                        && !aco$capturingWatcherHistory.supportsAmountUpdates()) {
+                    // Keep the unchanged fast path eligible, but don't rebuild an unusable delta history
+                    // every time a tagged-fluid network reports new quantities.
+                    aco$capturingWatcherHistory = null;
+                    aco$watcherHistoryCaptureBackoff = WATCHER_HISTORY_RETRY_REFRESHES;
                 }
             } else {
                 aco$capturingWatcherHistory = null;
