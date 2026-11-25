@@ -17,6 +17,7 @@ import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageWatcherHistory;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionTracker;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionState;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -43,6 +44,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique private StorageWatcherHistory aco$watcherHistory;
     @Unique private StorageWatcherHistory aco$capturingWatcherHistory;
     @Unique private boolean aco$watcherHistoryUnavailable;
+    @Unique private boolean aco$watcherHistoryInvalidated;
 
     @Shadow
     @Final
@@ -85,6 +87,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             aco$networkTotals = null;
             aco$watcherHistory = null;
             aco$capturingWatcherHistory = null;
+            aco$watcherHistoryInvalidated = true;
             boolean outerRevisionAdvanced = aco$storageContentsChangedWhileRefreshing;
             aco$storageContentsChangedWhileRefreshing = false;
             try {
@@ -96,6 +99,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         }
         aco$refreshInProgress = true;
         aco$refreshInvalidated = false;
+        aco$watcherHistoryInvalidated = false;
         aco$storageContentsChangedWhileRefreshing = false;
         aco$skipUnchangedWatcherScan = false;
         aco$collectedPublications = null;
@@ -187,24 +191,27 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Override
     public boolean aco$matchesWatcherHistory(KeyCounter current) {
-        if (aco$refreshInProgress && !aco$refreshInvalidated && aco$watcherHistory != null
+        return aco$refreshInProgress && !aco$refreshInvalidated && aco$watcherHistory != null
+                && ACOConfig.enableExactBigIntegerInventorySnapshots() && aco$watcherHistory.matches(current);
+    }
+
+    @Override
+    public boolean aco$updateWatcherAmounts(KeyCounter current, Object2LongMap<AEKey> previous) {
+        if (aco$refreshInProgress && !aco$watcherHistoryInvalidated && aco$watcherHistory != null
                 && ACOConfig.enableExactBigIntegerInventorySnapshots()) {
-            if (aco$watcherHistory.matches(current)) {
-                // Equal quantities and identical keys in the same order leave AE2's private map unchanged.
-                return true;
-            }
-            // Equal-but-recreated keys or a differing traversal would make repeated capture wasteful.
-            aco$watcherHistoryUnavailable = true;
+            if (aco$watcherHistory.updateAmounts(current, previous)) return true;
+            // Recreated identities on otherwise unchanged stock should not cause a new capture every tick.
+            aco$watcherHistoryUnavailable = !aco$storageContentsChangedWhileRefreshing;
         }
         aco$watcherHistory = null;
         return false;
     }
 
     @Override
-    public void aco$beginWatcherHistory() {
-        if (aco$refreshInProgress && !aco$refreshInvalidated && !aco$watcherHistoryUnavailable
+    public void aco$beginWatcherHistory(int previousSize) {
+        if (aco$refreshInProgress && !aco$watcherHistoryInvalidated && !aco$watcherHistoryUnavailable
                 && ACOConfig.enableExactBigIntegerInventorySnapshots()) {
-            aco$capturingWatcherHistory = new StorageWatcherHistory();
+            aco$capturingWatcherHistory = new StorageWatcherHistory(previousSize);
         }
     }
 
@@ -212,7 +219,9 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     public void aco$recordWatcherAmount(AEKey key, long amount) {
         if (aco$capturingWatcherHistory != null) {
             if (amount > 0 && (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class)) {
-                aco$capturingWatcherHistory.record(key, amount);
+                if (!aco$capturingWatcherHistory.record(key, amount)) {
+                    aco$capturingWatcherHistory = null;
+                }
             } else {
                 aco$capturingWatcherHistory = null;
                 aco$watcherHistoryUnavailable = true;
@@ -222,7 +231,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Override
     public void aco$finishWatcherHistory() {
-        if (aco$capturingWatcherHistory != null && !aco$refreshInvalidated) {
+        if (aco$capturingWatcherHistory != null && !aco$watcherHistoryInvalidated) {
             aco$watcherHistory = aco$capturingWatcherHistory;
         }
     }
@@ -231,6 +240,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     private void aco$invalidateWatcherBaseline(CallbackInfo ci) {
         aco$invalidatePublication();
         aco$networkTotals = null;
+        aco$watcherHistory = null;
+        aco$watcherHistoryInvalidated = true;
     }
 
     @Unique
