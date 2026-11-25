@@ -28,10 +28,11 @@ public abstract class ExternalFluidStorageSimulationMixin extends ExternalStorag
                     + "drain(Lnet/minecraftforge/fluids/FluidStack;"
                     + "Lnet/minecraftforge/fluids/capability/IFluidHandler$FluidAction;)"
                     + "Lnet/minecraftforge/fluids/FluidStack;"),
-            cancellable = true, locals = LocalCapture.CAPTURE_FAILSOFT, require = 0)
+            cancellable = true, locals = LocalCapture.CAPTURE_FAILSOFT, require = 0, allow = 1)
     private void aco$appendSingleVanillaFluid(KeyCounter out, CallbackInfo ci, int slot, FluidStack stack) {
         if (!ACOConfig.enableExactBigIntegerInventorySnapshots() || !extractableOnly || slot != 0
-                || stack.getClass() != FluidStack.class || !aco$isExtractableSingleTank(stack) || stack.isEmpty()
+                || stack == null || stack.getClass() != FluidStack.class
+                || !aco$isExtractableSingleTank(stack) || stack.isEmpty()
                 || stack.getAmount() <= 0 || stack.getTag() != null) {
             return;
         }

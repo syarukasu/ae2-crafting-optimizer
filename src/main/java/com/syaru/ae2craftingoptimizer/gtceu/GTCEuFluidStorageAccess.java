@@ -19,6 +19,7 @@ public final class GTCEuFluidStorageAccess {
         var server = ServerLifecycleHooks.getCurrentServer();
         if (server == null || !server.isSameThread()) return false;
         var source = (NotifiableFluidTank) handler;
+        if (source.getTanks() != 1) return false;
         var storages = source.getStorages();
         if (storages.length != 1) return false;
         var tank = storages[0];
