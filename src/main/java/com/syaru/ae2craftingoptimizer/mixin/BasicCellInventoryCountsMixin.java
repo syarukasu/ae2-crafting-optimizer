@@ -7,6 +7,9 @@ import appeng.api.storage.cells.IBasicCellItem;
 import appeng.items.storage.BasicStorageCell;
 import appeng.me.cells.BasicCellInventory;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.storage.BasicCellPublication;
+import com.syaru.ae2craftingoptimizer.integration.storage.BasicCellPublicationAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublication;
 import it.unimi.dsi.fastutil.longs.LongCollection;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongIterators;
@@ -25,7 +28,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Incremental counts for the audited AE2 basic-cell writers. */
 @Mixin(value = BasicCellInventory.class, remap = false)
-public abstract class BasicCellInventoryCountsMixin {
+public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicationAccess {
     @Shadow @Final private IBasicCellItem cellType;
     @Shadow private Object2LongMap<AEKey> storedAmounts;
     @Shadow private long storedItemCount;
@@ -38,6 +41,10 @@ public abstract class BasicCellInventoryCountsMixin {
     @Unique private boolean aco$loading;
     @Unique private boolean aco$nonNativeKeys;
     @Unique private long aco$writeEpoch;
+    @Unique private int aco$writesInProgress;
+    @Unique private boolean aco$hasNegativeCellAmount;
+    @Unique private Object2LongMap<AEKey> aco$sourceLoadedMap;
+    @Unique private BasicCellPublication<AEKey> aco$sourcePublication;
 
     @Unique private Object2LongMap<AEKey> aco$verifiedMap;
     @Unique private int aco$verifiedSize;
@@ -70,6 +77,7 @@ public abstract class BasicCellInventoryCountsMixin {
             aco$mapUntrusted = true;
             aco$verifiedMap = null;
             aco$writtenMap = null;
+            aco$invalidateCellPublication();
         }
         // Consume the permit before loading data or calling anything that could re-enter.
         aco$internalMapReader = null;
@@ -79,8 +87,10 @@ public abstract class BasicCellInventoryCountsMixin {
     private void aco$beginLoad(CallbackInfo callback) {
         aco$ownsWriteThread(Thread.currentThread());
         aco$loading = true;
+        aco$sourceLoadedMap = null;
         aco$verifiedMap = null;
         aco$writtenMap = null;
+        aco$invalidateCellPublication();
     }
 
     @Redirect(method = "loadCellItems", at = @At(value = "INVOKE",
@@ -94,6 +104,7 @@ public abstract class BasicCellInventoryCountsMixin {
     @Inject(method = "loadCellItems", at = @At("RETURN"), require = 1, allow = 1)
     private void aco$endLoad(CallbackInfo callback) {
         aco$loading = false;
+        aco$sourceLoadedMap = storedAmounts;
     }
 
     @Redirect(method = {"innerInsert", "extract"}, at = @At(value = "INVOKE",
@@ -103,20 +114,27 @@ public abstract class BasicCellInventoryCountsMixin {
         int oldSize = aco$verifiedSize;
         long total = aco$beginWrite(map, key);
         long epoch = aco$writeEpoch;
-        long oldAmount;
         try {
-            oldAmount = map.put((AEKey) key, amount);
-        } finally {
+            var publication = aco$beginPublishedWrite(map);
+            long oldAmount = map.put((AEKey) key, amount);
             aco$verifiedMap = null;
             aco$writtenMap = null;
-        }
-        if (total >= 0 && aco$writeEpoch == epoch) {
-            int size = map.size();
-            if (size == oldSize || size == oldSize + 1) {
-                aco$recordWrite(map, size, total, oldAmount, amount);
+            aco$recordPublishedWrite(publication, map, epoch, (AEKey) key, oldAmount, amount);
+            if (total >= 0 && aco$writeEpoch == epoch) {
+                int size = map.size();
+                if (size == oldSize || size == oldSize + 1) {
+                    aco$recordWrite(map, size, total, oldAmount, amount);
+                }
             }
+            return oldAmount;
+        } catch (RuntimeException | Error failure) {
+            aco$verifiedMap = null;
+            aco$writtenMap = null;
+            aco$invalidateCellPublication();
+            throw failure;
+        } finally {
+            aco$writesInProgress--;
         }
-        return oldAmount;
     }
 
     @Redirect(method = "extract", at = @At(value = "INVOKE",
@@ -126,17 +144,28 @@ public abstract class BasicCellInventoryCountsMixin {
         int oldSize = aco$verifiedSize;
         long total = aco$beginWrite(map, key);
         long epoch = aco$writeEpoch;
-        boolean removed;
         try {
-            removed = map.remove(key, amount);
-        } finally {
+            var publication = aco$beginPublishedWrite(map);
+            boolean removed = map.remove(key, amount);
             aco$verifiedMap = null;
             aco$writtenMap = null;
+            if (removed) {
+                aco$recordPublishedWrite(publication, map, epoch, (AEKey) key, amount, 0);
+            } else if (publication != null && publication == aco$sourcePublication) {
+                aco$invalidateCellPublication();
+            }
+            if (removed && total >= 0 && aco$writeEpoch == epoch && map.size() == oldSize - 1) {
+                aco$recordWrite(map, oldSize - 1, total, amount, 0);
+            }
+            return removed;
+        } catch (RuntimeException | Error failure) {
+            aco$verifiedMap = null;
+            aco$writtenMap = null;
+            aco$invalidateCellPublication();
+            throw failure;
+        } finally {
+            aco$writesInProgress--;
         }
-        if (removed && total >= 0 && aco$writeEpoch == epoch && map.size() == oldSize - 1) {
-            aco$recordWrite(map, oldSize - 1, total, amount, 0);
-        }
-        return removed;
     }
 
     @Unique
@@ -149,6 +178,7 @@ public abstract class BasicCellInventoryCountsMixin {
         aco$verifiedMap = null;
         aco$writtenMap = null;
         aco$writeEpoch++;
+        aco$writesInProgress++;
         return total;
     }
 
@@ -183,6 +213,9 @@ public abstract class BasicCellInventoryCountsMixin {
         // Compare the prior field before the original method resets it for the native sum.
         aco$useWrittenTotal = aco$scanMap != null && aco$knownSaveCaller == current
                 && aco$writtenMap == map && aco$totalBeforeWrite == storedItemCount && aco$writtenSize == map.size();
+        if (aco$knownSaveCaller != current) {
+            aco$invalidateCellPublication();
+        }
         aco$knownSaveCaller = null;
         aco$writtenMap = null;
         aco$verifiedMap = null;
@@ -246,6 +279,7 @@ public abstract class BasicCellInventoryCountsMixin {
         }
         if (owner != current) {
             aco$mapUntrusted = true;
+            aco$invalidateCellPublication();
             return false;
         }
         return true;
@@ -263,5 +297,62 @@ public abstract class BasicCellInventoryCountsMixin {
     @Unique
     private static boolean aco$isNativeKey(Object key) {
         return key != null && (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class);
+    }
+
+    @Override
+    public CompositeStoragePublication<AEKey> aco$basicCellPublication() {
+        var map = storedAmounts;
+        if (aco$cellWriter != Thread.currentThread() || aco$writesInProgress != 0 || aco$hasNegativeCellAmount
+                || map != aco$sourceLoadedMap || !aco$supportsCounts(map)) {
+            return null;
+        }
+        int size = map.size();
+        if (aco$sourcePublication == null || !aco$sourcePublication.belongsTo(map)) {
+            aco$invalidateCellPublication();
+            aco$sourcePublication = new BasicCellPublication<>(map, size);
+        }
+        return aco$sourcePublication.publish(size);
+    }
+
+    @Unique
+    private BasicCellPublication<AEKey> aco$beginPublishedWrite(Object2LongMap<AEKey> map) {
+        var publication = aco$sourcePublication;
+        if (publication == null) return null;
+        if (aco$writesInProgress != 1 || map != aco$sourceLoadedMap
+                || !publication.belongsTo(map) || !aco$supportsCounts(map)) {
+            aco$invalidateCellPublication();
+            return null;
+        }
+        publication.beginWrite();
+        return publication;
+    }
+
+    @Unique
+    private void aco$recordPublishedWrite(BasicCellPublication<AEKey> publication, Object2LongMap<AEKey> map,
+            long epoch, AEKey key, long before, long after) {
+        if (before < 0 || after < 0) {
+            aco$hasNegativeCellAmount = true;
+            aco$invalidateCellPublication();
+            return;
+        }
+        if (publication == null || publication != aco$sourcePublication) return;
+        // Run before the native save callback can re-enter the network collector.
+        try {
+            if (map == storedAmounts && epoch == aco$writeEpoch
+                    && publication.recordWrite(key, before, after, map.size())) {
+                return;
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // A failed sidecar update cannot interrupt AE2's pending native save.
+        }
+        aco$invalidateCellPublication();
+    }
+
+    @Unique
+    private void aco$invalidateCellPublication() {
+        if (aco$sourcePublication != null) {
+            aco$sourcePublication.invalidate();
+            aco$sourcePublication = null;
+        }
     }
 }

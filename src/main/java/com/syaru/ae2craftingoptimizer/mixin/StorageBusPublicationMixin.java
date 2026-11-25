@@ -4,6 +4,7 @@ import appeng.api.stacks.AEKey;
 import appeng.me.storage.CompositeStorage;
 import appeng.me.storage.MEInventoryHandler;
 import com.syaru.ae2craftingoptimizer.access.DelegatingMEInventoryAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.BasicCellPublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublication;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusPublicationAccess;
@@ -17,12 +18,18 @@ public abstract class StorageBusPublicationMixin implements StorageBusPublicatio
 
     @Override
     public CompositeStoragePublication<AEKey> aco$unfilteredStoragePublication() {
+        var storageType = getClass().getName();
+        boolean drive = storageType.equals("appeng.me.storage.DriveWatcher");
         if (filterAvailableContents || gettingAvailableContent
-                || !getClass().getName().equals("appeng.parts.storagebus.StorageBusPart$StorageBusInventory")
+                || (!drive && !storageType.equals("appeng.parts.storagebus.StorageBusPart$StorageBusInventory"))
                 || !(this instanceof DelegatingMEInventoryAccess delegating)) {
             return null;
         }
         var delegate = delegating.aco$getDelegateStorage();
+        // The native DriveWatcher inherits the unfiltered getAvailableStacks delegation.
+        if (drive) {
+            return delegate instanceof BasicCellPublicationAccess cell ? cell.aco$basicCellPublication() : null;
+        }
         if (delegate == null || delegate.getClass() != CompositeStorage.class
                 || !(delegate instanceof CompositeStoragePublicationAccess source)) {
             return null;

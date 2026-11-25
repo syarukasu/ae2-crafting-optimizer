@@ -7,6 +7,7 @@ import appeng.me.storage.NetworkStorage;
 import com.syaru.ae2craftingoptimizer.access.NetworkStorageMountsAccess;
 import com.syaru.ae2craftingoptimizer.access.StorageRevisionAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.storage.BasicCellPublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusPublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
@@ -111,7 +112,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     private void aco$collectStorageRefresh(NetworkStorage network, KeyCounter cached) {
         var previous = aco$watcherBaseline;
         aco$watcherBaseline = null;
-        var before = aco$observeStorageBuses(network);
+        var before = aco$observeStoragePublications(network);
         boolean usedTotals = before != null && aco$networkTotals != null
                 && aco$networkTotals.write(before, cached);
         if (!usedTotals) {
@@ -130,7 +131,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     }
 
     @Unique
-    private StorageBusReadSet<AEKey> aco$observeStorageBuses(NetworkStorage network) {
+    private StorageBusReadSet<AEKey> aco$observeStoragePublications(NetworkStorage network) {
         if (!aco$refreshInProgress || aco$refreshInvalidated || !ACOConfig.enableExactBigIntegerInventorySnapshots()
                 || network.getClass() != NetworkStorage.class
                 || !(network instanceof NetworkStorageMountsAccess mounts) || mounts.aco$areMountsInUse()) {
@@ -147,10 +148,9 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
                 if (storage.getClass().getName().equals("appeng.me.service.helpers.CraftingServiceStorage$1")) {
                     continue;
                 }
-                if (!(storage instanceof StorageBusPublicationAccess bus)) {
-                    return null;
-                }
-                var source = bus.aco$unfilteredStoragePublication();
+                var source = storage instanceof BasicCellPublicationAccess cell ? cell.aco$basicCellPublication()
+                        : storage instanceof StorageBusPublicationAccess decorated
+                                ? decorated.aco$unfilteredStoragePublication() : null;
                 if (source == null || source.latest() == null) {
                     return null;
                 }
