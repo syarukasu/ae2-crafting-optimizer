@@ -84,6 +84,7 @@ public final class MixinFeatureCatalog {
             entry("PatternProviderLogicIntentCaptureMixin", OptimizationFeature.RECIPE_INTENT_BRIDGE),
             entry("PatternProviderLogicTargetAccessMixin", OptimizationFeature.TRANSACTIONAL_BATCHING),
             entry("StorageServiceCraftingPlanGenerationMixin", OptimizationFeature.PLANNING_REVISION_TRACKING),
+            entry("StorageServiceWatcherHistoryMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("TaskProgressTransactionAccessMixin", OptimizationFeature.TRANSACTIONAL_BATCHING),
             entry("ExtendedAePlusBigIntegerCellInventoryAccessor", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ExtendedAePlusBigIntegerCellConsistencyMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),

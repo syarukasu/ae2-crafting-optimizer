@@ -8,6 +8,7 @@ import appeng.me.service.StorageService;
 import appeng.me.storage.NetworkStorage;
 import com.syaru.ae2craftingoptimizer.access.NetworkStorageMountsAccess;
 import com.syaru.ae2craftingoptimizer.access.StorageRevisionAccess;
+import com.syaru.ae2craftingoptimizer.access.StorageWatcherHistoryAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.storage.BasicCellPublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusPublicationAccess;
@@ -16,7 +17,6 @@ import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageWatcherHistory;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionTracker;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionState;
-import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -29,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** AE2が外部mountの変更を検出した時点で、旧計画を新要求から分離する。 */
 @Mixin(value = StorageService.class, remap = false)
 public abstract class StorageServiceCraftingPlanGenerationMixin
-        implements StorageRevisionAccess {
+        implements StorageRevisionAccess, StorageWatcherHistoryAccess {
     @Unique
     private final StorageRevisionState aco$storageRevision = new StorageRevisionState();
 
@@ -47,8 +47,6 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Shadow
     @Final
     private NetworkStorage storage;
-
-    @Shadow @Final private KeyCounter cachedAvailableStacks;
 
     @Shadow
     private void updateCachedStacks() {
@@ -184,47 +182,46 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     private void aco$skipUnchangedWatcherScan(CallbackInfo ci) {
         if (aco$skipUnchangedWatcherScan && !aco$refreshInvalidated) {
             ci.cancel();
-            return;
         }
+    }
+
+    @Override
+    public boolean aco$matchesWatcherHistory(KeyCounter current) {
         if (aco$refreshInProgress && !aco$refreshInvalidated && aco$watcherHistory != null
                 && ACOConfig.enableExactBigIntegerInventorySnapshots()) {
-            if (aco$watcherHistory.matches(cachedAvailableStacks)) {
+            if (aco$watcherHistory.matches(current)) {
                 // Equal quantities and identical keys in the same order leave AE2's private map unchanged.
-                ci.cancel();
-                return;
+                return true;
             }
             // Equal-but-recreated keys or a differing traversal would make repeated capture wasteful.
             aco$watcherHistoryUnavailable = true;
         }
         aco$watcherHistory = null;
+        return false;
     }
 
-    @Inject(method = "updateCachedStacks", at = @At(value = "INVOKE",
-            target = "Lit/unimi/dsi/fastutil/objects/Object2LongMap;clear()V"), require = 1)
-    private void aco$beginWatcherHistory(CallbackInfo ci) {
+    @Override
+    public void aco$beginWatcherHistory() {
         if (aco$refreshInProgress && !aco$refreshInvalidated && !aco$watcherHistoryUnavailable
                 && ACOConfig.enableExactBigIntegerInventorySnapshots()) {
             aco$capturingWatcherHistory = new StorageWatcherHistory();
         }
     }
 
-    @Redirect(method = "updateCachedStacks", at = @At(value = "INVOKE",
-            target = "Lit/unimi/dsi/fastutil/objects/Object2LongMap;put(Ljava/lang/Object;J)J"), require = 1)
-    private long aco$writeWatcherHistory(Object2LongMap<AEKey> knownAmounts, Object key, long amount) {
-        long previous = knownAmounts.put((AEKey) key, amount);
+    @Override
+    public void aco$recordWatcherAmount(AEKey key, long amount) {
         if (aco$capturingWatcherHistory != null) {
             if (amount > 0 && (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class)) {
-                aco$capturingWatcherHistory.record((AEKey) key, amount);
+                aco$capturingWatcherHistory.record(key, amount);
             } else {
                 aco$capturingWatcherHistory = null;
                 aco$watcherHistoryUnavailable = true;
             }
         }
-        return previous;
     }
 
-    @Inject(method = "updateCachedStacks", at = @At("RETURN"), require = 1)
-    private void aco$finishWatcherHistory(CallbackInfo ci) {
+    @Override
+    public void aco$finishWatcherHistory() {
         if (aco$capturingWatcherHistory != null && !aco$refreshInvalidated) {
             aco$watcherHistory = aco$capturingWatcherHistory;
         }

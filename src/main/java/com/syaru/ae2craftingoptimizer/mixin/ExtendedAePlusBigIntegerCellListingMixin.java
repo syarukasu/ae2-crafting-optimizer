@@ -27,7 +27,8 @@ public abstract class ExtendedAePlusBigIntegerCellListingMixin {
         if (entries.getClass().getName().equals("it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap$MapEntrySet")
                 && entries instanceof Object2ObjectMap.FastEntrySet<AEKey, BigInteger> fastEntries) {
             var rows = fastEntries.fastIterator();
-            if (ACOConfig.enableCountedProcessingTransfers() && (Object) target instanceof NativeStockCounterAccess access) {
+            if (ACOConfig.enableExactBigIntegerInventorySnapshots() && ACOConfig.enableCountedProcessingTransfers()
+                    && (Object) target instanceof NativeStockCounterAccess access) {
                 return new ExtendedAePlusStockIterator(rows, access);
             }
             return rows;

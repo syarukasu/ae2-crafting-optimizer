@@ -18,7 +18,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     private static final Set<String> PINNED_AE2_MIXINS = Set.of(
             "BasicCellInventoryCountsMixin", "ExternalFluidStorageSimulationMixin",
             "IOBusFilterTypeMetadataMixin", "NativeBusFilterTypesMixin",
-            "StackTransferContextFilterTypesMixin", "InterfacePlanStackReuseMixin");
+            "StackTransferContextFilterTypesMixin", "InterfacePlanStackReuseMixin",
+            "StorageServiceWatcherHistoryMixin");
 
     private static final Set<String> NATIVE_VM_EXCLUDED = Set.of(
             "CraftingCalculationDiagnosticsMixin", "CraftingCalculationCheckedMathMixin",
