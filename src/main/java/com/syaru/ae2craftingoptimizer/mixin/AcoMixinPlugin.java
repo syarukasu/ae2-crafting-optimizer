@@ -13,6 +13,11 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
  * same behavior. The plugin has no hard reference to UELM classes.
  */
 public final class AcoMixinPlugin implements IMixinConfigPlugin {
+    private static final Set<String> PINNED_AE2_MIXINS = Set.of(
+            "BasicCellInventoryCountsMixin", "ExternalFluidStorageSimulationMixin",
+            "IOBusFilterTypeMetadataMixin", "NativeBusFilterTypesMixin",
+            "StackTransferContextFilterTypesMixin", "InterfacePlanStackReuseMixin");
+
     private static final Set<String> NATIVE_VM_EXCLUDED = Set.of(
             "CraftingCalculationDiagnosticsMixin", "CraftingCalculationCheckedMathMixin",
             "CraftingCalculationMemoLifecycleMixin", "CraftingCpuHelperCalculationMemoMixin",
@@ -28,6 +33,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         // Issue #129: 責務台帳にないMixinは通常AE2へ刺さる根拠がないため適用しない。
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
+        }
+        if (PINNED_AE2_MIXINS.contains(simpleName)) {
+            if (!isPinnedAe2() || isUelmLoadedDuringBootstrap()) {
+                return false;
+            }
+            return !simpleName.equals("ExternalFluidStorageSimulationMixin") || isPinnedForge();
         }
         if (simpleName.equals("AdvancedAeDirectionalTargetCacheMixin")) {
             return targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache")
@@ -75,10 +86,24 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean isPinnedAe2() {
-        var loading = FMLLoader.getLoadingModList();
-        var modFile = loading == null ? null : loading.getModFileById("ae2");
-        return modFile != null && modFile.getMods().stream()
-                .anyMatch(mod -> "ae2".equals(mod.getModId()) && "15.4.10".equals(mod.getVersion().toString()));
+        try {
+            var loading = FMLLoader.getLoadingModList();
+            var modFile = loading == null ? null : loading.getModFileById("ae2");
+            return modFile != null && modFile.getMods().stream()
+                    .anyMatch(mod -> "ae2".equals(mod.getModId()) && "15.4.10".equals(mod.getVersion().toString()));
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isPinnedForge() {
+        try {
+            var version = FMLLoader.versionInfo();
+            return version != null && "47.4.18".equals(version.forgeVersion())
+                    && "1.20.1".equals(version.mcVersion());
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
     }
 
     private static boolean isUelmLoadedDuringBootstrap() {
