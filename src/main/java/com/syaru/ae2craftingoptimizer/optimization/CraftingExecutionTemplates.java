@@ -24,8 +24,13 @@ public final class CraftingExecutionTemplates {
         var possible = extraction == null ? input.getPossibleInputs() : extraction.possibleInputs(input);
         if (possible.length == 1) {
             var definition = possible[0];
-            var keys = snapshot(inventory.findFuzzyTemplates(definition.what()));
-            return keys.isEmpty() ? List.of() : new Candidates(input, level, keys, definition.amount(), extraction);
+            var candidates = inventory.findFuzzyTemplates(definition.what()).iterator();
+            if (!candidates.hasNext()) return List.of();
+            AEKey firstKey = candidates.next();
+            if (!candidates.hasNext()) {
+                return new SingleCandidate(input, level, firstKey, definition.amount(), extraction);
+            }
+            return new Candidates(input, level, snapshot(firstKey, candidates), definition.amount(), extraction);
         }
         List<Group> groups = null;
         for (var definition : possible) {
@@ -43,6 +48,10 @@ public final class CraftingExecutionTemplates {
         if (!iterator.hasNext()) return List.of();
         AEKey first = iterator.next();
         if (!iterator.hasNext()) return Collections.singletonList(first);
+        return snapshot(first, iterator);
+    }
+
+    private static List<AEKey> snapshot(AEKey first, Iterator<AEKey> iterator) {
         var keys = new ArrayList<AEKey>();
         keys.add(first);
         do {
@@ -73,6 +82,26 @@ public final class CraftingExecutionTemplates {
                         }
                         groupIndex++;
                         keyIndex = 0;
+                    }
+                    return endOfData();
+                }
+            };
+        }
+    }
+
+    private record SingleCandidate(IPatternDetails.IInput input, Level level, AEKey key, long amount,
+            CraftingInputObservations.Extraction extraction)
+            implements Iterable<InputTemplate> {
+        @Override public Iterator<InputTemplate> iterator() {
+            return new AbstractIterator<>() {
+                private boolean pending = true;
+
+                @Override protected InputTemplate computeNext() {
+                    if (pending) {
+                        pending = false;
+                        if (extraction == null ? input.isValid(key, level) : extraction.valid(input, key)) {
+                            return new InputTemplate(key, amount);
+                        }
                     }
                     return endOfData();
                 }

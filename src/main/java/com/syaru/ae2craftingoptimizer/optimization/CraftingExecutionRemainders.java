@@ -55,16 +55,14 @@ public final class CraftingExecutionRemainders {
         return null;
     }
 
-    public static boolean nativeItem(Item item) {
-        return NATIVE_ITEM.get(item.getClass());
-    }
-
     public static boolean nativeRecipe(CraftingRecipe recipe) {
         return recipe != null && (recipe.getClass() == ShapedRecipe.class || recipe.getClass() == ShapelessRecipe.class);
     }
 
-    public static boolean nativeFrame(CraftingRecipe recipe, CraftingContainer frame, int selectedSlot) {
-        if (!nativeRecipe(recipe) || frame == null || frame.getClass() != TransientCraftingContainer.class
+    public static boolean nativeFrame(CraftingRecipe recipe, CraftingContainer frame, int selectedSlot, Item selectedItem) {
+        Class<?> nativeClass = selectedItem.getClass();
+        if (!NATIVE_ITEM.get(nativeClass) || !nativeRecipe(recipe)
+                || frame == null || frame.getClass() != TransientCraftingContainer.class
                 || selectedSlot < 0 || selectedSlot >= frame.getContainerSize()) {
             return false;
         }
@@ -72,7 +70,11 @@ public final class CraftingExecutionRemainders {
         for (int slot = 0; slot < frame.getContainerSize(); slot++) {
             if (slot == selectedSlot) continue;
             ItemStack stack = frame.getItem(slot);
-            if (!stack.isEmpty() && !nativeItem(stack.getItem())) return false;
+            if (stack.isEmpty()) continue;
+            Class<?> itemClass = stack.getItem().getClass();
+            if (itemClass == nativeClass) continue;
+            if (!NATIVE_ITEM.get(itemClass)) return false;
+            nativeClass = itemClass;
         }
         return true;
     }

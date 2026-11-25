@@ -28,8 +28,7 @@ public class CraftingPatternExecutionRemainderMixin {
                 || selected == null || slot < 0 || slot >= sparseInputs.length || sparseInputs[slot] == null) {
             return;
         }
-        if (CraftingExecutionRemainders.nativeItem(selected.getItem())
-                && CraftingExecutionRemainders.nativeFrame(recipe, testFrame, slot)) {
+        if (CraftingExecutionRemainders.nativeFrame(recipe, testFrame, slot, selected.getItem())) {
             cir.setReturnValue(CraftingExecutionRemainders.remainder(selected));
         }
     }
