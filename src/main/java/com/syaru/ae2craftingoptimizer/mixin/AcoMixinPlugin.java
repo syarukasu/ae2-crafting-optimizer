@@ -29,6 +29,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
         }
+        if (simpleName.equals("AdvancedAeDirectionalTargetCacheMixin")) {
+            return targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache")
+                    && isSupportedAdvancedAe() && isPinnedAe2() && !isUelmLoadedDuringBootstrap();
+        }
         if (targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic")
                 && (simpleName.equals("AdvancedAeCraftingCpuExecutionMixin")
                     || simpleName.equals("CraftingCpuLogicCountedTransferMixin"))
@@ -68,6 +72,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             }
         }
         return false;
+    }
+
+    private static boolean isPinnedAe2() {
+        var loading = FMLLoader.getLoadingModList();
+        var modFile = loading == null ? null : loading.getModFileById("ae2");
+        return modFile != null && modFile.getMods().stream()
+                .anyMatch(mod -> "ae2".equals(mod.getModId()) && "15.4.10".equals(mod.getVersion().toString()));
     }
 
     private static boolean isUelmLoadedDuringBootstrap() {

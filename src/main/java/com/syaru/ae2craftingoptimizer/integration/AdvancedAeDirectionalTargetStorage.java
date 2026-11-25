@@ -1,0 +1,72 @@
+package com.syaru.ae2craftingoptimizer.integration;
+
+import appeng.api.config.Actionable;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.MEStorage;
+import appeng.me.storage.CompositeStorage;
+import java.util.IdentityHashMap;
+import net.minecraft.network.chat.Component;
+
+/** Uses the wrappers from one directional lookup. A stack read uses AE2's original composite. */
+public final class AdvancedAeDirectionalTargetStorage implements MEStorage {
+    private final IdentityHashMap<AEKeyType, MEStorage> storages;
+    private CompositeStorage aggregate;
+    private boolean resolvedType;
+    private AEKeyType lastType;
+    private MEStorage lastStorage;
+
+    public AdvancedAeDirectionalTargetStorage(IdentityHashMap<AEKeyType, MEStorage> storages) {
+        this.storages = storages;
+    }
+
+    @Override
+    public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
+        var current = aggregate;
+        if (current != null) return current.insert(what, amount, mode, source);
+
+        var type = what.getType();
+        if (!resolvedType || type != lastType) {
+            lastStorage = storages.get(type);
+            lastType = type;
+            resolvedType = true;
+        }
+        var storage = lastStorage;
+        long inserted = storage == null ? 0 : storage.insert(what, amount, mode, source);
+        // An insertion callback can trigger a read before it reports its result.
+        if (inserted > 0 && mode == Actionable.MODULATE) aggregate = null;
+        return inserted;
+    }
+
+    @Override
+    public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
+        return aggregate().extract(what, amount, mode, source);
+    }
+
+    @Override
+    public boolean isPreferredStorageFor(AEKey what, IActionSource source) {
+        return aggregate().isPreferredStorageFor(what, source);
+    }
+
+    @Override
+    public KeyCounter getAvailableStacks() {
+        return aggregate().getAvailableStacks();
+    }
+
+    @Override
+    public void getAvailableStacks(KeyCounter out) {
+        aggregate().getAvailableStacks(out);
+    }
+
+    @Override
+    public Component getDescription() {
+        return aggregate().getDescription();
+    }
+
+    private CompositeStorage aggregate() {
+        if (aggregate == null) aggregate = new CompositeStorage(storages);
+        return aggregate;
+    }
+}
