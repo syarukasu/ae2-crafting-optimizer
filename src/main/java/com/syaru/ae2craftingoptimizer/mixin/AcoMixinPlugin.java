@@ -20,7 +20,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             "IOBusFilterTypeMetadataMixin", "NativeBusFilterTypesMixin",
             "StackTransferContextFilterTypesMixin", "InterfacePlanStackReuseMixin",
             "StorageServiceWatcherHistoryMixin", "KeyCounterEntryIterationMixin",
-            "CraftingCpuHelperEntryIterationMixin");
+            "CraftingCpuHelperEntryIterationMixin", "NativeProcessingPatternCountedMemoMixin");
 
     private static final Set<String> NATIVE_VM_EXCLUDED = Set.of(
             "CraftingCalculationDiagnosticsMixin", "CraftingCalculationCheckedMathMixin",

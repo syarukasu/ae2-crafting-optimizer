@@ -25,7 +25,6 @@ import java.util.Map;
 
 /** Synchronous counted transfer. The caller retains exact order and CPU job accounting. */
 public final class CountedProcessingTransfers {
-    private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
     private static final Result EMPTY = new Result(0, Map.of());
 
     private CountedProcessingTransfers() {}
@@ -74,9 +73,16 @@ public final class CountedProcessingTransfers {
                 ? continuation.inputObservations(pattern, level) : null;
         var inputs = observations == null ? pattern.getInputs() : observations.inputs();
         if (inputs.length == 0 || (observations != null && observations.hasSharedInputs())) return null;
-        long offered = remaining.min(BigInteger.valueOf(logicalBudget)).longValueExact();
-        var nativeRequirements = !nativePreview ? null : continuation == null
-                ? CountedNativeContracts.processingRequirements(inputs) : continuation.processingRequirements(inputs);
+        long offered = remaining.bitLength() > 31 ? logicalBudget : Math.min(logicalBudget, remaining.longValue());
+        var memo = nativePreview && continuation == null
+                && pattern instanceof CountedNativeContracts.NativeRecipeMemoAccess nativeRecipe
+                        ? nativeRecipe.aco$getCountedRecipeMemo() : null;
+        Map<AEKey, BigInteger> nativeRequirements = null;
+        if (nativePreview) {
+            if (continuation != null) nativeRequirements = continuation.processingRequirements(inputs);
+            else if (memo != null) nativeRequirements = memo.requirements(inputs);
+            else nativeRequirements = CountedNativeContracts.processingRequirements(inputs);
+        }
         var exact = nativeRequirements == null ? null : previewNativeInputs(nativeRequirements, source, offered, supported);
         if (exact == NativePreview.BLOCKED) return EMPTY;
         if (!supported) return null;
@@ -123,6 +129,8 @@ public final class CountedProcessingTransfers {
             produced = observations.countedOutputs();
         } else if (exact != null && continuation != null) {
             produced = continuation.processingOutputTotals(declaredOutputs);
+        } else if (exact != null && memo != null) {
+            produced = memo.outputs(declaredOutputs);
         } else {
             produced = CountedNativeContracts.countedOutputs(declaredOutputs);
         }
@@ -137,13 +145,13 @@ public final class CountedProcessingTransfers {
             for (var entry : required.entrySet()) {
                 long available = source.extract(entry.getKey(), Long.MAX_VALUE, Actionable.SIMULATE);
                 if (available < 0) throw new IllegalStateException("negative native CPU stock");
-                offered = bounded(offered, BigInteger.valueOf(available).divide(entry.getValue()));
+                offered = bounded(offered, available, entry.getValue());
             }
         }
         for (var entry : produced.entrySet()) {
             long pending = waiting.extract(entry.getKey(), Long.MAX_VALUE, Actionable.SIMULATE);
             if (pending < 0) throw new IllegalStateException("negative native waiting count");
-            offered = bounded(offered, LONG_MAX.subtract(BigInteger.valueOf(pending)).divide(entry.getValue()));
+            offered = bounded(offered, Long.MAX_VALUE - pending, entry.getValue());
         }
         var requiredView = exact == null ? Collections.unmodifiableMap(required) : required;
         long initialOffer = offered;
@@ -185,15 +193,14 @@ public final class CountedProcessingTransfers {
         // Resolve the bounded waiting-for deltas before extracting or calling the provider.
         // The public result still carries exact values for existing external owners.
         Map<AEKey, BigInteger> outputs = new LinkedHashMap<>();
-        var count = BigInteger.valueOf(offered);
         for (var entry : produced.entrySet()) {
-            var amount = entry.getValue().multiply(count);
-            if (amount.compareTo(LONG_MAX) > 0) {
+            var perExecution = entry.getValue();
+            if (perExecution.bitLength() > 63 || perExecution.longValue() > Long.MAX_VALUE / offered) {
                 // The live admission probes have run. Stop this counted offer without
                 // faulting an uncommitted CPU or retrying the offer through another route.
                 return EMPTY;
             }
-            outputs.put(entry.getKey(), amount);
+            outputs.put(entry.getKey(), BigInteger.valueOf(perExecution.longValue() * offered));
         }
         var result = new Result(Math.toIntExact(offered), outputs);
         if (continuation != null) continuation.invalidateInputSelection();
@@ -272,8 +279,10 @@ public final class CountedProcessingTransfers {
         private static final NativePreview BLOCKED = new NativePreview(null, Map.of(), 0);
     }
 
-    private static long bounded(long offered, BigInteger maximum) {
-        return BigInteger.valueOf(offered).min(maximum).longValueExact();
+    private static long bounded(long offered, long available, BigInteger perExecution) {
+        // These are positive totals, but duplicate declarations can exceed a long.
+        // Keep the declared value exact and only bound how much this native offer can move.
+        return perExecution.bitLength() > 63 ? 0 : Math.min(offered, available / perExecution.longValue());
     }
 
     private static KeyCounter[] scale(KeyCounter[] inputs, long count) {

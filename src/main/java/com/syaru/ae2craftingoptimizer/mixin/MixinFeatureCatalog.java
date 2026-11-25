@@ -24,6 +24,7 @@ public final class MixinFeatureCatalog {
             entry("PatternProviderTargetQueryMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("PatternProviderTargetQueryCacheMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("KeyCounterExecutionIndexMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
+            entry("NativeProcessingPatternCountedMemoMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("GridMachineLookupMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("GTBufferItemTotalMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("GTBufferFluidTotalMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),

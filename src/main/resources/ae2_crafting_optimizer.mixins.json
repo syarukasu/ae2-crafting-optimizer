@@ -17,6 +17,7 @@
     "PatternProviderTargetQueryMixin",
     "PatternProviderTargetQueryCacheMixin",
     "KeyCounterExecutionIndexMixin",
+    "NativeProcessingPatternCountedMemoMixin",
     "GridMachineLookupMixin",
     "GTBufferItemTotalMixin",
     "GTBufferFluidTotalMixin",
