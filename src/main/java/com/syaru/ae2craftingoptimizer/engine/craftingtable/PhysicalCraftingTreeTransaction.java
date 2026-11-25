@@ -65,6 +65,8 @@ public final class PhysicalCraftingTreeTransaction {
     private final Map<AEKey, BigInteger> expectedFinalOutputs;
     /** 物理所有開始前に固定し、live graph消失後も会計へ使うPattern正本。 */
     private final Map<String, PatternAccountingIdentity> patternIdentities;
+    /** 全identityが確定した時点の、Receiptの進捗に依存しない会計。 */
+    private PlannedAccounting plannedAccounting;
     private final ExactCraftingEscrow<AEKey> escrow;
     private final List<StepReceipt> steps;
     private State state;
@@ -693,43 +695,30 @@ public final class PhysicalCraftingTreeTransaction {
      * <p>package-privateなのは、再起動・Provider unloadの回帰試験で同じ本番経路を使うため。</p>
      */
     AccountingSnapshot accountingSnapshotFromPersistedIdentities() {
-        if (!hasCompletePatternIdentities()) {
-            throw new PatternUnavailableException(
-                    "physical pattern accounting identity is not available yet");
-        }
-        Map<String, BigInteger> plannedTasks = new LinkedHashMap<>();
-        Map<String, BigInteger> dispatchedTasks = new LinkedHashMap<>();
-        Map<AEKey, BigInteger> expectedOutputs = new LinkedHashMap<>();
+        PlannedAccounting planned = plannedAccounting();
+        Map<AEItemKey, BigInteger> dispatchedTasks = new LinkedHashMap<>();
         Map<AEKey, BigInteger> introducedOutputs = new LinkedHashMap<>();
         Map<AEKey, BigInteger> creditedOutputs = new LinkedHashMap<>();
         // 固有Pattern数だけを一巡し、注文数量ぶんの会計要素は作らない。
         for (StepReceipt receipt : steps) {
-            ExactCraftingStep step = plan.craftingSteps().get(receipt.index());
-            PatternAccountingIdentity identity = patternIdentities.get(step.patternId());
-            if (identity == null) {
-                throw new PatternUnavailableException(
-                        "saved accounting identity is not available for pattern "
-                                + step.patternId());
+            boolean dispatched = receipt.dispatched();
+            boolean outputCredited = receipt.outputCredited();
+            if (!dispatched && !outputCredited) {
+                continue;
             }
-            BigInteger executions = step.executions();
-            mergePositive(
-                    plannedTasks,
-                    identity.patternId(),
-                    executions);
-            identity.expectedOutputs().forEach((key, amount) ->
-                    mergePositive(expectedOutputs, key, amount));
+            int index = receipt.index();
+            PatternAccountingIdentity identity = planned.stepIdentities().get(index);
             // Pattern Busが一度でも仕事を所有した段だけ、通常AE2のtask減算へ反映する。
-            if (receipt.dispatched()) {
-                mergePositive(
-                        dispatchedTasks,
-                        identity.patternId(),
-                        executions);
+            if (dispatched) {
+                dispatchedTasks.put(
+                        identity.definition(),
+                        plan.craftingSteps().get(index).executions());
                 // 通常AE2と同じく、Pattern投入時点でだけそのPatternの全出力をwaitingForへ加える。
                 identity.expectedOutputs().forEach((key, amount) ->
                         mergePositive(introducedOutputs, key, amount));
             }
             // 実出力をEscrowへ一度会計した段だけ、通常AE2のwaitingForから差し引く。
-            if (receipt.outputCredited()) {
+            if (outputCredited) {
                 identity.expectedOutputs().forEach((key, amount) ->
                         mergePositive(creditedOutputs, key, amount));
             }
@@ -739,12 +728,41 @@ public final class PhysicalCraftingTreeTransaction {
                         && (state == State.RETURNING_RESULTS
                                 || state == State.COMPLETE);
         return new AccountingSnapshot(
-                patternDefinitions(plannedTasks),
-                patternDefinitions(dispatchedTasks),
-                expectedOutputs,
+                planned.patternDefinitions(),
+                Map.copyOf(dispatchedTasks),
+                planned.expectedOutputs(),
                 introducedOutputs,
                 creditedOutputs,
                 finalOutputReturned);
+    }
+
+    private PlannedAccounting plannedAccounting() {
+        if (plannedAccounting != null) {
+            return plannedAccounting;
+        }
+        if (!hasCompletePatternIdentities()) {
+            throw new PatternUnavailableException(
+                    "physical pattern accounting identity is not available yet");
+        }
+        // 完備後は保存identityを差し替えない。定義の重複もここで一度だけ検査する。
+        var stepIdentities = new ArrayList<PatternAccountingIdentity>(steps.size());
+        Map<AEItemKey, BigInteger> definitions = new LinkedHashMap<>();
+        Map<AEKey, BigInteger> expectedOutputs = new LinkedHashMap<>();
+        for (ExactCraftingStep step : plan.craftingSteps()) {
+            PatternAccountingIdentity identity = patternIdentities.get(step.patternId());
+            stepIdentities.add(identity);
+            if (definitions.putIfAbsent(identity.definition(), step.executions()) != null) {
+                throw new PatternIdentityConflictException(
+                        "exact accounting contains duplicate saved pattern definitions");
+            }
+            identity.expectedOutputs().forEach((key, amount) ->
+                    mergePositive(expectedOutputs, key, amount));
+        }
+        plannedAccounting = new PlannedAccounting(
+                List.copyOf(stepIdentities),
+                Map.copyOf(definitions),
+                Collections.unmodifiableMap(expectedOutputs));
+        return plannedAccounting;
     }
 
     /** GUIへ渡す進捗は、実BatchTargetの進捗と完了済み物理段から求める。 */
@@ -2591,24 +2609,6 @@ public final class PhysicalCraftingTreeTransaction {
         }
     }
 
-    private Map<AEItemKey, BigInteger> patternDefinitions(
-            Map<String, BigInteger> patternExecutions) {
-        Map<AEItemKey, BigInteger> definitions = new LinkedHashMap<>();
-        // 安定IDをTransaction保存済みのencoded pattern itemへ一対一で変換する。
-        for (Map.Entry<String, BigInteger> entry : patternExecutions.entrySet()) {
-            PatternAccountingIdentity identity = patternIdentities.get(entry.getKey());
-            if (identity == null) {
-                throw new PatternUnavailableException(
-                        "saved accounting identity is not available for pattern " + entry.getKey());
-            }
-            if (definitions.putIfAbsent(identity.definition(), entry.getValue()) != null) {
-                throw new PatternIdentityConflictException(
-                        "exact accounting contains duplicate saved pattern definitions");
-            }
-        }
-        return Map.copyOf(definitions);
-    }
-
     public static Map<String, PatternAccountingIdentity> capturePatternAccounting(
             PreparedVectorBatch plan,
             Ae2CompiledCraftingGraphCache.Snapshot snapshot,
@@ -3769,6 +3769,12 @@ public final class PhysicalCraftingTreeTransaction {
         COMPLETE,
         CANCELLED,
         QUARANTINED
+    }
+
+    private record PlannedAccounting(
+            List<PatternAccountingIdentity> stepIdentities,
+            Map<AEItemKey, BigInteger> patternDefinitions,
+            Map<AEKey, BigInteger> expectedOutputs) {
     }
 
     public record AccountingSnapshot(
