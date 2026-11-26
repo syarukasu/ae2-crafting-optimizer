@@ -103,7 +103,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             require = 2)
     private void aco$runStorageRefresh(StorageService owner) {
         if (aco$refreshInProgress) {
-            var outerDelivery = aco$publishedWatcherDelivery;
+            var outerDelivery = aco$watcherDelivery();
             if (outerDelivery != null) {
                 outerDelivery.retainNativePosition();
                 aco$publishedWatcherDelivery = null;
@@ -122,7 +122,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             try {
                 updateCachedStacks();
             } finally {
-                aco$publishedWatcherDelivery = outerDelivery;
+                if (outerDelivery != null) aco$publishedWatcherDelivery = outerDelivery;
                 aco$storageContentsChangedWhileRefreshing = outerRevisionAdvanced;
             }
             return;
@@ -253,7 +253,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Override
     public SparseWatcherDelivery aco$watcherDelivery() {
-        return aco$publishedWatcherDelivery;
+        var delivery = aco$publishedWatcherDelivery;
+        return delivery != null && delivery.isOnOwnerThread() ? delivery : null;
     }
 
     @Override

@@ -11,6 +11,7 @@ import java.util.function.Predicate;
 
 /** A native watcher iterator that skips unchanged rows until the cached inventory is exposed. */
 public final class SparseWatcherDelivery implements Iterator<Object2LongMap.Entry<AEKey>> {
+    private final Thread owner = Thread.currentThread();
     private final KeyCounter counter;
     private final List<StorageBusNetworkTotals.Amount> changes;
     private final Predicate<StorageBusNetworkTotals.Amount> canContinue;
@@ -29,9 +30,13 @@ public final class SparseWatcherDelivery implements Iterator<Object2LongMap.Entr
         return nativeRemaining == null;
     }
 
+    public boolean isOnOwnerThread() {
+        return Thread.currentThread() == owner;
+    }
+
     /** Called before a callback obtains the live counter or starts a nested refresh. */
     public void retainNativePosition() {
-        if (nativeRemaining != null) return;
+        if (!isOnOwnerThread() || nativeRemaining != null) return;
         var rows = counter.iterator();
         // Retain AE2's real outer and inner iterators before the callback can mutate them.
         // The skipped prefix was normalized and has one positive row per primary group.
