@@ -4,6 +4,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityStockOwnerMap;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.api.contract.ExactCountLimits;
 import java.lang.ref.ReferenceQueue;
@@ -165,7 +166,10 @@ public final class BigKeyCounterSidecars {
         Objects.requireNonNull(facade, "facade contribution");
         EXACT_COUNT_LIMITS.validateKeyCount(source.size());
         var validated = new ValidatedAmounts();
-        for (var entry : source.entrySet()) {
+        var rowsByKey = source instanceof InfinityStockOwnerMap<AEKey, BigInteger> owner
+                ? owner.orderedReadEntries().fastIterator() : source.entrySet().iterator();
+        while (rowsByKey.hasNext()) {
+            var entry = rowsByKey.next();
             AEKey key = Objects.requireNonNull(entry.getKey(), "exact storage key");
             BigInteger amount = Objects.requireNonNull(entry.getValue(), "exact storage amount");
             EXACT_COUNT_LIMITS.validateNonNegative(amount);

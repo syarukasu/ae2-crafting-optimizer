@@ -95,6 +95,8 @@
     "ExtendedAePlusBigIntegerCellInventoryAccessor",
     "ExtendedAePlusBigIntegerCellConsistencyMixin",
     "ExtendedAePlusBigIntegerCellListingMixin",
+    "ExtendedAePlusInfinityStockOwnerMixin",
+    "CrazyAe2TrackingStockDelegateAccessor",
     "NativeKeyCounterStockMixin",
     "NativeVariantCounterStockMixin",
     "ExtendedAePlusInfinityDataStorageConsistencyMixin"

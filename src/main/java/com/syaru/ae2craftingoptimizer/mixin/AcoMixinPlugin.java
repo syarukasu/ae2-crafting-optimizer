@@ -60,6 +60,14 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 && !hasPinnedModVersion("extendedae_plus", "1.5.5")) {
             return false;
         }
+        if (simpleName.equals("ExtendedAePlusInfinityStockOwnerMixin")) {
+            return hasPinnedInfinityStockOwner();
+        }
+        if (simpleName.equals("CrazyAe2TrackingStockDelegateAccessor")) {
+            return hasPinnedInfinityStockOwner() && hasPinnedModVersion("crazyae2addons", "3.1.0")
+                    && matchesClass("crazyae2addons", "net/oktawia/crazyae2addons/tracking/TrackingMEStorage.class",
+                            "23a3c6e50507c7417990954c3aea37847e4959f7b831a1a925a9000d0551d640");
+        }
         if (simpleName.equals("NativeKeyCounterStockMixin") || simpleName.equals("NativeVariantCounterStockMixin")) {
             return isPinnedAe2() && hasPinnedModVersion("extendedae_plus", "1.5.5") && !isUelmLoadedDuringBootstrap();
         }
@@ -132,6 +140,32 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         return hasPinnedModVersion("ae2", "15.4.10");
     }
 
+    private static boolean hasPinnedInfinityStockOwner() {
+        return Boolean.getBoolean("aco.measure.infinityStockOwner")
+                && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                && hasPinnedModVersion("extendedae_plus", "1.5.5")
+                && matchesClass("extendedae_plus", "com/extendedae_plus/ExtendedAEPlus.class",
+                        "8b7301c421f6ce61dea02c179826e23d8cf2492002eb1737ea7e56b6110160e7")
+                && matchesClass("extendedae_plus", "com/extendedae_plus/util/storage/InfinityStorageManager.class",
+                        "15a512b3e4dc895bbd6dca699812f777446d87065a61633d38e081721c1249e8")
+                && matchesClass("extendedae_plus", "com/extendedae_plus/util/storage/InfinityDataStorage.class",
+                        "36d1304f83f146aa4c4e15b929bb4de553a81d86a02e3e5bf4e3756103de279b")
+                && matchesClass("extendedae_plus", "com/extendedae_plus/api/storage/InfinityBigIntegerCellInventory.class",
+                        "95f71c0423eeb2d721a1560fb0276068f74114c765e3e69bd4469b2a505d10d4")
+                && matchesClass("ae2", "appeng/me/storage/NetworkStorage.class",
+                        "e29819916d3575179b4489a475b528f6701800eed4e8416daa7e2ed24751858e")
+                && matchesClass("ae2", "appeng/me/storage/DriveWatcher.class",
+                        "1c3dbe67c6e693055b43d54e293ac19555e6712cde8dd2495e8d587bf21facfa")
+                && matchesClass("ae2", "appeng/me/storage/MEInventoryHandler.class",
+                        "f648e395b82cf9a44b8bd8ce7400944d511086285133e2d1a0be11113bfbf768")
+                && matchesClass("ae2", "appeng/me/storage/DelegatingMEInventory.class",
+                        "30411049999c8a43231d747fdcd975153c7444bc2cebaa5a6d24fd1ae697b375")
+                && matchesClass("ae2", "appeng/parts/storagebus/StorageBusPart$StorageBusInventory.class",
+                        "134e3ad912558334395c7620a1c5c19cf59f6e11a2f6aaeabe433bb606b7da28")
+                && matchesRuntimeClass("it/unimi/dsi/fastutil/objects/Object2ObjectOpenHashMap.class",
+                        "7c27b2384364ef62063bdedf3f3848def52f871e8001485c719a87898af0ed12");
+    }
+
     private static boolean matchesClass(String modId, String resource, String expected) {
         try {
             var file = FMLLoader.getLoadingModList().getModFileById(modId).getFile();
@@ -139,6 +173,16 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 var checksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes.readAllBytes()));
                 return checksum.equals(expected);
             }
+        } catch (IOException | NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static boolean matchesRuntimeClass(String resource, String expected) {
+        try (var bytes = AcoMixinPlugin.class.getClassLoader().getResourceAsStream(resource)) {
+            return bytes != null
+                    && HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes.readAllBytes()))
+                            .equals(expected);
         } catch (IOException | NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
             return false;
         }

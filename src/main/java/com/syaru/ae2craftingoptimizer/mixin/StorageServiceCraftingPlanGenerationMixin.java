@@ -11,6 +11,7 @@ import com.syaru.ae2craftingoptimizer.access.StorageRevisionAccess;
 import com.syaru.ae2craftingoptimizer.access.StorageWatcherHistoryAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.storage.BasicCellPublicationAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityStorageReadSet;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusPublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
@@ -153,7 +154,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         }
         var previous = aco$watcherBaseline;
         aco$watcherBaseline = null;
-        var before = aco$observeStoragePublications(network);
+        var fromInfinity = aco$observeInfinityPublications(network);
+        var before = fromInfinity == null ? aco$observeStoragePublications(network) : fromInfinity;
         boolean usedTotals = before != null && aco$networkTotals != null
                 && aco$networkTotals.write(before, cached);
         if (!usedTotals) {
@@ -166,8 +168,12 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             if (!usedTotals) {
                 aco$networkTotals = StorageBusNetworkTotals.capture(cached, before, false);
             }
-            aco$collectedPublications = before;
-            aco$skipUnchangedWatcherScan = before.followsUnchanged(previous);
+            // Infinity saturates the shared counter in mount order. A bounded seed across
+            // positive-only Infinity leaves proves no intermediate saturation.
+            if (fromInfinity == null || aco$networkTotals != null) {
+                aco$collectedPublications = before;
+                aco$skipUnchangedWatcherScan = before.followsUnchanged(previous);
+            }
         }
     }
 
@@ -175,8 +181,12 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     public boolean aco$advancePublishedStorage(KeyCounter current, Object2LongMap<AEKey> previous,
             Predicate<AEKey> hasNoRecipient, ObjLongConsumer<AEKey> notifyChange) {
         var totals = aco$networkTotals;
-        if (totals == null || aco$watcherHistoryInvalidated) return false;
-        var observed = aco$observeStoragePublications(storage);
+        // The execution index already treats reads of fuzzy bounds for an existing group as unnecessary.
+        if (totals == null || aco$watcherHistoryInvalidated || !ACOConfig.enableCountedProcessingTransfers()) {
+            return false;
+        }
+        var observed = aco$observeInfinityPublications(storage);
+        if (observed == null) observed = aco$observeStoragePublications(storage);
         if (observed == null) return false;
         var recipient = new boolean[1];
         var published = totals.advancePublished(observed, current, previous, key -> {
@@ -206,9 +216,17 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Override
     public void aco$capturePublishedStorageOrder(KeyCounter current) {
         if (aco$collectedPublications != null && !aco$refreshInvalidated
+                && ACOConfig.enableCountedProcessingTransfers()
                 && (aco$networkTotals == null || !aco$networkTotals.hasPublishedOrder())) {
             aco$networkTotals = StorageBusNetworkTotals.capture(current, aco$collectedPublications, true);
         }
+    }
+
+    @Unique
+    private StorageBusReadSet<AEKey> aco$observeInfinityPublications(NetworkStorage network) {
+        if (!InfinityStorageReadSet.enabled() || !aco$refreshInProgress || aco$refreshInvalidated
+                || !ACOConfig.enableExactBigIntegerInventorySnapshots()) return null;
+        return InfinityStorageReadSet.observe(network);
     }
 
     @Unique
