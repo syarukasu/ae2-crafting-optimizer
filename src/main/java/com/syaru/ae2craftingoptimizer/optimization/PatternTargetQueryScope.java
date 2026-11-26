@@ -32,7 +32,13 @@ public final class PatternTargetQueryScope implements AutoCloseable {
             }
         }
         // Blocking checks may examine inputs advertised by other patterns on this provider.
-        for (var key : patternInputs) addRequired(key);
+        int kinds = patternInputs instanceof NativeProviderInputSet nativeInputs ? nativeInputs.nativeKinds() : -1;
+        if (kinds < 0) {
+            for (var key : patternInputs) addRequired(key);
+        } else {
+            if ((kinds & NativeProviderInputSet.ITEMS) != 0) addRequiredType(AEKeyType.items());
+            if ((kinds & NativeProviderInputSet.FLUIDS) != 0) addRequiredType(AEKeyType.fluids());
+        }
         ACTIVE.set(this);
     }
 
@@ -47,7 +53,10 @@ public final class PatternTargetQueryScope implements AutoCloseable {
         if (nativeKeysOnly && key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class) {
             nativeKeysOnly = false;
         }
-        AEKeyType type = key.getType();
+        addRequiredType(key.getType());
+    }
+
+    private void addRequiredType(AEKeyType type) {
         if (type == null || type == firstType || type == secondType) return;
         if (firstType == null) {
             firstType = type;

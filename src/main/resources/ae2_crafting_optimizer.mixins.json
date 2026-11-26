@@ -19,6 +19,7 @@
     "PatternProviderTargetQueryCacheMixin",
     "PatternProviderLazyTargetMixin",
     "PatternProviderInputIterationMixin",
+    "PatternProviderInputTypeSetMixin",
     "KeyCounterExecutionIndexMixin",
     "NativeProcessingPatternCountedMemoMixin",
     "GridMachineLookupMixin",

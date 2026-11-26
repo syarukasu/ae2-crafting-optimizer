@@ -27,7 +27,7 @@ public final class CountedItemCapacity {
         }
         AEItemKey[] keys = new AEItemKey[inputs.size()];
         long[] amounts = new long[keys.length];
-        long[][] space = new long[keys.length][slots];
+        SlotOrder[] orders = new SlotOrder[keys.length];
         long high = offered;
         int k = 0;
         for (var entry : inputs.entrySet()) {
@@ -37,6 +37,9 @@ public final class CountedItemCapacity {
             long perExecution = rawAmount.bitLength() <= 63 ? rawAmount.longValue() : 0L;
             amounts[k] = perExecution;
             long keyTotalSpace = 0L;
+            long[] candidates = new long[slots];
+            int occupiedEnd = 0;
+            int emptyStart = slots;
             for (int slot = 0; slot < slots; slot++) {
                 if (original[slot] != null && !original[slot].equals(key)) continue;
                 long room = roomBySlot[slot];
@@ -50,10 +53,15 @@ public final class CountedItemCapacity {
                 if (!remainder.isEmpty() && !key.equals(AEItemKey.of(remainder))) return -1;
                 long accepted = (long) request - remainder.getCount();
                 if (accepted < 0 || accepted > request) return -1;
-                space[k][slot] = accepted;
+                if (accepted == 0) continue;
+                // A slot index and its validated int-bounded acceptance fit in one long.
+                long candidate = ((long) slot << 32) | accepted;
+                if (original[slot] == null) candidates[--emptyStart] = candidate;
+                else candidates[occupiedEnd++] = candidate;
                 // Both slot count and each simulated acceptance are bounded by int.
                 keyTotalSpace += accepted;
             }
+            orders[k] = new SlotOrder(candidates, occupiedEnd, emptyStart);
             if (perExecution <= 0L) {
                 high = 0L;
             } else {
@@ -64,42 +72,55 @@ public final class CountedItemCapacity {
         if (high <= 0L) return 0L;
         AEItemKey[] reserved = new AEItemKey[slots];
         long[] used = new long[slots];
-        if (fits(keys, amounts, space, original, reserved, used, high)) {
+        int[] reservationEpochs = new int[slots];
+        int epoch = 1;
+        if (fits(keys, amounts, orders, reserved, used, reservationEpochs, epoch, high)) {
             return high;
         }
         high--;
         long low = 0;
         while (low < high) {
             long middle = low + (high - low) / 2 + 1;
-            if (fits(keys, amounts, space, original, reserved, used, middle)) low = middle;
+            if (fits(keys, amounts, orders, reserved, used, reservationEpochs, ++epoch, middle)) low = middle;
             else high = middle - 1;
         }
         return low;
     }
 
-    private static boolean fits(AEItemKey[] keys, long[] amounts, long[][] space,
-            AEItemKey[] original, AEItemKey[] reserved, long[] used, long count) {
-        System.arraycopy(original, 0, reserved, 0, original.length);
-        Arrays.fill(used, 0L);
+    private static boolean fits(AEItemKey[] keys, long[] amounts, SlotOrder[] orders,
+            AEItemKey[] reserved, long[] used, int[] reservationEpochs, int epoch, long count) {
         for (int k = 0; k < keys.length; k++) {
             // The search bound is no greater than total slot space divided by this amount.
             long wanted = amounts[k] * count;
-            // Match native item insertion: occupied matching slots before empty ones.
-            for (int pass = 0; pass < 2; pass++) {
-                for (int slot = 0; slot < original.length && wanted > 0; slot++) {
-                    if ((original[slot] == null) != (pass == 1)) continue;
-                    if (reserved[slot] != null && !reserved[slot].equals(keys[k])) continue;
-                    long room = Math.max(0, space[k][slot] - used[slot]);
-                    long take = Math.min(wanted, room);
-                    if (take > 0) {
-                        reserved[slot] = keys[k];
-                        used[slot] += take;
-                        wanted -= take;
-                    }
+            // Match the original occupied-then-empty order; visit only observed accepting slots.
+            var order = orders[k];
+            for (int i = 0; i < order.size() && wanted > 0; i++) {
+                long candidate = order.candidate(i);
+                int slot = (int) (candidate >>> 32);
+                boolean seen = reservationEpochs[slot] == epoch;
+                if (seen && !reserved[slot].equals(keys[k])) continue;
+                long alreadyUsed = seen ? used[slot] : 0;
+                long capacity = candidate & 0xFFFF_FFFFL;
+                long take = Math.min(wanted, Math.max(0, capacity - alreadyUsed));
+                if (take > 0) {
+                    reserved[slot] = keys[k];
+                    used[slot] = alreadyUsed + take;
+                    reservationEpochs[slot] = epoch;
+                    wanted -= take;
                 }
             }
             if (wanted != 0) return false;
         }
         return true;
+    }
+
+    private record SlotOrder(long[] slots, int occupiedEnd, int emptyStart) {
+        int size() {
+            return occupiedEnd + (slots.length - emptyStart);
+        }
+
+        long candidate(int position) {
+            return slots[position < occupiedEnd ? position : slots.length - 1 - (position - occupiedEnd)];
+        }
     }
 }

@@ -22,7 +22,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             "StorageServiceWatcherHistoryMixin", "KeyCounterEntryIterationMixin",
             "CraftingCpuHelperEntryIterationMixin", "NativeProcessingPatternCountedMemoMixin",
             "UnorderedCraftingCandidatesMixin", "PatternProviderLazyTargetMixin",
-            "PatternProviderInputIterationMixin");
+            "PatternProviderInputIterationMixin", "PatternProviderInputTypeSetMixin");
 
     private static final Set<String> NATIVE_VM_EXCLUDED = Set.of(
             "CraftingCalculationDiagnosticsMixin", "CraftingCalculationCheckedMathMixin",
