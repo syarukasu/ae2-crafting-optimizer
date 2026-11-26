@@ -28,6 +28,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private Object owner;
     private BlockApiCache<?> expected;
     private boolean external;
+    private boolean expectedRead;
     private Object readingLevel;
     private BlockPos readingPos;
     private boolean noEntityType;
@@ -88,8 +89,11 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
         attempt.expected = access.aco$blockApiCache();
         attempt.external = true;
+        attempt.expectedRead = false;
         try {
-            return strategy.createWrapper(extractableOnly, invalidationListener);
+            var wrapper = strategy.createWrapper(extractableOnly, invalidationListener);
+            if (wrapper != null || !attempt.expectedRead) attempt.invalidate();
+            return wrapper;
         } finally {
             attempt.expected = null;
             attempt.external = false;
@@ -105,6 +109,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
             attempt.invalidate();
             return level.getBlockEntity(pos);
         }
+        if (attempt.external) attempt.expectedRead = true;
         if (attempt.external && attempt.reusesAbsence(level, pos, side)) {
             return null;
         }
@@ -132,7 +137,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     void beginRead(Object level, BlockPos pos) {
         clearAbsence();
         readingLevel = level;
-        readingPos = pos;
+        readingPos = pos.immutable();
         readInterrupted = false;
     }
 
