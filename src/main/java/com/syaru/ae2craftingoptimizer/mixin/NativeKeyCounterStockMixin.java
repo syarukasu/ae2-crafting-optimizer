@@ -19,6 +19,7 @@ public abstract class NativeKeyCounterStockMixin implements NativeStockCounterAc
     @Shadow @Final private Reference2ObjectMap<Object, ? extends Iterable<Object2LongMap.Entry<AEKey>>> lists;
 
     @Override public Iterator<Object2LongMap.Entry<AEKey>> aco$iterateStoredEntries() {
+        if (!ACOConfig.enableKeyCounterEntryIteration()) return null;
         return new KeyCounterEntryIterator(lists.values().iterator());
     }
 
