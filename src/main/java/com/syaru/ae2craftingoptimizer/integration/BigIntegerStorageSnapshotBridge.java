@@ -6,6 +6,7 @@ import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.AE2CraftingOptimizer;
 import com.syaru.ae2craftingoptimizer.access.DelegatingMEInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.ExtendedAePlusBigIntegerCellInventoryAccess;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.api.contract.ExactCountLimits;
 import com.syaru.ae2craftingoptimizer.api.contract.ExactStorageAmountProvider;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
@@ -156,7 +157,8 @@ public final class BigIntegerStorageSnapshotBridge {
         }
 
         // Facadeが公開する全キーをProviderが覆う場合だけ、完全な正確Snapshotと認定する。
-        for (var entry : facadeContribution) {
+        for (var rows = NativeStockCounterAccess.storedEntries(facadeContribution); rows.hasNext();) {
+            var entry = rows.next();
             if (entry.getLongValue() == 0L) {
                 continue;
             }
@@ -219,7 +221,8 @@ public final class BigIntegerStorageSnapshotBridge {
         if (!exactContribution.complete()) {
             source = BigKeyCounterSidecars.fromFacade(facadeContribution).amounts();
             // 既に負数へwrapしたavailable stackは0扱いにせず、表示だけ最大値へ退避する。
-            for (var entry : facadeContribution) {
+            for (var rows = NativeStockCounterAccess.storedEntries(facadeContribution); rows.hasNext();) {
+                var entry = rows.next();
                 // 負数だけをoverflow済みと判定し、通常の正数は下の飽和加算へ任せる。
                 if (entry.getLongValue() < 0L) {
                     target.set(entry.getKey(), Long.MAX_VALUE);
@@ -231,14 +234,17 @@ public final class BigIntegerStorageSnapshotBridge {
         for (Map.Entry<AEKey, BigInteger> entry : source.entrySet()) {
             AEKey key = entry.getKey();
             BigInteger incoming = entry.getValue();
+            if (incoming.getClass() == BigInteger.class && incoming.signum() > 0 && incoming.bitLength() <= 63) {
+                BigKeyCounterSidecars.projectPositiveFacade(target, key, incoming.longValue());
+                continue;
+            }
             long current = target.get(key);
-            // 既存値が負数、または一基分だけでlong超過なら即座に最大値へ飽和する。
+            // Wider or external exact values retain the native projection and its call order.
             if (current < 0L || incoming.compareTo(LONG_MAX) > 0) {
                 target.set(key, Long.MAX_VALUE);
                 continue;
             }
             long incomingLong = incoming.longValueExact();
-            // current + incomingがlong境界を越える場合は、加算せず最大値へ飽和させる。
             if (current > Long.MAX_VALUE - incomingLong) {
                 target.set(key, Long.MAX_VALUE);
             } else if (incomingLong > 0L) {

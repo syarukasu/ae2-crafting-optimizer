@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.engine;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.math.BigInteger;
@@ -242,12 +243,14 @@ public final class BigKeyCounterSidecars {
         public boolean addPositiveFacade(KeyCounter contribution, KeyCounter target) {
             // The incomplete fallback projects overflowed keys before the positive entries.
             // Select it before touching either destination so that its ordering is retained.
-            for (var entry : contribution) {
+            for (var rows = NativeStockCounterAccess.storedEntries(contribution); rows.hasNext();) {
+                var entry = rows.next();
                 if (entry.getLongValue() < 0L) {
                     return false;
                 }
             }
-            for (var entry : contribution) {
+            for (var rows = NativeStockCounterAccess.storedEntries(contribution); rows.hasNext();) {
+                var entry = rows.next();
                 AEKey key = entry.getKey();
                 long incoming = entry.getLongValue();
                 if (incoming > 0L) {
@@ -255,9 +258,7 @@ public final class BigKeyCounterSidecars {
                     if (complete && exactKeys != null) {
                         exactKeys.add(key);
                     }
-                    long current = target.get(key);
-                    target.set(key, current < 0L || current > Long.MAX_VALUE - incoming
-                            ? Long.MAX_VALUE : current + incoming);
+                    projectPositiveFacade(target, key, incoming);
                 }
             }
             return true;
@@ -281,6 +282,15 @@ public final class BigKeyCounterSidecars {
             }
             return facade;
         }
+    }
+
+    /** One already-positive, representable stock row into the caller's display/planning facade. */
+    public static void projectPositiveFacade(KeyCounter target, AEKey key, long incoming) {
+        if ((Object) target instanceof NativeStockCounterAccess access
+                && access.aco$tryProjectPositiveStoredAmount(key, incoming)) return;
+        long current = target.get(key);
+        target.set(key, current < 0L || current > Long.MAX_VALUE - incoming
+                ? Long.MAX_VALUE : current + incoming);
     }
 
     /** 一回の在庫集計に対応する不変BigInteger Map。 */

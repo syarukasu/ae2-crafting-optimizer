@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
@@ -12,14 +13,23 @@ public abstract class NativeVariantCounterStockMixin implements NativeStockCount
     @Shadow public abstract void set(AEKey key, long amount);
 
     @Override public void aco$addPositiveStoredAmount(AEKey key, long amount) {
+        if (aco$tryMergeNativeTable(key, amount, false)) return;
         long previous = get(key);
         if (previous == Long.MAX_VALUE) return;
         long combined = previous + amount;
-        // Match ExtendedAE Plus 1.5.5's overflow and negative-facade handling.
         if (combined < 0 || combined < previous) {
             set(key, Long.MAX_VALUE);
         } else {
             add(key, amount);
         }
+    }
+
+    @Override public boolean aco$tryProjectPositiveStoredAmount(AEKey key, long amount) {
+        return aco$tryMergeNativeTable(key, amount, true);
+    }
+
+    private boolean aco$tryMergeNativeTable(AEKey key, long amount, boolean saturateNegative) {
+        return UnorderedCraftingCandidates.unorderedRecords(this) instanceof NativeStockCounterAccess.Records records
+                && records.aco$mergePositiveStoredAmount(key, amount, saturateNegative);
     }
 }

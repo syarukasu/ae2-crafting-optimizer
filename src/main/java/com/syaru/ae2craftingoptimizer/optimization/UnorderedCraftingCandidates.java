@@ -100,11 +100,19 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
     }
 
     public static List<AEKey> find(Object variantGroup, Collection<?> entries) {
+        Object records = unorderedRecords(variantGroup);
+        if (records instanceof Access access && records instanceof Object2LongMap<?> map
+                && map.object2LongEntrySet() == entries) {
+            return access.aco$unorderedCraftingKeys();
+        }
+        return null;
+    }
+
+    public static Object unorderedRecords(Object variantGroup) {
         var getter = NativeGroup.RECORDS;
         if (getter == null || variantGroup.getClass() != NativeGroup.UNORDERED) return null;
-        Object records;
         try {
-            records = getter.invokeExact(variantGroup);
+            return getter.invokeExact(variantGroup);
         } catch (LinkageError ignored) {
             return null;
         } catch (Error | RuntimeException e) {
@@ -112,11 +120,6 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
         } catch (Throwable e) {
             throw new IllegalStateException(e);
         }
-        if (records instanceof Access access && records instanceof Object2LongMap<?> map
-                && map.object2LongEntrySet() == entries) {
-            return access.aco$unorderedCraftingKeys();
-        }
-        return null;
     }
 
     private static final class NativeGroup {
