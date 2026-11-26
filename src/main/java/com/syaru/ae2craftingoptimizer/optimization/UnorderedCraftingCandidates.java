@@ -9,6 +9,7 @@ import java.util.AbstractList;
 import java.util.Collection;
 import java.util.List;
 import java.util.RandomAccess;
+import org.apache.logging.log4j.LogManager;
 
 /** Keys in the pinned fastutil entry order. Counts and callback results are read separately. */
 public final class UnorderedCraftingCandidates extends AbstractList<AEKey> implements RandomAccess {
@@ -73,6 +74,8 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
         Object records;
         try {
             records = getter.invokeExact(variantGroup);
+        } catch (LinkageError ignored) {
+            return null;
         } catch (Error | RuntimeException e) {
             throw e;
         } catch (Throwable e) {
@@ -93,19 +96,23 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
             try {
                 return Class.forName("appeng.api.stacks.VariantCounter$UnorderedVariantMap", false,
                         UnorderedCraftingCandidates.class.getClassLoader());
-            } catch (ClassNotFoundException | LinkageError ignored) {
+            } catch (ClassNotFoundException | RuntimeException | LinkageError ignored) {
                 return null;
             }
         }
 
         private static MethodHandle findRecords() {
-            if (UNORDERED == null) return null;
             try {
+                if (UNORDERED == null) return null;
                 var field = UNORDERED.getDeclaredField("records");
-                if (!field.trySetAccessible()) return null;
+                if (!field.trySetAccessible()) {
+                    LogManager.getLogger("ACO").debug("AE2 unordered crafting candidate records are inaccessible.");
+                    return null;
+                }
                 return MethodHandles.lookup().unreflectGetter(field)
                         .asType(MethodType.methodType(Object.class, Object.class));
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                LogManager.getLogger("ACO").debug("AE2 unordered crafting candidate reuse is unavailable.", e);
                 return null;
             }
         }

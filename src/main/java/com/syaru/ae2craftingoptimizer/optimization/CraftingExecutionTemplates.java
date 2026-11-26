@@ -84,7 +84,7 @@ public final class CraftingExecutionTemplates {
             AEKey filter, Collection<Object2LongMap.Entry<AEKey>> entries) {
         if (entries != null) {
             var reused = nativeEntries.aco$findUnorderedKeys(filter, entries);
-            if (reused != null) return reused;
+            if (reused != null && reused.size() > 1 && reused.get(0) == first) return reused;
         }
         var keys = new ArrayList<AEKey>();
         keys.add(first);
