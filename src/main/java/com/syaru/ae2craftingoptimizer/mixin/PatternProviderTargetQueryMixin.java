@@ -8,11 +8,13 @@ import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
 import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
+import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import java.util.Set;
 import net.minecraft.core.Direction;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -20,9 +22,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = PatternProviderLogic.class, remap = false)
-public abstract class PatternProviderTargetQueryMixin {
+public abstract class PatternProviderTargetQueryMixin implements ProviderBlockObservation.InitialTarget {
     @Shadow @Final private Set<AEKey> patternInputs;
     @Shadow private PatternProviderTarget findAdapter(Direction side) { throw new AssertionError(); }
+    @Unique private boolean aco$possiblyEmptyTarget;
+
+    @Override
+    public void aco$observeAdapterCandidate(boolean empty) {
+        aco$possiblyEmptyTarget = empty;
+    }
 
     @Inject(method = "pushPattern", at = @At("HEAD"), require = 1)
     private void aco$enterPush(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
@@ -47,11 +55,17 @@ public abstract class PatternProviderTargetQueryMixin {
             "Lappeng/helpers/patternprovider/PatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"), require = 1)
     private PatternProviderTarget aco$resolveRelevantTypes(PatternProviderLogic provider, Direction side,
             IPatternDetails pattern, KeyCounter[] inputs) {
-        if (!ACOConfig.enableCountedProcessingTransfers()
-                || !CountedNativeContracts.defaultExternalPush(pattern)) return findAdapter(side);
-        // #245: retain native find/insert and close even when an addon callback throws.
-        try (var scope = GTCountedInputPush.openTargetQuery(provider, pattern, inputs, patternInputs)) {
-            return findAdapter(side);
+        boolean emptyCandidate = aco$possiblyEmptyTarget;
+        aco$possiblyEmptyTarget = false;
+        if (!ACOConfig.enableCountedProcessingTransfers()) return findAdapter(side);
+        boolean filter = CountedNativeContracts.defaultExternalPush(pattern);
+        try (var ignored = emptyCandidate && ProviderBlockObservation.isAvailable()
+                ? ProviderBlockObservation.open() : null) {
+            if (!filter) return findAdapter(side);
+            // #245: retain native find/insert and close even when an addon callback throws.
+            try (var scope = GTCountedInputPush.openTargetQuery(provider, pattern, inputs, patternInputs)) {
+                return findAdapter(side);
+            }
         }
     }
 }

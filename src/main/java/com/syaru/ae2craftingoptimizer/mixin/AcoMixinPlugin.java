@@ -22,7 +22,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             "StorageServiceWatcherHistoryMixin", "KeyCounterEntryIterationMixin",
             "CraftingCpuHelperEntryIterationMixin", "NativeProcessingPatternCountedMemoMixin",
             "UnorderedCraftingCandidatesMixin", "PatternProviderLazyTargetMixin",
-            "PatternProviderInputIterationMixin", "PatternProviderInputTypeSetMixin");
+            "PatternProviderInputIterationMixin", "PatternProviderInputTypeSetMixin",
+            "ProviderBlockApiLookupMixin", "ProviderBlockEntityAbsenceMixin", "ForgeExternalStrategyCacheAccessor");
 
     private static final Set<String> NATIVE_VM_EXCLUDED = Set.of(
             "CraftingCalculationDiagnosticsMixin", "CraftingCalculationCheckedMathMixin",
@@ -55,8 +56,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic")) {
                 return isSupportedAdvancedAe();
             }
-            return !simpleName.equals("ExternalFluidStorageSimulationMixin")
-                    || (isPinnedForge() && hasPinnedModVersion("gtceu", "7.5.3"));
+            return switch (simpleName) {
+                case "ExternalFluidStorageSimulationMixin" -> isPinnedForge() && hasPinnedModVersion("gtceu", "7.5.3");
+                case "ProviderBlockApiLookupMixin", "ProviderBlockEntityAbsenceMixin",
+                        "ForgeExternalStrategyCacheAccessor" -> isPinnedForge();
+                default -> true;
+            };
         }
         if (simpleName.equals("AdvancedAeDirectionalTargetCacheMixin")) {
             return targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache")

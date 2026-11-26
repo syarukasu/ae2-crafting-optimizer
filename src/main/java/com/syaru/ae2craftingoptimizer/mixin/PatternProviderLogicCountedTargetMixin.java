@@ -16,6 +16,7 @@ import com.syaru.ae2craftingoptimizer.api.batch.CountedPatternBatchTarget;
 import com.syaru.ae2craftingoptimizer.optimization.CountedItemCapacity;
 import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingMachineAdmission;
+import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
@@ -99,7 +100,11 @@ public abstract class PatternProviderLogicCountedTargetMixin implements CountedP
                     + "Lnet/minecraft/world/level/block/entity/BlockEntity;)"
                     + "Lappeng/api/implementations/blockentities/ICraftingMachine;"), require = 1)
     private ICraftingMachine aco$useObservedMachine(Level level, BlockPos pos, Direction side, BlockEntity target) {
-        return CraftingMachineAdmission.nativeMachine((ICraftingProvider) (Object) this, level, pos, side, target);
+        var machine = CraftingMachineAdmission.nativeMachine((ICraftingProvider) (Object) this, level, pos, side, target);
+        if (this instanceof ProviderBlockObservation.InitialTarget observation) {
+            observation.aco$observeAdapterCandidate(target == null);
+        }
+        return machine;
     }
 
     @Redirect(method = "pushPattern", at = @At(value = "INVOKE",
