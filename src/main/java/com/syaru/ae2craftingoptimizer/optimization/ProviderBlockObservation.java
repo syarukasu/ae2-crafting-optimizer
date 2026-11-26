@@ -74,7 +74,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     private static final class Support {
         private static final boolean APPLIED = detect();
-        private static final boolean CHUNK_LOOKUP = APPLIED && FullChunkCache.class.isAssignableFrom(ServerChunkCache.class);
+        private static final boolean CHUNK_LOOKUP = APPLIED
+                && FullChunkCache.class.isAssignableFrom(ServerChunkCache.class)
+                && RadiumProviderChunks.supportsCurrentLayout();
 
         private static boolean detect() {
             try {
