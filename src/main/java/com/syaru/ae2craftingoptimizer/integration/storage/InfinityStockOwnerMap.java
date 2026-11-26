@@ -24,7 +24,6 @@ import java.util.function.Function;
 public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<K, V> {
     private static final long serialVersionUID = 1L;
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
-    private static final int MAX_DIRTY_KEYS = 256;
     private final transient Thread owner = Thread.currentThread();
     private transient volatile boolean unavailable;
     private transient volatile State state;
@@ -267,7 +266,9 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
             } else {
                 dirty.put(key, new ExactChange(key, original, after));
             }
-            return dirty.size() <= MAX_DIRTY_KEYS;
+            // The next reader can consume this complete delta even when it is too
+            // large to keep in the bounded history that bridges missed observations.
+            return true;
         }
 
         private Observation observe() {
