@@ -20,6 +20,7 @@ public final class CraftingExecutionTemplates {
     /** Present on the KeyCounter of the inspected AE2 version only. */
     public interface NativeFuzzyEntries {
         Iterator<Object2LongMap.Entry<AEKey>> aco$findFuzzyEntries(AEKey key);
+        List<AEKey> aco$findUnorderedKeys(AEKey key);
     }
 
     public static Iterable<InputTemplate> get(ICraftingInventory inventory, IPatternDetails.IInput input, Level level) {
@@ -32,6 +33,14 @@ public final class CraftingExecutionTemplates {
         var nativeEntries = nativeEntries(inventory);
         if (possible.length == 1) {
             var definition = possible[0];
+            var ordered = nativeEntries == null ? null : nativeEntries.aco$findUnorderedKeys(definition.what());
+            if (ordered != null) {
+                if (ordered.isEmpty()) return List.of();
+                if (ordered.size() == 1) {
+                    return new SingleCandidate(input, level, ordered.get(0), definition.amount(), extraction);
+                }
+                return new Candidates(input, level, ordered, definition.amount(), extraction);
+            }
             var candidates = find(inventory, nativeEntries, definition.what());
             if (!candidates.hasNext()) return List.of();
             AEKey firstKey = nextKey(candidates, nativeEntries != null);
@@ -43,7 +52,10 @@ public final class CraftingExecutionTemplates {
         }
         List<Group> groups = null;
         for (var definition : possible) {
-            var keys = snapshot(find(inventory, nativeEntries, definition.what()), nativeEntries != null);
+            var keys = nativeEntries == null ? null : nativeEntries.aco$findUnorderedKeys(definition.what());
+            if (keys == null) {
+                keys = snapshot(find(inventory, nativeEntries, definition.what()), nativeEntries != null);
+            }
             if (keys.isEmpty()) continue;
             if (groups == null) groups = new ArrayList<>(1);
             groups.add(new Group(keys, definition.amount()));
@@ -136,11 +148,12 @@ public final class CraftingExecutionTemplates {
             CraftingInputObservations.Extraction extraction)
             implements Iterable<InputTemplate> {
         @Override public Iterator<InputTemplate> iterator() {
-            var candidates = keys.iterator();
             return new AbstractIterator<>() {
+                private int keyIndex;
+
                 @Override protected InputTemplate computeNext() {
-                    while (candidates.hasNext()) {
-                        AEKey key = candidates.next();
+                    while (keyIndex < keys.size()) {
+                        AEKey key = keys.get(keyIndex++);
                         if (extraction == null ? input.isValid(key, level) : extraction.valid(input, key)) {
                             return new InputTemplate(key, amount);
                         }

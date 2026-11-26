@@ -12,6 +12,7 @@ import com.syaru.ae2craftingoptimizer.access.ExactCraftingJobAccess;
 import com.syaru.ae2craftingoptimizer.engine.BigIntegerCraftingPlan;
 import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobState;
 import com.syaru.ae2craftingoptimizer.mixin.CountedProviderListMixin;
+import com.syaru.ae2craftingoptimizer.mixin.UnorderedCraftingCandidatesMixin;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +32,8 @@ public final class SingleCraftingProviderExecutionFixture {
         verifyAcceptanceCallback();
         verifyOwnershipCheck();
         verifyRemainderContinuation();
-        System.out.println("R01 provider cursor, single acceptance and remainder continuation fixture passed");
+        verifyUnorderedCraftingCandidates();
+        System.out.println("R01 provider cursor, acceptance, remainder and input candidate fixture passed");
     }
 
     private static void verifyProviderCursor() throws ReflectiveOperationException {
@@ -145,6 +147,35 @@ public final class SingleCraftingProviderExecutionFixture {
                         && validityCalls.equals(List.of(ingredient, ingredient))
                         && calls.equals(List.of(ingredient, ingredient)),
                 "another native occurrence is a new callback");
+    }
+
+    private static void verifyUnorderedCraftingCandidates() {
+        var map = new UnorderedCraftingCandidatesMixin() {};
+        var first = new FixtureKey();
+        var second = new FixtureKey();
+        var replacement = new FixtureKey();
+        check(map.aco$unorderedCraftingKeys().isEmpty(), "the empty native group has no candidates");
+        map.put(first, 1);
+        map.put(second, 4);
+        List<AEKey> original = new ArrayList<>(map.keySet());
+        var snapshot = map.aco$unorderedCraftingKeys();
+        check(snapshot.equals(original), "candidate identities and native hash order match");
+        map.addTo(second, 20);
+        map.put(first, 0);
+        check(map.aco$unorderedCraftingKeys() == snapshot, "quantity writes including zero reuse the key snapshot");
+        map.removeLong(first);
+        map.put(replacement, 2);
+        check(map.aco$unorderedCraftingKeys().equals(new ArrayList<>(map.keySet())),
+                "removal and insertion with the same size use the new native order");
+        check(snapshot.equals(original), "already-enumerated input slots keep their original snapshot");
+        for (int index = 0; index < 64; index++) map.put(new FixtureKey(), index);
+        check(map.aco$unorderedCraftingKeys() == null, "large groups use native enumeration");
+        map.clear();
+        map.put(second, 1);
+        map.put(null, 1);
+        check(map.aco$unorderedCraftingKeys() == null, "the reserved null key uses native enumeration");
+        map.removeLong(null);
+        check(map.aco$unorderedCraftingKeys().equals(List.of(second)), "query after reset sees only the live key");
     }
 
     private static final class FixtureKey extends AEKey {

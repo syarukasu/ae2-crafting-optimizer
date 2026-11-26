@@ -1,13 +1,17 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.FuzzyMode;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
+import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import java.util.Iterator;
+import java.util.List;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -26,5 +30,12 @@ public abstract class KeyCounterEntryIterationMixin
     @Override
     public Iterator<Object2LongMap.Entry<AEKey>> aco$findFuzzyEntries(AEKey key) {
         return ((KeyCounter) (Object) this).findFuzzy(key, FuzzyMode.IGNORE_ALL).iterator();
+    }
+
+    @Override
+    public List<AEKey> aco$findUnorderedKeys(AEKey key) {
+        if (key == null || (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class)) return null;
+        var group = lists.get(key.getPrimaryKey());
+        return group == null ? List.of() : UnorderedCraftingCandidates.find(group);
     }
 }
