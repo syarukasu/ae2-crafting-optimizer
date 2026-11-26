@@ -23,6 +23,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     public interface NativeLookup {}
+    public interface WorldChunkLookup {}
 
     public interface FullChunkCache {
         LevelChunk aco$confirmedProviderChunk(ServerLevel level, BlockPos pos, LevelChunk observed);
@@ -64,7 +65,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     public static boolean hasConnectedLookup() {
-        return Support.CHUNK_LOOKUP;
+        return Support.CHUNK_LOOKUP && ProviderChunkCacheAccess.supportsCurrentLayout();
     }
 
     public static boolean matchesCurrentFullChunk(
@@ -76,7 +77,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
         private static final boolean APPLIED = detect();
         private static final boolean CHUNK_LOOKUP = APPLIED
                 && FullChunkCache.class.isAssignableFrom(ServerChunkCache.class)
-                && RadiumProviderChunks.supportsCurrentLayout();
+                && WorldChunkLookup.class.isAssignableFrom(Level.class);
 
         private static boolean detect() {
             try {

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = Level.class, remap = false)
-public abstract class ProviderLevelChunkLookupMixin {
+public abstract class ProviderLevelChunkLookupMixin implements ProviderBlockObservation.WorldChunkLookup {
     // Keep Level's height/thread checks and the live IMMEDIATE block-entity read.
     @Redirect(method = "m_7702_", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/Level;m_46745_(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/chunk/LevelChunk;"),
