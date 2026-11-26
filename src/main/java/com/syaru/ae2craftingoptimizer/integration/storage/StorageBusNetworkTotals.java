@@ -57,7 +57,8 @@ public final class StorageBusNetworkTotals {
         try {
             if (!current.collectChangesSince(appliedMounts, change -> {
                 if (!isStockKey(change.key())
-                        || !isBounded(change.before()) || !isBounded(change.after())) return false;
+                        // A mount can change the representative or order when its membership changes.
+                        || !isPositiveBounded(change.before()) || !isPositiveBounded(change.after())) return false;
                 changes.merge(change.key(), Math.subtractExact(change.after(), change.before()), Math::addExact);
                 return true;
             })) {
@@ -91,7 +92,4 @@ public final class StorageBusNetworkTotals {
         return amount > 0 && amount < Long.MAX_VALUE;
     }
 
-    private static boolean isBounded(long amount) {
-        return amount == 0 || isPositiveBounded(amount);
-    }
 }

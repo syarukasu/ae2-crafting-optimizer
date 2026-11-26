@@ -5,6 +5,7 @@ import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.InputTemplate;
 import appeng.crafting.inv.ICraftingInventory;
 import appeng.crafting.inv.ListCraftingInventory;
+import appeng.crafting.pattern.AEProcessingPattern;
 import com.google.common.collect.AbstractIterator;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
@@ -35,6 +36,17 @@ public final class CraftingExecutionTemplates {
         if (possible.length == 1) {
             var definition = possible[0];
             var entries = nativeEntries == null ? null : nativeEntries.aco$findFuzzyEntries(definition.what());
+            if (extraction == null && entries != null && input.getClass() == NativeProcessingInput.TYPE
+                    && UnorderedCraftingCandidates.isUnorderedEntrySet(entries) && entries.size() > 1) {
+                var candidates = nativeEntries.aco$findUnorderedKeys(definition.what(), entries);
+                if (candidates instanceof UnorderedCraftingCandidates indexed) {
+                    var exact = indexed.exactMatch(definition.what());
+                    if (exact != null) {
+                        return exact.key() == null ? List.of()
+                                : new SingleCandidate(input, level, exact.key(), definition.amount(), null);
+                    }
+                }
+            }
             var candidates = find(inventory, entries, definition.what());
             if (!candidates.hasNext()) return List.of();
             AEKey firstKey = nextKey(candidates, entries != null);
@@ -53,6 +65,20 @@ public final class CraftingExecutionTemplates {
             groups.add(new Group(keys, definition.amount()));
         }
         return groups == null ? List.of() : new GroupedCandidates(input, level, groups, extraction);
+    }
+
+    private static final class NativeProcessingInput {
+        private static final Class<?> TYPE = find();
+
+        private static Class<?> find() {
+            try {
+                var type = Class.forName(AEProcessingPattern.class.getName() + "$Input", false,
+                        AEProcessingPattern.class.getClassLoader());
+                return type.getNestHost() == AEProcessingPattern.class ? type : null;
+            } catch (ClassNotFoundException | LinkageError unavailable) {
+                return null;
+            }
+        }
     }
 
     private static NativeFuzzyEntries nativeEntries(ICraftingInventory inventory) {

@@ -54,7 +54,7 @@ public final class StorageBusReadSet<K> {
             var last = previous.mounts.get(i);
             if (current.source() != last.source()) return false;
             if (current != last && current.previousGeneration() != last.generation()) {
-                var changes = current.source().changesAcrossEmptyUpdates(current, last);
+                var changes = current.source().changesSince(current, last);
                 if (changes == null) return false;
                 if (!changes.isEmpty()) {
                     if (bridged == null) bridged = new ArrayList<>();

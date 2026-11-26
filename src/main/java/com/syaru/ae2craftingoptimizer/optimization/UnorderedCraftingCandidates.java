@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.lang.invoke.MethodHandle;
@@ -7,7 +9,9 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.AbstractList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.RandomAccess;
 import org.apache.logging.log4j.LogManager;
 
@@ -21,10 +25,22 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
 
     private final int[] positions;
     private final AEKey[] keys;
+    private Map<AEKey, ExactMatch> exactKeys;
 
     private UnorderedCraftingCandidates(int[] positions, AEKey[] keys) {
         this.positions = positions;
         this.keys = keys;
+    }
+
+    private Map<AEKey, ExactMatch> indexExactKeys() {
+        Class<?> type = keys[0].getClass();
+        if (type != AEItemKey.class && type != AEFluidKey.class) return Map.of();
+        for (var key : keys) {
+            if (key.getClass() != type || (key instanceof AEFluidKey fluid && fluid.hasTag())) return Map.of();
+        }
+        Map<AEKey, ExactMatch> indexed = new HashMap<>();
+        for (var key : keys) indexed.put(key, new ExactMatch(key));
+        return indexed;
     }
 
     @Override
@@ -35,6 +51,21 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
     @Override
     public int size() {
         return keys.length;
+    }
+
+    public record ExactMatch(AEKey key) {
+        private static final ExactMatch MISSING = new ExactMatch(null);
+    }
+
+    /** Null means the group may have custom matching semantics and needs its ordinary scan. */
+    public ExactMatch exactMatch(AEKey template) {
+        if (template.getClass() != keys[0].getClass() || (template instanceof AEFluidKey fluid && fluid.hasTag())) {
+            return null;
+        }
+        // Preserve the stored representative, even when the declaration is equal to a different object.
+        var indexed = exactKeys;
+        if (indexed == null) exactKeys = indexed = indexExactKeys();
+        return indexed.isEmpty() ? null : indexed.getOrDefault(template, ExactMatch.MISSING);
     }
 
     public static UnorderedCraftingCandidates observe(

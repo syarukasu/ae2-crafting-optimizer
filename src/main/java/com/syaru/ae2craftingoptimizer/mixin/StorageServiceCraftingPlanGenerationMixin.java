@@ -18,6 +18,8 @@ import com.syaru.ae2craftingoptimizer.integration.storage.StorageWatcherHistory;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionTracker;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionState;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import java.util.function.ObjLongConsumer;
+import java.util.function.Predicate;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -192,6 +194,25 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         if (aco$skipUnchangedWatcherScan && !aco$refreshInvalidated) {
             ci.cancel();
         }
+    }
+
+    @Override
+    public boolean aco$applyUnwatchedAmounts(KeyCounter current, Object2LongMap<AEKey> previous,
+            Predicate<AEKey> hasNoRecipient, ObjLongConsumer<AEKey> notifyChange) {
+        var history = aco$watcherHistory;
+        if (!aco$refreshInProgress || aco$refreshInvalidated || aco$watcherHistoryInvalidated || history == null
+                || !ACOConfig.enableExactBigIntegerInventorySnapshots()) {
+            return false;
+        }
+        // When any changed key can call out, the native pass must interleave its reads with each callback.
+        int changed = history.prepareAmounts(current, previous, hasNoRecipient);
+        if (changed < 0) return false;
+        // Keep the native change/revision hook and its ordering. There are no recipients in this pass.
+        for (int index = 0; index < changed; index++) {
+            notifyChange.accept(history.changedKey(index), history.changedAmount(index));
+        }
+        history.commitAmounts(previous, changed);
+        return true;
     }
 
     @Override

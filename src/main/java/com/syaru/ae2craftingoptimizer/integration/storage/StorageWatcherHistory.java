@@ -6,6 +6,7 @@ import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.Arrays;
+import java.util.function.Predicate;
 
 /** Observes the last order written to StorageService's private watcher comparison map. */
 public final class StorageWatcherHistory {
@@ -54,20 +55,33 @@ public final class StorageWatcherHistory {
     }
 
     public boolean updateAmounts(KeyCounter current, Object2LongMap<AEKey> previous) {
+        int changes = prepareAmounts(current, previous, key -> true);
+        if (changes < 0) return false;
+        commitAmounts(previous, changes);
+        return true;
+    }
+
+    /**
+     * Proves that the complete native listing has the same identities and order, then stages the
+     * changed values. A rejected row never changes the live comparison map.
+     */
+    public int prepareAmounts(KeyCounter current, Object2LongMap<AEKey> previous,
+            Predicate<AEKey> canStage) {
         if (!amountUpdatesSupported || previous.getClass() != Object2LongOpenHashMap.class
-                || previous.size() != size) return false;
+                || previous.size() != size) return -1;
         int index = 0;
         int changes = 0;
         int maxChanges = Math.max(8, size >>> 3);
         for (var entry : current) {
             var key = entry.getKey();
-            if (index == size || key != keys[index]) return false;
+            if (index == size || key != keys[index]) return -1;
             long amount = entry.getLongValue();
-            if (amount <= 0) return false;
+            if (amount <= 0) return -1;
             if (amount != amounts[index]) {
                 // A dense replacement is cheaper as the original clear and copy.
-                if (changes == maxChanges) return false;
-                if (previous.getLong(key) != amounts[index]) return false;
+                if (changes == maxChanges || previous.getLong(key) != amounts[index] || !canStage.test(key)) {
+                    return -1;
+                }
                 if (changedIndices == null) {
                     changedIndices = new int[16];
                     changedAmounts = new long[16];
@@ -81,7 +95,18 @@ public final class StorageWatcherHistory {
             }
             index++;
         }
-        if (index != size) return false;
+        return index == size ? changes : -1;
+    }
+
+    public AEKey changedKey(int index) {
+        return keys[changedIndices[index]];
+    }
+
+    public long changedAmount(int index) {
+        return changedAmounts[index];
+    }
+
+    public void commitAmounts(Object2LongMap<AEKey> previous, int changes) {
         // The original map was filled in this same key order. Updating existing slots leaves
         // the table layout and the following refresh's removal-notification order unchanged.
         for (int change = 0; change < changes; change++) {
@@ -90,6 +115,5 @@ public final class StorageWatcherHistory {
             previous.put(keys[slot], amount);
             amounts[slot] = amount;
         }
-        return true;
     }
 }

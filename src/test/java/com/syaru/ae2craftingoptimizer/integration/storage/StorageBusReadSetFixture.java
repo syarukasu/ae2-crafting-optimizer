@@ -71,6 +71,7 @@ public final class StorageBusReadSetFixture {
         publish(first, changed, changed);
         var gap = observe(first);
         check(!oneGeneration.stayedPublished(), "empty updates still make an in-progress read stale");
+        check(gap.followsUnchanged(oneGeneration), "content stays unchanged across observation gaps");
         check(gap.collectChangesSince(oneGeneration, change -> {
             throw new AssertionError("empty polls supplied a change");
         }), "empty observation gap is bridgeable");
@@ -92,13 +93,40 @@ public final class StorageBusReadSetFixture {
         check(replayed.equals(expected), "a repeated mount applies the original delta for each occurrence");
 
         publish(first, previous, changed);
+        var secondRealChanges = first.latest().changes();
         publish(first, changed, changed);
-        check(!observe(first, second, first).collectChangesSince(oneBefore, change -> {
-            throw new AssertionError("missing actual delta reached the network sum");
-        }), "two missed real updates require a native read");
+        replayed.clear();
+        expected = new ArrayList<>(realChanges);
+        expected.addAll(secondRealChanges);
+        expected.addAll(realChanges);
+        expected.addAll(secondRealChanges);
+        check(observe(first, second, first).collectChangesSince(oneBefore, replayed::add),
+                "multiple actual updates can cross empty observations");
+        check(replayed.equals(expected), "updates replay in chronological order within each repeated mount");
 
         checkBridgeValidationIsAtomic();
+        checkRetainedHistoryBoundary();
         System.out.println("SB01 publication and mount comparison fixture passed");
+    }
+
+    private static void checkRetainedHistoryBoundary() {
+        var source = new CompositeStoragePublication<String>();
+        publish(source, Map.of(), Map.of("iron", 1L));
+        var tooOld = observe(source);
+        publish(source, Map.of("iron", 1L), Map.of("iron", 2L));
+        var boundary = observe(source);
+        var expected = new ArrayList<CompositeStoragePublication.Change<String>>();
+        for (long before = 2; before < 258; before++) {
+            publish(source, Map.of("iron", before), Map.of("iron", before + 1));
+            expected.add(new CompositeStoragePublication.Change<>("iron", before, before + 1));
+        }
+        var current = observe(source);
+        check(!current.collectChangesSince(tooOld, change -> {
+            throw new AssertionError("evicted history supplied a partial delta");
+        }), "readers before the eviction boundary use a full read");
+        var actual = new ArrayList<CompositeStoragePublication.Change<String>>();
+        check(current.collectChangesSince(boundary, actual::add) && actual.equals(expected),
+                "the full retained history replays at the eviction boundary");
     }
 
     private static void checkBridgeValidationIsAtomic() {

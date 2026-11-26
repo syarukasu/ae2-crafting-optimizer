@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,8 +14,9 @@ public final class CompositeStoragePublication<K> {
     private List<Change<K>> pending;
     private Delta<K> latest;
     private long contentStartedAt;
-    private long previousContentStartedAt;
-    private List<Change<K>> lastContentChanges;
+    private long historyStartsAt;
+    private int retainedChanges;
+    private ArrayDeque<Delta<K>> history;
     private volatile boolean revoked;
 
     public Delta<K> latest() {
@@ -58,16 +60,15 @@ public final class CompositeStoragePublication<K> {
                 if (previousGeneration < 0) {
                     // A failed or interrupted update ends every earlier continuity proof.
                     contentStartedAt = observation;
-                    lastContentChanges = null;
+                    clearHistory(observation);
                 } else if (!changes.isEmpty()) {
-                    previousContentStartedAt = contentStartedAt;
                     contentStartedAt = observation;
-                    lastContentChanges = changes.size() <= MAX_RETAINED_CHANGES ? changes : null;
                 }
                 // Each successful observation has its own token, even when the contents stayed the same.
                 latest = new Delta<>(this, previousGeneration, observation, changes);
+                if (previousGeneration >= 0 && !changes.isEmpty()) retain(latest);
             } else {
-                lastContentChanges = null;
+                clearHistory(generation);
             }
         } finally {
             pending = null;
@@ -75,14 +76,46 @@ public final class CompositeStoragePublication<K> {
         }
     }
 
-    List<Change<K>> changesAcrossEmptyUpdates(Delta<K> current, Delta<K> previous) {
+    private void retain(Delta<K> delta) {
+        int count = delta.changes().size();
+        if (count > MAX_RETAINED_CHANGES) {
+            clearHistory(delta.generation());
+            return;
+        }
+        if (history == null) history = new ArrayDeque<>();
+        while (retainedChanges + count > MAX_RETAINED_CHANGES) {
+            var expired = history.removeFirst();
+            historyStartsAt = expired.generation();
+            retainedChanges -= expired.changes().size();
+        }
+        history.addLast(delta);
+        retainedChanges += count;
+    }
+
+    private void clearHistory(long observation) {
+        if (history != null) history.clear();
+        historyStartsAt = observation;
+        retainedChanges = 0;
+    }
+
+    List<Change<K>> changesSince(Delta<K> current, Delta<K> previous) {
         if (latest() != current || previous.source() != this || previous.generation() >= current.generation()) {
             return null;
         }
         if (previous.generation() >= contentStartedAt) return List.of();
-        // Retain one actual change across any number of successful empty observations.
-        // A second actual change, an invalidation or a large earlier delta requires the native read.
-        return previous.generation() >= previousContentStartedAt ? lastContentChanges : null;
+        if (previous.generation() < historyStartsAt || history == null) return null;
+        List<Change<K>> changes = null;
+        ArrayList<Change<K>> combined = null;
+        for (var delta : history) {
+            if (delta.generation() <= previous.generation()) continue;
+            if (changes == null) {
+                changes = delta.changes();
+            } else {
+                if (combined == null) combined = new ArrayList<>(changes);
+                combined.addAll(delta.changes());
+            }
+        }
+        return combined != null ? combined : changes;
     }
 
     public record Change<K>(K key, long before, long after) {}
@@ -91,7 +124,8 @@ public final class CompositeStoragePublication<K> {
             long generation, List<Change<K>> changes) {
         public boolean followsUnchanged(Delta<K> previous) {
             return previous != null && previous.source == source
-                    && (previous == this || (previous.generation == previousGeneration && changes.isEmpty()));
+                    && (previous == this || (source.latest() == this
+                            && previous.generation < generation && previous.generation >= source.contentStartedAt));
         }
     }
 }

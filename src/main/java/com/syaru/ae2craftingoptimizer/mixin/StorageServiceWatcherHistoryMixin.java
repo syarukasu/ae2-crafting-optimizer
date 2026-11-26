@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import appeng.me.helpers.InterestManager;
 import appeng.me.service.StorageService;
 import com.syaru.ae2craftingoptimizer.access.StorageWatcherHistoryAccess;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
@@ -21,13 +22,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = StorageService.class, remap = false)
 public abstract class StorageServiceWatcherHistoryMixin {
     @Shadow @Final private KeyCounter cachedAvailableStacks;
+    @Shadow @Final private Object2LongMap<AEKey> cachedAvailableAmounts;
+    @Shadow @Final private InterestManager<?> interestManager;
     @Unique private boolean aco$skipWatcherAmountsCopy;
+
+    @Shadow
+    private void postWatcherUpdate(AEKey key, long amount) {
+        throw new AssertionError();
+    }
 
     @Inject(method = "updateCachedStacks", at = @At(value = "INVOKE",
             target = "Lappeng/api/stacks/KeyCounter;removeEmptySubmaps()V", shift = At.Shift.AFTER),
             cancellable = true, require = 1)
     private void aco$skipIdenticalWatcherHistory(CallbackInfo ci) {
-        if (((StorageWatcherHistoryAccess) this).aco$matchesWatcherHistory(cachedAvailableStacks)) {
+        var history = (StorageWatcherHistoryAccess) this;
+        if ((interestManager.getClass() == InterestManager.class && interestManager.getAllStacksWatchers().isEmpty()
+                && history.aco$applyUnwatchedAmounts(cachedAvailableStacks, cachedAvailableAmounts,
+                        key -> !interestManager.containsKey(key), this::postWatcherUpdate))
+                || history.aco$matchesWatcherHistory(cachedAvailableStacks)) {
             ci.cancel();
         }
     }
