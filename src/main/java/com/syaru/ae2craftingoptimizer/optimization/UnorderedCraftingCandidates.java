@@ -1,10 +1,12 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.stacks.AEKey;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.AbstractList;
+import java.util.Collection;
 import java.util.List;
 import java.util.RandomAccess;
 
@@ -60,7 +62,12 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
         return true;
     }
 
-    public static List<AEKey> find(Object variantGroup) {
+    public static boolean isUnorderedEntrySet(Collection<?> entries) {
+        return entries.getClass().getName().equals(
+                "it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap$MapEntrySet");
+    }
+
+    public static List<AEKey> find(Object variantGroup, Collection<Object2LongMap.Entry<AEKey>> entries) {
         var getter = NativeGroup.RECORDS;
         if (getter == null || variantGroup.getClass() != NativeGroup.UNORDERED) return null;
         Object records;
@@ -71,7 +78,11 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
         } catch (Throwable e) {
             throw new IllegalStateException(e);
         }
-        return records instanceof Access access ? access.aco$unorderedCraftingKeys() : null;
+        if (records instanceof Access access && records instanceof Object2LongMap<?> map
+                && map.object2LongEntrySet() == entries) {
+            return access.aco$unorderedCraftingKeys();
+        }
+        return null;
     }
 
     private static final class NativeGroup {

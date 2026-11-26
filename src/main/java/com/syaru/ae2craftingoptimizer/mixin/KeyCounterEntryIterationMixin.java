@@ -10,6 +10,7 @@ import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import org.spongepowered.asm.mixin.Final;
@@ -28,14 +29,15 @@ public abstract class KeyCounterEntryIterationMixin
     }
 
     @Override
-    public Iterator<Object2LongMap.Entry<AEKey>> aco$findFuzzyEntries(AEKey key) {
-        return ((KeyCounter) (Object) this).findFuzzy(key, FuzzyMode.IGNORE_ALL).iterator();
+    public Collection<Object2LongMap.Entry<AEKey>> aco$findFuzzyEntries(AEKey key) {
+        return ((KeyCounter) (Object) this).findFuzzy(key, FuzzyMode.IGNORE_ALL);
     }
 
     @Override
-    public List<AEKey> aco$findUnorderedKeys(AEKey key) {
-        if (key == null || (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class)) return null;
+    public List<AEKey> aco$findUnorderedKeys(AEKey key, Collection<Object2LongMap.Entry<AEKey>> entries) {
+        if (!UnorderedCraftingCandidates.isUnorderedEntrySet(entries)
+                || (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class)) return null;
         var group = lists.get(key.getPrimaryKey());
-        return group == null ? List.of() : UnorderedCraftingCandidates.find(group);
+        return group == null ? null : UnorderedCraftingCandidates.find(group, entries);
     }
 }
