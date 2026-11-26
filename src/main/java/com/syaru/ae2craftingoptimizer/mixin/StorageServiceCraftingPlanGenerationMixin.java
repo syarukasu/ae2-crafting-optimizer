@@ -147,10 +147,39 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         // scan in that case because the shared cached counter can be observed or changed reentrantly.
         if (!aco$refreshInvalidated && before != null && before.stayedPublished()) {
             if (!usedTotals) {
-                aco$networkTotals = StorageBusNetworkTotals.capture(cached, before);
+                aco$networkTotals = StorageBusNetworkTotals.capture(cached, before, false);
             }
             aco$collectedPublications = before;
             aco$skipUnchangedWatcherScan = before.followsUnchanged(previous);
+        }
+    }
+
+    @Override
+    public boolean aco$advancePublishedStorage(KeyCounter current, Object2LongMap<AEKey> previous,
+            Predicate<AEKey> hasNoRecipient, Runnable markClean, ObjLongConsumer<AEKey> notifyChange) {
+        var totals = aco$networkTotals;
+        if (totals == null || aco$watcherHistoryInvalidated) return false;
+        var observed = aco$observeStoragePublications(storage);
+        if (observed == null) return false;
+        var published = totals.advancePublished(observed, current, previous, hasNoRecipient);
+        if (published == null) return false;
+
+        markClean.run();
+        aco$collectedPublications = observed;
+        if (!published.isEmpty()) {
+            aco$watcherHistory = null;
+            // The native refresh exposes all new amounts before it invokes its change hook.
+            for (var entry : published) notifyChange.accept(entry.key(), entry.amount());
+            for (var entry : published) previous.put(entry.key(), entry.amount());
+        }
+        return true;
+    }
+
+    @Override
+    public void aco$capturePublishedStorageOrder(KeyCounter current) {
+        if (aco$collectedPublications != null && !aco$refreshInvalidated
+                && (aco$networkTotals == null || !aco$networkTotals.hasPublishedOrder())) {
+            aco$networkTotals = StorageBusNetworkTotals.capture(current, aco$collectedPublications, true);
         }
     }
 

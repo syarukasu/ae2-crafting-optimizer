@@ -5,35 +5,47 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.KeyCounterPrimaryGroupsAccess;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Owns the derived long network total for unchanged KeyCounter index topology. */
 public final class StorageBusNetworkTotals {
     private final KeyCounter totals = new KeyCounter();
     private final Set<Object> primaryKeys;
+    private final KeyCounter publishedCounter;
+    private final Map<AEKey, Slot> publishedOrder;
     private StorageBusReadSet<AEKey> appliedMounts;
 
     private StorageBusNetworkTotals(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
-            Set<Object> primaryKeys) {
+            Set<Object> primaryKeys, Map<AEKey, Slot> publishedOrder) {
         totals.addAll(seed);
         this.appliedMounts = appliedMounts;
         this.primaryKeys = primaryKeys;
+        this.publishedCounter = seed;
+        this.publishedOrder = publishedOrder;
     }
 
-    public static StorageBusNetworkTotals capture(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts) {
-        if (!appliedMounts.hasMultipleMounts()) return null;
+    public static StorageBusNetworkTotals capture(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
+            boolean retainPublishedOrder) {
+        if (!retainPublishedOrder && !appliedMounts.hasMultipleMounts()) return null;
         Set<Object> groups = Collections.newSetFromMap(new IdentityHashMap<>());
+        Map<AEKey, Slot> order = retainPublishedOrder ? new HashMap<>() : null;
         for (var entry : seed) {
             AEKey key = entry.getKey();
             if (!isStockKey(key) || !isPositiveBounded(entry.getLongValue()) || !groups.add(key.getPrimaryKey())) {
                 return null;
             }
+            if (order != null) order.put(key, new Slot(key, order.size()));
         }
-        return new StorageBusNetworkTotals(seed, appliedMounts, groups);
+        return new StorageBusNetworkTotals(seed, appliedMounts, groups, order);
     }
 
     public boolean write(StorageBusReadSet<AEKey> current, KeyCounter target) {
@@ -53,6 +65,56 @@ public final class StorageBusNetworkTotals {
             appliedMounts = current;
             return true;
         }
+        var changes = positiveQuantityChanges(current);
+        if (changes == null) return false;
+        changes.forEach(totals::set);
+        target.addAll(totals);
+        appliedMounts = current;
+        return true;
+    }
+
+    public boolean hasPublishedOrder() {
+        return publishedOrder != null;
+    }
+
+    /**
+     * Advances the existing cache only for the same visible key set and representatives.
+     * The published KeyCounter is read-only to consumers under IStorageService's contract.
+     * Null requests the native refresh before any mutation.
+     */
+    public List<Amount> advancePublished(StorageBusReadSet<AEKey> current, KeyCounter target,
+            Object2LongMap<AEKey> previous, Predicate<AEKey> hasNoWatcher) {
+        if (publishedOrder == null || target != publishedCounter || !current.stayedPublished()) return null;
+        if (current.followsUnchanged(appliedMounts)) {
+            appliedMounts = current;
+            return List.of();
+        }
+        var changes = positiveQuantityChanges(current);
+        if (changes == null) return null;
+        var ordered = new ArrayList<Amount>(changes.size());
+        for (var change : changes.entrySet()) {
+            var key = change.getKey();
+            var slot = publishedOrder.get(key);
+            long before = totals.get(key);
+            long after = change.getValue();
+            if (slot == null || slot.key() != key || target.get(key) != before
+                    || previous.getLong(key) != before) return null;
+            if (before != after) {
+                if (!hasNoWatcher.test(key)) return null;
+                ordered.add(new Amount(key, after, slot.index()));
+            }
+        }
+        ordered.sort(Comparator.comparingInt(Amount::index));
+        if (!current.stayedPublished()) return null;
+        for (var entry : ordered) {
+            totals.set(entry.key(), entry.amount());
+            target.set(entry.key(), entry.amount());
+        }
+        appliedMounts = current;
+        return ordered;
+    }
+
+    private Map<AEKey, Long> positiveQuantityChanges(StorageBusReadSet<AEKey> current) {
         Map<AEKey, Long> changes = new HashMap<>();
         try {
             if (!current.collectChangesSince(appliedMounts, change -> {
@@ -62,7 +124,7 @@ public final class StorageBusNetworkTotals {
                 changes.merge(change.key(), Math.subtractExact(change.after(), change.before()), Math::addExact);
                 return true;
             })) {
-                return false;
+                return null;
             }
             for (var change : changes.entrySet()) {
                 long before = totals.get(change.getKey());
@@ -70,18 +132,18 @@ public final class StorageBusNetworkTotals {
                 // A new or removed key can change watcher order. Boundary quantities use
                 // AE2's existing collection; the separate BigInteger snapshot owns exact values.
                 if (!isPositiveBounded(before) || !isPositiveBounded(after)) {
-                    return false;
+                    return null;
                 }
                 change.setValue(after);
             }
         } catch (ArithmeticException overflow) {
-            return false;
+            return null;
         }
-        changes.forEach(totals::set);
-        target.addAll(totals);
-        appliedMounts = current;
-        return true;
+        return changes;
     }
+
+    private record Slot(AEKey key, int index) {}
+    public record Amount(AEKey key, long amount, int index) {}
 
     private static boolean isStockKey(AEKey key) {
         return key.getClass() == AEItemKey.class

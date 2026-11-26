@@ -8,6 +8,13 @@ import java.util.function.Predicate;
 
 /** Connects the audited watcher copy points to the existing refresh lifecycle. */
 public interface StorageWatcherHistoryAccess {
+    boolean PUBLISHED_DELTA_REFRESH = Boolean.getBoolean("aco.measure.publishedDeltaRefresh");
+
+    boolean aco$advancePublishedStorage(KeyCounter current, Object2LongMap<AEKey> previous,
+            Predicate<AEKey> hasNoRecipient, Runnable markClean, ObjLongConsumer<AEKey> notifyChange);
+
+    void aco$capturePublishedStorageOrder(KeyCounter current);
+
     boolean aco$matchesWatcherHistory(KeyCounter current);
 
     boolean aco$applyUnwatchedAmounts(KeyCounter current, Object2LongMap<AEKey> previous,

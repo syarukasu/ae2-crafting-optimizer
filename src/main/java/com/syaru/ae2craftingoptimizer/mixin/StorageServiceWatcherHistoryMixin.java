@@ -24,6 +24,7 @@ public abstract class StorageServiceWatcherHistoryMixin {
     @Shadow @Final private KeyCounter cachedAvailableStacks;
     @Shadow @Final private Object2LongMap<AEKey> cachedAvailableAmounts;
     @Shadow @Final private InterestManager<?> interestManager;
+    @Shadow private boolean cachedStacksNeedUpdate;
     @Unique private boolean aco$skipWatcherAmountsCopy;
 
     @Shadow
@@ -31,11 +32,26 @@ public abstract class StorageServiceWatcherHistoryMixin {
         throw new AssertionError();
     }
 
+    @Inject(method = "updateCachedStacks", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$applyPublishedStorageChanges(CallbackInfo ci) {
+        if (StorageWatcherHistoryAccess.PUBLISHED_DELTA_REFRESH && interestManager.getClass() == InterestManager.class
+                && ((StorageWatcherHistoryAccess) this).aco$advancePublishedStorage(
+                        cachedAvailableStacks, cachedAvailableAmounts,
+                        key -> interestManager.getAllStacksWatchers().isEmpty() && !interestManager.containsKey(key),
+                        () -> cachedStacksNeedUpdate = false, this::postWatcherUpdate)) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "updateCachedStacks", at = @At(value = "INVOKE",
             target = "Lappeng/api/stacks/KeyCounter;removeEmptySubmaps()V", shift = At.Shift.AFTER),
             cancellable = true, require = 1)
     private void aco$skipIdenticalWatcherHistory(CallbackInfo ci) {
         var history = (StorageWatcherHistoryAccess) this;
+        if (StorageWatcherHistoryAccess.PUBLISHED_DELTA_REFRESH) {
+            // Removing empty primary groups can change the native iterator's order.
+            history.aco$capturePublishedStorageOrder(cachedAvailableStacks);
+        }
         if ((interestManager.getClass() == InterestManager.class && interestManager.getAllStacksWatchers().isEmpty()
                 && history.aco$applyUnwatchedAmounts(cachedAvailableStacks, cachedAvailableAmounts,
                         key -> !interestManager.containsKey(key), (key, amount) -> postWatcherUpdate(key, amount)))
