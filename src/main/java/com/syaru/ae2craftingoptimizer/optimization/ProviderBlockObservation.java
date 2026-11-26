@@ -52,7 +52,16 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     private static final class Support {
-        private static final boolean APPLIED = NativeLookup.class.isAssignableFrom(BlockApiCache.class);
+        private static final boolean APPLIED = detect();
+
+        private static boolean detect() {
+            try {
+                return NativeLookup.class.isAssignableFrom(BlockApiCache.class);
+            } catch (LinkageError ignored) {
+                // Other AE2 distributions can omit or change the native lookup class.
+                return false;
+            }
+        }
     }
 
     public static <C> C findDirect(Object owner, BlockApiCache<C> cache, Direction side) {
