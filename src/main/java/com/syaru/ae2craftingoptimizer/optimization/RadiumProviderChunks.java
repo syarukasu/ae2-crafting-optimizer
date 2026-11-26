@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
-import java.lang.reflect.Field;
+import java.lang.invoke.MethodHandles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -26,14 +26,16 @@ public final class RadiumProviderChunks {
     }
 
     public static boolean supportsCurrentLayout() {
-        return !Layout.ALTERNATIVE || (Layout.KEYS != null && Layout.CHUNKS != null);
+        return !Layout.ALTERNATIVE || Layout.FIELDS_PRESENT;
     }
 
-    public static RadiumProviderChunks read(ServerChunkCache cache) {
-        if (Layout.KEYS == null || Layout.CHUNKS == null) return UNAVAILABLE;
+    public static RadiumProviderChunks read(ServerChunkCache cache, MethodHandles.Lookup cacheLookup) {
+        if (!Layout.FIELDS_PRESENT) return UNAVAILABLE;
         try {
-            var keys = (long[]) Layout.KEYS.get(cache);
-            var chunks = (ChunkAccess[]) Layout.CHUNKS.get(cache);
+            // The lookup comes from the method merged into ServerChunkCache itself.
+            var keys = (long[]) cacheLookup.findVarHandle(ServerChunkCache.class, "cacheKeys", long[].class).get(cache);
+            var chunks = (ChunkAccess[]) cacheLookup
+                    .findVarHandle(ServerChunkCache.class, "cacheChunks", ChunkAccess[].class).get(cache);
             if (keys != null && keys.length == 4 && chunks != null && chunks.length == keys.length) {
                 return new RadiumProviderChunks(keys, chunks);
             }
@@ -58,16 +60,14 @@ public final class RadiumProviderChunks {
         private static final boolean SUPPORTED = ModList.get().getModContainerById("radium")
                 .map(mod -> SUPPORTED_VERSION.equals(mod.getModInfo().getVersion().toString())).orElse(false)
                 && !ModList.get().isLoaded("lithium");
-        private static final Field KEYS = field("cacheKeys", long[].class);
-        private static final Field CHUNKS = field("cacheChunks", ChunkAccess[].class);
+        private static final boolean FIELDS_PRESENT = SUPPORTED
+                && hasField("cacheKeys", long[].class) && hasField("cacheChunks", ChunkAccess[].class);
 
-        private static Field field(String name, Class<?> type) {
-            if (!SUPPORTED) return null;
+        private static boolean hasField(String name, Class<?> type) {
             try {
-                var field = ServerChunkCache.class.getDeclaredField(name);
-                return field.getType() == type && field.trySetAccessible() ? field : null;
+                return ServerChunkCache.class.getDeclaredField(name).getType() == type;
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-                return null;
+                return false;
             }
         }
     }

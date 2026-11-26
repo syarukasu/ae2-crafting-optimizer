@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import com.syaru.ae2craftingoptimizer.optimization.RadiumProviderChunks;
+import java.lang.invoke.MethodHandles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
@@ -27,7 +28,9 @@ public abstract class ProviderFullChunkCacheMixin implements ProviderBlockObserv
     public LevelChunk aco$confirmedProviderChunk(ServerLevel level, BlockPos pos, LevelChunk observed) {
         if (Thread.currentThread() != mainThread || observed.getLevel() != level) return null;
         if (RadiumProviderChunks.usesAlternativeCache()) {
-            if (aco$radiumChunks == null) aco$radiumChunks = RadiumProviderChunks.read((ServerChunkCache) (Object) this);
+            if (aco$radiumChunks == null) {
+                aco$radiumChunks = RadiumProviderChunks.read((ServerChunkCache) (Object) this, MethodHandles.lookup());
+            }
             return aco$radiumChunks.confirms(pos, observed) ? observed : null;
         }
         // Inspect the same first cached FULL entry that vanilla would return today.
