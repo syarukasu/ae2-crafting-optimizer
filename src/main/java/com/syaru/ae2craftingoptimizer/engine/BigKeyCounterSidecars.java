@@ -1,8 +1,11 @@
 package com.syaru.ae2craftingoptimizer.engine;
 
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.api.contract.ExactCountLimits;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.math.BigInteger;
@@ -23,6 +26,7 @@ import java.util.Set;
  */
 public final class BigKeyCounterSidecars {
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
+    private static final ExactCountLimits EXACT_COUNT_LIMITS = ExactCountLimits.defaults();
     private static final ReferenceQueue<KeyCounter> COLLECTED_COUNTERS =
             new ReferenceQueue<>();
     private static final Map<IdentityWeakReference, Snapshot> SIDECARS =
@@ -153,6 +157,41 @@ public final class BigKeyCounterSidecars {
             }
         }
         return new Snapshot(amounts, complete, amounts.keySet());
+    }
+
+    /** Validates untrusted provider quantities and freezes only this mount's visible contribution. */
+    public static Snapshot captureProviderAmounts(Map<AEKey, BigInteger> source, KeyCounter facade) {
+        Objects.requireNonNull(source, "exact stored amounts");
+        Objects.requireNonNull(facade, "facade contribution");
+        EXACT_COUNT_LIMITS.validateKeyCount(source.size());
+        var validated = new ValidatedAmounts();
+        for (var entry : source.entrySet()) {
+            AEKey key = Objects.requireNonNull(entry.getKey(), "exact storage key");
+            BigInteger amount = Objects.requireNonNull(entry.getValue(), "exact storage amount");
+            EXACT_COUNT_LIMITS.validateNonNegative(amount);
+            if (facade.get(key) != 0L && amount.signum() > 0) {
+                validated.put(key, amount);
+                // A foreign key's hash/equality or a BigInteger subclass can run arbitrary code.
+                // Keep the original constructor's validation and copy for those entries.
+                validated.nativeRowsOnly = validated.nativeRowsOnly && amount.getClass() == BigInteger.class
+                        && (key.getClass() == AEItemKey.class
+                                || (key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag()));
+            }
+        }
+        for (var rows = NativeStockCounterAccess.storedEntries(facade); rows.hasNext();) {
+            var entry = rows.next();
+            if (entry.getLongValue() == 0L) continue;
+            BigInteger exactAmount = source.get(entry.getKey());
+            if (exactAmount == null || exactAmount.signum() <= 0) {
+                throw new IllegalArgumentException("exact storage provider omitted an exposed positive key");
+            }
+        }
+        return new Snapshot(validated, true);
+    }
+
+    /** The backing map is created here and only leaves through a read-only Snapshot view. */
+    private static final class ValidatedAmounts extends LinkedHashMap<AEKey, BigInteger> {
+        private boolean nativeRowsOnly = true;
     }
 
     /** 単体テスト間でstatic Sidecarを共有しないためのreset。 */
@@ -306,38 +345,34 @@ public final class BigKeyCounterSidecars {
         public Snapshot {
             Objects.requireNonNull(amounts, "amounts");
             Objects.requireNonNull(exactKeys, "exactKeys");
-            boolean allAmountKeys = amounts.getClass() == LinkedHashMap.class && exactKeys == amounts.keySet();
-            Map<AEKey, BigInteger> checked = new LinkedHashMap<>();
-            // 不正な負数やnullをSidecarへ入れず、計画時の在庫過大評価を防ぐ。
-            for (Map.Entry<AEKey, BigInteger> entry : amounts.entrySet()) {
-                AEKey key = Objects.requireNonNull(entry.getKey(), "inventory key");
-                BigInteger amount = Objects.requireNonNull(
-                        entry.getValue(),
-                        "inventory amount");
-                // 在庫量の負数は不足量との意味が混ざるため、Snapshot作成時点で拒否する。
-                if (amount.signum() < 0) {
-                    throw new IllegalArgumentException("inventory amount must not be negative");
-                }
-                // 0はMapへ保持せず、参照されなかったキーと同じ扱いに統一する。
-                if (amount.signum() > 0) {
-                    checked.put(key, amount);
-                }
-            }
-            // Issue #93: MapNとfastutil検索のC2融合を避けるため、所有Mapを読み取り専用化する。
-            amounts = Collections.unmodifiableMap(checked);
-
-            if (allAmountKeys) {
+            if (amounts instanceof ValidatedAmounts validated && validated.nativeRowsOnly
+                    && complete && exactKeys == amounts.keySet()) {
+                amounts = Collections.unmodifiableMap(validated);
                 exactKeys = amounts.keySet();
             } else {
-                Set<AEKey> checkedExactKeys = new LinkedHashSet<>();
-                for (AEKey key : exactKeys) {
-                    Objects.requireNonNull(key, "exact inventory key");
-                    // 0量はMapへ保持しないため、正確性集合にも登録しない。
-                    if (checked.containsKey(key)) {
-                        checkedExactKeys.add(key);
+                boolean allAmountKeys = (amounts.getClass() == LinkedHashMap.class || amounts instanceof ValidatedAmounts)
+                        && exactKeys == amounts.keySet();
+                Map<AEKey, BigInteger> checked = new LinkedHashMap<>();
+                for (var entry : amounts.entrySet()) {
+                    AEKey key = Objects.requireNonNull(entry.getKey(), "inventory key");
+                    BigInteger amount = Objects.requireNonNull(entry.getValue(), "inventory amount");
+                    if (amount.signum() < 0) {
+                        throw new IllegalArgumentException("inventory amount must not be negative");
                     }
+                    if (amount.signum() > 0) checked.put(key, amount);
                 }
-                exactKeys = Collections.unmodifiableSet(checkedExactKeys);
+                // Issue #93: retain an ordered unmodifiable map rather than MapN.
+                amounts = Collections.unmodifiableMap(checked);
+                if (allAmountKeys) {
+                    exactKeys = amounts.keySet();
+                } else {
+                    Set<AEKey> checkedExactKeys = new LinkedHashSet<>();
+                    for (AEKey key : exactKeys) {
+                        Objects.requireNonNull(key, "exact inventory key");
+                        if (checked.containsKey(key)) checkedExactKeys.add(key);
+                    }
+                    exactKeys = Collections.unmodifiableSet(checkedExactKeys);
+                }
             }
         }
 

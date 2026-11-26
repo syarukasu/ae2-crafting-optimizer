@@ -7,15 +7,12 @@ import com.syaru.ae2craftingoptimizer.AE2CraftingOptimizer;
 import com.syaru.ae2craftingoptimizer.access.DelegatingMEInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.ExtendedAePlusBigIntegerCellInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
-import com.syaru.ae2craftingoptimizer.api.contract.ExactCountLimits;
 import com.syaru.ae2craftingoptimizer.api.contract.ExactStorageAmountProvider;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.engine.BigKeyCounterSidecars;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
-import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jetbrains.annotations.Nullable;
 
@@ -28,7 +25,6 @@ public final class BigIntegerStorageSnapshotBridge {
     /** 通常のDriveWatcherは一段だが、アドオンの委譲層を含めても無限循環しない上限。 */
     private static final int MAXIMUM_DELEGATE_DEPTH = 16;
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
-    private static final ExactCountLimits EXACT_COUNT_LIMITS = ExactCountLimits.defaults();
     private static final AtomicBoolean LOGGED_ADAPTER_FAILURE = new AtomicBoolean();
     private static final ThreadLocal<ArrayDeque<KeyCounter>> TEMPORARY_COUNTERS =
             ThreadLocal.withInitial(ArrayDeque::new);
@@ -140,35 +136,7 @@ public final class BigIntegerStorageSnapshotBridge {
     static BigKeyCounterSidecars.Snapshot captureValidatedProviderAmounts(
             Map<AEKey, BigInteger> source,
             KeyCounter facadeContribution) {
-        Objects.requireNonNull(source, "exact stored amounts");
-        Objects.requireNonNull(facadeContribution, "facade contribution");
-        EXACT_COUNT_LIMITS.validateKeyCount(source.size());
-
-        Map<AEKey, BigInteger> validated = new LinkedHashMap<>();
-        // Providerが返した全値を先に検査し、隠しキーに不正値があっても完全Snapshotにしない。
-        for (Map.Entry<AEKey, BigInteger> entry : source.entrySet()) {
-            AEKey key = Objects.requireNonNull(entry.getKey(), "exact storage key");
-            BigInteger amount = Objects.requireNonNull(entry.getValue(), "exact storage amount");
-            EXACT_COUNT_LIMITS.validateNonNegative(amount);
-            // partition等でFacadeから隠れたキーは、正確在庫側だけへ復活させない。
-            if (facadeContribution.get(key) != 0L && amount.signum() > 0) {
-                validated.put(key, amount);
-            }
-        }
-
-        // Facadeが公開する全キーをProviderが覆う場合だけ、完全な正確Snapshotと認定する。
-        for (var rows = NativeStockCounterAccess.storedEntries(facadeContribution); rows.hasNext();) {
-            var entry = rows.next();
-            if (entry.getLongValue() == 0L) {
-                continue;
-            }
-            BigInteger exactAmount = source.get(entry.getKey());
-            if (exactAmount == null || exactAmount.signum() <= 0) {
-                throw new IllegalArgumentException(
-                        "exact storage provider omitted an exposed positive key");
-            }
-        }
-        return new BigKeyCounterSidecars.Snapshot(validated, true);
+        return BigKeyCounterSidecars.captureProviderAmounts(source, facadeContribution);
     }
 
     private static BigKeyCounterSidecars.Snapshot incompleteFacadeSnapshot(KeyCounter facadeContribution) {
