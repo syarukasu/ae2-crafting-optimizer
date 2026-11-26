@@ -427,6 +427,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             // A full native copy after a callback of unknown behavior must not seed
             // sparse notification history, even when it wrote the same number of rows.
             aco$nativeRecipientUnproved = true;
+            aco$publishedHistoryTotals = null;
         }
         // Watchers can modify the shared available-stacks counter before vanilla copies it.
         aco$invalidatePublication();
