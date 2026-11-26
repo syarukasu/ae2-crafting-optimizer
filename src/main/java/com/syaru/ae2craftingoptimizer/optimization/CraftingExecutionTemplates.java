@@ -36,17 +36,6 @@ public final class CraftingExecutionTemplates {
         if (possible.length == 1) {
             var definition = possible[0];
             var entries = nativeEntries == null ? null : nativeEntries.aco$findFuzzyEntries(definition.what());
-            if (extraction == null && entries != null && input.getClass() == NativeProcessingInput.TYPE
-                    && UnorderedCraftingCandidates.isUnorderedEntrySet(entries) && entries.size() > 1) {
-                var candidates = nativeEntries.aco$findUnorderedKeys(definition.what(), entries);
-                if (candidates instanceof UnorderedCraftingCandidates indexed) {
-                    var exact = indexed.exactMatch(definition.what());
-                    if (exact != null) {
-                        return exact.key() == null ? List.of()
-                                : new SingleCandidate(input, level, exact.key(), definition.amount(), null);
-                    }
-                }
-            }
             var candidates = find(inventory, entries, definition.what());
             if (!candidates.hasNext()) return List.of();
             AEKey firstKey = nextKey(candidates, entries != null);
@@ -54,6 +43,14 @@ public final class CraftingExecutionTemplates {
                 return new SingleCandidate(input, level, firstKey, definition.amount(), extraction);
             }
             var keys = snapshotMultiple(firstKey, candidates, nativeEntries, definition.what(), entries);
+            if (extraction == null && keys instanceof UnorderedCraftingCandidates indexed
+                    && input.getClass() == NativeProcessingInput.TYPE) {
+                var exact = indexed.exactMatch(definition.what());
+                if (exact != null) {
+                    return exact.key() == null ? List.of()
+                            : new SingleCandidate(input, level, exact.key(), definition.amount(), null);
+                }
+            }
             return new Candidates(input, level, keys, definition.amount(), extraction);
         }
         List<Group> groups = null;

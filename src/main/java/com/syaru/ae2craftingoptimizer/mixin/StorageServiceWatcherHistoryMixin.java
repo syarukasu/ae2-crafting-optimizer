@@ -38,7 +38,7 @@ public abstract class StorageServiceWatcherHistoryMixin {
         var history = (StorageWatcherHistoryAccess) this;
         if ((interestManager.getClass() == InterestManager.class && interestManager.getAllStacksWatchers().isEmpty()
                 && history.aco$applyUnwatchedAmounts(cachedAvailableStacks, cachedAvailableAmounts,
-                        key -> !interestManager.containsKey(key), this::postWatcherUpdate))
+                        key -> !interestManager.containsKey(key), (key, amount) -> postWatcherUpdate(key, amount)))
                 || history.aco$matchesWatcherHistory(cachedAvailableStacks)) {
             ci.cancel();
         }

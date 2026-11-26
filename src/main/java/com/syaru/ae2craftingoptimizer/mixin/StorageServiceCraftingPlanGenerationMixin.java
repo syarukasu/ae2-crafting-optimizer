@@ -50,6 +50,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique private int aco$watcherNotifications;
     @Unique private static final int WATCHER_HISTORY_RETRY_REFRESHES = 20;
     @Unique private int aco$watcherHistoryCaptureBackoff;
+    @Unique private int aco$unwatchedAmountsBackoff;
 
     @Shadow
     @Final
@@ -107,6 +108,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         aco$watcherHistoryInvalidated = false;
         aco$watcherNotifications = 0;
         if (aco$watcherHistoryCaptureBackoff > 0) aco$watcherHistoryCaptureBackoff--;
+        if (aco$unwatchedAmountsBackoff > 0) aco$unwatchedAmountsBackoff--;
         aco$storageContentsChangedWhileRefreshing = false;
         aco$skipUnchangedWatcherScan = false;
         aco$collectedPublications = null;
@@ -201,12 +203,17 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             Predicate<AEKey> hasNoRecipient, ObjLongConsumer<AEKey> notifyChange) {
         var history = aco$watcherHistory;
         if (!aco$refreshInProgress || aco$refreshInvalidated || aco$watcherHistoryInvalidated || history == null
+                || aco$unwatchedAmountsBackoff != 0
                 || !ACOConfig.enableExactBigIntegerInventorySnapshots()) {
             return false;
         }
         // When any changed key can call out, the native pass must interleave its reads with each callback.
         int changed = history.prepareAmounts(current, previous, hasNoRecipient);
-        if (changed < 0) return false;
+        if (changed < 0) {
+            // Avoid repeating an expensive failed proof on a frequently watched or changing network.
+            aco$unwatchedAmountsBackoff = WATCHER_HISTORY_RETRY_REFRESHES;
+            return false;
+        }
         // Keep the native change/revision hook and its ordering. There are no recipients in this pass.
         for (int index = 0; index < changed; index++) {
             notifyChange.accept(history.changedKey(index), history.changedAmount(index));
