@@ -144,7 +144,11 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             success = true;
         } finally {
             aco$watcherBaseline = success && !aco$refreshInvalidated ? aco$collectedPublications : null;
-            if (!success) {
+            var delivery = aco$publishedWatcherDelivery;
+            if (!success || (delivery != null && !delivery.isSparse())) {
+                // An exposed counter or a new receiver may have left empty primary groups
+                // after the native normalization point. Re-seed only after the next full refresh.
+                aco$watcherBaseline = null;
                 aco$networkTotals = null;
                 aco$publishedHistoryTotals = null;
                 aco$watcherHistory = null;
@@ -224,6 +228,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             if (historyReady && aco$hasLevelEmitterContinuation()
                     && published.stream().allMatch(change -> StorageWatcherSparseProof.canVisitWithContinuation(
                             interestManager, change.key(), change.amount()))) {
+                // The last native copy verified this normalized layout row for row.
+                // advancePublished admits only positive amounts for the same key identities.
                 aco$publishedWatcherDelivery = new SparseWatcherDelivery(current, published,
                         change -> StorageWatcherSparseProof.canVisitWithContinuation(
                                 interestManager, change.key(), change.amount()));

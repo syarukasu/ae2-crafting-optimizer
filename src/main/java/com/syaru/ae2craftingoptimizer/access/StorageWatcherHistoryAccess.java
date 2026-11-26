@@ -22,7 +22,9 @@ public interface StorageWatcherHistoryAccess {
         return false;
     }
 
-    SparseWatcherDelivery aco$watcherDelivery();
+    default SparseWatcherDelivery aco$watcherDelivery() {
+        return null;
+    }
 
     boolean aco$matchesWatcherHistory(KeyCounter current);
 

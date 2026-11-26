@@ -48,7 +48,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("StorageServiceLevelEmitterContinuationMixin")) {
             return Boolean.getBoolean("aco.measure.levelEmitterWatcherContinuation")
-                    && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                    && Boolean.getBoolean("aco.measure.publishedDeltaRefresh")
+                    && shouldApplyMixin(targetClassName, "StorageServiceWatcherHistoryMixin")
+                    && shouldApplyMixin(targetClassName, "StorageServiceCraftingPlanGenerationMixin")
+                    && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                     && matchesClass("ae2", "appeng/me/service/StorageService.class",
                             "b45c1a905dc209ce7b786555f6b22397e746fd0957f364cb7598460a0461a3a7")
                     && matchesClass("ae2", "appeng/api/stacks/KeyCounter.class",

@@ -33,6 +33,7 @@ public abstract class StorageServiceLevelEmitterContinuationMixin implements Sto
             target = "Lappeng/api/stacks/KeyCounter;removeEmptySubmaps()V"), require = 1)
     private void aco$normalizeUnprovenGroups(KeyCounter counter) {
         var delivery = aco$watcherDelivery();
+        // A sparse delivery uses the last normalized positive layout and only overwrites amounts.
         if (delivery == null || !delivery.isSparse()) counter.removeEmptySubmaps();
     }
 
@@ -48,6 +49,7 @@ public abstract class StorageServiceLevelEmitterContinuationMixin implements Sto
             require = 1)
     private ObjectSet<AEKey> aco$keysForRemovalPass(Object2LongMap<AEKey> previous) {
         var delivery = aco$watcherDelivery();
+        // Only the callbacks can remove a row, and exposing the cache retains the real iterator.
         return delivery != null && delivery.isSparse() ? ObjectSets.emptySet() : previous.keySet();
     }
 
