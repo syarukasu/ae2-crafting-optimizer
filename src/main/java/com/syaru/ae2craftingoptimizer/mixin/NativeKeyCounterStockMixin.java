@@ -28,6 +28,8 @@ public abstract class NativeKeyCounterStockMixin implements NativeStockCounterAc
     }
 
     @Override public boolean aco$tryProjectPositiveStoredAmount(AEKey key, long amount) {
+        // The active execution index already reuses an existing native group without a fuzzy-size callback.
+        if (!ACOConfig.enableCountedProcessingTransfers()) return false;
         return aco$tryMergePositiveStoredAmount(key, amount, true);
     }
 
@@ -35,12 +37,6 @@ public abstract class NativeKeyCounterStockMixin implements NativeStockCounterAc
         if (key == null || (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class)
                 || amount <= 0L) return false;
         Object group = lists.get(key.getPrimaryKey());
-        if (group == null) {
-            // A missing primary group has no prior quantity. AE2 still chooses and creates its index.
-            if (saturateNegative) ((KeyCounter) (Object) this).set(key, amount);
-            else ((KeyCounter) (Object) this).add(key, amount);
-            return true;
-        }
         if (!(group instanceof NativeStockCounterAccess.Variant variant)) return false;
         String name = group.getClass().getName();
         if (!name.equals("appeng.api.stacks.VariantCounter$UnorderedVariantMap")
