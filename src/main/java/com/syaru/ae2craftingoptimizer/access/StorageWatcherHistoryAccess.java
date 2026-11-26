@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.access;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.integration.storage.SparseWatcherDelivery;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.List;
@@ -16,6 +17,12 @@ public interface StorageWatcherHistoryAccess {
             Predicate<List<StorageBusNetworkTotals.Amount>> canNotifyChanges, ObjLongConsumer<AEKey> notifyChange);
 
     void aco$capturePublishedStorageOrder(KeyCounter current);
+
+    default boolean aco$hasLevelEmitterContinuation() {
+        return false;
+    }
+
+    SparseWatcherDelivery aco$watcherDelivery();
 
     boolean aco$matchesWatcherHistory(KeyCounter current);
 

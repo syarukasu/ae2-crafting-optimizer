@@ -13,6 +13,7 @@ import com.syaru.ae2craftingoptimizer.access.StorageWatcherHistoryAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.storage.BasicCellPublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityStorageReadSet;
+import com.syaru.ae2craftingoptimizer.integration.storage.SparseWatcherDelivery;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusPublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
@@ -49,6 +50,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique private int aco$publishedHistoryRows;
     @Unique private boolean aco$nativeRecipientUnproved;
     @Unique private boolean aco$notifyingPublishedChanges;
+    @Unique private SparseWatcherDelivery aco$publishedWatcherDelivery;
     @Unique private boolean aco$storageContentsChangedWhileRefreshing;
     @Unique private boolean aco$skipUnchangedWatcherScan;
     @Unique private boolean aco$refreshInProgress;
@@ -101,6 +103,11 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             require = 2)
     private void aco$runStorageRefresh(StorageService owner) {
         if (aco$refreshInProgress) {
+            var outerDelivery = aco$publishedWatcherDelivery;
+            if (outerDelivery != null) {
+                outerDelivery.retainNativePosition();
+                aco$publishedWatcherDelivery = null;
+            }
             // The outer comparison no longer proves the state copied after watcher callbacks.
             aco$invalidatePublication();
             aco$networkTotals = null;
@@ -115,6 +122,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             try {
                 updateCachedStacks();
             } finally {
+                aco$publishedWatcherDelivery = outerDelivery;
                 aco$storageContentsChangedWhileRefreshing = outerRevisionAdvanced;
             }
             return;
@@ -148,6 +156,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             aco$storageContentsChangedWhileRefreshing = false;
             aco$skipUnchangedWatcherScan = false;
             aco$publishedAmountsPrepared = false;
+            aco$publishedWatcherDelivery = null;
         }
     }
 
@@ -212,6 +221,13 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         if (historyReady && published.isEmpty()) return true;
         aco$watcherHistory = null;
         if (!historyReady || !canNotifyChanges.test(published)) {
+            if (historyReady && aco$hasLevelEmitterContinuation()
+                    && published.stream().allMatch(change -> StorageWatcherSparseProof.canVisitWithContinuation(
+                            interestManager, change.key(), change.amount()))) {
+                aco$publishedWatcherDelivery = new SparseWatcherDelivery(current, published,
+                        change -> StorageWatcherSparseProof.canVisitWithContinuation(
+                                interestManager, change.key(), change.amount()));
+            }
             // Unknown callbacks may refresh the cache or alter the recipients while iterating.
             // Keep the original notification and history passes with the cache already populated.
             aco$publishedAmountsPrepared = true;
@@ -227,6 +243,11 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         }
         for (var entry : published) previous.put(entry.key(), entry.amount());
         return true;
+    }
+
+    @Override
+    public SparseWatcherDelivery aco$watcherDelivery() {
+        return aco$publishedWatcherDelivery;
     }
 
     @Override
@@ -423,7 +444,9 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         aco$watcherHistoryUnavailable = false;
         if (PUBLISHED_DELTA_REFRESH && aco$refreshInProgress && aco$networkTotals != null
                 && !aco$notifyingPublishedChanges && !aco$nativeRecipientUnproved
-                && !StorageWatcherSparseProof.canNotify(interestManager, what, newAmount)) {
+                && !StorageWatcherSparseProof.canNotify(interestManager, what, newAmount)
+                && !(aco$hasLevelEmitterContinuation()
+                        && StorageWatcherSparseProof.canVisitWithContinuation(interestManager, what, newAmount))) {
             // A full native copy after a callback of unknown behavior must not seed
             // sparse notification history, even when it wrote the same number of rows.
             aco$nativeRecipientUnproved = true;

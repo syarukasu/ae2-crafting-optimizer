@@ -74,6 +74,13 @@ public abstract class StorageServiceWatcherHistoryMixin {
             target = "Lit/unimi/dsi/fastutil/objects/Object2LongMap;clear()V"), require = 1)
     private void aco$beginWatcherAmountsCopy(Object2LongMap<AEKey> knownAmounts) {
         var history = (StorageWatcherHistoryAccess) this;
+        var delivery = history.aco$watcherDelivery();
+        if (delivery != null && delivery.isSparse()) {
+            // The native notification pass returned successfully for every changed key.
+            delivery.copyChangedHistory(knownAmounts);
+            aco$skipWatcherAmountsCopy = true;
+            return;
+        }
         // Both native watcher notification passes have already finished at this point.
         aco$skipWatcherAmountsCopy = history.aco$updateWatcherAmounts(cachedAvailableStacks, knownAmounts);
         if (aco$skipWatcherAmountsCopy) return;

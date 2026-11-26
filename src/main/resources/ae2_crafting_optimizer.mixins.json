@@ -91,6 +91,7 @@
     "PatternProviderLogicTargetAccessMixin",
     "StorageServiceCraftingPlanGenerationMixin",
     "StorageServiceWatcherHistoryMixin",
+    "StorageServiceLevelEmitterContinuationMixin",
     "TaskProgressTransactionAccessMixin",
     "ExtendedAePlusBigIntegerCellInventoryAccessor",
     "ExtendedAePlusBigIntegerCellConsistencyMixin",

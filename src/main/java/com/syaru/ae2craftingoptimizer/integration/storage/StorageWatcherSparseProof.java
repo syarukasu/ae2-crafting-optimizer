@@ -13,12 +13,14 @@ import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Proves that every recipient of a published delta leaves the native refresh readable. */
 public final class StorageWatcherSparseProof {
     private static final boolean ENABLED = Boolean.getBoolean("aco.measure.sparseStorageWatchers");
     private static final ClassLoader AE2_LOADER = StackWatcher.class.getClassLoader();
     private static final String MONITOR = "appeng.parts.reporting.AbstractMonitorPart";
+    private static final String EMITTER = "appeng.parts.automation.StorageLevelEmitterPart";
     private static final String REQUESTER = "com.almostreliable.merequester.requester.";
     private static final RecipientProof UNKNOWN = (host, key, amount) -> false;
     private static final ClassValue<RecipientProof> RECIPIENTS = new ClassValue<>() {
@@ -35,6 +37,23 @@ public final class StorageWatcherSparseProof {
             }
         }
     };
+    private static final ClassValue<Optional<Field>> EMITTER_OWNER = new ClassValue<>() {
+        @Override
+        protected Optional<Field> computeValue(Class<?> type) {
+            if (!type.getName().equals(EMITTER + "$1") || type.getClassLoader() != AE2_LOADER
+                    || !matches(AE2_LOADER, Map.of(
+                            EMITTER, "ce3fb61fb5a621ae8d5f6297288fb390ef03555af8529fc0228c50bab4ee859f",
+                            EMITTER + "$1", "3490ea4627b07c4f6fe1aa90361e08658162c6f6e2d9c817acc0ba5559ec9e3f"))) {
+                return Optional.empty();
+            }
+            try {
+                var field = accessibleField(type, "this$0");
+                return field.getType().getName().equals(EMITTER) ? Optional.of(field) : Optional.empty();
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return Optional.empty();
+            }
+        }
+    };
 
     private StorageWatcherSparseProof() {}
 
@@ -46,26 +65,55 @@ public final class StorageWatcherSparseProof {
     }
 
     public static boolean canNotify(InterestManager<?> interests, AEKey key, long amount) {
+        return canVisit(interests, key, amount, false);
+    }
+
+    public static boolean canVisitWithContinuation(InterestManager<?> interests, AEKey key, long amount) {
+        return canVisit(interests, key, amount, true);
+    }
+
+    public static boolean canVisitReceiverWithContinuation(Object host, AEKey key, long amount) {
+        try {
+            return canCallHost(host, key, amount, true);
+        } catch (IllegalAccessException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static boolean canVisit(InterestManager<?> interests, AEKey key, long amount, boolean allowEmitter) {
         if (interests.getClass() != InterestManager.class) return false;
         var all = interests.getAllStacksWatchers();
         boolean keyed = interests.containsKey(key);
         if (!keyed && all.isEmpty()) return true;
-        return ENABLED && NativeWatchers.PINNED && canCall(all, key, amount)
-                && (!keyed || canCall(interests.get(key), key, amount));
+        return (ENABLED || allowEmitter) && NativeWatchers.PINNED && canCall(all, key, amount, allowEmitter)
+                && (!keyed || canCall(interests.get(key), key, amount, allowEmitter));
     }
 
-    private static boolean canCall(Collection<?> watchers, AEKey key, long amount) {
+    private static boolean canCall(Collection<?> watchers, AEKey key, long amount, boolean allowEmitter) {
         try {
             for (Object value : watchers) {
                 if (value == null || value.getClass() != StackWatcher.class) return false;
                 Object host = ((StackWatcher<?>) value).getHost();
-                if (host == null || !RECIPIENTS.get(host.getClass()).canCall(host, key, amount)) return false;
+                if (!canCallHost(host, key, amount, allowEmitter)) return false;
             }
             return true;
         } catch (IllegalAccessException | RuntimeException | LinkageError unavailable) {
             // The real callback or its exception belongs to the original dispatch.
             return false;
         }
+    }
+
+    private static boolean canCallHost(Object host, AEKey key, long amount, boolean allowEmitter)
+            throws IllegalAccessException {
+        return host != null && ((allowEmitter && isLevelEmitter(host))
+                || (ENABLED && RECIPIENTS.get(host.getClass()).canCall(host, key, amount)));
+    }
+
+    private static boolean isLevelEmitter(Object recipient) throws IllegalAccessException {
+        var field = EMITTER_OWNER.get(recipient.getClass()).orElse(null);
+        if (field == null) return false;
+        var owner = field.get(recipient);
+        return owner != null && owner.getClass() == field.getType();
     }
 
     private static RecipientProof monitor(Class<?> type) throws ReflectiveOperationException {

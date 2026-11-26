@@ -46,6 +46,16 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
         }
+        if (simpleName.equals("StorageServiceLevelEmitterContinuationMixin")) {
+            return Boolean.getBoolean("aco.measure.levelEmitterWatcherContinuation")
+                    && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("ae2", "appeng/me/service/StorageService.class",
+                            "b45c1a905dc209ce7b786555f6b22397e746fd0957f364cb7598460a0461a3a7")
+                    && matchesClass("ae2", "appeng/api/stacks/KeyCounter.class",
+                            "258f11fbc64f46612ccaf811ebf207c882cb6d1d8f2d0afc4a58887289c62d66")
+                    && matchesClass("ae2", "appeng/api/stacks/VariantCounter.class",
+                            "b4284a2f46dd3f88ca2ed97ef6da1ccd14562c014aea3188733ddfa80ad99dbe");
+        }
         if (simpleName.equals("ThunderboltSharedInputScanMixin")) {
             return isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                     && hasPinnedModVersion("thunderbolt", "2.0.0-beta.2")
