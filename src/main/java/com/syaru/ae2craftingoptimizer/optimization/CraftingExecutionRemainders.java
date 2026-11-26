@@ -1,14 +1,26 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.stacks.AEItemKey;
+import appeng.crafting.pattern.AECraftingPattern;
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.function.IntFunction;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
+import net.minecraft.core.NonNullList;
+import net.minecraft.world.Container;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.ShapelessRecipe;
 import net.minecraftforge.common.extensions.IForgeItem;
+import org.apache.commons.lang3.Validate;
 
 /** Pure native remainder metadata only; never stores stock or mutable stacks. */
 public final class CraftingExecutionRemainders {
@@ -84,6 +96,76 @@ public final class CraftingExecutionRemainders {
         if (!item.hasCraftingRemainingItem()) return ItemStack.EMPTY;
         Item remainder = item.getCraftingRemainingItem();
         return remainder == null ? ItemStack.EMPTY : new ItemStack(remainder);
+    }
+
+    /** Only the audited Forge default returns a vector that AE2 immediately projects to one slot. */
+    public static boolean canProjectRemainder(CraftingRecipe recipe, CraftingContainer frame, int slot) {
+        return nativeRecipe(recipe) && frame != null && frame.getClass() == TransientCraftingContainer.class
+                && slot >= 0 && slot < frame.getContainerSize() && PinnedRemainders.HOOKS_MATCH
+                && PinnedRemainders.defaultImplementations.get(recipe.getClass());
+    }
+
+    public static ItemStack projectRemainder(CraftingContainer frame, int slot, AEItemKey selected) {
+        ItemStack previous = frame.getItem(slot);
+        frame.setItem(slot, selected.toStack());
+        ItemStack result = project(frame.getContainerSize(), slot, frame::getItem, ItemStack.EMPTY,
+                ItemStack::hasCraftingRemainingItem, ItemStack::getCraftingRemainingItem);
+        // Match AE2's successful restoration and its exception behavior.
+        frame.setItem(slot, previous);
+        return result;
+    }
+
+    static <T> T project(int size, int selected, IntFunction<T> read, T empty,
+            Predicate<T> hasRemainder, UnaryOperator<T> remainder) {
+        T result = empty;
+        for (int slot = 0; slot < size; slot++) {
+            T stack = read.apply(slot);
+            if (hasRemainder.test(stack)) {
+                // NonNullList.set checks this even for rows AE2 will discard.
+                T remaining = Validate.notNull(remainder.apply(stack));
+                if (slot == selected) result = remaining;
+            }
+        }
+        return result;
+    }
+
+    private static final class PinnedRemainders {
+        private static final boolean HOOKS_MATCH = matches(Recipe.class,
+                "43c3681742a6221336a0ae583faef27a2aa8b8160e89bf9b638fd7ce708abaab",
+                "1e72016d76559830e361f1b5305031ce0b572004ddba782b49b58b4dd46c005e")
+                && matches(NonNullList.class,
+                        "24d6d24840ca348d0097a4b15d019ffda1143ec4a321bce2fef873a157f337a8",
+                        "a28b87d0adc6cd3322ec503cde40f5d867816abf1cce74527c541339fb66f3b8")
+                && matches(AECraftingPattern.class,
+                        "3d2af1d6a691f5c5bd222e45ebcdea8c7f875dac16f5b71e5e1e3c3241904e93",
+                        "9c87c763e140d2eac4e14cd37adc7792fcfb68e4a733009fc8021d80244b10bd");
+
+        private static final ClassValue<Boolean> defaultImplementations = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                for (String name : new String[]{"getRemainingItems", "m_7457_"}) {
+                    try {
+                        var method = type.getMethod(name, Container.class);
+                        return method.getDeclaringClass() == Recipe.class && method.isDefault();
+                    } catch (NoSuchMethodException absent) {
+                        // Try the other audited naming environment.
+                    } catch (LinkageError | RuntimeException unavailable) {
+                        return false;
+                    }
+                }
+                return false;
+            }
+        };
+
+        private static boolean matches(Class<?> owner, String production, String development) {
+            try (var resource = owner.getResourceAsStream(owner.getSimpleName() + ".class")) {
+                if (resource == null) return false;
+                String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                        .digest(resource.readAllBytes()));
+                return production.equals(digest) || development.equals(digest);
+            } catch (IOException | NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
+                return false;
+            }
+        }
     }
 }
 

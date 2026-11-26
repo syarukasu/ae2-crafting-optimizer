@@ -30,6 +30,8 @@ public class CraftingPatternExecutionRemainderMixin {
         }
         if (CraftingExecutionRemainders.nativeFrame(recipe, testFrame, slot, selected.getItem())) {
             cir.setReturnValue(CraftingExecutionRemainders.remainder(selected));
+        } else if (CraftingExecutionRemainders.canProjectRemainder(recipe, testFrame, slot)) {
+            cir.setReturnValue(CraftingExecutionRemainders.projectRemainder(testFrame, slot, selected));
         }
     }
 }
