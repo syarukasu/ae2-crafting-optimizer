@@ -9,6 +9,10 @@ public interface CompositeStoragePublicationAccess {
         return true;
     }
 
+    default boolean aco$markSynchronousRebuild() {
+        return false;
+    }
+
     interface Cache extends CompositeStoragePublicationAccess {
         boolean aco$updateStoragePublication();
     }

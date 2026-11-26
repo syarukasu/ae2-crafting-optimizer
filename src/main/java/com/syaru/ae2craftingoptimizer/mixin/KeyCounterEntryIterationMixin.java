@@ -11,6 +11,7 @@ import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import org.spongepowered.asm.mixin.Final;
@@ -25,6 +26,8 @@ public abstract class KeyCounterEntryIterationMixin
 
     @Override
     public Iterator<Object2LongMap.Entry<AEKey>> aco$iterateSmallEntryGroups() {
+        if (lists.isEmpty()) return Collections.emptyIterator();
+        if (lists.size() == 1) return lists.values().iterator().next().iterator();
         return KeyCounterEntryIterator.trySmallGroups(lists);
     }
 

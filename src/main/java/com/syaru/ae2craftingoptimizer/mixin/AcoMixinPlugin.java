@@ -21,7 +21,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             "StackTransferContextFilterTypesMixin", "InterfacePlanStackReuseMixin",
             "StorageServiceWatcherHistoryMixin", "KeyCounterEntryIterationMixin",
             "CraftingCpuHelperEntryIterationMixin", "NativeProcessingPatternCountedMemoMixin",
-            "UnorderedCraftingCandidatesMixin");
+            "UnorderedCraftingCandidatesMixin", "PatternProviderLazyTargetMixin",
+            "PatternProviderInputIterationMixin");
 
     private static final Set<String> NATIVE_VM_EXCLUDED = Set.of(
             "CraftingCalculationDiagnosticsMixin", "CraftingCalculationCheckedMathMixin",
@@ -49,6 +50,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (PINNED_AE2_MIXINS.contains(simpleName)) {
             if (!isPinnedAe2() || isUelmLoadedDuringBootstrap()) {
                 return false;
+            }
+            if (simpleName.equals("PatternProviderInputIterationMixin")
+                    && targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic")) {
+                return isSupportedAdvancedAe();
             }
             return !simpleName.equals("ExternalFluidStorageSimulationMixin")
                     || (isPinnedForge() && hasPinnedModVersion("gtceu", "7.5.3"));

@@ -7,10 +7,11 @@ import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.CompositeStorage;
+import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublicationAccess;
 import java.util.IdentityHashMap;
 import net.minecraft.network.chat.Component;
 
-/** Uses the wrappers from one directional lookup. A stack read uses AE2's original composite. */
+/** Uses the wrappers from one provider lookup. A stack read uses AE2's original composite. */
 public final class AdvancedAeDirectionalTargetStorage implements MEStorage {
     private final IdentityHashMap<AEKeyType, MEStorage> storages;
     private CompositeStorage aggregate;
@@ -36,7 +37,11 @@ public final class AdvancedAeDirectionalTargetStorage implements MEStorage {
         var storage = lastStorage;
         long inserted = storage == null ? 0 : storage.insert(what, amount, mode, source);
         // An insertion callback can trigger a read before it reports its result.
-        if (inserted > 0 && mode == Actionable.MODULATE) aggregate = null;
+        if (inserted > 0 && mode == Actionable.MODULATE && aggregate != null
+                && !(aggregate instanceof CompositeStoragePublicationAccess access
+                        && access.aco$markSynchronousRebuild())) {
+            aggregate = null;
+        }
         return inserted;
     }
 

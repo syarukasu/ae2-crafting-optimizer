@@ -22,6 +22,12 @@ public abstract class CompositeStoragePublicationMixin implements CompositeStora
     }
 
     @Override
+    public boolean aco$markSynchronousRebuild() {
+        forceCacheRebuild = true;
+        return true;
+    }
+
+    @Override
     public CompositeStoragePublication<AEKey> aco$subscribeToStoragePublication() {
         // A new CompositeStorage will initialize its cache with the first synchronous read or poll.
         return aco$cache == null ? null : aco$cache.aco$subscribeToStoragePublication();

@@ -192,7 +192,7 @@ public final class CountedProcessingTransfers {
         }
         // Resolve the bounded waiting-for deltas before extracting or calling the provider.
         // The public result still carries exact values for existing external owners.
-        Map<AEKey, BigInteger> outputs = new LinkedHashMap<>();
+        Map<AEKey, BigInteger> outputs = produced.size() == 1 ? null : new LinkedHashMap<>();
         for (var entry : produced.entrySet()) {
             var perExecution = entry.getValue();
             if (perExecution.bitLength() > 63 || perExecution.longValue() > Long.MAX_VALUE / offered) {
@@ -200,7 +200,9 @@ public final class CountedProcessingTransfers {
                 // faulting an uncommitted CPU or retrying the offer through another route.
                 return EMPTY;
             }
-            outputs.put(entry.getKey(), BigInteger.valueOf(perExecution.longValue() * offered));
+            var amount = BigInteger.valueOf(perExecution.longValue() * offered);
+            if (outputs == null) outputs = Map.of(entry.getKey(), amount);
+            else outputs.put(entry.getKey(), amount);
         }
         var result = new Result(Math.toIntExact(offered), outputs);
         if (continuation != null) continuation.invalidateInputSelection();
