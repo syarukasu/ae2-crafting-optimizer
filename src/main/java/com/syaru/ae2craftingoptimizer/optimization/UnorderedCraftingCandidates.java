@@ -68,7 +68,7 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
                 "it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap$MapEntrySet");
     }
 
-    public static List<AEKey> find(Object variantGroup, Collection<Object2LongMap.Entry<AEKey>> entries) {
+    public static List<AEKey> find(Object variantGroup, Collection<?> entries) {
         var getter = NativeGroup.RECORDS;
         if (getter == null || variantGroup.getClass() != NativeGroup.UNORDERED) return null;
         Object records;
