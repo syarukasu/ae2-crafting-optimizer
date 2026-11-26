@@ -41,7 +41,9 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
             current.longSource.revoke();
             return null;
         }
-        return current.observe();
+        var observation = current.observe();
+        if (observation == null) reset();
+        return observation;
     }
 
     @Override

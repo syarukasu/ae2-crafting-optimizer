@@ -169,7 +169,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
                 aco$networkTotals = StorageBusNetworkTotals.capture(cached, before, false);
             }
             // Infinity saturates the shared counter in mount order. A bounded seed across
-            // positive-only Infinity leaves proves no intermediate saturation.
+            // positive-only Infinity leaves proves no intermediate saturation. The refresh
+            // wrapper has already cleared both watcher fields when the seed is rejected.
             if (fromInfinity == null || aco$networkTotals != null) {
                 aco$collectedPublications = before;
                 aco$skipUnchangedWatcherScan = before.followsUnchanged(previous);
@@ -181,10 +182,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     public boolean aco$advancePublishedStorage(KeyCounter current, Object2LongMap<AEKey> previous,
             Predicate<AEKey> hasNoRecipient, ObjLongConsumer<AEKey> notifyChange) {
         var totals = aco$networkTotals;
-        // The execution index already treats reads of fuzzy bounds for an existing group as unnecessary.
-        if (totals == null || aco$watcherHistoryInvalidated || !ACOConfig.enableCountedProcessingTransfers()) {
-            return false;
-        }
+        if (totals == null || aco$watcherHistoryInvalidated) return false;
         var observed = aco$observeInfinityPublications(storage);
         if (observed == null) observed = aco$observeStoragePublications(storage);
         if (observed == null) return false;
@@ -216,7 +214,6 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Override
     public void aco$capturePublishedStorageOrder(KeyCounter current) {
         if (aco$collectedPublications != null && !aco$refreshInvalidated
-                && ACOConfig.enableCountedProcessingTransfers()
                 && (aco$networkTotals == null || !aco$networkTotals.hasPublishedOrder())) {
             aco$networkTotals = StorageBusNetworkTotals.capture(current, aco$collectedPublications, true);
         }
@@ -224,8 +221,10 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Unique
     private StorageBusReadSet<AEKey> aco$observeInfinityPublications(NetworkStorage network) {
+        // The execution index treats fuzzy bound reads for an existing group as unnecessary.
         if (!InfinityStorageReadSet.enabled() || !aco$refreshInProgress || aco$refreshInvalidated
-                || !ACOConfig.enableExactBigIntegerInventorySnapshots()) return null;
+                || !ACOConfig.enableExactBigIntegerInventorySnapshots()
+                || !ACOConfig.enableCountedProcessingTransfers()) return null;
         return InfinityStorageReadSet.observe(network);
     }
 
