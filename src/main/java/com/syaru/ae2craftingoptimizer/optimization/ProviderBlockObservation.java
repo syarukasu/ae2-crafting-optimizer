@@ -6,11 +6,13 @@ import appeng.parts.automation.ForgeExternalStorageStrategy;
 import appeng.util.BlockApiCache;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 
-/** An absent block entity observed inside one native provider target lookup. */
+/** Observations used by one native provider target lookup. Capabilities remain live. */
 public final class ProviderBlockObservation implements AutoCloseable {
     public interface StrategyCache {
         BlockApiCache<?> aco$blockApiCache();
@@ -21,6 +23,10 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     public interface NativeLookup {}
+
+    public interface FullChunkCache {
+        LevelChunk aco$confirmedProviderChunk(ServerLevel level, BlockPos pos, LevelChunk observed);
+    }
 
     private static final ThreadLocal<ProviderBlockObservation> ACTIVE = new ThreadLocal<>();
 
@@ -36,6 +42,12 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private Object absentLevel;
     private BlockPos absentPos;
     private Direction absentSide;
+    private Direction readingSide;
+    private LevelChunk readChunk;
+    private LevelChunk observedChunk;
+    private Object chunkLevel;
+    private BlockPos chunkPos;
+    private Direction chunkSide;
 
     private ProviderBlockObservation() {
         previous = ACTIVE.get();
@@ -51,8 +63,18 @@ public final class ProviderBlockObservation implements AutoCloseable {
         return Support.APPLIED;
     }
 
+    public static boolean hasConnectedLookup() {
+        return Support.CHUNK_LOOKUP;
+    }
+
+    public static boolean matchesCurrentFullChunk(
+            Object expected, Object current, boolean full, long requestedPos, long cachedPos) {
+        return expected != null && current == expected && full && requestedPos == cachedPos;
+    }
+
     private static final class Support {
         private static final boolean APPLIED = detect();
+        private static final boolean CHUNK_LOOKUP = APPLIED && FullChunkCache.class.isAssignableFrom(ServerChunkCache.class);
 
         private static boolean detect() {
             try {
@@ -71,12 +93,15 @@ public final class ProviderBlockObservation implements AutoCloseable {
             attempt.invalidate();
             return cache.find(side);
         }
-        attempt.clearAbsence();
+        attempt.invalidate();
         attempt.owner = owner;
         attempt.expected = cache;
         attempt.external = false;
         try {
             return cache.find(side);
+        } catch (RuntimeException | Error failure) {
+            attempt.invalidate();
+            throw failure;
         } finally {
             attempt.expected = null;
         }
@@ -99,11 +124,15 @@ public final class ProviderBlockObservation implements AutoCloseable {
         attempt.expected = access.aco$blockApiCache();
         attempt.external = true;
         attempt.expectedRead = false;
+        boolean completed = false;
         try {
             var wrapper = strategy.createWrapper(extractableOnly, invalidationListener);
-            if (wrapper != null || !attempt.expectedRead) attempt.invalidate();
+            if (!attempt.expectedRead) attempt.invalidate();
+            else if (wrapper != null) attempt.clearAbsence();
+            completed = true;
             return wrapper;
         } finally {
+            if (!completed) attempt.invalidate();
             attempt.expected = null;
             attempt.external = false;
         }
@@ -123,15 +152,56 @@ public final class ProviderBlockObservation implements AutoCloseable {
             return null;
         }
         attempt.beginRead(level, pos);
+        attempt.readingSide = side;
         try {
             var target = level.getBlockEntity(pos);
             if (target == null && attempt.noEntityType && !attempt.readInterrupted) {
                 attempt.publishAbsence(side, level.getServer().isSameThread());
             }
+            if (target != null && attempt.readChunk != null && !attempt.readInterrupted) {
+                attempt.publishChunk(attempt.readChunk);
+            } else {
+                attempt.clearChunk();
+            }
             return target;
+        } catch (RuntimeException | Error failure) {
+            attempt.invalidate();
+            throw failure;
         } finally {
             attempt.endRead();
         }
+    }
+
+    public static LevelChunk lookupChunk(Level level, BlockPos pos) {
+        var attempt = ACTIVE.get();
+        if (attempt == null || level.getClass() != ServerLevel.class
+                || attempt.readingLevel != level || !pos.equals(attempt.readingPos)
+                || attempt.readInterrupted || !Support.CHUNK_LOOKUP) {
+            return level.getChunkAt(pos);
+        }
+        var serverLevel = (ServerLevel) level;
+        if (attempt.reusesChunk(level, pos, attempt.readingSide)
+                && serverLevel.getChunkSource() instanceof FullChunkCache cache) {
+            var confirmed = cache.aco$confirmedProviderChunk(serverLevel, pos, attempt.observedChunk);
+            if (confirmed != null) {
+                attempt.readChunk = confirmed;
+                return confirmed;
+            }
+        }
+        LevelChunk chunk = level.getChunkAt(pos);
+        attempt.readChunk = chunk;
+        return chunk;
+    }
+
+    private boolean reusesChunk(Level level, BlockPos pos, Direction side) {
+        return observedChunk != null && chunkLevel == level && chunkSide == side && pos.equals(chunkPos);
+    }
+
+    private void publishChunk(LevelChunk chunk) {
+        observedChunk = chunk;
+        chunkLevel = readingLevel;
+        chunkPos = readingPos;
+        chunkSide = readingSide;
     }
 
     public static void observedNonEntityBlock(LevelChunk chunk, BlockPos pos) {
@@ -164,6 +234,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
     void endRead() {
         readingLevel = null;
         readingPos = null;
+        readingSide = null;
+        readChunk = null;
         noEntityType = false;
     }
 
@@ -176,7 +248,15 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     void invalidate() {
         clearAbsence();
+        clearChunk();
         if (readingLevel != null) readInterrupted = true;
+    }
+
+    private void clearChunk() {
+        observedChunk = null;
+        chunkLevel = null;
+        chunkPos = null;
+        chunkSide = null;
     }
 
     @Override

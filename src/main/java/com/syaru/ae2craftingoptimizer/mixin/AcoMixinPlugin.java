@@ -23,7 +23,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             "CraftingCpuHelperEntryIterationMixin", "NativeProcessingPatternCountedMemoMixin",
             "UnorderedCraftingCandidatesMixin", "PatternProviderLazyTargetMixin",
             "PatternProviderInputIterationMixin", "PatternProviderInputTypeSetMixin",
-            "ProviderBlockApiLookupMixin", "ProviderBlockEntityAbsenceMixin", "ForgeExternalStrategyCacheAccessor");
+            "ProviderBlockApiLookupMixin", "ProviderBlockEntityAbsenceMixin", "ForgeExternalStrategyCacheAccessor",
+            "ProviderLevelChunkLookupMixin", "ProviderFullChunkCacheMixin");
 
     private static final Set<String> NATIVE_VM_EXCLUDED = Set.of(
             "CraftingCalculationDiagnosticsMixin", "CraftingCalculationCheckedMathMixin",
@@ -59,7 +60,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return switch (simpleName) {
                 case "ExternalFluidStorageSimulationMixin" -> isPinnedForge() && hasPinnedModVersion("gtceu", "7.5.3");
                 case "ProviderBlockApiLookupMixin", "ProviderBlockEntityAbsenceMixin",
-                        "ForgeExternalStrategyCacheAccessor" -> isPinnedForge();
+                        "ForgeExternalStrategyCacheAccessor", "ProviderLevelChunkLookupMixin",
+                        "ProviderFullChunkCacheMixin" -> isPinnedForge();
                 default -> true;
             };
         }

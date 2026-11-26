@@ -22,6 +22,8 @@
     "PatternProviderInputTypeSetMixin",
     "ProviderBlockApiLookupMixin",
     "ProviderBlockEntityAbsenceMixin",
+    "ProviderLevelChunkLookupMixin",
+    "ProviderFullChunkCacheMixin",
     "ForgeExternalStrategyCacheAccessor",
     "KeyCounterExecutionIndexMixin",
     "NativeProcessingPatternCountedMemoMixin",

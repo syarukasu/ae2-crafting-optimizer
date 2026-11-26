@@ -25,11 +25,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class PatternProviderTargetQueryMixin implements ProviderBlockObservation.InitialTarget {
     @Shadow @Final private Set<AEKey> patternInputs;
     @Shadow private PatternProviderTarget findAdapter(Direction side) { throw new AssertionError(); }
-    @Unique private boolean aco$possiblyEmptyTarget;
+    @Unique private int aco$adapterCandidate;
 
     @Override
     public void aco$observeAdapterCandidate(boolean empty) {
-        aco$possiblyEmptyTarget = empty;
+        aco$adapterCandidate = empty ? 1 : 2;
     }
 
     @Inject(method = "pushPattern", at = @At("HEAD"), require = 1)
@@ -55,11 +55,12 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
             "Lappeng/helpers/patternprovider/PatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"), require = 1)
     private PatternProviderTarget aco$resolveRelevantTypes(PatternProviderLogic provider, Direction side,
             IPatternDetails pattern, KeyCounter[] inputs) {
-        boolean emptyCandidate = aco$possiblyEmptyTarget;
-        aco$possiblyEmptyTarget = false;
+        int candidate = aco$adapterCandidate;
+        aco$adapterCandidate = 0;
         if (!ACOConfig.enableCountedProcessingTransfers()) return findAdapter(side);
         boolean filter = CountedNativeContracts.defaultExternalPush(pattern);
-        try (var ignored = emptyCandidate && ProviderBlockObservation.isAvailable()
+        try (var ignored = candidate != 0 && ProviderBlockObservation.isAvailable()
+                && (candidate == 1 || ProviderBlockObservation.hasConnectedLookup())
                 ? ProviderBlockObservation.open() : null) {
             if (!filter) return findAdapter(side);
             // #245: retain native find/insert and close even when an addon callback throws.
