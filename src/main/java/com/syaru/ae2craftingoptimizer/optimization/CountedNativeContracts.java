@@ -9,7 +9,6 @@ import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import java.math.BigInteger;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -44,13 +43,16 @@ public final class CountedNativeContracts {
 
     /** Per-pattern immutable declarations. Stock and admission observations remain local to the current offer. */
     public static final class RecipeMemo {
-        private volatile Map<AEKey, BigInteger> requirements;
+        private volatile DeclaredRequirements requirements;
         private volatile DeclaredOutputs outputMemo;
 
         public Map<AEKey, BigInteger> requirements(IPatternDetails.IInput[] inputs) {
             var previous = requirements;
+            var previousTotals = previous == null ? null : previous.totals();
             var current = readProcessingRequirements(inputs, previous);
-            if (current != previous) requirements = reusableKeys(current) ? current : null;
+            if (current != previousTotals) {
+                requirements = reusableKeys(current) ? DeclaredRequirements.from(current) : null;
+            }
             // A target gets a fresh read-only map identity on each public offer.
             return current == null ? null : Collections.unmodifiableMap(current);
         }
@@ -61,6 +63,23 @@ public final class CountedNativeContracts {
             var totals = countedOutputs(declared);
             outputMemo = reusableKeys(totals) ? new DeclaredOutputs(declared.clone(), totals) : null;
             return totals;
+        }
+    }
+
+    private record DeclaredRequirements(Map<AEKey, BigInteger> totals, AEKey[] keys, long[] amounts) {
+        static DeclaredRequirements from(Map<AEKey, BigInteger> totals) {
+            var keys = new AEKey[totals.size()];
+            var amounts = new long[keys.length];
+            int slot = 0;
+            for (var entry : totals.entrySet()) {
+                keys[slot] = entry.getKey();
+                amounts[slot++] = entry.getValue().longValueExact();
+            }
+            return new DeclaredRequirements(totals, keys, amounts);
+        }
+
+        boolean matches(int slot, AEKey key, long amount) {
+            return key == keys[slot] && amount == amounts[slot];
         }
     }
 
@@ -81,10 +100,9 @@ public final class CountedNativeContracts {
     }
 
     private static Map<AEKey, BigInteger> readProcessingRequirements(
-            IPatternDetails.IInput[] inputs, Map<AEKey, BigInteger> previous) {
-        Iterator<Map.Entry<AEKey, BigInteger>> check = previous != null && previous.size() == inputs.length
-                ? previous.entrySet().iterator() : null;
-        Map<AEKey, BigInteger> required = check == null ? new LinkedHashMap<>() : null;
+            IPatternDetails.IInput[] inputs, DeclaredRequirements previous) {
+        boolean checking = previous != null && previous.keys().length == inputs.length;
+        Map<AEKey, BigInteger> required = checking ? null : new LinkedHashMap<>();
         for (int i = 0; i < inputs.length; i++) {
             var input = inputs[i];
             var alternatives = input.getPossibleInputs();
@@ -93,16 +111,17 @@ public final class CountedNativeContracts {
             var stack = alternatives[0];
             if (stack == null || stack.amount() != 1) return null;
             var key = stack.what();
+            // Revalidate the live declaration in its original callback order. A matched
+            // key is already known native and the prior quantity fits in a long.
+            if (checking && previous.matches(i, key, multiplier)) continue;
             if (!isNativeKey(key)) return null;
-            if (check != null) {
-                var entry = check.next();
-                if (key == entry.getKey() && multiplier == entry.getValue().longValueExact()) continue;
-                required = copyPrefix(previous, i);
-                check = null;
+            if (checking) {
+                required = copyPrefix(previous.totals(), i);
+                checking = false;
             }
             if (required.putIfAbsent(key, BigInteger.valueOf(multiplier)) != null) return null;
         }
-        return check == null ? required : previous;
+        return checking ? previous.totals() : required;
     }
 
     private static Map<AEKey, BigInteger> copyPrefix(Map<AEKey, BigInteger> previous, int count) {
