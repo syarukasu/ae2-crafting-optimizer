@@ -5,6 +5,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.me.helpers.StackWatcher;
 import appeng.me.service.StorageService;
 import com.syaru.ae2craftingoptimizer.access.StorageWatcherHistoryAccess;
+import com.syaru.ae2craftingoptimizer.diagnostics.LevelEmitterTrace;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageWatcherSparseProof;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.ObjectSet;
@@ -41,6 +42,7 @@ public abstract class StorageServiceLevelEmitterContinuationMixin implements Sto
             target = "Lappeng/api/stacks/KeyCounter;iterator()Ljava/util/Iterator;"), require = 1)
     private Iterator<Object2LongMap.Entry<AEKey>> aco$firstWatcherPass(KeyCounter counter) {
         var delivery = aco$watcherDelivery();
+        if (LevelEmitterTrace.ENABLED && delivery != null && delivery.isSparse()) LevelEmitterTrace.sparsePass();
         return delivery == null ? counter.iterator() : delivery;
     }
 

@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.integration.storage;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.diagnostics.LevelEmitterTrace;
 import it.unimi.dsi.fastutil.objects.AbstractObject2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.Iterator;
@@ -42,6 +43,7 @@ public final class SparseWatcherDelivery implements Iterator<Object2LongMap.Entr
         // The skipped prefix was normalized and has one positive row per primary group.
         for (int ordinal = 0; ordinal <= lastOrdinal; ordinal++) rows.next();
         nativeRemaining = rows;
+        if (LevelEmitterTrace.ENABLED) LevelEmitterTrace.retainedPass();
     }
 
     @Override
@@ -61,6 +63,7 @@ public final class SparseWatcherDelivery implements Iterator<Object2LongMap.Entr
         }
         nextChange++;
         lastOrdinal = change.index();
+        if (LevelEmitterTrace.ENABLED) LevelEmitterTrace.sparseKey();
         return new AbstractObject2LongMap.BasicEntry<>(change.key(), change.amount());
     }
 

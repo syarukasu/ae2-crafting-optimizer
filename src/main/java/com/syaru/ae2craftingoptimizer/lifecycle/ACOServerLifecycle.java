@@ -4,6 +4,7 @@ import com.syaru.ae2craftingoptimizer.api.big.BigCraftingHostRegistry;
 import com.syaru.ae2craftingoptimizer.api.big.BigCraftingStatusInbox;
 import com.syaru.ae2craftingoptimizer.batch.PatternTaskFingerprint;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.diagnostics.LevelEmitterTrace;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProfilerBenchmarkCommands;
 import com.syaru.ae2craftingoptimizer.engine.Ae2CompiledCraftingGraphCache;
 import com.syaru.ae2craftingoptimizer.engine.Ae2ImmutablePlanningGraphCache;
@@ -57,6 +58,18 @@ public final class ACOServerLifecycle {
                 ACOServerLifecycle::onServerStopping);
         MinecraftForge.EVENT_BUS.addListener(
                 ACOServerLifecycle::onServerStopped);
+        if (LevelEmitterTrace.ENABLED) {
+            MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ACOServerLifecycle::beginLevelEmitterTrace);
+            MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, ACOServerLifecycle::endLevelEmitterTrace);
+        }
+    }
+
+    private static void beginLevelEmitterTrace(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) LevelEmitterTrace.beginTick(event.getServer().getTickCount());
+    }
+
+    private static void endLevelEmitterTrace(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) LevelEmitterTrace.endTick();
     }
 
     private static void onServerStarted(ServerStartedEvent event) {

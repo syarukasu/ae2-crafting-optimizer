@@ -46,6 +46,20 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
         }
+        if (simpleName.startsWith("LevelEmitterTrace")) {
+            return Boolean.getBoolean("aco.measure.levelEmitterTrace")
+                    && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("ae2", "appeng/me/service/StorageService.class",
+                            "b45c1a905dc209ce7b786555f6b22397e746fd0957f364cb7598460a0461a3a7")
+                    && matchesClass("ae2", "appeng/parts/AEBasePart.class",
+                            "af51b8fbacf89279113b110a19e2cba9a842aa97490e264881c617adcf450e4a")
+                    && matchesClass("ae2", "appeng/parts/automation/StorageLevelEmitterPart$1.class",
+                            "3490ea4627b07c4f6fe1aa90361e08658162c6f6e2d9c817acc0ba5559ec9e3f")
+                    && matchesClass("ae2", "appeng/util/Platform.class",
+                            "f768af3642aad2c2559c5fd812c8ce5926c94822a4300967a0d439264d6cac6e")
+                    && matchesClass("ae2", "appeng/util/BlockUpdate.class",
+                            "e063710613a28519575b2c9eb78b7b86a2875c2581a69223fecba0fc7b25c093");
+        }
         if (simpleName.equals("StorageServiceLevelEmitterContinuationMixin")) {
             return Boolean.getBoolean("aco.measure.levelEmitterWatcherContinuation")
                     && Boolean.getBoolean("aco.measure.publishedDeltaRefresh")
