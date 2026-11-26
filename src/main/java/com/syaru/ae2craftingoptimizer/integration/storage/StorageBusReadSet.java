@@ -48,22 +48,39 @@ public final class StorageBusReadSet<K> {
             return false;
         }
         // Validate every mount first, including repeated instances, before exposing any delta.
+        List<BridgedChange<K>> bridged = null;
         for (int i = 0; i < mounts.size(); i++) {
             var current = mounts.get(i);
             var last = previous.mounts.get(i);
-            if (current.source() != last.source()
-                    || (current != last && current.previousGeneration() != last.generation())) {
-                return false;
+            if (current.source() != last.source()) return false;
+            if (current != last && current.previousGeneration() != last.generation()) {
+                var changes = current.source().changesAcrossEmptyUpdates(current, last);
+                if (changes == null) return false;
+                if (!changes.isEmpty()) {
+                    if (bridged == null) bridged = new ArrayList<>();
+                    bridged.add(new BridgedChange<>(i, changes));
+                }
             }
         }
+        int bridge = 0;
         for (int i = 0; i < mounts.size(); i++) {
             var current = mounts.get(i);
-            if (current != previous.mounts.get(i)) {
-                for (var change : current.changes()) {
-                    if (!collect.test(change)) return false;
-                }
+            var last = previous.mounts.get(i);
+            if (current == last) continue;
+            List<CompositeStoragePublication.Change<K>> changes;
+            if (current.previousGeneration() == last.generation()) {
+                changes = current.changes();
+            } else if (bridged != null && bridge < bridged.size() && bridged.get(bridge).mountIndex() == i) {
+                changes = bridged.get(bridge++).changes();
+            } else {
+                continue;
+            }
+            for (var change : changes) {
+                if (!collect.test(change)) return false;
             }
         }
         return true;
     }
+
+    private record BridgedChange<K>(int mountIndex, List<CompositeStoragePublication.Change<K>> changes) {}
 }

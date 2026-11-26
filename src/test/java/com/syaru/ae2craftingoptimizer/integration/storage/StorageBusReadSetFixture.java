@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +50,7 @@ public final class StorageBusReadSetFixture {
         check(network.equals(Map.of("iron", 46L, "copper", 6L)), "network sum includes both copies of the mount");
 
         var beforeFailure = observe(first, second, first);
+        var beforeFailureSingle = observe(first);
         check(first.beginUpdate(), "exception scenario enters update");
         check(first.latest() == null, "no partially updated publication");
         first.record("iron", 20L, 1L);
@@ -68,10 +70,52 @@ public final class StorageBusReadSetFixture {
         publish(first, changed, changed);
         publish(first, changed, changed);
         var gap = observe(first);
-        check(!gap.followsUnchanged(oneGeneration) && !gap.collectChangesSince(oneGeneration, change -> {
-            throw new AssertionError("incomplete changes reached the network sum");
-        }), "skipped generation");
+        check(!oneGeneration.stayedPublished(), "empty updates still make an in-progress read stale");
+        check(gap.collectChangesSince(oneGeneration, change -> {
+            throw new AssertionError("empty polls supplied a change");
+        }), "empty observation gap is bridgeable");
+        check(!gap.collectChangesSince(beforeFailureSingle, change -> {
+            throw new AssertionError("failure gap supplied a change");
+        }), "empty observations cannot heal failure or reentry");
+
+        var oneBefore = observe(first, second, first);
+        publish(first, changed, changed);
+        publish(first, changed, previous);
+        var realChanges = first.latest().changes();
+        publish(first, previous, previous);
+        publish(first, previous, previous);
+        var oneAfter = observe(first, second, first);
+        var replayed = new ArrayList<CompositeStoragePublication.Change<String>>();
+        check(oneAfter.collectChangesSince(oneBefore, replayed::add), "one real update across empty observations");
+        var expected = new ArrayList<>(realChanges);
+        expected.addAll(realChanges);
+        check(replayed.equals(expected), "a repeated mount applies the original delta for each occurrence");
+
+        publish(first, previous, changed);
+        publish(first, changed, changed);
+        check(!observe(first, second, first).collectChangesSince(oneBefore, change -> {
+            throw new AssertionError("missing actual delta reached the network sum");
+        }), "two missed real updates require a native read");
+
+        checkBridgeValidationIsAtomic();
         System.out.println("SB01 publication and mount comparison fixture passed");
+    }
+
+    private static void checkBridgeValidationIsAtomic() {
+        var first = new CompositeStoragePublication<String>();
+        var second = new CompositeStoragePublication<String>();
+        var lots = new LinkedHashMap<String, Long>();
+        for (int i = 0; i < 257; i++) lots.put("key-" + i, 1L);
+        publish(first, Map.of(), Map.of("iron", 1L));
+        publish(second, Map.of(), Map.of());
+        var baseline = observe(first, second);
+        publish(first, Map.of("iron", 1L), Map.of("iron", 2L));
+        publish(first, Map.of("iron", 2L), Map.of("iron", 2L));
+        publish(second, Map.of(), lots);
+        publish(second, lots, lots);
+        check(!observe(first, second).collectChangesSince(baseline, change -> {
+            throw new AssertionError("an earlier mount escaped before the full read set was proven");
+        }), "large skipped change falls back before publishing partial work");
     }
 
     private static Map<String, Long> quantities(String first, long firstAmount, String second, long secondAmount) {

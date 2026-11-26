@@ -83,7 +83,8 @@ public final class StorageBusNetworkTotals {
     }
 
     private static boolean isStockKey(AEKey key) {
-        return key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class;
+        return key.getClass() == AEItemKey.class
+                || (key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag());
     }
 
     private static boolean isPositiveBounded(long amount) {
