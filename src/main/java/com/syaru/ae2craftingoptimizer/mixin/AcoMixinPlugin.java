@@ -1,7 +1,11 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.integration.Ae2UelmCompatibility;
+import java.io.IOException;
 import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import net.minecraftforge.fml.loading.FMLLoader;
@@ -41,6 +45,16 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         // Issue #129: 責務台帳にないMixinは通常AE2へ刺さる根拠がないため適用しない。
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
+        }
+        if (simpleName.equals("ThunderboltSharedInputScanMixin")) {
+            return isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                    && hasPinnedModVersion("thunderbolt", "2.0.0-beta.2")
+                    && matchesClass("thunderbolt", "com/moakiee/thunderbolt/core/crafting/batch/SharedBatchInputs.class",
+                            "fcbdba55a7efff10f7e100a032683c49af146af7772f173b04c72cd6b6230415")
+                    && matchesClass("ae2", "appeng/crafting/pattern/AECraftingPattern.class",
+                            "3d2af1d6a691f5c5bd222e45ebcdea8c7f875dac16f5b71e5e1e3c3241904e93")
+                    && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
+                            "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794");
         }
         if (simpleName.equals("ExtendedAePlusBigIntegerCellListingMixin")
                 && !hasPinnedModVersion("extendedae_plus", "1.5.5")) {
@@ -116,6 +130,18 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
 
     private static boolean isPinnedAe2() {
         return hasPinnedModVersion("ae2", "15.4.10");
+    }
+
+    private static boolean matchesClass(String modId, String resource, String expected) {
+        try {
+            var file = FMLLoader.getLoadingModList().getModFileById(modId).getFile();
+            try (var bytes = Files.newInputStream(file.findResource(resource))) {
+                var checksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes.readAllBytes()));
+                return checksum.equals(expected);
+            }
+        } catch (IOException | NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
     }
 
     private static boolean hasMachinesCraftingHandoff() {

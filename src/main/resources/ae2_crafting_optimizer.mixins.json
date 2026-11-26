@@ -10,6 +10,7 @@
     "KeyCounterEntryIterationMixin",
     "UnorderedCraftingCandidatesMixin",
     "CraftingCpuHelperEntryIterationMixin",
+    "ThunderboltSharedInputScanMixin",
     "IOBusFilterTypeMetadataMixin",
     "NativeBusFilterTypesMixin",
     "StackTransferContextFilterTypesMixin",

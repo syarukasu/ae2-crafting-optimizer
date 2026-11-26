@@ -17,6 +17,7 @@ public final class MixinFeatureCatalog {
             entry("KeyCounterEntryIterationMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("UnorderedCraftingCandidatesMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("CraftingCpuHelperEntryIterationMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("ThunderboltSharedInputScanMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("IOBusFilterTypeMetadataMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("NativeBusFilterTypesMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("StackTransferContextFilterTypesMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
