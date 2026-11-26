@@ -83,6 +83,16 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
                             "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794");
         }
+        if (simpleName.equals("MekanismCapabilityLookupMixin") || simpleName.equals("MekanismCapabilityTileLookupMixin")) {
+            return Boolean.getBoolean("aco.measure.mekanismCapabilityLookup") && isPinnedForge()
+                    && hasPinnedModVersion("mekanism", "10.4.16")
+                    && matchesClass("mekanism", "mekanism/common/capabilities/CapabilityCache.class",
+                            "a0ec206e5b64b5b89bee7400e2322f1708d0d217ec1600dcde02779413f08776")
+                    && matchesClass("mekanism", "mekanism/common/tile/base/CapabilityTileEntity.class",
+                            "03dacce64e76aca1b761c963674da8f163185a62046fd0b770d274f0fcd45fd7")
+                    && matchesClass("mekanism", "mekanism/common/tile/base/TileEntityUpdateable.class",
+                            "524d5c08cbae7b02ab4a856d7e9f3a17fd30cc6061e22c2e50958f4015dfff2c");
+        }
         if (simpleName.equals("ExtendedAePlusBigIntegerCellListingMixin")
                 && !hasPinnedModVersion("extendedae_plus", "1.5.5")) {
             return false;

@@ -87,6 +87,8 @@ public final class MixinFeatureCatalog {
             entry("GTCEuRecipeLogicIntentFastPathMixin", OptimizationFeature.RECIPE_INTENT_BRIDGE),
             entry("GTRecipeDbIntentViewMixin", OptimizationFeature.RECIPE_INTENT_BRIDGE),
             entry("MekanismItemLookupIntentMixin", OptimizationFeature.RECIPE_INTENT_BRIDGE),
+            entry("MekanismCapabilityLookupMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
+            entry("MekanismCapabilityTileLookupMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
             entry("MegaCellsForgePlatformContextMixin", OptimizationFeature.MEGACELLS_CONTEXT_COMPATIBILITY),
             entry("KeyCounterBigIntegerSidecarLifecycleMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ListCraftingInventoryExactCountsMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),

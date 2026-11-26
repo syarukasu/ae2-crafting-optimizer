@@ -80,6 +80,8 @@
     "GTCEuRecipeLogicIntentFastPathMixin",
     "GTRecipeDbIntentViewMixin",
     "MekanismItemLookupIntentMixin",
+    "MekanismCapabilityLookupMixin",
+    "MekanismCapabilityTileLookupMixin",
     "MegaCellsForgePlatformContextMixin",
     "KeyCounterBigIntegerSidecarLifecycleMixin",
     "ListCraftingInventoryExactCountsMixin",
