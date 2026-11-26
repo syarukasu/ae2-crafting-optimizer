@@ -73,6 +73,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("ae2", "appeng/api/stacks/VariantCounter.class",
                             "b4284a2f46dd3f88ca2ed97ef6da1ccd14562c014aea3188733ddfa80ad99dbe");
         }
+        if (simpleName.equals("PassiveSkillTreeSocketClassificationMixin")
+                || simpleName.equals("PassiveSkillTreeSocketTagSnapshotMixin")) {
+            return Boolean.getBoolean("aco.experimental.pstSocketClassification") && isPinnedPassiveSkillTree();
+        }
         if (simpleName.equals("ThunderboltSharedInputScanMixin")) {
             return isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                     && hasPinnedModVersion("thunderbolt", "2.0.0-beta.2")
@@ -201,6 +205,21 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         "134e3ad912558334395c7620a1c5c19cf59f6e11a2f6aaeabe433bb606b7da28")
                 && matchesRuntimeClass("it/unimi/dsi/fastutil/objects/Object2ObjectOpenHashMap.class",
                         "7c27b2384364ef62063bdedf3f3848def52f871e8001485c719a87898af0ed12");
+    }
+
+    private static boolean isPinnedPassiveSkillTree() {
+        return isPinnedForge() && hasPinnedModVersion("skilltree", "0.6.14a")
+                && hasPinnedModVersion("gtceu", "7.5.3")
+                && matchesClass("skilltree", "daripher/skilltree/item/ItemHelper.class",
+                        "b3cf275022a32096b95cf2d747c0dfb99da8a1380a492e9cf196d99052b9f5fb")
+                && matchesClass("skilltree", "daripher/skilltree/skill/bonus/condition/item/EquipmentCondition.class",
+                        "b8a9dac50358cbf762bd62817f17a9e3e17077cc3c9b3699b278a949e1dd1d88")
+                && matchesClass("skilltree", "daripher/skilltree/init/PSTTags.class",
+                        "5ad063aa7f82dcb0ba0f22bc92c6df7fd6f431c3f8736070d91a1ee464888eff")
+                && matchesClass("skilltree", "daripher/skilltree/config/Config.class",
+                        "f9028f4a404cd1d7c7bcb28de1d7b08ff1097d547135ebb86be4b01f86233ffa")
+                && matchesClass("gtceu", "com/gregtechceu/gtceu/api/item/tool/GTToolItem.class",
+                        "25985db708a66c7c67ca9335c9aa7deb69dafc2b8b4111e3d2f5425c7d3d10a7");
     }
 
     private static boolean matchesClass(String modId, String resource, String expected) {

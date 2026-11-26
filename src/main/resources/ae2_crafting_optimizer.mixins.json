@@ -11,6 +11,8 @@
     "UnorderedCraftingCandidatesMixin",
     "CraftingCpuHelperEntryIterationMixin",
     "ThunderboltSharedInputScanMixin",
+    "PassiveSkillTreeSocketClassificationMixin",
+    "PassiveSkillTreeSocketTagSnapshotMixin",
     "IOBusFilterTypeMetadataMixin",
     "NativeBusFilterTypesMixin",
     "StackTransferContextFilterTypesMixin",
