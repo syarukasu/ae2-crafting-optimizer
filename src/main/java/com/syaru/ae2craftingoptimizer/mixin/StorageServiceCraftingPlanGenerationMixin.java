@@ -43,6 +43,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique private boolean aco$skipUnchangedWatcherScan;
     @Unique private boolean aco$refreshInProgress;
     @Unique private boolean aco$refreshInvalidated;
+    @Unique private boolean aco$publishedAmountsPrepared;
     @Unique private StorageWatcherHistory aco$watcherHistory;
     @Unique private StorageWatcherHistory aco$capturingWatcherHistory;
     @Unique private boolean aco$watcherHistoryUnavailable;
@@ -93,6 +94,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             aco$networkTotals = null;
             aco$watcherHistory = null;
             aco$capturingWatcherHistory = null;
+            aco$publishedAmountsPrepared = false;
             aco$watcherHistoryInvalidated = true;
             boolean outerRevisionAdvanced = aco$storageContentsChangedWhileRefreshing;
             aco$storageContentsChangedWhileRefreshing = false;
@@ -111,6 +113,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         if (aco$unwatchedAmountsBackoff > 0) aco$unwatchedAmountsBackoff--;
         aco$storageContentsChangedWhileRefreshing = false;
         aco$skipUnchangedWatcherScan = false;
+        aco$publishedAmountsPrepared = false;
         aco$collectedPublications = null;
         boolean success = false;
         try {
@@ -127,6 +130,15 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             aco$refreshInProgress = false;
             aco$storageContentsChangedWhileRefreshing = false;
             aco$skipUnchangedWatcherScan = false;
+            aco$publishedAmountsPrepared = false;
+        }
+    }
+
+    @Redirect(method = "updateCachedStacks", at = @At(value = "INVOKE",
+            target = "Lappeng/api/stacks/KeyCounter;clear()V"), require = 1)
+    private void aco$clearUnpreparedStorage(KeyCounter cached) {
+        if (!aco$publishedAmountsPrepared) {
+            cached.clear();
         }
     }
 
@@ -134,6 +146,11 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             target = "Lappeng/me/storage/NetworkStorage;getAvailableStacks(Lappeng/api/stacks/KeyCounter;)V"),
             require = 1)
     private void aco$collectStorageRefresh(NetworkStorage network, KeyCounter cached) {
+        if (aco$publishedAmountsPrepared) {
+            aco$publishedAmountsPrepared = false;
+            aco$watcherBaseline = null;
+            return;
+        }
         var previous = aco$watcherBaseline;
         aco$watcherBaseline = null;
         var before = aco$observeStoragePublications(network);
@@ -156,18 +173,29 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Override
     public boolean aco$advancePublishedStorage(KeyCounter current, Object2LongMap<AEKey> previous,
-            Predicate<AEKey> hasNoRecipient, Runnable markClean, ObjLongConsumer<AEKey> notifyChange) {
+            Predicate<AEKey> hasNoRecipient, ObjLongConsumer<AEKey> notifyChange) {
         var totals = aco$networkTotals;
         if (totals == null || aco$watcherHistoryInvalidated) return false;
         var observed = aco$observeStoragePublications(storage);
         if (observed == null) return false;
-        var published = totals.advancePublished(observed, current, previous, hasNoRecipient);
+        var recipient = new boolean[1];
+        var published = totals.advancePublished(observed, current, previous, key -> {
+            recipient[0] |= !hasNoRecipient.test(key);
+            return true;
+        });
         if (published == null) return false;
 
-        markClean.run();
         aco$collectedPublications = observed;
         if (!published.isEmpty()) {
             aco$watcherHistory = null;
+        }
+        if (recipient[0]) {
+            // The original watcher pass must interleave reads with every callback.
+            // Its inputs are already prepared in the same cache, so skip only collection.
+            aco$publishedAmountsPrepared = true;
+            return false;
+        }
+        if (!published.isEmpty()) {
             // The native refresh exposes all new amounts before it invokes its change hook.
             for (var entry : published) notifyChange.accept(entry.key(), entry.amount());
             for (var entry : published) previous.put(entry.key(), entry.amount());

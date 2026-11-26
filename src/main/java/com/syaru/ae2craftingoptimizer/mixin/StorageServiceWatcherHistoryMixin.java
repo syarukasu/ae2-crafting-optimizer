@@ -9,6 +9,7 @@ import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.Collections;
 import java.util.Iterator;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,7 +25,6 @@ public abstract class StorageServiceWatcherHistoryMixin {
     @Shadow @Final private KeyCounter cachedAvailableStacks;
     @Shadow @Final private Object2LongMap<AEKey> cachedAvailableAmounts;
     @Shadow @Final private InterestManager<?> interestManager;
-    @Shadow private boolean cachedStacksNeedUpdate;
     @Unique private boolean aco$skipWatcherAmountsCopy;
 
     @Shadow
@@ -32,13 +32,15 @@ public abstract class StorageServiceWatcherHistoryMixin {
         throw new AssertionError();
     }
 
-    @Inject(method = "updateCachedStacks", at = @At("HEAD"), cancellable = true, require = 1)
+    @Inject(method = "updateCachedStacks", at = @At(value = "FIELD",
+            target = "Lappeng/me/service/StorageService;cachedStacksNeedUpdate:Z", opcode = Opcodes.PUTFIELD,
+            shift = At.Shift.AFTER), cancellable = true, require = 1)
     private void aco$applyPublishedStorageChanges(CallbackInfo ci) {
         if (StorageWatcherHistoryAccess.PUBLISHED_DELTA_REFRESH && interestManager.getClass() == InterestManager.class
                 && ((StorageWatcherHistoryAccess) this).aco$advancePublishedStorage(
                         cachedAvailableStacks, cachedAvailableAmounts,
                         key -> interestManager.getAllStacksWatchers().isEmpty() && !interestManager.containsKey(key),
-                        () -> cachedStacksNeedUpdate = false, this::postWatcherUpdate)) {
+                        this::postWatcherUpdate)) {
             ci.cancel();
         }
     }
