@@ -4,6 +4,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import appeng.me.helpers.InterestManager;
 import appeng.me.service.StorageService;
 import appeng.me.storage.NetworkStorage;
 import com.syaru.ae2craftingoptimizer.access.NetworkStorageMountsAccess;
@@ -16,9 +17,12 @@ import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusPublicationA
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageWatcherHistory;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageWatcherSparseProof;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionTracker;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionState;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import java.util.List;
 import java.util.function.ObjLongConsumer;
 import java.util.function.Predicate;
 import org.spongepowered.asm.mixin.Final;
@@ -40,6 +44,11 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique private StorageBusReadSet<AEKey> aco$watcherBaseline;
     @Unique private StorageBusReadSet<AEKey> aco$collectedPublications;
     @Unique private StorageBusNetworkTotals aco$networkTotals;
+    @Unique private StorageBusNetworkTotals aco$publishedHistoryTotals;
+    @Unique private StorageBusNetworkTotals aco$copyingPublishedHistory;
+    @Unique private int aco$publishedHistoryRows;
+    @Unique private boolean aco$nativeRecipientUnproved;
+    @Unique private boolean aco$notifyingPublishedChanges;
     @Unique private boolean aco$storageContentsChangedWhileRefreshing;
     @Unique private boolean aco$skipUnchangedWatcherScan;
     @Unique private boolean aco$refreshInProgress;
@@ -57,6 +66,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Shadow
     @Final
     private NetworkStorage storage;
+
+    @Shadow @Final private InterestManager<?> interestManager;
 
     @Shadow
     private void updateCachedStacks() {
@@ -93,6 +104,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             // The outer comparison no longer proves the state copied after watcher callbacks.
             aco$invalidatePublication();
             aco$networkTotals = null;
+            aco$publishedHistoryTotals = null;
+            aco$copyingPublishedHistory = null;
             aco$watcherHistory = null;
             aco$capturingWatcherHistory = null;
             aco$publishedAmountsPrepared = false;
@@ -108,6 +121,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         }
         aco$refreshInProgress = true;
         aco$refreshInvalidated = false;
+        aco$nativeRecipientUnproved = false;
         aco$watcherHistoryInvalidated = false;
         aco$watcherNotifications = 0;
         if (aco$watcherHistoryCaptureBackoff > 0) aco$watcherHistoryCaptureBackoff--;
@@ -124,8 +138,10 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             aco$watcherBaseline = success && !aco$refreshInvalidated ? aco$collectedPublications : null;
             if (!success) {
                 aco$networkTotals = null;
+                aco$publishedHistoryTotals = null;
                 aco$watcherHistory = null;
             }
+            aco$copyingPublishedHistory = null;
             aco$capturingWatcherHistory = null;
             aco$collectedPublications = null;
             aco$refreshInProgress = false;
@@ -160,6 +176,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
                 && aco$networkTotals.write(before, cached);
         if (!usedTotals) {
             aco$networkTotals = null;
+            aco$publishedHistoryTotals = null;
             network.getAvailableStacks(cached);
         }
         // A synchronous rebuild invokes external code during collection. Keep the normal watcher
@@ -180,34 +197,35 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Override
     public boolean aco$advancePublishedStorage(KeyCounter current, Object2LongMap<AEKey> previous,
-            Predicate<AEKey> hasNoRecipient, ObjLongConsumer<AEKey> notifyChange) {
+            Predicate<List<StorageBusNetworkTotals.Amount>> canNotifyChanges, ObjLongConsumer<AEKey> notifyChange) {
         var totals = aco$networkTotals;
         if (totals == null || aco$watcherHistoryInvalidated) return false;
         var observed = aco$observeInfinityPublications(storage);
         if (observed == null) observed = aco$observeStoragePublications(storage);
         if (observed == null) return false;
-        var recipient = new boolean[1];
-        var published = totals.advancePublished(observed, current, previous, key -> {
-            recipient[0] |= !hasNoRecipient.test(key);
-            return true;
-        });
+        var published = totals.advancePublished(observed, current, previous, key -> true);
         if (published == null) return false;
 
         aco$collectedPublications = observed;
-        if (!published.isEmpty()) {
-            aco$watcherHistory = null;
-        }
-        if (recipient[0]) {
-            // The original watcher pass must interleave reads with every callback.
-            // Its inputs are already prepared in the same cache, so skip only collection.
+        boolean historyReady = totals == aco$publishedHistoryTotals
+                && previous.getClass() == Object2LongOpenHashMap.class && previous.size() == totals.publishedSize();
+        if (historyReady && published.isEmpty()) return true;
+        aco$watcherHistory = null;
+        if (!historyReady || !canNotifyChanges.test(published)) {
+            // Unknown callbacks may refresh the cache or alter the recipients while iterating.
+            // Keep the original notification and history passes with the cache already populated.
             aco$publishedAmountsPrepared = true;
             return false;
         }
-        if (!published.isEmpty()) {
-            // The native refresh exposes all new amounts before it invokes its change hook.
+        // All new amounts are visible before notification. If a callback throws,
+        // leave the previous amounts intact, just as the native loops would.
+        aco$notifyingPublishedChanges = true;
+        try {
             for (var entry : published) notifyChange.accept(entry.key(), entry.amount());
-            for (var entry : published) previous.put(entry.key(), entry.amount());
+        } finally {
+            aco$notifyingPublishedChanges = false;
         }
+        for (var entry : published) previous.put(entry.key(), entry.amount());
         return true;
     }
 
@@ -318,6 +336,19 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Override
     public void aco$beginWatcherHistory(int previousSize) {
+        if (PUBLISHED_DELTA_REFRESH) {
+            aco$publishedHistoryTotals = null;
+            aco$copyingPublishedHistory = null;
+            var totals = aco$networkTotals;
+            // A full copy that fits in the old table cannot rehash while clearing and
+            // repopulating. Its later removal order is preserved by point updates.
+            if (aco$refreshInProgress && !aco$watcherHistoryInvalidated && totals != null
+                    && !aco$nativeRecipientUnproved && totals.hasPublishedOrder()
+                    && totals.publishedSize() <= previousSize) {
+                aco$copyingPublishedHistory = totals;
+                aco$publishedHistoryRows = 0;
+            }
+        }
         if (aco$refreshInProgress && !aco$watcherHistoryInvalidated && !aco$watcherHistoryUnavailable
                 && ACOConfig.enableExactBigIntegerInventorySnapshots()
                 && (aco$watcherHistoryCaptureBackoff == 0 || !aco$storageContentsChangedWhileRefreshing)
@@ -334,6 +365,10 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Override
     public void aco$recordWatcherAmount(AEKey key, long amount) {
+        var totals = aco$copyingPublishedHistory;
+        if (totals != null && !totals.matchesPublishedRow(aco$publishedHistoryRows++, key, amount)) {
+            aco$copyingPublishedHistory = null;
+        }
         if (aco$capturingWatcherHistory != null) {
             if (amount > 0 && (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class)) {
                 if (!aco$capturingWatcherHistory.record(key, amount)) {
@@ -354,6 +389,12 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Override
     public void aco$finishWatcherHistory() {
+        var totals = aco$copyingPublishedHistory;
+        if (totals != null && totals == aco$networkTotals && !aco$watcherHistoryInvalidated
+                && aco$publishedHistoryRows == totals.publishedSize()) {
+            aco$publishedHistoryTotals = totals;
+        }
+        aco$copyingPublishedHistory = null;
         if (aco$capturingWatcherHistory != null && !aco$watcherHistoryInvalidated) {
             aco$watcherHistory = aco$capturingWatcherHistory;
         }
@@ -363,6 +404,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     private void aco$invalidateWatcherBaseline(CallbackInfo ci) {
         aco$invalidatePublication();
         aco$networkTotals = null;
+        aco$publishedHistoryTotals = null;
+        aco$copyingPublishedHistory = null;
         aco$watcherHistory = null;
         aco$watcherHistoryInvalidated = true;
     }
@@ -378,6 +421,13 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Inject(method = "postWatcherUpdate", at = @At("HEAD"), require = 1)
     private void aco$rememberObservedStorageChange(AEKey what, long newAmount, CallbackInfo ci) {
         aco$watcherHistoryUnavailable = false;
+        if (PUBLISHED_DELTA_REFRESH && aco$refreshInProgress && aco$networkTotals != null
+                && !aco$notifyingPublishedChanges && !aco$nativeRecipientUnproved
+                && !StorageWatcherSparseProof.canNotify(interestManager, what, newAmount)) {
+            // A full native copy after a callback of unknown behavior must not seed
+            // sparse notification history, even when it wrote the same number of rows.
+            aco$nativeRecipientUnproved = true;
+        }
         // Watchers can modify the shared available-stacks counter before vanilla copies it.
         aco$invalidatePublication();
         if (aco$refreshInProgress && aco$watcherNotifications < Integer.MAX_VALUE) {

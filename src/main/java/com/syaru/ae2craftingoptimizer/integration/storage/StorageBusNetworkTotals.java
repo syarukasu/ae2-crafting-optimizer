@@ -77,6 +77,16 @@ public final class StorageBusNetworkTotals {
         return publishedOrder != null;
     }
 
+    public int publishedSize() {
+        return publishedOrder == null ? -1 : publishedOrder.size();
+    }
+
+    public boolean matchesPublishedRow(int index, AEKey key, long amount) {
+        if (publishedOrder == null) return false;
+        var slot = publishedOrder.get(key);
+        return slot != null && slot.key() == key && slot.index() == index && totals.get(key) == amount;
+    }
+
     /**
      * Advances the existing cache only for the same visible key set and representatives.
      * The published KeyCounter is read-only to consumers under IStorageService's contract.

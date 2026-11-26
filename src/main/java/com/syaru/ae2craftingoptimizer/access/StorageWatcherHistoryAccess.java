@@ -2,7 +2,9 @@ package com.syaru.ae2craftingoptimizer.access;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import java.util.List;
 import java.util.function.ObjLongConsumer;
 import java.util.function.Predicate;
 
@@ -11,7 +13,7 @@ public interface StorageWatcherHistoryAccess {
     boolean PUBLISHED_DELTA_REFRESH = Boolean.getBoolean("aco.measure.publishedDeltaRefresh");
 
     boolean aco$advancePublishedStorage(KeyCounter current, Object2LongMap<AEKey> previous,
-            Predicate<AEKey> hasNoRecipient, ObjLongConsumer<AEKey> notifyChange);
+            Predicate<List<StorageBusNetworkTotals.Amount>> canNotifyChanges, ObjLongConsumer<AEKey> notifyChange);
 
     void aco$capturePublishedStorageOrder(KeyCounter current);
 

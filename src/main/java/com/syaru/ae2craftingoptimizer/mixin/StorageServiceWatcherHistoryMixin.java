@@ -5,10 +5,13 @@ import appeng.api.stacks.KeyCounter;
 import appeng.me.helpers.InterestManager;
 import appeng.me.service.StorageService;
 import com.syaru.ae2craftingoptimizer.access.StorageWatcherHistoryAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageWatcherSparseProof;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -39,10 +42,15 @@ public abstract class StorageServiceWatcherHistoryMixin {
         if (StorageWatcherHistoryAccess.PUBLISHED_DELTA_REFRESH && interestManager.getClass() == InterestManager.class
                 && ((StorageWatcherHistoryAccess) this).aco$advancePublishedStorage(
                         cachedAvailableStacks, cachedAvailableAmounts,
-                        key -> interestManager.getAllStacksWatchers().isEmpty() && !interestManager.containsKey(key),
+                        this::aco$canNotifyPublishedChanges,
                         this::postWatcherUpdate)) {
             ci.cancel();
         }
+    }
+
+    @Unique
+    private boolean aco$canNotifyPublishedChanges(List<StorageBusNetworkTotals.Amount> published) {
+        return StorageWatcherSparseProof.canNotify(interestManager, published);
     }
 
     @Inject(method = "updateCachedStacks", at = @At(value = "INVOKE",
