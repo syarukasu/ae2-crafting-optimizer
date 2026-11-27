@@ -21,6 +21,7 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
 
     public interface Access {
         List<AEKey> aco$unorderedCraftingKeys();
+        ExactMatch aco$findStoredProcessingKey(AEKey template);
     }
 
     private final int[] positions;
@@ -54,7 +55,7 @@ public final class UnorderedCraftingCandidates extends AbstractList<AEKey> imple
     }
 
     public record ExactMatch(AEKey key) {
-        private static final ExactMatch MISSING = new ExactMatch(null);
+        public static final ExactMatch MISSING = new ExactMatch(null);
     }
 
     /** Null means the group may have custom matching semantics and needs its ordinary scan. */

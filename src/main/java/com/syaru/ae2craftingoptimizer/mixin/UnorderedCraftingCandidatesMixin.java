@@ -30,6 +30,23 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
     }
 
     @Override
+    public UnorderedCraftingCandidates.ExactMatch aco$findStoredProcessingKey(AEKey template) {
+        if (containsNullKey || !NativeStockCounterAccess.hasPinnedOpenHashTable()) return null;
+        if (size == 0) return UnorderedCraftingCandidates.ExactMatch.MISSING;
+        // Use the live probe chain so equal keys retain the representative held by the inventory.
+        Object[] table = key;
+        int slot = HashCommon.mix(template.hashCode()) & mask;
+        Object stored;
+        while ((stored = table[slot]) != null) {
+            if (template.equals(stored)) {
+                return new UnorderedCraftingCandidates.ExactMatch((AEKey) stored);
+            }
+            slot = (slot + 1) & mask;
+        }
+        return UnorderedCraftingCandidates.ExactMatch.MISSING;
+    }
+
+    @Override
     public boolean aco$mergePositiveStoredAmount(AEKey incoming, long amount, boolean saturateNegative) {
         if (incoming == null || amount <= 0L || defRetValue != 0L || !NativeStockCounterAccess.hasPinnedOpenHashTable()) {
             return false;

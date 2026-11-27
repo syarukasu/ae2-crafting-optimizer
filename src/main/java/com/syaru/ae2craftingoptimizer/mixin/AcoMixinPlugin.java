@@ -94,6 +94,26 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/BaseInputCache.class",
                             "5a46468da6cb6fd7237d5b2dd25064e10b9cca5ce1cb2db05681440c54966870");
         }
+        if (simpleName.equals("ProcessingInputLookupMixin")) {
+            return Boolean.getBoolean("aco.measure.directProcessingInputLookup") && isPinnedAe2() && isPinnedForge()
+                    && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("ae2", "appeng/api/stacks/AEKey.class",
+                            "d92a48b5d62fc5edf3fba3593e32bb86b8a653aa5d404375d622518e5de727f6")
+                    && matchesClass("ae2", "appeng/api/stacks/AEItemKey.class",
+                            "63e61c0a9bf6b820e2b2706c1f0625a65a9ba76d2034bb09e13d30b7385f29c1")
+                    && matchesClass("ae2", "appeng/api/stacks/AEFluidKey.class",
+                            "6e95b71a6758f0bd7af54f7623611f66b554bbba2b464352f35fed256d67613b")
+                    && matchesClass("ae2", "appeng/api/stacks/KeyCounter.class",
+                            "258f11fbc64f46612ccaf811ebf207c882cb6d1d8f2d0afc4a58887289c62d66")
+                    && matchesClass("ae2", "appeng/api/stacks/VariantCounter$UnorderedVariantMap.class",
+                            "ba9f9da3e2a8f66295f67cc525544a98145526d2937a97d7aaeadbb712d3866e")
+                    && matchesClass("ae2", "appeng/api/stacks/AEKey2LongMap$OpenHashMap.class",
+                            "84f4990858340b8bb4e93ad656e075cbf09e23b7a853c7effd07187078c0644a")
+                    && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern$Input.class",
+                            "f56ae4827a6aadc7edc4241ce4ea8f1a18b96f61199465f992fdc9d52a461b11")
+                    && matchesClass("ae2", "appeng/crafting/inv/ListCraftingInventory.class",
+                            "2865a5653331f4e3fbb4e04f73dec6d7a0e69ceee15a3bff7cc926ba6043cfb1");
+        }
         if (simpleName.equals("CraftingCpuInputReadinessMixin")
                 || simpleName.equals("CraftingReadinessInventoryMixin")
                 || simpleName.equals("AdvancedAeInputReadinessMixin")) {

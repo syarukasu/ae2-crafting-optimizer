@@ -25,6 +25,10 @@ public final class CraftingExecutionTemplates {
         List<AEKey> aco$findUnorderedKeys(AEKey key, Collection<Object2LongMap.Entry<AEKey>> entries);
     }
 
+    public interface ExactProcessingInputs {
+        UnorderedCraftingCandidates.ExactMatch aco$findExactProcessingInput(AEKey key);
+    }
+
     public static Iterable<InputTemplate> get(ICraftingInventory inventory, IPatternDetails.IInput input, Level level) {
         return get(inventory, input, level, null);
     }
@@ -35,6 +39,14 @@ public final class CraftingExecutionTemplates {
         var nativeEntries = nativeEntries(inventory);
         if (possible.length == 1) {
             var definition = possible[0];
+            if (extraction == null && input.getClass() == NativeProcessingInput.TYPE
+                    && nativeEntries instanceof ExactProcessingInputs lookup) {
+                var exact = lookup.aco$findExactProcessingInput(definition.what());
+                if (exact != null) {
+                    return exact.key() == null ? List.of()
+                            : new SingleCandidate(input, level, exact.key(), definition.amount(), null);
+                }
+            }
             var entries = nativeEntries == null ? null : nativeEntries.aco$findFuzzyEntries(definition.what());
             var candidates = find(inventory, entries, definition.what());
             if (!candidates.hasNext()) return List.of();

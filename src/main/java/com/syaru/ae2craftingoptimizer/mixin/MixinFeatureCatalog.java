@@ -26,6 +26,7 @@ public final class MixinFeatureCatalog {
             entry("PassiveSkillTreeDurabilityBonusMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("PassiveSkillTreeDurabilityReductionMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismRecipeBucketSearchMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("ProcessingInputLookupMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("IOBusFilterTypeMetadataMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("NativeBusFilterTypesMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("StackTransferContextFilterTypesMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),

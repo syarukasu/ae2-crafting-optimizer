@@ -19,6 +19,7 @@
     "PassiveSkillTreeDurabilityBonusMixin",
     "PassiveSkillTreeDurabilityReductionMixin",
     "MekanismRecipeBucketSearchMixin",
+    "ProcessingInputLookupMixin",
     "IOBusFilterTypeMetadataMixin",
     "NativeBusFilterTypesMixin",
     "StackTransferContextFilterTypesMixin",
