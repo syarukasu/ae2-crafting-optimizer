@@ -505,7 +505,6 @@ public final class ACOConfig {
     }
 
     private static volatile boolean keyCounterEntryIterationEnabled;
-    private static volatile boolean mekanismDeliveryQueriesEnabled;
 
     private ACOConfig() {
     }
@@ -522,21 +521,15 @@ public final class ACOConfig {
         if (event.getConfig().getSpec() != SPEC) return;
         if (event instanceof ModConfigEvent.Loading || event instanceof ModConfigEvent.Reloading) {
             keyCounterEntryIterationEnabled = enableNativeExecutionQueries();
-            mekanismDeliveryQueriesEnabled = enableAddonMachineOptimizations();
             ProfilerBridge.configure();
         } else if (event instanceof ModConfigEvent.Unloading) {
             keyCounterEntryIterationEnabled = false;
-            mekanismDeliveryQueriesEnabled = false;
         }
     }
 
     public static boolean enableKeyCounterEntryIteration() {
         // Crafting's power, refund and dispatch loops can check this for every slot.
         return keyCounterEntryIterationEnabled;
-    }
-
-    public static boolean enableMekanismDeliveryQueries() {
-        return mekanismDeliveryQueriesEnabled;
     }
 
     // Issue #221: observation switches do not change planner/execution feature gates.
