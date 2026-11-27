@@ -21,7 +21,7 @@ public abstract class MekanismRecipeBucketSearchMixin {
             at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$findFirstInNativeBucket(Collection<MekanismRecipe> candidates, Predicate<MekanismRecipe> test,
             CallbackInfoReturnable<MekanismRecipe> cir) {
-        if (ACOConfig.enableKeyCounterEntryIteration() && test != null
+        if (ACOConfig.nativeExecutionQueriesEnabled() && test != null
                 && candidates != null && candidates.getClass() == HashSet.class) {
             cir.setReturnValue(new MekanismRecipeBucketSearch<>(test).firstIn((HashSet<MekanismRecipe>) candidates));
         }
@@ -32,7 +32,7 @@ public abstract class MekanismRecipeBucketSearchMixin {
             cancellable = true, locals = LocalCapture.CAPTURE_FAILSOFT, require = 0, allow = 1)
     private void aco$containsInNativeBucket(Object input, Predicate<MekanismRecipe> test,
             CallbackInfoReturnable<Boolean> cir, Set<MekanismRecipe> candidates) {
-        if (ACOConfig.enableKeyCounterEntryIteration() && test != null && candidates.getClass() == HashSet.class) {
+        if (ACOConfig.nativeExecutionQueriesEnabled() && test != null && candidates.getClass() == HashSet.class) {
             cir.setReturnValue(new MekanismRecipeBucketSearch<>(test).findIn((HashSet<MekanismRecipe>) candidates));
         }
     }

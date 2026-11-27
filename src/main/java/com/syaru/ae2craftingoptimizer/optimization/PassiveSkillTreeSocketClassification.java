@@ -106,7 +106,7 @@ public final class PassiveSkillTreeSocketClassification {
         private static final TagKey<Item> NECKLACE = itemTag("curios", "necklace");
 
         private static TagKey<Item> itemTag(String namespace, String path) {
-            return TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(namespace, path));
+            return TagKey.create(Registries.ITEM, new ResourceLocation(namespace, path));
         }
     }
 

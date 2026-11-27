@@ -504,7 +504,7 @@ public final class ACOConfig {
         SPEC = builder.build();
     }
 
-    private static volatile boolean keyCounterEntryIterationEnabled;
+    private static volatile boolean nativeExecutionQueriesEnabled;
 
     private ACOConfig() {
     }
@@ -520,16 +520,20 @@ public final class ACOConfig {
     private static void onConfig(ModConfigEvent event) {
         if (event.getConfig().getSpec() != SPEC) return;
         if (event instanceof ModConfigEvent.Loading || event instanceof ModConfigEvent.Reloading) {
-            keyCounterEntryIterationEnabled = enableNativeExecutionQueries();
+            nativeExecutionQueriesEnabled = enableNativeExecutionQueries();
             ProfilerBridge.configure();
         } else if (event instanceof ModConfigEvent.Unloading) {
-            keyCounterEntryIterationEnabled = false;
+            nativeExecutionQueriesEnabled = false;
         }
     }
 
     public static boolean enableKeyCounterEntryIteration() {
         // Crafting's power, refund and dispatch loops can check this for every slot.
-        return keyCounterEntryIterationEnabled;
+        return nativeExecutionQueriesEnabled();
+    }
+
+    public static boolean nativeExecutionQueriesEnabled() {
+        return nativeExecutionQueriesEnabled;
     }
 
     // Issue #221: observation switches do not change planner/execution feature gates.

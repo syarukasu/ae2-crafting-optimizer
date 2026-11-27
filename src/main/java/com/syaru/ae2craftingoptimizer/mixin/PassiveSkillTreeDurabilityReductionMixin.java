@@ -12,14 +12,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(value = ItemStack.class, priority = 900, remap = false)
+@Mixin(value = ItemStack.class, priority = 1100, remap = false)
 public abstract class PassiveSkillTreeDurabilityReductionMixin {
-    // This helper is merged into ItemStack by the pinned skilltree mixin.
+    // Mixin merges the pinned skilltree helper (priority 1000) before the injection pass.
     @Inject(method = "getDurabilityBonus(Ljava/util/List;Lnet/minecraft/world/entity/ai/attributes/AttributeModifier$Operation;)F",
             at = @At("HEAD"), cancellable = true, require = 0, allow = 1)
     private static void aco$reduceDurabilityBonuses(List<?> bonuses, AttributeModifier.Operation operation,
             CallbackInfoReturnable<Float> cir) {
-        if (!ACOConfig.enableKeyCounterEntryIteration() || bonuses == null
+        if (!ACOConfig.nativeExecutionQueriesEnabled() || bonuses == null
                 || (bonuses.getClass() != ArrayList.class && !(bonuses instanceof ImmutableList<?>))) {
             return;
         }
