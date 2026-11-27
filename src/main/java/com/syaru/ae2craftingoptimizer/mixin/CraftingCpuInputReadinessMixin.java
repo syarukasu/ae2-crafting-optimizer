@@ -5,6 +5,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.inv.ICraftingInventory;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
+import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingInputObservations;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingInputReadiness;
 import net.minecraft.world.level.Level;
@@ -37,7 +38,8 @@ public abstract class CraftingCpuInputReadinessMixin {
     @Unique
     private static CraftingInputReadiness aco$activeReadiness(IPatternDetails pattern, ICraftingInventory source,
             KeyCounter expected) {
-        if (!(source instanceof CraftingInputReadiness.Inventory access)) return null;
+        if (!ACOConfig.nativeExecutionQueriesEnabled()
+                || !(source instanceof CraftingInputReadiness.Inventory access)) return null;
         var readiness = access.aco$readiness();
         if (readiness == null || (source instanceof ExactCraftingInventoryAccess exact && exact.aco$hasExactCounts())
                 || CraftingInputObservations.current(pattern, source, expected) != null) return null;

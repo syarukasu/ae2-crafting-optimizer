@@ -30,14 +30,15 @@ public final class CraftingInputReadiness {
     }
 
     public void changed(AEKey key) {
-        if (Thread.currentThread() != owner || key == null) {
+        if (Thread.currentThread() != owner) {
             revoked = true;
             return;
         }
         if (revoked) return;
         if (!nativeKey(key)) {
-            // A foreign key can contribute to a native primary group.
-            revoked = true;
+            // An addon key can alias a native group. Observe fresh failures after this change.
+            blocked.clear();
+            byPrimary.clear();
             return;
         }
         var affected = byPrimary.remove(key.getPrimaryKey());
@@ -95,7 +96,7 @@ public final class CraftingInputReadiness {
 
     private boolean allGroupsAbsent(Object[] primaryKeys) {
         // The public KeyCounter can be changed without the CPU listener. Recheck every
-        // suppressed extraction; an unreported addition reopens the native path.
+        // suppressed extraction; even an empty retained group uses the native path.
         for (Object primary : primaryKeys) {
             if (stock.aco$hasPrimaryGroup(primary)) return false;
         }
