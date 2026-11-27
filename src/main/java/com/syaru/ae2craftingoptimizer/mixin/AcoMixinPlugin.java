@@ -77,6 +77,23 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 || simpleName.equals("PassiveSkillTreeSocketTagSnapshotMixin")) {
             return Boolean.getBoolean("aco.experimental.pstSocketClassification") && isPinnedPassiveSkillTree();
         }
+        if (simpleName.equals("PassiveSkillTreeDurabilityReductionMixin")
+                || simpleName.equals("PassiveSkillTreeDurabilityBonusMixin")) {
+            return Boolean.getBoolean("aco.measure.pstDurabilityReduction") && isPinnedForge()
+                    && hasPinnedModVersion("skilltree", "0.6.14a")
+                    && matchesClass("skilltree", "daripher/skilltree/mixin/minecraft/ItemStackMixin.class",
+                            "0ae6bba2660cc41c0c399a457210fc4e8704b3f3e5bec1d21914253d64f1507b")
+                    && matchesClass("skilltree", "daripher/skilltree/item/ItemHelper.class",
+                            "b3cf275022a32096b95cf2d747c0dfb99da8a1380a492e9cf196d99052b9f5fb")
+                    && matchesClass("skilltree", "daripher/skilltree/skill/bonus/item/ItemDurabilityBonus.class",
+                            "aa4780c5d9c90de414970a5178f8af62a916b7d311862dd9d30feec8a6aaba05");
+        }
+        if (simpleName.equals("MekanismRecipeBucketSearchMixin")) {
+            return Boolean.getBoolean("aco.measure.mekanismRecipeBucketSearch") && isPinnedForge()
+                    && hasPinnedModVersion("mekanism", "10.4.16")
+                    && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/BaseInputCache.class",
+                            "5a46468da6cb6fd7237d5b2dd25064e10b9cca5ce1cb2db05681440c54966870");
+        }
         if (simpleName.equals("ThunderboltSharedInputScanMixin")) {
             return isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                     && hasPinnedModVersion("thunderbolt", "2.0.0-beta.2")

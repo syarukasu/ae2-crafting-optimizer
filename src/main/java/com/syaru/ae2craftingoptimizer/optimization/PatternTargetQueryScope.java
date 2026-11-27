@@ -121,7 +121,7 @@ public final class PatternTargetQueryScope implements AutoCloseable {
 
     @Override public void close() {
         if (ACTIVE.get() != this) throw new IllegalStateException("Unbalanced pattern target query scope");
-        if (previous == null) ACTIVE.remove();
+        if (previous == null && !ProviderBlockObservation.RETAIN_EMPTY_QUERY_SLOT) ACTIVE.remove();
         else ACTIVE.set(previous);
     }
 }

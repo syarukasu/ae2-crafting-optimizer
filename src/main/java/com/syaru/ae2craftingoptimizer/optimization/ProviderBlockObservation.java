@@ -30,6 +30,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     private static final ThreadLocal<ProviderBlockObservation> ACTIVE = new ThreadLocal<>();
+    static final boolean RETAIN_EMPTY_QUERY_SLOT = Boolean.getBoolean("aco.measure.providerQueryContext");
 
     private final ProviderBlockObservation previous;
     private Object owner;
@@ -265,7 +266,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
     @Override
     public void close() {
         if (ACTIVE.get() != this) throw new IllegalStateException("Unbalanced provider block observation");
-        if (previous == null) ACTIVE.remove();
+        // Retain the empty ThreadLocal entry through repeated callbacks on this thread.
+        if (previous == null && !RETAIN_EMPTY_QUERY_SLOT) ACTIVE.remove();
         else ACTIVE.set(previous);
     }
 }

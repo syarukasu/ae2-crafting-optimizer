@@ -26,6 +26,7 @@ import org.apache.commons.lang3.Validate;
 public final class CraftingExecutionRemainders {
     private CraftingExecutionRemainders() {}
 
+    private static final boolean DIRECT_PROJECTION = Boolean.getBoolean("aco.measure.directRemainderProjection");
     private static final String NATIVE_REMAINDER_PREDICATE = remainderPredicateName();
     private static final String NATIVE_REMAINDER_GETTER = remainderGetterName();
 
@@ -108,10 +109,23 @@ public final class CraftingExecutionRemainders {
     public static ItemStack projectRemainder(CraftingContainer frame, int slot, AEItemKey selected) {
         ItemStack previous = frame.getItem(slot);
         frame.setItem(slot, selected.toStack());
-        ItemStack result = project(frame.getContainerSize(), slot, frame::getItem, ItemStack.EMPTY,
-                ItemStack::hasCraftingRemainingItem, ItemStack::getCraftingRemainingItem);
+        ItemStack result = DIRECT_PROJECTION ? projectItemRemainder(frame, slot)
+                : project(frame.getContainerSize(), slot, frame::getItem, ItemStack.EMPTY,
+                        ItemStack::hasCraftingRemainingItem, ItemStack::getCraftingRemainingItem);
         // Match AE2's successful restoration and its exception behavior.
         frame.setItem(slot, previous);
+        return result;
+    }
+
+    private static ItemStack projectItemRemainder(CraftingContainer frame, int selectedSlot) {
+        ItemStack result = ItemStack.EMPTY;
+        for (int slot = 0, size = frame.getContainerSize(); slot < size; slot++) {
+            ItemStack stack = frame.getItem(slot);
+            if (stack.hasCraftingRemainingItem()) {
+                ItemStack remaining = Validate.notNull(stack.getCraftingRemainingItem());
+                if (slot == selectedSlot) result = remaining;
+            }
+        }
         return result;
     }
 
