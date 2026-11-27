@@ -32,7 +32,7 @@ public abstract class AdvancedAeInputReadinessMixin {
             CallbackInfoReturnable<Integer> cir) {
         if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()
                 || !(inventory instanceof CraftingInputReadiness.Inventory access)) return;
-        var current = ACOConfig.enableNativeExecutionQueries() ? job : null;
+        var current = ACOConfig.nativeExecutionQueriesEnabled() ? job : null;
         if (aco$readinessJob == current) return;
         aco$readinessJob = current;
         access.aco$setReadiness(current != null && inventory.getClass() == ListCraftingInventory.class

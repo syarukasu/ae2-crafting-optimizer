@@ -16,7 +16,7 @@ import java.util.Set;
 public final class CraftingInputReadiness {
     private final Thread owner = Thread.currentThread();
     private final KeyCounterPrimaryGroupsAccess stock;
-    private final IdentityHashMap<IPatternDetails.IInput, Requirement> byInput = new IdentityHashMap<>();
+    private final IdentityHashMap<IPatternDetails, Requirement> blocked = new IdentityHashMap<>();
     private final IdentityHashMap<Object, Set<Requirement>> byPrimary = new IdentityHashMap<>();
     private volatile boolean revoked;
 
@@ -40,62 +40,70 @@ public final class CraftingInputReadiness {
             revoked = true;
             return;
         }
-        var affected = byPrimary.get(key.getPrimaryKey());
+        var affected = byPrimary.remove(key.getPrimaryKey());
         if (affected != null) {
-            for (var requirement : affected) requirement.checkStock = true;
+            for (var requirement : affected) unregister(requirement);
         }
     }
 
     public boolean firstInputAbsent(IPatternDetails pattern) {
-        if (revoked || Thread.currentThread() != owner || pattern == null) return false;
-        Class<?> type = pattern.getClass();
-        Class<?> inputType = type == AEProcessingPattern.class ? NativeInput.PROCESSING
-                : type == AECraftingPattern.class ? NativeInput.CRAFTING : null;
-        if (inputType == null) return false;
-        var inputs = pattern.getInputs();
-        if (inputs.length == 0) return false;
-        var first = inputs[0];
-        if (first == null || first.getClass() != inputType || first.getMultiplier() <= 0) return false;
-        var options = first.getPossibleInputs();
-        if (options == null) return false;
-        var requirement = byInput.get(first);
-        if (requirement == null || !requirement.matches(options)) {
-            if (requirement != null) unregister(first, requirement);
-            requirement = register(first, options);
-            if (requirement == null) return false;
+        if (revoked || Thread.currentThread() != owner) return false;
+        var requirement = blocked.get(pattern);
+        if (requirement == null) return false;
+        var first = firstInput(pattern);
+        if (first != requirement.input || !requirement.matches(first.getPossibleInputs())
+                || !allGroupsAbsent(requirement.primaryKeys)) {
+            unregister(requirement);
+            return false;
         }
-        if (!requirement.checkStock && !requirement.absent) return false;
-        requirement.checkStock = false;
-        // The public KeyCounter can be changed without the CPU listener. Recheck every
-        // negative result before acting; an unreported removal only loses the shortcut.
-        for (Object primary : requirement.primaryKeys) {
-            if (stock.aco$hasPrimaryGroup(primary)) {
-                requirement.absent = false;
-                return false;
-            }
-        }
-        requirement.absent = true;
         return !revoked;
     }
 
-    private Requirement register(IPatternDetails.IInput input, GenericStack[] options) {
+    public void rememberFailedExtraction(IPatternDetails pattern) {
+        if (revoked || Thread.currentThread() != owner || pattern == null || blocked.containsKey(pattern)) return;
+        var first = firstInput(pattern);
+        if (first == null) return;
+        var options = first.getPossibleInputs();
+        if (options == null) return;
+        // Ordinary successful attempts do not compile or inspect a readiness entry.
+        for (var option : options) {
+            if (option == null || !nativeKey(option.what())
+                    || stock.aco$hasPrimaryGroup(option.what().getPrimaryKey())) return;
+        }
         var keys = new Object[options.length];
         for (int i = 0; i < options.length; i++) {
-            var option = options[i];
-            if (option == null || !nativeKey(option.what())) return null;
-            keys[i] = option.what().getPrimaryKey();
+            keys[i] = options[i].what().getPrimaryKey();
         }
-        var requirement = new Requirement(options.clone(), keys);
-        byInput.put(input, requirement);
+        var requirement = new Requirement(pattern, first, options.clone(), keys);
+        blocked.put(pattern, requirement);
         for (Object key : keys) {
             byPrimary.computeIfAbsent(key, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()))
                     .add(requirement);
         }
-        return requirement;
     }
 
-    private void unregister(IPatternDetails.IInput input, Requirement requirement) {
-        byInput.remove(input);
+    private static IPatternDetails.IInput firstInput(IPatternDetails pattern) {
+        Class<?> type = pattern.getClass();
+        Class<?> inputType = type == AEProcessingPattern.class ? NativeInput.PROCESSING
+                : type == AECraftingPattern.class ? NativeInput.CRAFTING : null;
+        if (inputType == null) return null;
+        var inputs = pattern.getInputs();
+        if (inputs == null || inputs.length == 0) return null;
+        var first = inputs[0];
+        return first != null && first.getClass() == inputType && first.getMultiplier() > 0 ? first : null;
+    }
+
+    private boolean allGroupsAbsent(Object[] primaryKeys) {
+        // The public KeyCounter can be changed without the CPU listener. Recheck every
+        // suppressed extraction; an unreported addition reopens the native path.
+        for (Object primary : primaryKeys) {
+            if (stock.aco$hasPrimaryGroup(primary)) return false;
+        }
+        return true;
+    }
+
+    private void unregister(Requirement requirement) {
+        blocked.remove(requirement.pattern);
         for (Object key : requirement.primaryKeys) {
             var affected = byPrimary.get(key);
             if (affected == null) continue;
@@ -109,18 +117,21 @@ public final class CraftingInputReadiness {
     }
 
     private static final class Requirement {
+        private final IPatternDetails pattern;
+        private final IPatternDetails.IInput input;
         private final GenericStack[] options;
         private final Object[] primaryKeys;
-        private boolean checkStock = true;
-        private boolean absent;
 
-        private Requirement(GenericStack[] options, Object[] primaryKeys) {
+        private Requirement(IPatternDetails pattern, IPatternDetails.IInput input,
+                GenericStack[] options, Object[] primaryKeys) {
+            this.pattern = pattern;
+            this.input = input;
             this.options = options;
             this.primaryKeys = primaryKeys;
         }
 
         private boolean matches(GenericStack[] current) {
-            if (current.length != options.length) return false;
+            if (current == null || current.length != options.length) return false;
             for (int i = 0; i < options.length; i++) {
                 if (current[i] != options[i]) return false;
             }

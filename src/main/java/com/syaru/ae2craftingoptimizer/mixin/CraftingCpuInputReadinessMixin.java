@@ -9,6 +9,7 @@ import com.syaru.ae2craftingoptimizer.optimization.CraftingInputObservations;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingInputReadiness;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -18,13 +19,28 @@ public abstract class CraftingCpuInputReadinessMixin {
     @Inject(method = "extractPatternInputs", at = @At("HEAD"), cancellable = true, require = 1)
     private static void aco$rejectAbsentFirstInput(IPatternDetails pattern, ICraftingInventory source, Level level,
             KeyCounter expected, KeyCounter containers, CallbackInfoReturnable<KeyCounter[]> cir) {
-        if (!(source instanceof CraftingInputReadiness.Inventory access)
-                || (source instanceof ExactCraftingInventoryAccess exact && exact.aco$hasExactCounts())) return;
-        var readiness = access.aco$readiness();
-        if (readiness != null && CraftingInputObservations.current(pattern, source, expected) == null
-                && readiness.firstInputAbsent(pattern)) {
+        var readiness = aco$activeReadiness(pattern, source, expected);
+        if (readiness != null && readiness.firstInputAbsent(pattern)) {
             // The native first slot would have no candidates and reinsert nothing.
             cir.setReturnValue(null);
         }
+    }
+
+    @Inject(method = "extractPatternInputs", at = @At("RETURN"), require = 1)
+    private static void aco$noteFailedExtraction(IPatternDetails pattern, ICraftingInventory source, Level level,
+            KeyCounter expected, KeyCounter containers, CallbackInfoReturnable<KeyCounter[]> cir) {
+        if (cir.getReturnValue() != null) return;
+        var readiness = aco$activeReadiness(pattern, source, expected);
+        if (readiness != null) readiness.rememberFailedExtraction(pattern);
+    }
+
+    @Unique
+    private static CraftingInputReadiness aco$activeReadiness(IPatternDetails pattern, ICraftingInventory source,
+            KeyCounter expected) {
+        if (!(source instanceof CraftingInputReadiness.Inventory access)) return null;
+        var readiness = access.aco$readiness();
+        if (readiness == null || (source instanceof ExactCraftingInventoryAccess exact && exact.aco$hasExactCounts())
+                || CraftingInputObservations.current(pattern, source, expected) != null) return null;
+        return readiness;
     }
 }
