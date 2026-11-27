@@ -94,6 +94,29 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/BaseInputCache.class",
                             "5a46468da6cb6fd7237d5b2dd25064e10b9cca5ce1cb2db05681440c54966870");
         }
+        if (simpleName.equals("CraftingCpuInputReadinessMixin")
+                || simpleName.equals("CraftingReadinessInventoryMixin")
+                || simpleName.equals("AdvancedAeInputReadinessMixin")) {
+            return Boolean.getBoolean("aco.measure.advancedCraftingReadiness") && isPinnedAe2() && isPinnedForge()
+                    && !isUelmLoadedDuringBootstrap()
+                    && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
+                    && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
+                            "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19")
+                    && matchesClass("ae2", "appeng/crafting/execution/CraftingCpuHelper.class",
+                            "8ccaa48e2303abbe23ee25067ba9d44f7044e21af81775e8b21d30922a3eda73")
+                    && matchesClass("ae2", "appeng/crafting/inv/ListCraftingInventory.class",
+                            "2865a5653331f4e3fbb4e04f73dec6d7a0e69ceee15a3bff7cc926ba6043cfb1")
+                    && matchesClass("ae2", "appeng/api/stacks/KeyCounter.class",
+                            "258f11fbc64f46612ccaf811ebf207c882cb6d1d8f2d0afc4a58887289c62d66")
+                    && matchesClass("ae2", "appeng/crafting/pattern/AECraftingPattern.class",
+                            "3d2af1d6a691f5c5bd222e45ebcdea8c7f875dac16f5b71e5e1e3c3241904e93")
+                    && matchesClass("ae2", "appeng/crafting/pattern/AECraftingPattern$Input.class",
+                            "a626d9a566170bab021c97cb838db7993b6efbed4da7cd58ce26e059aa9f1dce")
+                    && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
+                            "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794")
+                    && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern$Input.class",
+                            "f56ae4827a6aadc7edc4241ce4ea8f1a18b96f61199465f992fdc9d52a461b11");
+        }
         if (simpleName.equals("ThunderboltSharedInputScanMixin")) {
             return isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                     && hasPinnedModVersion("thunderbolt", "2.0.0-beta.2")
