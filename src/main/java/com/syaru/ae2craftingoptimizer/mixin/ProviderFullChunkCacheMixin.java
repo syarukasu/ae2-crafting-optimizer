@@ -16,9 +16,19 @@ public abstract class ProviderFullChunkCacheMixin implements ProviderBlockObserv
 
     @Override
     public LevelChunk aco$confirmedProviderChunk(ServerLevel level, BlockPos pos, LevelChunk observed) {
+        return aco$providerCache().confirms(level, pos, observed) ? observed : null;
+    }
+
+    @Override
+    public LevelChunk aco$firstFullProviderChunk(ServerLevel level, BlockPos pos) {
+        return aco$providerCache().firstFullChunk(level, pos);
+    }
+
+    @Unique
+    private ProviderChunkCacheAccess aco$providerCache() {
         if (aco$providerChunks == null) {
             aco$providerChunks = ProviderChunkCacheAccess.read((ServerChunkCache) (Object) this, MethodHandles.lookup());
         }
-        return aco$providerChunks.confirms(level, pos, observed) ? observed : null;
+        return aco$providerChunks;
     }
 }

@@ -68,14 +68,24 @@ public final class ProviderChunkCacheAccess {
     }
 
     public boolean confirms(ServerLevel level, BlockPos pos, LevelChunk observed) {
-        if (Thread.currentThread() != ownerThread || chunks[0] != observed || observed.getLevel() != level) return false;
+        if (Thread.currentThread() != ownerThread || observed == null
+                || chunks[0] != observed || observed.getLevel() != level) return false;
+        return matchesFullPosition(level, pos);
+    }
+
+    public LevelChunk firstFullChunk(ServerLevel level, BlockPos pos) {
+        if (Thread.currentThread() != ownerThread
+                || !(chunks[0] instanceof LevelChunk chunk) || chunk.getLevel() != level) return null;
+        return matchesFullPosition(level, pos) ? chunk : null;
+    }
+
+    private boolean matchesFullPosition(ServerLevel level, BlockPos pos) {
         int x = pos.getX() >> 4;
         int z = pos.getZ() >> 4;
         if (statuses == null) return keys[0] == fullKey(x, z, ChunkStatus.FULL.getIndex());
         // The standard resolver increments its profiler before inspecting the same first FULL entry.
-        return level.getProfiler() == InactiveProfiler.INSTANCE
-                && ProviderBlockObservation.matchesCurrentFullChunk(observed, chunks[0],
-                        statuses[0] == ChunkStatus.FULL, ChunkPos.asLong(x, z), keys[0]);
+        return level.getProfiler() == InactiveProfiler.INSTANCE && statuses[0] == ChunkStatus.FULL
+                && ChunkPos.asLong(x, z) == keys[0];
     }
 
     static long fullKey(int x, int z, int statusIndex) {

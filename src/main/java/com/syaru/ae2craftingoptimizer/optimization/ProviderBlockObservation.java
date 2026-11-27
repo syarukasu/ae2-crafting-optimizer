@@ -27,10 +27,12 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     public interface FullChunkCache {
         LevelChunk aco$confirmedProviderChunk(ServerLevel level, BlockPos pos, LevelChunk observed);
+        LevelChunk aco$firstFullProviderChunk(ServerLevel level, BlockPos pos);
     }
 
     private static final ThreadLocal<ProviderBlockObservation> ACTIVE = new ThreadLocal<>();
     static final boolean RETAIN_EMPTY_QUERY_SLOT = Boolean.getBoolean("aco.measure.providerQueryContext");
+    private static final boolean USE_FIRST_FULL_CHUNK = Boolean.getBoolean("aco.measure.providerFirstFullChunk");
 
     private final ProviderBlockObservation previous;
     private Object owner;
@@ -184,7 +186,18 @@ public final class ProviderBlockObservation implements AutoCloseable {
             return level.getChunkAt(pos);
         }
         var serverLevel = (ServerLevel) level;
-        if (attempt.reusesChunk(level, pos, attempt.readingSide)
+        if (USE_FIRST_FULL_CHUNK) {
+            // A first-slot hit is observationally equivalent to the installed FULL resolver.
+            // The caller still performs the live block entity read and capability lookup.
+            var chunkSource = serverLevel.getChunkSource();
+            if (chunkSource.getClass() == ServerChunkCache.class && chunkSource instanceof FullChunkCache cache) {
+                var current = cache.aco$firstFullProviderChunk(serverLevel, pos);
+                if (current != null) {
+                    attempt.readChunk = current;
+                    return current;
+                }
+            }
+        } else if (attempt.reusesChunk(level, pos, attempt.readingSide)
                 && serverLevel.getChunkSource() instanceof FullChunkCache cache) {
             var confirmed = cache.aco$confirmedProviderChunk(serverLevel, pos, attempt.observedChunk);
             if (confirmed != null) {
