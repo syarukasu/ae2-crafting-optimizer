@@ -9,16 +9,16 @@ import org.spongepowered.asm.mixin.Shadow;
 @Pseudo
 @Mixin(targets = "daripher.skilltree.skill.bonus.item.ItemDurabilityBonus", remap = false)
 public abstract class PassiveSkillTreeDurabilityBonusMixin implements PassiveSkillTreeDurabilityBonusAccess {
-    @Shadow private AttributeModifier.Operation operation;
-    @Shadow private float amount;
+    @Shadow public abstract AttributeModifier.Operation getOperation();
+    @Shadow public abstract float getAmount();
 
     @Override
     public AttributeModifier.Operation aco$durabilityOperation() {
-        return operation;
+        return getOperation();
     }
 
     @Override
     public float aco$durabilityAmount() {
-        return amount;
+        return getAmount();
     }
 }

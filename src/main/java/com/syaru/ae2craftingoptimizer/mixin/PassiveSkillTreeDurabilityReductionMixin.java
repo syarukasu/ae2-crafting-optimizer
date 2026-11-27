@@ -30,10 +30,14 @@ public abstract class PassiveSkillTreeDurabilityReductionMixin {
             return;
         }
         if (bonuses.getClass() != ArrayList.class) return;
+        int size = bonuses.size();
+        for (int i = 0; i < size; i++) {
+            if (!(bonuses.get(i) instanceof PassiveSkillTreeDurabilityBonusAccess)) return;
+        }
         boolean found = false;
         float total = 0.0F;
-        for (int i = 0, size = bonuses.size(); i < size; i++) {
-            if (!(bonuses.get(i) instanceof PassiveSkillTreeDurabilityBonusAccess bonus)) return;
+        for (int i = 0; i < size; i++) {
+            var bonus = (PassiveSkillTreeDurabilityBonusAccess) bonuses.get(i);
             if (bonus.aco$durabilityOperation() == operation) {
                 float amount = bonus.aco$durabilityAmount();
                 total = found ? total + amount : amount;
