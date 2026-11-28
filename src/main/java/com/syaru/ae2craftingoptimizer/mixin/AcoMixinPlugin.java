@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.integration.FactorySessionProviderScanRewr
 import com.syaru.ae2craftingoptimizer.integration.MekanismFaceSlotsRewrite;
 import com.syaru.ae2craftingoptimizer.integration.MekanismNativeSlotDispatchRewrite;
 import com.syaru.ae2craftingoptimizer.integration.PatternProviderReceiptRewrite;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -49,6 +50,15 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String simpleName = simpleMixinName(mixinClassName);
+        if ((simpleName.equals("ProcessingInputLookupMixin") || simpleName.equals("ExtendedAePlusInfinityStockOwnerMixin"))
+                && (Boolean.getBoolean("aco.measure.nativeChemicalMaterial")
+                    || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || Boolean.getBoolean("aco.measure.infinityBusDelta"))
+                && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                && hasPinnedModVersion("appmek", "1.4.3")
+                && matchesClass("appmek", "me/ramidzkh/mekae2/ae2/MekanismKey.class",
+                        "3889d044b7aad373cb28b1698dabae5e663a9c76daf4dc71f2aef8c15a6a8e24")) {
+            VerifiedChemicalKey.enablePinnedVersion();
+        }
         // Issue #129: 責務台帳にないMixinは通常AE2へ刺さる根拠がないため適用しない。
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
@@ -133,7 +143,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.startsWith("MekanismNativeSlot")) return useMekanismNativeSlotDispatch();
         if (simpleName.startsWith("Receipt")) {
-            return Boolean.getBoolean("aco.measure.mekanismPatternReceipt") && useMekanismNativeSlotDispatch()
+            return (Boolean.getBoolean("aco.measure.mekanismPatternReceipt") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
+                    && useMekanismNativeSlotDispatch()
                     && isPinnedAe2() && !isUelmLoadedDuringBootstrap() && ReceiptClasses.MATCH;
         }
         if (simpleName.equals("SparseProviderInputCopyMixin") || simpleName.equals("SparseProviderRecordCopyMixin")) {
@@ -149,7 +160,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "84f4990858340b8bb4e93ad656e075cbf09e23b7a853c7effd07187078c0644a");
         }
         if (simpleName.equals("ProcessingInputLookupMixin")) {
-            return Boolean.getBoolean("aco.measure.directProcessingInputLookup") && isPinnedAe2() && isPinnedForge()
+            return (Boolean.getBoolean("aco.measure.directProcessingInputLookup") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
+                    && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap()
                     && matchesClass("ae2", "appeng/api/stacks/AEKey.class",
                             "d92a48b5d62fc5edf3fba3593e32bb86b8a653aa5d404375d622518e5de727f6")
@@ -172,8 +184,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 || simpleName.equals("CraftingReadinessInventoryMixin")
                 || simpleName.equals("AdvancedAeInputReadinessMixin")) {
             boolean material = simpleName.equals("CraftingCpuInputReadinessMixin")
-                    && Boolean.getBoolean("aco.measure.nativeCpuMaterialFlow");
-            boolean readiness = Boolean.getBoolean("aco.measure.advancedCraftingReadiness")
+                    && (Boolean.getBoolean("aco.measure.nativeCpuMaterialFlow") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"));
+            boolean readiness = (Boolean.getBoolean("aco.measure.advancedCraftingReadiness") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
                     && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
                     && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
                             "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19");
@@ -258,8 +270,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("ExtendedAePlusInfinityStockOwnerMixin")) {
             return hasPinnedInfinityStockOwner();
         }
+        if (simpleName.equals("InfinityBusDeltaMixin")) {
+            return Boolean.getBoolean("aco.measure.infinityBusDelta") && hasPinnedInfinityStockOwner();
+        }
         if (simpleName.equals("CrazyAe2TrackingStockDelegateAccessor")) {
-            return Boolean.getBoolean("aco.measure.infinityStockOwner") && hasPinnedInfinityStockOwner()
+            return (Boolean.getBoolean("aco.measure.infinityStockOwner") || Boolean.getBoolean("aco.measure.infinityBusDelta"))
+                    && hasPinnedInfinityStockOwner()
                     && hasPinnedModVersion("crazyae2addons", "3.1.0")
                     && matchesClass("crazyae2addons", "net/oktawia/crazyae2addons/tracking/TrackingMEStorage.class",
                             "23a3c6e50507c7417990954c3aea37847e4959f7b831a1a925a9000d0551d640");
@@ -337,7 +353,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean hasPinnedInfinityStockOwner() {
-        return (Boolean.getBoolean("aco.measure.infinityStockOwner") || Boolean.getBoolean("aco.measure.infinitySourceRows"))
+        return (Boolean.getBoolean("aco.measure.infinityStockOwner") || Boolean.getBoolean("aco.measure.infinitySourceRows")
+                || Boolean.getBoolean("aco.measure.infinityBusDelta"))
                 && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                 && hasPinnedModVersion("extendedae_plus", "1.5.5")
                 && matchesClass("extendedae_plus", "com/extendedae_plus/ExtendedAEPlus.class",
@@ -525,7 +542,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean useMekanismNativeSlotDispatch() {
-        return Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch") && isPinnedForge()
+        return (Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
+                && isPinnedForge()
                 && hasPinnedModVersion("mekanism", "10.4.16") && MekanismNativeClasses.MATCH;
     }
 

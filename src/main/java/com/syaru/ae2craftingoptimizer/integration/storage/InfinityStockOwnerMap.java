@@ -5,6 +5,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.AbstractObject2ObjectMap;
 import it.unimi.dsi.fastutil.objects.AbstractObjectSet;
 import it.unimi.dsi.fastutil.objects.Object2ObjectFunction;
@@ -77,7 +78,9 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     }
 
     private V putPublished(K key, V value) {
-        if (InfinitySourceRows.ENABLED && !InfinityStorageReadSet.enabled()) return super.put(key, value);
+        if (InfinitySourceRows.ENABLED && !InfinityStorageReadSet.enabled() && !InfinityFilteredStock.enabled()) {
+            return super.put(key, value);
+        }
         if (unavailable) return super.put(key, value);
         if (!(key instanceof AEKey aeKey) || !stableKey(aeKey)
                 || !(value instanceof BigInteger amount) || value.getClass() != BigInteger.class || amount.signum() <= 0
@@ -114,7 +117,9 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     }
 
     private V removePublished(Object key) {
-        if (InfinitySourceRows.ENABLED && !InfinityStorageReadSet.enabled()) return super.remove(key);
+        if (InfinitySourceRows.ENABLED && !InfinityStorageReadSet.enabled() && !InfinityFilteredStock.enabled()) {
+            return super.remove(key);
+        }
         if (unavailable) return super.remove(key);
         if (!(key instanceof AEKey aeKey) || !stableKey(aeKey)
                 || owner != Thread.currentThread() || writing) {
@@ -153,7 +158,7 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
 
     private static boolean stableKey(AEKey key) {
         return key != null && (key.getClass() == AEItemKey.class
-                || key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag());
+                || key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag() || VerifiedChemicalKey.matches(key));
     }
 
     private void reset() {

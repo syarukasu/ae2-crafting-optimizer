@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import org.spongepowered.asm.mixin.Mixins;
 
 /** Read proof for networks containing only inspected, positive Infinity storage contributions. */
 public final class InfinityStorageReadSet {
@@ -66,12 +68,32 @@ public final class InfinityStorageReadSet {
         return result;
     }
 
+    /** One inspected filtered delegate. Other mounts in its parent network are still visited normally. */
+    static List<InfinityStockOwnerMap<?, ?>> filteredOwners(MEStorage delegate) {
+        var leaves = new ArrayList<MEStorage>();
+        if (!collect(delegate, leaves, new IdentityHashMap<>(), 0, true) || leaves.isEmpty()) return null;
+        var result = new ArrayList<InfinityStockOwnerMap<?, ?>>(leaves.size());
+        for (var leaf : leaves) {
+            if (!InfinityListingOwners.supportedForDelta(leaf.getClass())) return null;
+            var fields = REGISTRY.get(leaf.getClass()).orElse(null);
+            var owner = fields == null ? null : fields.existingOwner((ExtendedAePlusBigIntegerCellInventoryAccess) leaf);
+            if (owner == null) return null;
+            result.add(owner);
+        }
+        return result;
+    }
+
     private static boolean collect(MEStorage storage, List<MEStorage> leaves,
             IdentityHashMap<NetworkStorage, Boolean> path, int depth) {
+        return collect(storage, leaves, path, depth, false);
+    }
+
+    private static boolean collect(MEStorage storage, List<MEStorage> leaves,
+            IdentityHashMap<NetworkStorage, Boolean> path, int depth, boolean filtered) {
         if (storage == null || depth == MAX_DELEGATE_DEPTH) return false;
         var type = storage.getClass();
         if (type.getName().equals(CRAFTING_SINK) && type.getClassLoader() == NetworkStorage.class.getClassLoader()) {
-            return true;
+            return !filtered || FILTERED_READ_OWNERS.get(type);
         }
         if (type.getName().equals(CELL) && storage instanceof ExtendedAePlusBigIntegerCellInventoryAccess) {
             leaves.add(storage);
@@ -79,11 +101,12 @@ public final class InfinityStorageReadSet {
         }
         if (type == NetworkStorage.class && storage instanceof NetworkStorageMountsAccess access) {
             var network = (NetworkStorage) storage;
+            if (filtered && !FILTERED_READ_OWNERS.get(type)) return false;
             if (access.aco$areMountsInUse() || path.put(network, Boolean.TRUE) != null) return false;
             try {
                 for (var group : access.aco$getPriorityInventory().values()) {
                     for (var mounted : group) {
-                        if (!collect(mounted, leaves, path, depth + 1)) return false;
+                        if (!collect(mounted, leaves, path, depth + 1, filtered)) return false;
                     }
                 }
                 return true;
@@ -92,17 +115,65 @@ public final class InfinityStorageReadSet {
             }
         }
         if (type.getName().equals(TRACKING) && storage instanceof TrackingStockDelegateAccess tracking) {
-            return collect(tracking.aco$getReadDelegate(), leaves, path, depth + 1);
+            if (filtered && !FILTERED_READ_OWNERS.get(type)) return false;
+            return collect(tracking.aco$getReadDelegate(), leaves, path, depth + 1, filtered);
         }
         if ((type == DriveWatcher.class || type.getName().equals(STORAGE_BUS)
                 && type.getClassLoader() == NetworkStorage.class.getClassLoader())
                 && storage instanceof StorageBusPublicationAccess wrapper) {
-            return collect(wrapper.aco$unfilteredPublicationDelegate(), leaves, path, depth + 1);
+            if (filtered && (!FILTERED_READ_OWNERS.get(type) || !WrapperReads.PINNED)) return false;
+            return collect(wrapper.aco$unfilteredPublicationDelegate(), leaves, path, depth + 1, filtered);
         }
         return false;
     }
 
+    private static final ClassValue<Boolean> FILTERED_READ_OWNERS = new ClassValue<>() {
+        @Override protected Boolean computeValue(Class<?> type) {
+            Set<String> allowed = switch (type.getName()) {
+                case "appeng.me.storage.NetworkStorage" ->
+                    Set.of("NetworkStorageMountsAccessor", "NetworkStorageCraftingPlanGenerationMixin");
+                case TRACKING -> Set.of("CrazyAe2TrackingStockDelegateAccessor");
+                default -> Set.of();
+            };
+            return knownReadOwners(type, allowed);
+        }
+    };
+
+    private static boolean knownReadOwners(Class<?> type, Set<String> allowed) {
+        try {
+            return Mixins.getMixinsForClass(type.getName()).stream().allMatch(mixin -> {
+                var name = mixin.getClassName();
+                return mixin.getConfig().getName().equals("ae2_crafting_optimizer.mixins.json")
+                        && allowed.contains(name.substring(name.lastIndexOf('.') + 1));
+            });
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static final class WrapperReads {
+        private static final boolean PINNED =
+                knownReadOwners(appeng.me.storage.MEInventoryHandler.class,
+                        Set.of("FilteredStorageGroupMergeMixin", "StorageBusPublicationMixin", "InfinityBusDeltaMixin"))
+                && knownReadOwners(appeng.me.storage.DelegatingMEInventory.class, Set.of("DelegatingMEInventoryAccessor"));
+    }
+
     private record RegistryFields(Field instance, Field cells, Class<?> dataType, Field amounts) {
+        private InfinityStockOwnerMap<?, ?> existingOwner(ExtendedAePlusBigIntegerCellInventoryAccess cell) {
+            try {
+                var manager = instance.get(null);
+                if (manager == null || manager.getClass() != instance.getType()) return null;
+                var registry = cells.get(manager);
+                if (registry == null || registry.getClass() != HashMap.class) return null;
+                var uuid = cell.aco$getExactStorageUuid();
+                var data = uuid == null ? null : ((HashMap<?, ?>) registry).get(uuid);
+                if (data == null || data.getClass() != dataType) return null;
+                return amounts.get(data) instanceof InfinityStockOwnerMap<?, ?> owner ? owner : null;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
+
         private CompositeStoragePublication<AEKey> observe(ExtendedAePlusBigIntegerCellInventoryAccess cell) {
             try {
                 var manager = instance.get(null);

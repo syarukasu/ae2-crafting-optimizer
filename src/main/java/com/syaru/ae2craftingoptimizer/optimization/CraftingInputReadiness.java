@@ -114,7 +114,8 @@ public final class CraftingInputReadiness {
     }
 
     private static boolean nativeKey(AEKey key) {
-        return key != null && (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class);
+        return key != null && (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class
+                || VerifiedChemicalKey.matches(key));
     }
 
     private static final class Requirement {

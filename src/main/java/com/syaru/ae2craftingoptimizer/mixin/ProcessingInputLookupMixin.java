@@ -6,6 +6,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +19,7 @@ public abstract class ProcessingInputLookupMixin implements CraftingExecutionTem
     @Override
     public UnorderedCraftingCandidates.ExactMatch aco$findExactProcessingInput(AEKey key) {
         if (!(key instanceof AEItemKey)
-                && (!(key instanceof AEFluidKey fluid) || fluid.hasTag())) return null;
+                && (!(key instanceof AEFluidKey fluid) || fluid.hasTag()) && !VerifiedChemicalKey.matches(key)) return null;
         // Processing input validation is equality against one declared key. Other inputs
         // and other variant stores still need ordinary enumeration.
         var group = lists.get(key.getPrimaryKey());

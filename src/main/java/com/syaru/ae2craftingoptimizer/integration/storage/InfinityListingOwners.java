@@ -9,6 +9,10 @@ public final class InfinityListingOwners {
 
     public static boolean supported() { return InfinitySourceRows.ENABLED && Applied.SUPPORTED; }
 
+    public static boolean supportedForDelta(Class<?> cell) {
+        return cell.getName().equals("com.extendedae_plus.api.storage.InfinityBigIntegerCellInventory") && Applied.SUPPORTED;
+    }
+
     private static final class Applied {
         private static final boolean SUPPORTED = inspect();
         private static boolean inspect() {

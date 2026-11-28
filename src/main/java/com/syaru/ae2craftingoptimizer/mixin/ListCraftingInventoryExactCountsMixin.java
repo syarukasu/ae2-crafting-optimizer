@@ -9,6 +9,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobLedger;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -49,7 +50,8 @@ public abstract class ListCraftingInventoryExactCountsMixin
 
     @Override
     public long aco$extractWholeTemplates(AEKey key, long unit, long maximumTemplates) {
-        if (aco$exactCounts != null || (!(key instanceof AEItemKey) && !(key instanceof AEFluidKey))
+        if (aco$exactCounts != null || (!(key instanceof AEItemKey) && !(key instanceof AEFluidKey)
+                && !VerifiedChemicalKey.matches(key))
                 || unit <= 0 || maximumTemplates <= 0 || maximumTemplates > Long.MAX_VALUE / unit) {
             return NOT_HANDLED;
         }

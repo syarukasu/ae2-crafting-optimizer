@@ -28,6 +28,7 @@
     "MekanismNativeSlotReceiverMixin",
     "MekanismNativeSlotProxyMixin",
     "ReceiptProviderMixin",
+    "InfinityBusDeltaMixin",
     "ReceiptTargetFactoryMixin",
     "ReceiptTargetMixin",
     "ReceiptCompositeMixin",
