@@ -52,7 +52,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         String simpleName = simpleMixinName(mixinClassName);
         if ((simpleName.equals("ProcessingInputLookupMixin") || simpleName.equals("ExtendedAePlusInfinityStockOwnerMixin"))
                 && (Boolean.getBoolean("aco.measure.nativeChemicalMaterial")
-                    || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || Boolean.getBoolean("aco.measure.infinityBusDelta"))
+                    || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || Boolean.getBoolean("aco.measure.infinityBusDelta")
+                    || Boolean.getBoolean("aco.measure.infinitySourceRows"))
                 && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                 && hasPinnedModVersion("appmek", "1.4.3")
                 && hasPinnedModVersion("mekanism", "10.4.16")
@@ -234,6 +235,21 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "3d2af1d6a691f5c5bd222e45ebcdea8c7f875dac16f5b71e5e1e3c3241904e93")
                     && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
                             "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794");
+        }
+        if (simpleName.equals("ThunderboltToolInputMixin") || simpleName.equals("ThunderboltReturnItemKeyInvoker")) {
+            return Boolean.getBoolean("aco.measure.thunderboltToolProbe") && isPinnedForge() && isPinnedAe2()
+                    && !isUelmLoadedDuringBootstrap() && hasPinnedModVersion("gtceu", "7.5.3")
+                    && hasPinnedModVersion("thunderbolt", "2.0.0-beta.2")
+                    && matchesClass("gtceu", "com/gregtechceu/gtceu/api/item/tool/GTToolItem.class",
+                            "25985db708a66c7c67ca9335c9aa7deb69dafc2b8b4111e3d2f5425c7d3d10a7")
+                    && matchesClass("ae2", "appeng/crafting/pattern/AECraftingPattern.class",
+                            "3d2af1d6a691f5c5bd222e45ebcdea8c7f875dac16f5b71e5e1e3c3241904e93")
+                    && matchesClass("ae2", "appeng/crafting/pattern/AECraftingPattern$Input.class",
+                            "a626d9a566170bab021c97cb838db7993b6efbed4da7cd58ce26e059aa9f1dce")
+                    && matchesClass("ae2", "appeng/api/stacks/AEItemKey.class",
+                            "63e61c0a9bf6b820e2b2706c1f0625a65a9ba76d2034bb09e13d30b7385f29c1")
+                    && matchesClass("ae2", "appeng/api/stacks/AEItemKey$InternedTag.class",
+                            "141b897cfc4661be4e4bf2a498b97a6615b2f9f185c8b483a4ebb3cab40606d1");
         }
         if (simpleName.equals("ProviderBulkMembershipMixin")) {
             return hasPinnedProviderMembership() && (hasPinnedInsaneProviderScan() || hasPinnedFactoryProviderScan());

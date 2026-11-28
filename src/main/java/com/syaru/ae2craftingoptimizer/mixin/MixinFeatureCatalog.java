@@ -22,6 +22,8 @@ public final class MixinFeatureCatalog {
             entry("CraftingCpuHelperEntryIterationMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("CrazyCraftingResultCpuOrderMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("ThunderboltSharedInputScanMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("ThunderboltToolInputMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("ThunderboltReturnItemKeyInvoker", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("PassiveSkillTreeSocketClassificationMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("PassiveSkillTreeSocketTagSnapshotMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("PassiveSkillTreeDurabilityBonusMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),

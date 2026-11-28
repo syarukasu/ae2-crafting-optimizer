@@ -10,10 +10,19 @@ import org.spongepowered.asm.mixin.Mixins;
 
 /** Shares only the final native input-array reference within one Thunderbolt scan. */
 public final class ThunderboltSharedInputScan {
+    public interface ToolReturnProbe {
+        int aco$compareToolReturn(AEItemKey key);
+    }
+
+    public interface ToolReturnPattern {
+        boolean aco$compareToolReturn(int slot, AEItemKey key);
+    }
+
     private static final String EXTENSION =
             "com.moakiee.thunderbolt.core.crafting.batch.SharedBatchInputPattern";
     private static final String PROCESSING_INPUT = "appeng.crafting.pattern.AEProcessingPattern$Input";
     private static final boolean OWNED_FLOW = Boolean.getBoolean("aco.measure.ownedCraftingFlow");
+    private static final boolean TOOL_COMPARISON = Boolean.getBoolean("aco.measure.thunderboltToolProbe");
     private static final ClassValue<Boolean> NATIVE = new ClassValue<>() {
         @Override
         protected Boolean computeValue(Class<?> type) {
@@ -56,12 +65,35 @@ public final class ThunderboltSharedInputScan {
         private static boolean verified() {
             try {
                 return Mixins.getMixinsForClass(PROCESSING_INPUT).isEmpty()
-                        && Mixins.getMixinsForClass(AEItemKey.class.getName()).isEmpty()
+                        && onlyProjection(AEItemKey.class.getName(), "ThunderboltReturnItemKeyInvoker")
                         && Mixins.getMixinsForClass(AEFluidKey.class.getName()).isEmpty();
             } catch (RuntimeException | LinkageError unavailable) {
                 return false;
             }
         }
+    }
+
+    public static boolean onlyProjection(String target, String expected) {
+        try {
+            return Mixins.getMixinsForClass(target).stream().allMatch(mixin ->
+                    mixin.getConfig().getName().equals("ae2_crafting_optimizer.mixins.json")
+                            && mixin.getClassName().endsWith("." + expected));
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static final class ToolOwners {
+        private static final boolean VERIFIED =
+                onlyProjection(AEItemKey.class.getName(), "ThunderboltReturnItemKeyInvoker")
+                && onlyProjection("appeng.crafting.pattern.AECraftingPattern$Input", "ThunderboltToolInputMixin")
+                && onlyProjection(AECraftingPattern.class.getName(), "CraftingPatternExecutionRemainderMixin");
+    }
+
+    public static int compareTool(IPatternDetails.IInput input, AEKey key) {
+        if (!TOOL_COMPARISON || !(input instanceof ToolReturnProbe probe)
+                || !(key instanceof AEItemKey item) || !ToolOwners.VERIFIED) return -1;
+        return probe.aco$compareToolReturn(item);
     }
 
     public static boolean scan(IPatternDetails.IInput[] inputs) {
@@ -70,8 +102,11 @@ public final class ThunderboltSharedInputScan {
             for (var alternative : alternatives) {
                 var key = alternative.what();
                 // A previous remainder callback may have replaced the slot. Read it live.
-                if (key != null && !(OWNED_FLOW && ReturnOwners.VERIFIED && hasNoReturn(inputs[slot], key))
-                        && key.equals(inputs[slot].getRemainingKey(key))) return true;
+                if (key == null) continue;
+                var input = inputs[slot];
+                if (OWNED_FLOW && ReturnOwners.VERIFIED && hasNoReturn(input, key)) continue;
+                int comparison = compareTool(input, key);
+                if (comparison > 0 || comparison < 0 && key.equals(input.getRemainingKey(key))) return true;
             }
         }
         return false;

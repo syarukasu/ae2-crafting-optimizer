@@ -5,6 +5,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.AbstractObject2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
@@ -69,7 +70,7 @@ final class InfinitySourceRows {
         previousAmount[index] = -1;
         if (head >= 0) previousAmount[head] = index;
         AEKey key = keys[index];
-        if (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class) {
+        if (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class && !VerifiedChemicalKey.matches(key)) {
             kind[index] = NATIVE;
         } else if (amount.compareTo(MAX) > 0) {
             kind[index] = WIDE;

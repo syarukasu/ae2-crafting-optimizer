@@ -17,8 +17,15 @@ public abstract class ThunderboltSharedInputScanMixin {
             at = @At("HEAD"), cancellable = true, require = 1, allow = 1)
     private static void aco$skipConstantProcessingReturn(IPatternDetails pattern, int slot, AEKey key,
             CallbackInfoReturnable<Boolean> cir) {
-        if (ACOConfig.enableNativeExecutionQueries() && ThunderboltSharedInputScan.hasNoReturn(pattern, slot, key)) {
+        if (!ACOConfig.enableNativeExecutionQueries()) return;
+        if (ThunderboltSharedInputScan.hasNoReturn(pattern, slot, key)) {
             cir.setReturnValue(false);
+        } else if (pattern != null && pattern.getClass() == appeng.crafting.pattern.AECraftingPattern.class
+                && ThunderboltSharedInputScan.supports(pattern)) {
+            var inputs = pattern.getInputs();
+            if (slot < 0 || slot >= inputs.length) return;
+            int comparison = ThunderboltSharedInputScan.compareTool(inputs[slot], key);
+            if (comparison >= 0) cir.setReturnValue(comparison != 0);
         }
     }
 
