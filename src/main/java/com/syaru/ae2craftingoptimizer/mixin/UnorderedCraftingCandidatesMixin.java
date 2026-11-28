@@ -6,7 +6,9 @@ import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
+import com.syaru.ae2craftingoptimizer.optimization.SparseProviderInputCopy;
 import it.unimi.dsi.fastutil.HashCommon;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.List;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,7 +17,8 @@ import org.spongepowered.asm.mixin.Unique;
 /** The AE2-owned subclass of the pinned fastutil map. */
 @Mixin(targets = "appeng.api.stacks.AEKey2LongMap$OpenHashMap", remap = false)
 public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHashMap<AEKey>
-        implements UnorderedCraftingCandidates.Access, NativeStockCounterAccess.Records, FilteredStockMerge.Records {
+        implements UnorderedCraftingCandidates.Access, NativeStockCounterAccess.Records,
+        FilteredStockMerge.Records, SparseProviderInputCopy.Records {
     @Unique private UnorderedCraftingCandidates aco$craftingCandidates;
 
     @Override public int aco$addSoleListedKey(Object primary, FilteredStockMerge.Records destination, int hint) {
@@ -46,6 +49,21 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
         value[slot] = amount;
         size = 1;
         return true;
+    }
+
+    @Override
+    public boolean aco$copySingletonInputTo(Object2LongMap<AEKey> destination) {
+        if (size != 1 || containsNullKey || !NativeStockCounterAccess.hasPinnedOpenHashTable()) return false;
+        // AE2 created the destination immediately before putAll. Copy the single entry through
+        // the same primitive put, retaining the stored key and its actual hashCode callback.
+        Object[] slots = key;
+        for (int i = n - 1; i >= 0; i--) {
+            if (slots[i] instanceof AEKey entry) {
+                destination.put(entry, value[i]);
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

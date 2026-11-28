@@ -113,6 +113,18 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/BaseInputCache.class",
                             "5a46468da6cb6fd7237d5b2dd25064e10b9cca5ce1cb2db05681440c54966870");
         }
+        if (simpleName.equals("SparseProviderInputCopyMixin") || simpleName.equals("SparseProviderRecordCopyMixin")) {
+            return Boolean.getBoolean("aco.measure.sparseProviderInputCopy") && isPinnedAe2() && isPinnedForge()
+                    && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
+                            "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794")
+                    && matchesClass("ae2", "appeng/api/stacks/KeyCounter.class",
+                            "258f11fbc64f46612ccaf811ebf207c882cb6d1d8f2d0afc4a58887289c62d66")
+                    && matchesClass("ae2", "appeng/api/stacks/VariantCounter$UnorderedVariantMap.class",
+                            "ba9f9da3e2a8f66295f67cc525544a98145526d2937a97d7aaeadbb712d3866e")
+                    && matchesClass("ae2", "appeng/api/stacks/AEKey2LongMap$OpenHashMap.class",
+                            "84f4990858340b8bb4e93ad656e075cbf09e23b7a853c7effd07187078c0644a");
+        }
         if (simpleName.equals("ProcessingInputLookupMixin")) {
             return Boolean.getBoolean("aco.measure.directProcessingInputLookup") && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap()

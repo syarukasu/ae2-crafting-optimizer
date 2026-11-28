@@ -28,7 +28,7 @@ public final class FilteredStockMerge {
                                 "KeyCounterCalculationIndexMixin", "ProcessingInputLookupMixin", "NativeKeyCounterStockMixin",
                                 "KeyCounterEntryIterationMixin", "KeyCounterBigIntegerSidecarLifecycleMixin"))
                         && only("appeng.api.stacks.VariantCounter", Set.of("NativeVariantCounterStockMixin"))
-                        && only("appeng.api.stacks.VariantCounter$UnorderedVariantMap", Set.of())
+                        && only("appeng.api.stacks.VariantCounter$UnorderedVariantMap", Set.of("SparseProviderRecordCopyMixin"))
                         && only("appeng.api.stacks.AEKey2LongMap$OpenHashMap", Set.of("UnorderedCraftingCandidatesMixin"))
                         && only("appeng.api.stacks.AEItemKey", Set.of()) && only("appeng.api.stacks.AEFluidKey", Set.of())
                         && only("it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap", Set.of())

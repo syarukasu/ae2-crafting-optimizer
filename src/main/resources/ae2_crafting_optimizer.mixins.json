@@ -20,6 +20,8 @@
     "PassiveSkillTreeDurabilityBonusMixin",
     "PassiveSkillTreeDurabilityReductionMixin",
     "MekanismRecipeBucketSearchMixin",
+    "SparseProviderInputCopyMixin",
+    "SparseProviderRecordCopyMixin",
     "ProcessingInputLookupMixin",
     "IOBusFilterTypeMetadataMixin",
     "NativeBusFilterTypesMixin",
