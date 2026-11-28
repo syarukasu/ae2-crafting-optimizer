@@ -7,6 +7,7 @@ import com.syaru.ae2craftingoptimizer.integration.CraftingResultCpuOrderRewrite;
 import com.syaru.ae2craftingoptimizer.integration.FactorySessionProviderScanRewrite;
 import com.syaru.ae2craftingoptimizer.integration.MekanismFaceSlotsRewrite;
 import com.syaru.ae2craftingoptimizer.integration.MekanismNativeSlotDispatchRewrite;
+import com.syaru.ae2craftingoptimizer.integration.PatternProviderReceiptRewrite;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -131,6 +132,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "c99e5544b2b86342e9f35322006f0f422b5fd170b7baea636840226c03ce4942");
         }
         if (simpleName.startsWith("MekanismNativeSlot")) return useMekanismNativeSlotDispatch();
+        if (simpleName.startsWith("Receipt")) {
+            return Boolean.getBoolean("aco.measure.mekanismPatternReceipt") && useMekanismNativeSlotDispatch()
+                    && isPinnedAe2() && !isUelmLoadedDuringBootstrap() && ReceiptClasses.MATCH;
+        }
         if (simpleName.equals("SparseProviderInputCopyMixin") || simpleName.equals("SparseProviderRecordCopyMixin")) {
             return Boolean.getBoolean("aco.measure.sparseProviderInputCopy") && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap()
@@ -504,6 +509,19 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (name.equals("MekanismNativeSlotReceiverMixin") && !MekanismNativeSlotDispatchRewrite.apply(targetClass)) {
             LogManager.getLogger("ACO").warn("Mekanism item dispatch uses the installed slot lookup");
         }
+        if (name.equals("ReceiptProviderMixin") && !PatternProviderReceiptRewrite.apply(targetClass)) {
+            LogManager.getLogger("ACO").warn("Mekanism pattern receipts use the installed provider path");
+        }
+    }
+
+    private static final class ReceiptClasses {
+        private static final boolean MATCH =
+                matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderLogic.class", "77132116b776d1ac237759986878758f5083d6ddfaec6cd163b71c7886c3fff6")
+                && matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderTargetCache.class", "a74e9c4e6888aac85dfb297caf746f4ca2cc70264d194c5b7dd559b633cee6b6")
+                && matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderTargetCache$1.class", "a6035bbf68b220cb585fa243026155aeaee005b9641ea0a98951f0dbfe37bf17")
+                && matchesClass("ae2", "appeng/me/storage/CompositeStorage.class", "8823a1827bd0dfddb3c7093e15f614864d9838688c842f0ea9279f62984218c9")
+                && matchesClass("ae2", "appeng/me/storage/ExternalStorageFacade.class", "106044c11cbb280ea2000cc68d13996c86a422095c0f8e1073babb3a710b9bf9")
+                && matchesClass("ae2", "appeng/me/storage/ExternalStorageFacade$ItemHandlerFacade.class", "55ea16ed708faa41b8e53a78e64507deb062f0859ffa5d6b93e98062f7140f65");
     }
 
     private static boolean useMekanismNativeSlotDispatch() {

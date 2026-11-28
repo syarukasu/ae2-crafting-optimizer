@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
+import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import mekanism.api.Action;
 import mekanism.api.AutomationType;
 import mekanism.api.inventory.ISidedItemHandler;
@@ -23,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
 @Mixin(targets = "mekanism.common.capabilities.proxy.ProxyItemHandler", remap = false)
-public abstract class MekanismNativeSlotProxyMixin {
+public abstract class MekanismNativeSlotProxyMixin implements MekanismPatternReceipt.Receiver {
     @Unique private ISidedItemHandler aco$slotInventory;
     @Unique private IHolder aco$slotHolder;
     @Unique private Direction aco$slotFace;
@@ -42,15 +43,18 @@ public abstract class MekanismNativeSlotProxyMixin {
     @Inject(method = "insertItem", at = @At("HEAD"), require = 1, allow = 1, cancellable = true)
     private void aco$insertThroughOwnedFace(int slot, ItemStack stack, boolean simulate,
             CallbackInfoReturnable<ItemStack> cir) {
-        if (aco$slotHolder == null) return;
-        if (aco$slotThread == null && !aco$verifySlotOwner()) return;
-        if (aco$slotThread != Thread.currentThread()) return;
+        if (!aco$ownsPatternReceipt()) return;
         var target = ((MekanismNativeSlotAccess.Face) aco$slotHolder).aco$selectInputSlot(aco$slotFace, slot);
         if (target == null) {
             cir.setReturnValue(stack);
             return;
         }
         cir.setReturnValue(target.insertItem(stack, Action.get(!simulate), AutomationType.EXTERNAL));
+    }
+
+    @Override public boolean aco$ownsPatternReceipt() {
+        return aco$slotHolder != null && (aco$slotThread != null || aco$verifySlotOwner())
+                && aco$slotThread == Thread.currentThread();
     }
 
     @Unique private boolean aco$verifySlotOwner() {
