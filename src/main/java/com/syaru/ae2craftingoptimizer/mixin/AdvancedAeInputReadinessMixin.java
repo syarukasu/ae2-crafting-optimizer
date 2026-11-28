@@ -2,11 +2,16 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.KeyCounterPrimaryGroupsAccess;
+import com.syaru.ae2craftingoptimizer.AE2CraftingOptimizer;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingInputReadiness;
+import com.syaru.ae2craftingoptimizer.optimization.ServerTickClock;
+import java.math.BigInteger;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob;
@@ -23,9 +28,31 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic", remap = false)
 public abstract class AdvancedAeInputReadinessMixin {
+    @Unique private static final long aco$checkpointTick = Long.getLong("aco.measure.executionCheckpointTick", -1L);
     @Shadow private ExecutingCraftingJob job;
     @Shadow @Final private ListCraftingInventory inventory;
+    @Shadow public abstract GenericStack getFinalJobOutput();
+    @Shadow public abstract void writeToNBT(CompoundTag target);
     @Unique private ExecutingCraftingJob aco$readinessJob;
+
+    @Inject(method = "tickCraftingLogic", at = @At("RETURN"), require = 1)
+    private void aco$recordExecutionCheckpoint(IEnergyService energy, CraftingService service, CallbackInfo ci) {
+        if (aco$checkpointTick < 0 || ServerTickClock.currentTick() != aco$checkpointTick || job == null) return;
+        var output = getFinalJobOutput();
+        if (output == null) return;
+        var snapshot = new CompoundTag();
+        writeToNBT(snapshot);
+        var saved = snapshot.getCompound("job");
+        var tasks = saved.getList("tasks", 10);
+        var remainingCopies = BigInteger.ZERO;
+        for (int i = 0; i < tasks.size(); i++) {
+            remainingCopies = remainingCopies.add(BigInteger.valueOf(tasks.getCompound(i).getLong("#craftingProgress")));
+        }
+        AE2CraftingOptimizer.LOGGER.info(
+                "ACO execution checkpoint tick={} output={} ordered={} remaining={} patterns={} copies={} waitingRows={}",
+                aco$checkpointTick, output.what().getId(), output.amount(), saved.getLong("remainingAmount"),
+                tasks.size(), remainingCopies, saved.getList("waitingFor", 10).size());
+    }
 
     @Inject(method = "executeCrafting", at = @At("HEAD"), require = 1)
     private void aco$attachReadiness(int grant, CraftingService service, IEnergyService energy, Level level,

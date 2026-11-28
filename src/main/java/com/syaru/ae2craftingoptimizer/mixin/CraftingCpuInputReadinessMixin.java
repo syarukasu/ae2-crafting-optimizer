@@ -24,6 +24,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class CraftingCpuInputReadinessMixin {
     @Unique private static final boolean aco$materialFlow = Boolean.getBoolean("aco.measure.nativeCpuMaterialFlow")
             || Boolean.getBoolean("aco.measure.ownedCraftingFlow");
+    @Unique private static final boolean aco$compiledProcessing =
+            Boolean.getBoolean("aco.measure.compiledProcessingExecution");
     @Inject(method = "extractPatternInputs", at = @At("HEAD"), cancellable = true, require = 1)
     private static void aco$rejectAbsentFirstInput(IPatternDetails pattern, ICraftingInventory source, Level level,
             KeyCounter expected, KeyCounter containers, CallbackInfoReturnable<KeyCounter[]> cir) {
@@ -33,7 +35,9 @@ public abstract class CraftingCpuInputReadinessMixin {
             cir.setReturnValue(null);
             return;
         }
-        if (aco$materialFlow && ACOConfig.enableNativeExecutionQueries() && pattern != null
+        boolean processing = pattern != null && pattern.getClass() == AEProcessingPattern.class;
+        if ((aco$materialFlow || aco$compiledProcessing && processing)
+                && ACOConfig.enableNativeExecutionQueries() && pattern != null
                 && (pattern.getClass() == AEProcessingPattern.class || pattern.getClass() == AECraftingPattern.class)
                 && level instanceof ServerLevel server && server.getServer().isSameThread()
                 && !(source instanceof ExactCraftingInventoryAccess exact && exact.aco$hasExactCounts())

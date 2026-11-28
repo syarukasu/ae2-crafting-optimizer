@@ -55,6 +55,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 && (Boolean.getBoolean("aco.measure.nativeChemicalMaterial")
                     || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || Boolean.getBoolean("aco.measure.infinityBusDelta")
                     || Boolean.getBoolean("aco.measure.infinitySourceRows")
+                    || Boolean.getBoolean("aco.measure.compiledProcessingExecution")
                     || Boolean.getBoolean("aco.measure.ownerCraftingReceipt")
                     || Boolean.getBoolean("aco.measure.nativeChemicalStockMerge"))
                 && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
@@ -170,7 +171,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "84f4990858340b8bb4e93ad656e075cbf09e23b7a853c7effd07187078c0644a");
         }
         if (simpleName.equals("ProcessingInputLookupMixin")) {
-            return (Boolean.getBoolean("aco.measure.directProcessingInputLookup") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
+            return (Boolean.getBoolean("aco.measure.directProcessingInputLookup") || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
+                    || Boolean.getBoolean("aco.measure.compiledProcessingExecution"))
                     && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap()
                     && matchesClass("ae2", "appeng/api/stacks/AEKey.class",
@@ -194,7 +196,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 || simpleName.equals("CraftingReadinessInventoryMixin")
                 || simpleName.equals("AdvancedAeInputReadinessMixin")) {
             boolean material = simpleName.equals("CraftingCpuInputReadinessMixin")
-                    && (Boolean.getBoolean("aco.measure.nativeCpuMaterialFlow") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"));
+                    && (Boolean.getBoolean("aco.measure.nativeCpuMaterialFlow") || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
+                        || Boolean.getBoolean("aco.measure.compiledProcessingExecution"));
             boolean readiness = (Boolean.getBoolean("aco.measure.advancedCraftingReadiness") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
                     && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
                     && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",

@@ -21,6 +21,7 @@ import net.minecraft.world.level.Level;
 
 /** Candidate selection and material extraction for the ordinary crafting CPU. */
 public final class CraftingExecutionTemplates {
+    private static final boolean COMPILED = Boolean.getBoolean("aco.measure.compiledProcessingExecution");
     private CraftingExecutionTemplates() {}
 
     /** Present on the KeyCounter of the inspected AE2 version only. */
@@ -107,9 +108,38 @@ public final class CraftingExecutionTemplates {
         var payload = new KeyCounter[inputs.length];
         var inventoryEntries = nativeEntries(inventory);
         var extraction = inventory instanceof NativeCraftingExtractionAccess access ? access : null;
+        var program = COMPILED && extraction != null && pattern.getClass() == AEProcessingPattern.class
+                && pattern instanceof ProcessingExecutionProgram.Owner owner
+                ? owner.aco$processingProgram(inputs) : null;
         for (int slot = 0; slot < inputs.length; slot++) {
             var extracted = new KeyCounter();
             payload[slot] = extracted;
+            var fixed = program == null ? null : program.liveSlot(slot, inputs[slot]);
+            if (fixed != null && inventoryEntries instanceof ExactProcessingInputs lookup) {
+                var exact = lookup.aco$findExactProcessingInput(fixed.template().what());
+                if (exact != null) {
+                    var key = exact.key();
+                    long count = 0;
+                    if (key != null) {
+                        long unit = fixed.template().amount();
+                        count = extraction.aco$extractWholeTemplates(key, unit, fixed.copies());
+                        if (count == NativeCraftingExtractionAccess.NOT_HANDLED) {
+                            count = CraftingCpuHelper.extractTemplates(inventory, new InputTemplate(key, unit),
+                                    fixed.copies());
+                        }
+                        extracted.add(key, count * unit);
+                        // The inventory listener can replace the input before this observation.
+                        var live = inputs[slot];
+                        if (!program.stillHasNativeReturn(live)) {
+                            var remainder = live.getRemainingKey(key);
+                            if (remainder != null) containers.add(remainder, count);
+                        }
+                    }
+                    if (count == fixed.copies()) continue;
+                    CraftingCpuHelper.reinjectPatternInputs(inventory, payload);
+                    return null;
+                }
+            }
             long remaining = inputs[slot].getMultiplier();
             var input = inputs[slot];
             var possible = input.getPossibleInputs();

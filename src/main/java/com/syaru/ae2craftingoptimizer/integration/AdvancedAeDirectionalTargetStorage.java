@@ -8,11 +8,13 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.CompositeStorage;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublicationAccess;
+import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import java.util.IdentityHashMap;
+import java.util.Map;
 import net.minecraft.network.chat.Component;
 
 /** Uses the wrappers from one provider lookup. A stack read uses AE2's original composite. */
-public final class AdvancedAeDirectionalTargetStorage implements MEStorage {
+public final class AdvancedAeDirectionalTargetStorage implements MEStorage, MekanismPatternReceipt.Lanes {
     private final IdentityHashMap<AEKeyType, MEStorage> storages;
     private CompositeStorage aggregate;
     private boolean resolvedType;
@@ -21,6 +23,10 @@ public final class AdvancedAeDirectionalTargetStorage implements MEStorage {
 
     public AdvancedAeDirectionalTargetStorage(IdentityHashMap<AEKeyType, MEStorage> storages) {
         this.storages = storages;
+    }
+
+    @Override public Map<AEKeyType, MEStorage> aco$receiptLanes() {
+        return aggregate == null ? storages : null;
     }
 
     @Override

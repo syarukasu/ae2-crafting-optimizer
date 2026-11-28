@@ -12,6 +12,7 @@ import appeng.helpers.patternprovider.PatternProviderTarget;
 import appeng.me.storage.CompositeStorage;
 import com.google.common.primitives.Ints;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
+import com.syaru.ae2craftingoptimizer.integration.AdvancedAeDirectionalTargetStorage;
 import java.util.Map;
 import net.minecraftforge.items.IItemHandler;
 import org.spongepowered.asm.mixin.Mixins;
@@ -42,10 +43,13 @@ public final class MekanismPatternReceipt {
 
     public static Outcome offer(PatternProviderTarget target, KeyCounter[] inputs, IPatternDetails pattern,
             IPatternDetails.PatternInputSink sink) {
-        if (!(target instanceof Target privateTarget)
-                || !(privateTarget.aco$privateExternalStorage() instanceof CompositeStorage composite)
-                || composite.getClass() != CompositeStorage.class || !(composite instanceof Lanes lanes)
-                || !(lanes.aco$receiptLanes().get(AEKeyType.items()) instanceof ItemHandler itemLane)
+        if (!(target instanceof Target privateTarget)) return Outcome.DECLINED_PATH;
+        var storage = privateTarget.aco$privateExternalStorage();
+        if (storage == null || (storage.getClass() != CompositeStorage.class
+                && storage.getClass() != AdvancedAeDirectionalTargetStorage.class)
+                || !(storage instanceof Lanes lanes)) return Outcome.DECLINED_PATH;
+        var storageLanes = lanes.aco$receiptLanes();
+        if (storageLanes == null || !(storageLanes.get(AEKeyType.items()) instanceof ItemHandler itemLane)
                 || !itemLane.getClass().getName().equals("appeng.me.storage.ExternalStorageFacade$ItemHandlerFacade")
                 || !(itemLane.aco$receiptHandler() instanceof Receiver owner)
                 || !owner.aco$ownsPatternReceipt() || !Owners.VERIFIED) return Outcome.DECLINED_PATH;
@@ -59,17 +63,12 @@ public final class MekanismPatternReceipt {
                 // Other lanes retain their original storage callback and source in this same offer.
                 boolean accepted = key instanceof AEItemKey item && count > 0
                         ? acceptsItem(handler, item, count)
-                        : acceptsLane(lanes, key, count, privateTarget.aco$receiptSource());
+                        : target.insert(key, count, Actionable.SIMULATE) != 0;
                 if (!accepted) return Outcome.REJECTED;
             }
         }
         pattern.pushInputsToExternalInventory(inputs, sink);
         return Outcome.COMMITTED;
-    }
-
-    private static boolean acceptsLane(Lanes lanes, AEKey key, long count, IActionSource source) {
-        var storage = lanes.aco$receiptLanes().get(key.getType());
-        return storage != null && storage.insert(key, count, Actionable.SIMULATE, source) != 0;
     }
 
     private static boolean acceptsItem(IItemHandler handler, AEItemKey item, long count) {
