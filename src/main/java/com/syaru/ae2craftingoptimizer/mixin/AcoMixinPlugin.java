@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import com.syaru.ae2craftingoptimizer.integration.CompoundTagCopyPatch;
 import com.syaru.ae2craftingoptimizer.integration.Ae2UelmCompatibility;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import java.io.IOException;
@@ -163,6 +164,17 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "3d2af1d6a691f5c5bd222e45ebcdea8c7f875dac16f5b71e5e1e3c3241904e93")
                     && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
                             "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794");
+        }
+        if (simpleName.equals("ProviderBulkMembershipMixin") || simpleName.equals("InsaneAeBulkProviderScanMixin")) {
+            return Boolean.getBoolean("aco.measure.bulkProviderMembership") && isPinnedAe2() && isPinnedForge()
+                    && !isUelmLoadedDuringBootstrap() && hasPinnedModVersion("insaneae", "1.1.1")
+                    && matchesClass("ae2", "appeng/me/service/helpers/NetworkCraftingProviders$CraftingProviderList.class",
+                            "8e72f2d608d5f0260933b4e5ec94d4354c0ec71c8034b8a3b0d510ff8d4f8b25")
+                    && matchesClass("insaneae", "jp/main/taikun/insaneae/quantum/QuantumBulkCrafting.class",
+                            "596a8da6099f274f015318a28eab32dfbb6455b302b4a0abc2a5d7dc1d1c31ed");
+        }
+        if (simpleName.equals("CompoundTagCopyMixin")) {
+            return Boolean.getBoolean("aco.measure.directCraftingTagCopy") && isPinnedAe2() && isPinnedForge();
         }
         if (simpleName.equals("L2StorageEnchantmentIdMixin")) {
             return Boolean.getBoolean("aco.measure.infinityKeyIngress") && isPinnedAe2() && isPinnedForge()
@@ -387,5 +399,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             ClassNode targetClass,
             String mixinClassName,
             IMixinInfo mixinInfo) {
+        if (simpleMixinName(mixinClassName).equals("CompoundTagCopyMixin")) {
+            CompoundTagCopyPatch.install(targetClass);
+        }
     }
 }
