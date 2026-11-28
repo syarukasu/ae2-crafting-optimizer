@@ -10,6 +10,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.integration.MekanismIngressProfile;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 
 /** Executes only the external face already selected by the native provider. */
@@ -25,6 +26,8 @@ public final class MekanismDirectIngress {
 
     public interface Receiver {
         boolean aco$directInput(AEItemKey item, long amount);
+        default boolean aco$stillFullThisTick(AEItemKey item) { return false; }
+        default void aco$recordFullRejection(AEItemKey item) {}
     }
 
     private MekanismDirectIngress() {}
@@ -75,6 +78,10 @@ public final class MekanismDirectIngress {
             if (sparse[i] != null) return ORIGINAL;
         }
         if (!receiver.aco$directInput(item, itemRow.amount())) return ORIGINAL;
+        if (chemical == null && itemRow.amount() == 1 && receiver.aco$stillFullThisTick(item)) {
+            if (TRACE) Trace.FULL_SKIPS.incrementAndGet();
+            return REJECTED;
+        }
 
         // For the audited mixed profile only, keep the native chemical simulation before any write.
         // It must be pure even when the subsequent real item insert fails.
@@ -87,6 +94,7 @@ public final class MekanismDirectIngress {
             return SENT;
         } catch (FirstRejected refused) {
             if (refused != FirstRejected.INSTANCE) throw refused;
+            if (chemical == null && itemRow.amount() == 1) receiver.aco$recordFullRejection(item);
             return REJECTED;
         }
     }
@@ -133,12 +141,14 @@ public final class MekanismDirectIngress {
 
     private static final class Trace {
         private static final AtomicLongArray COUNTS = new AtomicLongArray(3);
+        private static final AtomicLong FULL_SKIPS = new AtomicLong();
 
         static void record(int result) {
             long count = COUNTS.incrementAndGet(result + 1);
             if (count == 1 || (count & 65535) == 0) {
                 System.getLogger("ACO.MekanismIngress").log(System.Logger.Level.INFO,
-                        "original=" + COUNTS.get(0) + " rejected=" + COUNTS.get(1) + " sent=" + COUNTS.get(2));
+                        "original=" + COUNTS.get(0) + " rejected=" + COUNTS.get(1) + " sent=" + COUNTS.get(2)
+                                + " fullSkips=" + FULL_SKIPS.get());
             }
         }
     }

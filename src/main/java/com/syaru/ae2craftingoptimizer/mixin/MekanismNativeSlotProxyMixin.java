@@ -7,6 +7,7 @@ import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import mekanism.api.Action;
 import mekanism.api.AutomationType;
+import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.api.inventory.ISidedItemHandler;
 import mekanism.common.capabilities.holder.IHolder;
 import mekanism.common.capabilities.holder.slot.ConfigInventorySlotHolder;
@@ -35,6 +36,9 @@ public abstract class MekanismNativeSlotProxyMixin
     @Unique private Direction aco$slotFace;
     @Unique private Thread aco$slotThread;
     @Unique private String aco$traceRefusal;
+    @Unique private long aco$fullRejectedTick;
+    @Unique private AEItemKey aco$fullRejectedKey;
+    @Unique private ItemStack aco$fullWitness;
 
     @Inject(method = "<init>", at = @At("RETURN"), require = 1, allow = 1)
     private void aco$captureSlotOwner(ISidedItemHandler inventory, Direction side, IHolder holder, CallbackInfo ci) {
@@ -99,6 +103,42 @@ public abstract class MekanismNativeSlotProxyMixin
                 && !tile.isRemoved() && !level.dimension().location().getNamespace().equals("ae2machines")
                 && MekanismIngressProfile.hasProof() && MekanismIngressProfile.verified(getClass())
                 && aco$matchesSlotOwner(tile) && MekanismNativeSlotAccess.usesNativeInsert(tile.getClass());
+    }
+
+    @Override public boolean aco$stillFullThisTick(AEItemKey item) {
+        if (item != aco$fullRejectedKey
+                || !MekanismIngressProfile.enabled("fullWitness")
+                || !aco$ownsDirectIngress()
+                || aco$fullRejectedTick != ((TileEntityMekanism) aco$slotInventory).getLevel().getGameTime()) {
+            return false;
+        }
+        if (aco$allInputSlotsFull(aco$fullWitness)) return true;
+        aco$fullRejectedKey = null;
+        aco$fullWitness = null;
+        return false;
+    }
+
+    @Override public void aco$recordFullRejection(AEItemKey item) {
+        if (!MekanismIngressProfile.enabled("fullWitness") || !aco$ownsDirectIngress()) return;
+        var witness = item.toStack(1);
+        if (witness.isEmpty() || !aco$allInputSlotsFull(witness)) return;
+        aco$fullRejectedTick = ((TileEntityMekanism) aco$slotInventory).getLevel().getGameTime();
+        aco$fullRejectedKey = item;
+        aco$fullWitness = witness;
+    }
+
+    @Unique
+    private boolean aco$allInputSlotsFull(ItemStack offered) {
+        // getLimit and getCount must be pure in the reviewed fullWitness profile.
+        var slots = ((ConfigInventorySlotHolder) aco$slotHolder).getInventorySlots(aco$slotFace);
+        if (slots.isEmpty()) return false;
+        for (var slot : slots) {
+            if (!(slot instanceof BasicInventorySlot inventory)
+                    || !MekanismIngressProfile.verified(slot.getClass())) return false;
+            int limit = inventory.getLimit(offered);
+            if (limit <= 0 || inventory.getCount() < limit) return false;
+        }
+        return true;
     }
 
     @Override public String aco$traceOwnerRefusal() {
