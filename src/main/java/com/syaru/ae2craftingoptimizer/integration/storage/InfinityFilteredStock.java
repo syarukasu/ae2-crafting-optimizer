@@ -3,10 +3,16 @@ package com.syaru.ae2craftingoptimizer.integration.storage;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
+import appeng.util.prioritylist.PrecisePriorityList;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+import org.spongepowered.asm.mixin.Mixins;
 
 /** Advances the private pre-filter listing for an owned Infinity subtree. */
 public final class InfinityFilteredStock {
@@ -16,6 +22,8 @@ public final class InfinityFilteredStock {
     private List<InfinityStockOwnerMap<?, ?>> lastOwners;
     private List<InfinityStockOwnerMap.Observation> lastGenerations;
     private KeyCounter listing;
+    private Set<AEKey> filterKeys;
+    private List<AEKey> visibleKeys;
 
     public static boolean enabled() { return ENABLED; }
 
@@ -43,6 +51,44 @@ public final class InfinityFilteredStock {
         lastOwners = null;
         lastGenerations = null;
         listing = null;
+        filterKeys = null;
+        visibleKeys = null;
+    }
+
+    /** Write the selected rows in the original unfiltered iterator order. */
+    public boolean addPreciseWhitelist(Class<?> wrapper, KeyCounter listed, KeyCounter destination,
+            PrecisePriorityList partition, Predicate<AEKey> canExtract) {
+        if (listed != listing || !FilterOwners.PINNED.get(wrapper) || partition.isEmpty()) return false;
+        Set<AEKey> selected = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (var key : partition.getItems()) {
+            if (partition.isListed(key)) selected.add(key);
+        }
+        if (selected.isEmpty()) return false;
+        if (visibleKeys == null || !selected.equals(filterKeys)) {
+            var visible = new ArrayList<AEKey>(selected.size());
+            for (var row : listed) {
+                var key = row.getKey();
+                if (canExtract.test(key)) visible.add(key);
+            }
+            visibleKeys = visible;
+            filterKeys = selected;
+        }
+        for (var key : visibleKeys) destination.add(key, listed.get(key));
+        return true;
+    }
+
+    private static final class FilterOwners {
+        private static final ClassValue<Boolean> PINNED = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> wrapper) {
+                try {
+                    return Mixins.getMixinsForClass("appeng.util.prioritylist.PrecisePriorityList").isEmpty()
+                            && Mixins.getMixinsForClass("appeng.util.prioritylist.IPartitionList").isEmpty()
+                            && InfinityStorageReadSet.hasOwnedWrapperReads(wrapper);
+                } catch (RuntimeException | LinkageError unavailable) {
+                    return false;
+                }
+            }
+        };
     }
 
     private boolean sameOwners(List<InfinityStockOwnerMap<?, ?>> owners) {

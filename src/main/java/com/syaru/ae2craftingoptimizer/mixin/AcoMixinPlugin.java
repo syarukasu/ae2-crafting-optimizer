@@ -224,6 +224,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && hasPinnedModVersion("thunderbolt", "2.0.0-beta.2")
                     && matchesClass("thunderbolt", "com/moakiee/thunderbolt/core/crafting/batch/SharedBatchInputs.class",
                             "fcbdba55a7efff10f7e100a032683c49af146af7772f173b04c72cd6b6230415")
+                    && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern$Input.class",
+                            "f56ae4827a6aadc7edc4241ce4ea8f1a18b96f61199465f992fdc9d52a461b11")
+                    && matchesClass("ae2", "appeng/api/stacks/AEItemKey.class",
+                            "63e61c0a9bf6b820e2b2706c1f0625a65a9ba76d2034bb09e13d30b7385f29c1")
+                    && matchesClass("ae2", "appeng/api/stacks/AEFluidKey.class",
+                            "6e95b71a6758f0bd7af54f7623611f66b554bbba2b464352f35fed256d67613b")
                     && matchesClass("ae2", "appeng/crafting/pattern/AECraftingPattern.class",
                             "3d2af1d6a691f5c5bd222e45ebcdea8c7f875dac16f5b71e5e1e3c3241904e93")
                     && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
@@ -277,7 +283,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return hasPinnedInfinityStockOwner();
         }
         if (simpleName.equals("InfinityBusDeltaMixin")) {
-            return Boolean.getBoolean("aco.measure.infinityBusDelta") && hasPinnedInfinityStockOwner();
+            return Boolean.getBoolean("aco.measure.infinityBusDelta") && hasPinnedInfinityStockOwner()
+                    && matchesClass("ae2", "appeng/util/prioritylist/PrecisePriorityList.class",
+                            "2565c2f2baa8c1021e348d3aae9656d19a934d16e50ed94ccdac4b290a4988ea")
+                    && matchesClass("ae2", "appeng/util/prioritylist/IPartitionList.class",
+                            "81d55cb11bd4511a8c00cd03e190d2784061d3e89721c7c63e12aa95aec4393d");
         }
         if (simpleName.equals("CrazyAe2TrackingStockDelegateAccessor")) {
             return (Boolean.getBoolean("aco.measure.infinityStockOwner") || Boolean.getBoolean("aco.measure.infinityBusDelta"))

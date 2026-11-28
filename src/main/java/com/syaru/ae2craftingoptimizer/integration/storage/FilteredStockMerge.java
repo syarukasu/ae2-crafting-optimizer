@@ -22,7 +22,8 @@ public final class FilteredStockMerge {
 
         private static boolean confirm() {
             try {
-                return only("appeng.me.storage.MEInventoryHandler", Set.of("FilteredStorageGroupMergeMixin", "StorageBusPublicationMixin"))
+                return only("appeng.me.storage.MEInventoryHandler",
+                        Set.of("FilteredStorageGroupMergeMixin", "StorageBusPublicationMixin", "InfinityBusDeltaMixin"))
                         && only("appeng.parts.storagebus.StorageBusPart$StorageBusInventory", Set.of())
                         && only("appeng.api.stacks.KeyCounter", Set.of("KeyCounterExecutionIndexMixin",
                                 "KeyCounterCalculationIndexMixin", "ProcessingInputLookupMixin", "NativeKeyCounterStockMixin",

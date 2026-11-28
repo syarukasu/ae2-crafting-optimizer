@@ -158,6 +158,13 @@ public final class InfinityStorageReadSet {
                 && knownReadOwners(appeng.me.storage.DelegatingMEInventory.class, Set.of("DelegatingMEInventoryAccessor"));
     }
 
+    static boolean hasOwnedWrapperReads(Class<?> wrapper) {
+        return WrapperReads.PINNED && FILTERED_READ_OWNERS.get(wrapper)
+                && knownReadOwners(appeng.api.stacks.KeyCounter.class, Set.of("KeyCounterExecutionIndexMixin",
+                        "KeyCounterCalculationIndexMixin", "ProcessingInputLookupMixin", "NativeKeyCounterStockMixin",
+                        "KeyCounterEntryIterationMixin", "KeyCounterBigIntegerSidecarLifecycleMixin"));
+    }
+
     private record RegistryFields(Field instance, Field cells, Class<?> dataType, Field amounts) {
         private InfinityStockOwnerMap<?, ?> existingOwner(ExtendedAePlusBigIntegerCellInventoryAccess cell) {
             try {
