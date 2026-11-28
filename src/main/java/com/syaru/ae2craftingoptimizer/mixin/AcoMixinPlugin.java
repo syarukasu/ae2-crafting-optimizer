@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.integration.Ae2UelmCompatibility;
+import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -123,11 +124,14 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("CraftingCpuInputReadinessMixin")
                 || simpleName.equals("CraftingReadinessInventoryMixin")
                 || simpleName.equals("AdvancedAeInputReadinessMixin")) {
-            return Boolean.getBoolean("aco.measure.advancedCraftingReadiness") && isPinnedAe2() && isPinnedForge()
-                    && !isUelmLoadedDuringBootstrap()
+            boolean material = simpleName.equals("CraftingCpuInputReadinessMixin")
+                    && Boolean.getBoolean("aco.measure.nativeCpuMaterialFlow");
+            boolean readiness = Boolean.getBoolean("aco.measure.advancedCraftingReadiness")
                     && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
                     && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
-                            "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19")
+                            "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19");
+            boolean verified = (material || readiness) && isPinnedAe2() && isPinnedForge()
+                    && !isUelmLoadedDuringBootstrap()
                     && matchesClass("ae2", "appeng/crafting/execution/CraftingCpuHelper.class",
                             "8ccaa48e2303abbe23ee25067ba9d44f7044e21af81775e8b21d30922a3eda73")
                     && matchesClass("ae2", "appeng/crafting/inv/ListCraftingInventory.class",
@@ -142,6 +146,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794")
                     && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern$Input.class",
                             "f56ae4827a6aadc7edc4241ce4ea8f1a18b96f61199465f992fdc9d52a461b11");
+            if (material && verified) {
+                // The pinned CrazyAE tracker observes tryExtractInitialItems, outside this slice.
+                CraftingMaterialFlowOwnership.registerCrazyTracker(matchesClass("crazyae2addons",
+                        CraftingMaterialFlowOwnership.CRAZY_TRACKER.replace('.', '/') + ".class",
+                        "edabb8576d27c72857cec025aa50a703a3f03c38c1fa37877bf48e2674883d0e"));
+            }
+            return verified;
         }
         if (simpleName.equals("ThunderboltSharedInputScanMixin")) {
             return isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()

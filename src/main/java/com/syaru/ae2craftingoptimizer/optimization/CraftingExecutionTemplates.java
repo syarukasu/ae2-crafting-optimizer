@@ -2,10 +2,14 @@ package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.execution.InputTemplate;
 import appeng.crafting.inv.ICraftingInventory;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.google.common.collect.AbstractIterator;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
@@ -15,7 +19,7 @@ import java.util.Iterator;
 import java.util.List;
 import net.minecraft.world.level.Level;
 
-/** One extraction's key snapshot, not a candidate, validation or stock cache. */
+/** Candidate selection and material extraction for the ordinary crafting CPU. */
 public final class CraftingExecutionTemplates {
     private CraftingExecutionTemplates() {}
 
@@ -29,6 +33,14 @@ public final class CraftingExecutionTemplates {
         UnorderedCraftingCandidates.ExactMatch aco$findExactProcessingInput(AEKey key);
     }
 
+    private static UnorderedCraftingCandidates.ExactMatch exactInput(NativeFuzzyEntries entries,
+            IPatternDetails.IInput input, AEKey key) {
+        if (entries instanceof ExactProcessingInputs lookup && input.getClass() == NativeProcessingInput.TYPE) {
+            return lookup.aco$findExactProcessingInput(key);
+        }
+        return null;
+    }
+
     public static Iterable<InputTemplate> get(ICraftingInventory inventory, IPatternDetails.IInput input, Level level) {
         return get(inventory, input, level, null);
     }
@@ -36,16 +48,18 @@ public final class CraftingExecutionTemplates {
     public static Iterable<InputTemplate> get(ICraftingInventory inventory, IPatternDetails.IInput input, Level level,
             CraftingInputObservations.Extraction extraction) {
         var possible = extraction == null ? input.getPossibleInputs() : extraction.possibleInputs(input);
-        var nativeEntries = nativeEntries(inventory);
+        return candidates(inventory, input, level, extraction, possible, nativeEntries(inventory));
+    }
+
+    private static Iterable<InputTemplate> candidates(ICraftingInventory inventory, IPatternDetails.IInput input,
+            Level level, CraftingInputObservations.Extraction extraction, GenericStack[] possible,
+            NativeFuzzyEntries nativeEntries) {
         if (possible.length == 1) {
             var definition = possible[0];
-            if (extraction == null && input.getClass() == NativeProcessingInput.TYPE
-                    && nativeEntries instanceof ExactProcessingInputs lookup) {
-                var exact = lookup.aco$findExactProcessingInput(definition.what());
-                if (exact != null) {
-                    return exact.key() == null ? List.of()
-                            : new SingleCandidate(input, level, exact.key(), definition.amount(), null);
-                }
+            var exact = extraction == null ? exactInput(nativeEntries, input, definition.what()) : null;
+            if (exact != null) {
+                return exact.key() == null ? List.of()
+                        : new SingleCandidate(input, level, exact.key(), definition.amount(), null);
             }
             var entries = nativeEntries == null ? null : nativeEntries.aco$findFuzzyEntries(definition.what());
             var candidates = find(inventory, entries, definition.what());
@@ -54,16 +68,7 @@ public final class CraftingExecutionTemplates {
             if (!candidates.hasNext()) {
                 return new SingleCandidate(input, level, firstKey, definition.amount(), extraction);
             }
-            var keys = snapshotMultiple(firstKey, candidates, nativeEntries, definition.what(), entries);
-            if (extraction == null && keys instanceof UnorderedCraftingCandidates indexed
-                    && input.getClass() == NativeProcessingInput.TYPE) {
-                var exact = indexed.exactMatch(definition.what());
-                if (exact != null) {
-                    return exact.key() == null ? List.of()
-                            : new SingleCandidate(input, level, exact.key(), definition.amount(), null);
-                }
-            }
-            return new Candidates(input, level, keys, definition.amount(), extraction);
+            return multipleCandidates(input, level, extraction, definition, nativeEntries, entries, candidates, firstKey);
         }
         List<Group> groups = null;
         for (var definition : possible) {
@@ -74,6 +79,103 @@ public final class CraftingExecutionTemplates {
             groups.add(new Group(keys, definition.amount()));
         }
         return groups == null ? List.of() : new GroupedCandidates(input, level, groups, extraction);
+    }
+
+    private static Iterable<InputTemplate> multipleCandidates(IPatternDetails.IInput input, Level level,
+            CraftingInputObservations.Extraction extraction, GenericStack definition, NativeFuzzyEntries nativeEntries,
+            Collection<Object2LongMap.Entry<AEKey>> entries, Iterator<?> candidates, AEKey firstKey) {
+        var keys = snapshotMultiple(firstKey, candidates, nativeEntries, definition.what(), entries);
+        if (extraction == null && keys instanceof UnorderedCraftingCandidates indexed
+                && input.getClass() == NativeProcessingInput.TYPE) {
+            var exact = indexed.exactMatch(definition.what());
+            if (exact != null) {
+                return exact.key() == null ? List.of()
+                        : new SingleCandidate(input, level, exact.key(), definition.amount(), null);
+            }
+        }
+        return new Candidates(input, level, keys, definition.amount(), extraction);
+    }
+
+    public static boolean supportsMaterialFlow(ICraftingInventory inventory) {
+        return inventory instanceof NativeCraftingExtractionAccess && nativeEntries(inventory) != null;
+    }
+
+    /** Runs the ordinary CPU material phase with the native candidate and callback order. */
+    public static KeyCounter[] extractNativePattern(IPatternDetails pattern, ICraftingInventory inventory,
+            Level level, KeyCounter expected, KeyCounter containers) {
+        var inputs = pattern.getInputs();
+        var payload = new KeyCounter[inputs.length];
+        var inventoryEntries = nativeEntries(inventory);
+        var extraction = inventory instanceof NativeCraftingExtractionAccess access ? access : null;
+        for (int slot = 0; slot < inputs.length; slot++) {
+            var extracted = new KeyCounter();
+            payload[slot] = extracted;
+            long remaining = inputs[slot].getMultiplier();
+            var input = inputs[slot];
+            var possible = input.getPossibleInputs();
+            Iterable<InputTemplate> choices;
+            var definition = possible.length == 1 ? possible[0] : null;
+            var exact = possible.length == 1 ? exactInput(inventoryEntries, input, definition.what()) : null;
+            if (exact != null) {
+                // Preserve 90fe99a's live representative and validation at this slot.
+                if (exact.key() != null && input.isValid(exact.key(), level)) {
+                    remaining -= extractCandidate(inventory, extraction, inputs, slot, extracted, containers,
+                            exact.key(), definition.amount(), remaining);
+                }
+                choices = null;
+            } else if (possible.length == 1) {
+                var entries = inventoryEntries.aco$findFuzzyEntries(definition.what());
+                if (entries == null) {
+                    choices = candidates(inventory, input, level, null, possible, null);
+                } else {
+                    var cursor = entries.iterator();
+                    if (!cursor.hasNext()) {
+                        choices = null;
+                    } else {
+                        var first = cursor.next().getKey();
+                        if (cursor.hasNext()) {
+                            choices = multipleCandidates(input, level, null, definition, inventoryEntries, entries, cursor, first);
+                        } else {
+                            if (input.isValid(first, level)) {
+                                remaining -= extractCandidate(inventory, extraction, inputs, slot, extracted, containers,
+                                        first, definition.amount(), remaining);
+                            }
+                            choices = null;
+                        }
+                    }
+                }
+            } else {
+                choices = candidates(inventory, input, level, null, possible, inventoryEntries);
+            }
+            if (choices != null) {
+                for (var template : choices) {
+                    remaining -= extractCandidate(inventory, extraction, inputs, slot, extracted, containers,
+                            template.key(), template.amount(), remaining);
+                    if (remaining == 0) break;
+                }
+            }
+            if (remaining > 0) {
+                CraftingCpuHelper.reinjectPatternInputs(inventory, payload);
+                return null;
+            }
+        }
+        for (var output : pattern.getOutputs()) expected.add(output.what(), output.amount());
+        return payload;
+    }
+
+    private static long extractCandidate(ICraftingInventory inventory, NativeCraftingExtractionAccess extraction,
+            IPatternDetails.IInput[] inputs, int slot, KeyCounter extracted, KeyCounter containers,
+            AEKey key, long unit, long remaining) {
+        long count = extraction == null ? NativeCraftingExtractionAccess.NOT_HANDLED
+                : extraction.aco$extractWholeTemplates(key, unit, remaining);
+        if (count == NativeCraftingExtractionAccess.NOT_HANDLED) {
+            count = CraftingCpuHelper.extractTemplates(inventory, new InputTemplate(key, unit), remaining);
+        }
+        extracted.add(key, count * unit);
+        // An extraction listener can replace the input slot. Read it where AE2 reads it.
+        var remainder = inputs[slot].getRemainingKey(key);
+        if (remainder != null) containers.add(remainder, count);
+        return count;
     }
 
     private static final class NativeProcessingInput {

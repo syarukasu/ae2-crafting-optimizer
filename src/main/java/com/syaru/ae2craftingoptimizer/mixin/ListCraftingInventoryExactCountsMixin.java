@@ -1,10 +1,13 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.Actionable;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
+import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobLedger;
 import java.math.BigInteger;
 import java.util.LinkedHashMap;
@@ -26,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(value = ListCraftingInventory.class, remap = false)
 public abstract class ListCraftingInventoryExactCountsMixin
-        implements ExactCraftingInventoryAccess {
+        implements ExactCraftingInventoryAccess, NativeCraftingExtractionAccess {
     @Shadow
     @Final
     public KeyCounter list;
@@ -42,6 +45,29 @@ public abstract class ListCraftingInventoryExactCountsMixin
     @Override
     public boolean aco$hasExactCounts() {
         return aco$exactCounts != null;
+    }
+
+    @Override
+    public long aco$extractWholeTemplates(AEKey key, long unit, long maximumTemplates) {
+        if (aco$exactCounts != null || (!(key instanceof AEItemKey) && !(key instanceof AEFluidKey))
+                || unit <= 0 || maximumTemplates <= 0 || maximumTemplates > Long.MAX_VALUE / unit) {
+            return NOT_HANDLED;
+        }
+        long stored = list.get(key);
+        if (stored < 0) return NOT_HANDLED;
+        long fullTemplates = Math.min(maximumTemplates, stored / unit);
+        if (fullTemplates == 0) return 0;
+
+        // With exact counts off, the extract injection passes through and the
+        // native simulation reads the same counter without a listener call.
+        long extracted = fullTemplates * unit;
+        if (extracted < stored) {
+            list.remove(key, extracted);
+        } else {
+            list.remove(key);
+        }
+        listener.onChange(key);
+        return fullTemplates;
     }
 
     @Override
