@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 import com.syaru.ae2craftingoptimizer.integration.CompoundTagCopyPatch;
 import com.syaru.ae2craftingoptimizer.integration.Ae2UelmCompatibility;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
+import com.syaru.ae2craftingoptimizer.integration.CraftingResultCpuOrderRewrite;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -47,6 +48,16 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         // Issue #129: 責務台帳にないMixinは通常AE2へ刺さる根拠がないため適用しない。
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
+        }
+        if (simpleName.equals("CrazyCraftingResultCpuOrderMixin")) {
+            return Boolean.getBoolean("aco.measure.craftingResultCpuOrder") && isPinnedForge() && isPinnedAe2()
+                    && !isUelmLoadedDuringBootstrap() && hasPinnedModVersion("crazyae2addons", "3.1.0")
+                    && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
+                    && matchesClass("crazyae2addons",
+                            "net/oktawia/crazyae2addons/mixins/compat/MixinAdvancedAECraftingServiceCompat.class",
+                            "b5a253429c87b5533c189ff05ed030ae50b4948590811ab7baf19542d0cdf3f4")
+                    && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/cluster/AdvCraftingCPUCluster.class",
+                            "a7a0d700ac11fc08a576a0c8e5ad0caa7a7d2f786c4f47e091258c1e3fd07787");
         }
         if (simpleName.startsWith("LevelEmitterTrace")) {
             return Boolean.getBoolean("aco.measure.levelEmitterTrace")
@@ -399,8 +410,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             ClassNode targetClass,
             String mixinClassName,
             IMixinInfo mixinInfo) {
-        if (simpleMixinName(mixinClassName).equals("CompoundTagCopyMixin")) {
-            CompoundTagCopyPatch.install(targetClass);
+        String name = simpleMixinName(mixinClassName);
+        if (name.equals("CompoundTagCopyMixin") && !CompoundTagCopyPatch.install(targetClass)) {
+            LogManager.getLogger("ACO").warn("NBT copying uses the installed implementation");
+        }
+        if (name.equals("CrazyCraftingResultCpuOrderMixin")
+                && !CraftingResultCpuOrderRewrite.apply(targetClass)) {
+            LogManager.getLogger("ACO").warn("Crafting result CPU ordering uses the installed implementation");
         }
     }
 }

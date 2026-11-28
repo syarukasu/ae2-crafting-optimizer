@@ -13,6 +13,7 @@
     "KeyCounterEntryIterationMixin",
     "UnorderedCraftingCandidatesMixin",
     "CraftingCpuHelperEntryIterationMixin",
+    "CrazyCraftingResultCpuOrderMixin",
     "ThunderboltSharedInputScanMixin",
     "PassiveSkillTreeSocketClassificationMixin",
     "PassiveSkillTreeSocketTagSnapshotMixin",
