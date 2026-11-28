@@ -6,6 +6,7 @@ import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.integration.CraftingResultCpuOrderRewrite;
 import com.syaru.ae2craftingoptimizer.integration.FactorySessionProviderScanRewrite;
 import com.syaru.ae2craftingoptimizer.integration.MekanismFaceSlotsRewrite;
+import com.syaru.ae2craftingoptimizer.integration.MekanismNativeSlotDispatchRewrite;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -129,6 +130,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("mekanism", "mekanism/common/capabilities/holder/ConfigHolder.class",
                             "c99e5544b2b86342e9f35322006f0f422b5fd170b7baea636840226c03ce4942");
         }
+        if (simpleName.startsWith("MekanismNativeSlot")) return useMekanismNativeSlotDispatch();
         if (simpleName.equals("SparseProviderInputCopyMixin") || simpleName.equals("SparseProviderRecordCopyMixin")) {
             return Boolean.getBoolean("aco.measure.sparseProviderInputCopy") && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap()
@@ -495,8 +497,31 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (name.equals("FactorySessionProviderScanMixin") && !FactorySessionProviderScanRewrite.apply(targetClass)) {
             LogManager.getLogger("ACO").warn("Factory-session provider scan uses the installed implementation");
         }
-        if (name.equals("MekanismFaceSlotsMixin") && !MekanismFaceSlotsRewrite.apply(targetClass)) {
+        if (name.equals("MekanismFaceSlotsMixin") && !MekanismFaceSlotsRewrite.apply(targetClass,
+                getClass().getPackageName() + ".MekanismNativeSlotFaceMixin")) {
             LogManager.getLogger("ACO").warn("Mekanism face slots use the installed implementation");
         }
+        if (name.equals("MekanismNativeSlotReceiverMixin") && !MekanismNativeSlotDispatchRewrite.apply(targetClass)) {
+            LogManager.getLogger("ACO").warn("Mekanism item dispatch uses the installed slot lookup");
+        }
+    }
+
+    private static boolean useMekanismNativeSlotDispatch() {
+        return Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch") && isPinnedForge()
+                && hasPinnedModVersion("mekanism", "10.4.16") && MekanismNativeClasses.MATCH;
+    }
+
+    private static final class MekanismNativeClasses {
+        private static final boolean MATCH =
+                matchesClass("mekanism", "mekanism/api/inventory/IMekanismInventory.class", "2976b380f271ef9218580972a43c7debafeddd4e17ccb5a7b9646a822981059f")
+                && matchesClass("mekanism", "mekanism/common/capabilities/holder/ConfigHolder.class", "c99e5544b2b86342e9f35322006f0f422b5fd170b7baea636840226c03ce4942")
+                && matchesClass("mekanism", "mekanism/common/capabilities/holder/slot/ConfigInventorySlotHolder.class", "10a1e372c995041a421fbc159374e5594261b0789ee77e5b99e5854773a45096")
+                && matchesClass("mekanism", "mekanism/common/capabilities/proxy/ProxyHandler.class", "f3db33666d68993bd8cde9d8229488915ddcc3c9419fed1db267987fd0150119")
+                && matchesClass("mekanism", "mekanism/common/capabilities/proxy/ProxyItemHandler.class", "df7296dca2e62cc265abf0d42723f8c89e7cdb1b08ac15aef3df87f425d3e097")
+                && matchesClass("mekanism", "mekanism/common/capabilities/resolver/manager/CapabilityHandlerManager.class", "ba1154d24185c9824ff56137ce03550e2fd35ffebe98248797d26ff9f948fcb8")
+                && matchesClass("mekanism", "mekanism/common/capabilities/resolver/manager/ItemHandlerManager.class", "a6bf38b8f4566cc5543c8e10bccfde65437ed1c0a03226da72d194fe8aa07987")
+                && matchesClass("mekanism", "mekanism/common/tile/base/TileEntityMekanism.class", "7d8e523033781f7a9602fe14bd5a135ee88e96e84ca40eb724aca834681690ac")
+                && matchesClass("mekanism", "mekanism/common/tile/component/config/slot/BaseSlotInfo.class", "19416fbdd9f574e53b9b1607e31a9ee8ac974df2fed5309759240be54daca680")
+                && matchesClass("mekanism", "mekanism/common/tile/component/config/slot/InventorySlotInfo.class", "fcbd0d3666ef4751261f1a1b19912eb8269efb840cf804ae1111613bc422bf50");
     }
 }

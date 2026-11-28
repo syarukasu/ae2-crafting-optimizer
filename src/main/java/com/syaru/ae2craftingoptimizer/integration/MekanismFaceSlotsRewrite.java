@@ -30,18 +30,29 @@ public final class MekanismFaceSlotsRewrite implements Opcodes {
     private static final String FIELD = "cachedSlotInfo";
     private static final String OBJECT = "Ljava/lang/Object;";
     private static final String MERGED = "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;";
+    private static final String OWN_FACE = "com/syaru/ae2craftingoptimizer/mekanism/MekanismNativeSlotAccess$Face";
 
     private MekanismFaceSlotsRewrite() {}
 
     public static boolean apply(ClassNode owner) {
+        return apply(owner, null);
+    }
+
+    public static boolean apply(ClassNode owner, String nativeSlotFaceMixin) {
         // Mixin has merged fields, handlers, accessors, interfaces and overwrites before postApply.
         // A private field can only be retyped when the installed class still owns this surface.
-        if (!owner.name.equals(HOLDER) || owner.fields.size() != 7 || owner.methods.size() != 8
-                || owner.interfaces.size() != 1
-                || !owner.interfaces.get(0).equals("mekanism/common/capabilities/holder/IHolder")) return false;
+        boolean ownFace = owner.interfaces.contains(OWN_FACE);
+        int extras = ownFace ? 1 : 0;
+        if (!owner.name.equals(HOLDER) || owner.fields.size() != 7 || owner.methods.size() != 8 + extras
+                || owner.interfaces.size() != 1 + extras
+                || !owner.interfaces.contains("mekanism/common/capabilities/holder/IHolder")) return false;
         for (var method : owner.methods) {
-            if (method.visibleAnnotations != null
-                    && method.visibleAnnotations.stream().anyMatch(annotation -> annotation.desc.equals(MERGED))) return false;
+            if (method.visibleAnnotations == null) continue;
+            for (var annotation : method.visibleAnnotations) {
+                if (!annotation.desc.equals(MERGED)) continue;
+                if (!ownFace || !method.name.equals("aco$selectInputSlot") || annotation.values == null
+                        || nativeSlotFaceMixin == null || !annotation.values.contains(nativeSlotFaceMixin)) return false;
+            }
         }
         var field = owner.fields.stream().filter(f -> f.name.equals(FIELD) && f.desc.equals(MAP_DESC)
                 && (f.access & (ACC_PRIVATE | ACC_FINAL | ACC_STATIC)) == (ACC_PRIVATE | ACC_FINAL)).findFirst().orElse(null);
