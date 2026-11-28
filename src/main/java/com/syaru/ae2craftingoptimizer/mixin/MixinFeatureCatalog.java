@@ -122,6 +122,7 @@ public final class MixinFeatureCatalog {
             entry("ExtendedAePlusBigIntegerCellConsistencyMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ExtendedAePlusBigIntegerCellListingMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("L2StorageEnchantmentIdMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
+            entry("FilteredStorageGroupMergeMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ExtendedAePlusInfinityStockOwnerMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("CrazyAe2TrackingStockDelegateAccessor", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("NativeKeyCounterStockMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),

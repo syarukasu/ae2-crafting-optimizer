@@ -2,12 +2,18 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 @Mixin(targets = "appeng.api.stacks.VariantCounter", remap = false)
-public abstract class NativeVariantCounterStockMixin implements NativeStockCounterAccess.Variant {
+public abstract class NativeVariantCounterStockMixin implements NativeStockCounterAccess.Variant, FilteredStockMerge.Group {
+    @Shadow public abstract boolean isDropZeros();
+    @Override public FilteredStockMerge.Records aco$plainListingRecords() {
+        return !isDropZeros() && UnorderedCraftingCandidates.unorderedRecords(this) instanceof FilteredStockMerge.Records records
+                ? records : null;
+    }
     @Shadow public abstract long get(AEKey key);
     @Shadow public abstract void add(AEKey key, long amount);
     @Shadow public abstract void set(AEKey key, long amount);

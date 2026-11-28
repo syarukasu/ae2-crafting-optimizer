@@ -187,6 +187,28 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("CompoundTagCopyMixin")) {
             return Boolean.getBoolean("aco.measure.directCraftingTagCopy") && isPinnedAe2() && isPinnedForge();
         }
+        if (simpleName.equals("FilteredStorageGroupMergeMixin")) {
+            return Boolean.getBoolean("aco.measure.filteredStockGroups") && isPinnedAe2() && isPinnedForge()
+                    && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("ae2", "appeng/me/storage/MEInventoryHandler.class",
+                            "f648e395b82cf9a44b8bd8ce7400944d511086285133e2d1a0be11113bfbf768")
+                    && matchesClass("ae2", "appeng/parts/storagebus/StorageBusPart$StorageBusInventory.class",
+                            "134e3ad912558334395c7620a1c5c19cf59f6e11a2f6aaeabe433bb606b7da28")
+                    && matchesClass("ae2", "appeng/api/stacks/KeyCounter.class",
+                            "258f11fbc64f46612ccaf811ebf207c882cb6d1d8f2d0afc4a58887289c62d66")
+                    && matchesClass("ae2", "appeng/api/stacks/VariantCounter.class",
+                            "b4284a2f46dd3f88ca2ed97ef6da1ccd14562c014aea3188733ddfa80ad99dbe")
+                    && matchesClass("ae2", "appeng/api/stacks/VariantCounter$UnorderedVariantMap.class",
+                            "ba9f9da3e2a8f66295f67cc525544a98145526d2937a97d7aaeadbb712d3866e")
+                    && matchesClass("ae2", "appeng/api/stacks/AEKey2LongMap$OpenHashMap.class",
+                            "84f4990858340b8bb4e93ad656e075cbf09e23b7a853c7effd07187078c0644a")
+                    && matchesClass("ae2", "appeng/util/prioritylist/DefaultPriorityList.class",
+                            "63673f6ec18f5ce2601d2311fe34f6d1787d1b20e33d8075a76ba525d072fb0c")
+                    && matchesClass("ae2", "appeng/util/prioritylist/IPartitionList.class",
+                            "81d55cb11bd4511a8c00cd03e190d2784061d3e89721c7c63e12aa95aec4393d")
+                    && matchesRuntimeClass("it/unimi/dsi/fastutil/objects/Reference2ObjectOpenHashMap.class",
+                            "e78caa1a40b973fadeced8b78703135d49f993567ef48dcc5e093711003c3fa9");
+        }
         if (simpleName.equals("L2StorageEnchantmentIdMixin")) {
             return Boolean.getBoolean("aco.measure.infinityKeyIngress") && isPinnedAe2() && isPinnedForge()
                     && hasPinnedModVersion("l2complements", "2.6.1")

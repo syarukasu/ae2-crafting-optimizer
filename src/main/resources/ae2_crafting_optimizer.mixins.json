@@ -115,6 +115,7 @@
     "ExtendedAePlusBigIntegerCellConsistencyMixin",
     "ExtendedAePlusBigIntegerCellListingMixin",
     "L2StorageEnchantmentIdMixin",
+    "FilteredStorageGroupMergeMixin",
     "ExtendedAePlusInfinityStockOwnerMixin",
     "CrazyAe2TrackingStockDelegateAccessor",
     "NativeKeyCounterStockMixin",

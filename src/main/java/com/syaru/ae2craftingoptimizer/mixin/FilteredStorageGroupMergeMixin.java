@@ -1,0 +1,42 @@
+package com.syaru.ae2craftingoptimizer.mixin;
+
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
+import appeng.me.storage.MEInventoryHandler;
+import appeng.util.prioritylist.DefaultPriorityList;
+import appeng.util.prioritylist.IPartitionList;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import java.util.Collections;
+import java.util.Iterator;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+@Mixin(value = MEInventoryHandler.class, remap = false)
+public abstract class FilteredStorageGroupMergeMixin {
+    @Shadow private boolean allowExtraction;
+    @Shadow private IPartitionList partitionList;
+    @Shadow protected abstract boolean canExtract(AEKey key);
+    @Unique private FilteredStockMerge aco$filteredGroups;
+
+    @Redirect(method = "getAvailableStacks", at = @At(value = "INVOKE",
+            target = "Lappeng/api/stacks/KeyCounter;iterator()Ljava/util/Iterator;"), require = 1, allow = 1)
+    private Iterator<Object2LongMap.Entry<AEKey>> aco$mergeListedGroups(KeyCounter listed, KeyCounter destination) {
+        if (allowExtraction && partitionList == DefaultPriorityList.INSTANCE
+                && getClass().getName().equals("appeng.parts.storagebus.StorageBusPart$StorageBusInventory")
+                && ACOConfig.enableExactBigIntegerInventorySnapshots() && ACOConfig.enableCountedProcessingTransfers()
+                && NativeStockCounterAccess.hasPinnedOpenHashTable() && FilteredStockMerge.nativeOwners()) {
+            if (aco$filteredGroups == null) aco$filteredGroups = new FilteredStockMerge();
+            if (aco$filteredGroups.merge(listed, destination,
+                    () -> allowExtraction && partitionList == DefaultPriorityList.INSTANCE, this::canExtract)) {
+                return Collections.emptyIterator();
+            }
+        }
+        return listed.iterator();
+    }
+}

@@ -7,6 +7,7 @@ import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageEnchantmentIds;
+import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
@@ -16,8 +17,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 @Mixin(value = KeyCounter.class, remap = false)
-public abstract class NativeKeyCounterStockMixin implements NativeStockCounterAccess {
+public abstract class NativeKeyCounterStockMixin implements NativeStockCounterAccess, FilteredStockMerge.Counter {
     @Shadow @Final private Reference2ObjectMap<Object, ? extends Iterable<Object2LongMap.Entry<AEKey>>> lists;
+
+    @Override public Reference2ObjectMap<Object, ? extends Iterable<Object2LongMap.Entry<AEKey>>> aco$storageGroups() {
+        return lists;
+    }
 
     @Override public Iterator<Object2LongMap.Entry<AEKey>> aco$iterateStoredEntries() {
         if (!ACOConfig.enableKeyCounterEntryIteration()) return null;

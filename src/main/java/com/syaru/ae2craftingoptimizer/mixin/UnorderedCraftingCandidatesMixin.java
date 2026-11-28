@@ -4,6 +4,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -14,8 +15,38 @@ import org.spongepowered.asm.mixin.Unique;
 /** The AE2-owned subclass of the pinned fastutil map. */
 @Mixin(targets = "appeng.api.stacks.AEKey2LongMap$OpenHashMap", remap = false)
 public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHashMap<AEKey>
-        implements UnorderedCraftingCandidates.Access, NativeStockCounterAccess.Records {
+        implements UnorderedCraftingCandidates.Access, NativeStockCounterAccess.Records, FilteredStockMerge.Records {
     @Unique private UnorderedCraftingCandidates aco$craftingCandidates;
+
+    @Override public int aco$addSoleListedKey(Object primary, FilteredStockMerge.Records destination, int hint) {
+        if (size != 1 || containsNullKey) return -1;
+        Object[] table = key;
+        int slot = hint;
+        if (slot >= n || table[slot] == null) {
+            slot = n;
+            while (--slot >= 0 && table[slot] == null) {}
+            if (slot < 0) return -1;
+        }
+        var incoming = (AEKey) table[slot];
+        // Existing native primary groups suppress the fuzzy/durability query for these two exact classes.
+        if ((incoming.getClass() != AEItemKey.class && incoming.getClass() != AEFluidKey.class)
+                || incoming.getPrimaryKey() != primary) return -1;
+        return destination.aco$addIntoExistingPrimary(incoming, value[slot]) ? slot : -1;
+    }
+
+    @Override public boolean aco$addIntoExistingPrimary(AEKey incoming, long amount) {
+        Object[] table = key;
+        int slot = HashCommon.mix(incoming.hashCode()) & mask;
+        if (table[slot] == incoming) {
+            value[slot] += amount; // The storage bus uses ordinary long addition, including wraparound.
+            return true;
+        }
+        if (size != 0 || defRetValue != 0 || maxFill == 0) return false;
+        table[slot] = incoming;
+        value[slot] = amount;
+        size = 1;
+        return true;
+    }
 
     @Override
     public List<AEKey> aco$unorderedCraftingKeys() {
