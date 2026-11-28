@@ -133,15 +133,17 @@ public final class PatternIntentCapture {
         List<StackIntent> concreteInputs = descriptions == null
                 ? PatternIntentExtractor.concreteInputs(inputHolder) : descriptions.describeConcreteInputs(inputHolder);
         long patternExecutions = PatternPushContext.patternExecutions();
+        var routes = descriptions == null ? null : descriptions.routes(dimension, providerPos);
 
         // Match EnumSet's declaration order even if callbacks supply unordered or duplicate targets.
         while (targets != 0) {
             Direction providerSide = DIRECTIONS[Integer.numberOfTrailingZeros(targets)];
             targets &= targets - 1;
-            BlockPos targetPos = providerPos.relative(providerSide);
-            Direction targetSide = providerSide.getOpposite();
+            var binding = routes == null ? null : routes.face(providerSide);
+            var location = binding != null ? binding.location
+                    : new IntentLocation(dimension, providerPos.relative(providerSide), providerSide.getOpposite());
             RecipeIntentRegistry.recordCaptured(
-                    new IntentLocation(dimension, targetPos, targetSide),
+                    binding, location,
                     providerPos,
                     providerSide,
                     description.definitionId(),
