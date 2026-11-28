@@ -68,12 +68,14 @@ public abstract class MekanismNativeSlotProxyMixin
 
     @Override public boolean aco$directInput(AEItemKey key, long amount) {
         if (amount > Integer.MAX_VALUE || key.hasTag() || !key.equals(key.dropSecondary())
-                || aco$slotHolder == null || ((Object) this).getClass() != ProxyItemHandler.class
+                || !(aco$slotHolder instanceof ConfigInventorySlotHolder holder)
+                || ((Object) this).getClass() != ProxyItemHandler.class
                 || !(aco$slotInventory instanceof TileEntityMekanism tile)
                 || !(tile.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
                 || tile.isRemoved() || level.dimension().location().getNamespace().equals("ae2machines")
                 || !MekanismIngressProfile.verified(tile.getClass())
                 || !MekanismIngressProfile.verified(key.getItem().getClass())
+                || !MekanismIngressProfile.hasProof()
                 || !MekanismIngressProfile.verified(getClass()) || !aco$matchesSlotOwner(tile)
                 || !MekanismNativeSlotAccess.usesNativeInsert(tile.getClass())) return false;
         boolean factory = switch (tile.getClass().getName()) {
@@ -83,7 +85,7 @@ public abstract class MekanismNativeSlotProxyMixin
             default -> false;
         };
         if (!factory) return false;
-        var slots = ((ConfigInventorySlotHolder) aco$slotHolder).getInventorySlots(aco$slotFace);
+        var slots = holder.getInventorySlots(aco$slotFace);
         if (slots.isEmpty()) return false;
         boolean occupiedSlots = MekanismIngressProfile.enabled("occupied");
         for (var slot : slots) {

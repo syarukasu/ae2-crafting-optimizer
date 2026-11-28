@@ -631,6 +631,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
 
     private static boolean useMekanismDirectIngress() {
         return Boolean.getBoolean("aco.measure.mekanismDirectIngress") && isPinnedForge()
+                && !Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch")
+                && !Boolean.getBoolean("aco.measure.mekanismPatternReceipt")
+                && !Boolean.getBoolean("aco.measure.ownedCraftingFlow")
                 && hasPinnedModVersion("mekanism", "10.4.16") && MekanismNativeClasses.MATCH;
     }
 

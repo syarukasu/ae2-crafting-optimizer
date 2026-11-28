@@ -24,6 +24,8 @@ public final class MekanismIngressProfile {
         "mekanism.common.capabilities.resolver.manager.ItemHandlerManager",
         "mekanism.api.inventory.IMekanismInventory",
         "mekanism.common.tile.base.TileEntityMekanism",
+        "mekanism.common.tile.component.config.slot.BaseSlotInfo",
+        "mekanism.common.tile.component.config.slot.InventorySlotInfo",
         "mekanism.common.inventory.slot.BasicInventorySlot",
         "net.minecraft.world.item.ItemStack",
         "net.minecraftforge.items.ItemHandlerHelper"
