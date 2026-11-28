@@ -253,6 +253,7 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     @Override protected void rehash(int capacity) {
         // A capacity-only change also replaces the native iterator's slot order.
         sourceRows = null;
+        reset();
         super.rehash(capacity);
     }
 

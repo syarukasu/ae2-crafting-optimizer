@@ -55,6 +55,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || Boolean.getBoolean("aco.measure.infinityBusDelta"))
                 && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                 && hasPinnedModVersion("appmek", "1.4.3")
+                && hasPinnedModVersion("mekanism", "10.4.16")
+                && matchesClass("mekanism", "mekanism/api/chemical/Chemical.class",
+                        "f6e51871404756f124d887a3b418206cf5fb8ef224999781f3d18300a6c4cb06")
+                && matchesClass("mekanism", "mekanism/api/chemical/ChemicalStack.class",
+                        "7308dfbb9c14f90c0120de6d41f72cff10d0697128e99404a76aa5c34c05c03d")
                 && matchesClass("appmek", "me/ramidzkh/mekae2/ae2/MekanismKey.class",
                         "3889d044b7aad373cb28b1698dabae5e663a9c76daf4dc71f2aef8c15a6a8e24")) {
             VerifiedChemicalKey.enablePinnedVersion();
