@@ -103,7 +103,10 @@ public final class InfinityFilteredStock {
         if (lastGenerations.size() != generations.size()) return false;
         LinkedHashSet<AEKey> changedKeys = null;
         for (int i = 0; i < generations.size(); ++i) {
-            var delta = generations.get(i).exactChangesSince(lastGenerations.get(i));
+            var generation = generations.get(i);
+            var previous = lastGenerations.get(i);
+            if (!generation.retainsLayout(previous)) return false;
+            var delta = generation.exactChangesSince(previous);
             if (delta == null) return false;
             if (!delta.isEmpty()) {
                 if (changedKeys == null) changedKeys = new LinkedHashSet<>();
@@ -111,13 +114,18 @@ public final class InfinityFilteredStock {
             }
         }
         if (changedKeys == null) return current(generations);
+        var amounts = new long[changedKeys.size()];
+        int index = 0;
         for (var key : changedKeys) {
             long amount = amount(owners, key);
             // This generation can change quantities only. Native construction chooses new member/order.
             if (amount <= 0 || listing.get(key) <= 0) return false;
-            listing.set(key, amount);
+            amounts[index++] = amount;
         }
-        return current(generations);
+        if (!current(generations)) return false;
+        index = 0;
+        for (var key : changedKeys) listing.set(key, amounts[index++]);
+        return true;
     }
 
     private static boolean current(List<InfinityStockOwnerMap.Observation> generations) {
@@ -137,14 +145,13 @@ public final class InfinityFilteredStock {
 
     private static long amount(List<InfinityStockOwnerMap<?, ?>> owners, AEKey key) {
         var exact = BigInteger.ZERO;
-        int contributions = 0;
         for (var owner : owners) {
             if (owner.get(key) instanceof BigInteger amount) {
                 exact = exact.add(amount);
-                ++contributions;
             }
         }
-        if (exact.compareTo(MAX) <= 0) return exact.longValue();
-        return contributions == 1 ? Long.MAX_VALUE : -1;
+        // Native Infinity cells clamp monotonically while listing positive amounts into this
+        // private counter. Re-read exact amounts so a decrease below the clamp is still visible.
+        return exact.min(MAX).longValueExact();
     }
 }

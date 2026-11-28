@@ -10,11 +10,13 @@ public final class CompositeStoragePublication<K> {
     private long generation;
     private boolean updating;
     private boolean interrupted;
+    private boolean pendingLayoutChange;
     private long previousGeneration;
     private List<Change<K>> pending;
     private Delta<K> latest;
     private long contentStartedAt;
     private long historyStartsAt;
+    private long layoutChangedAt;
     private int retainedChanges;
     private ArrayDeque<Delta<K>> history;
     private volatile boolean revoked;
@@ -52,6 +54,10 @@ public final class CompositeStoragePublication<K> {
         pending.add(new Change<>(key, before, after));
     }
 
+    void recordLayoutChange() {
+        if (updating && !interrupted) pendingLayoutChange = true;
+    }
+
     public void finishUpdate(boolean success) {
         try {
             if (success && !interrupted) {
@@ -61,9 +67,10 @@ public final class CompositeStoragePublication<K> {
                     // A failed or interrupted update ends every earlier continuity proof.
                     contentStartedAt = observation;
                     clearHistory(observation);
-                } else if (!changes.isEmpty()) {
+                } else if (!changes.isEmpty() || pendingLayoutChange) {
                     contentStartedAt = observation;
                 }
+                if (pendingLayoutChange) layoutChangedAt = observation;
                 // Each successful observation has its own token, even when the contents stayed the same.
                 latest = new Delta<>(this, previousGeneration, observation, changes);
                 if (previousGeneration >= 0 && !changes.isEmpty()) retain(latest);
@@ -72,6 +79,7 @@ public final class CompositeStoragePublication<K> {
             }
         } finally {
             pending = null;
+            pendingLayoutChange = false;
             updating = false;
         }
     }
@@ -122,6 +130,12 @@ public final class CompositeStoragePublication<K> {
 
     public record Delta<K>(CompositeStoragePublication<K> source, long previousGeneration,
             long generation, List<Change<K>> changes) {
+        boolean retainsLayout(Delta<K> previous) {
+            return previous != null && previous.source == source
+                    && (previous == this || (source.latest() == this
+                            && previous.generation < generation && previous.generation >= source.layoutChangedAt));
+        }
+
         public boolean followsUnchanged(Delta<K> previous) {
             return previous != null && previous.source == source
                     && (previous == this || (source.latest() == this

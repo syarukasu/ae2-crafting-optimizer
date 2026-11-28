@@ -1,12 +1,15 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /** The ordered mount contributions observed around one original network read. */
 public final class StorageBusReadSet<K> {
     private final List<CompositeStoragePublication.Delta<K>> mounts = new ArrayList<>();
+    private List<Function<K, BigInteger>> exactAmounts;
 
     public boolean add(CompositeStoragePublication<K> source) {
         var publication = source.latest();
@@ -15,6 +18,23 @@ public final class StorageBusReadSet<K> {
         }
         mounts.add(publication);
         return true;
+    }
+
+    boolean addExact(CompositeStoragePublication<K> source, Function<K, BigInteger> amount) {
+        if (!add(source)) return false;
+        if (exactAmounts == null) exactAmounts = new ArrayList<>();
+        exactAmounts.add(amount);
+        return true;
+    }
+
+    boolean hasExactAmounts() {
+        return exactAmounts != null && exactAmounts.size() == mounts.size();
+    }
+
+    BigInteger exactAmount(K key) {
+        var total = BigInteger.ZERO;
+        for (var read : exactAmounts) total = total.add(read.apply(key));
+        return total;
     }
 
     public boolean stayedPublished() {
@@ -52,7 +72,7 @@ public final class StorageBusReadSet<K> {
         for (int i = 0; i < mounts.size(); i++) {
             var current = mounts.get(i);
             var last = previous.mounts.get(i);
-            if (current.source() != last.source()) return false;
+            if (!current.retainsLayout(last)) return false;
             if (current != last && current.previousGeneration() != last.generation()) {
                 var changes = current.source().changesSince(current, last);
                 if (changes == null) return false;

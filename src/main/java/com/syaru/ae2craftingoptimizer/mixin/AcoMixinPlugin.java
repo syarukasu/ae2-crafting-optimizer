@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.integration.FactorySessionProviderScanRewr
 import com.syaru.ae2craftingoptimizer.integration.MekanismFaceSlotsRewrite;
 import com.syaru.ae2craftingoptimizer.integration.MekanismNativeSlotDispatchRewrite;
 import com.syaru.ae2craftingoptimizer.integration.PatternProviderReceiptRewrite;
+import com.syaru.ae2craftingoptimizer.integration.PatternProviderDirectRewrite;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -152,9 +153,31 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("mekanism", "mekanism/common/capabilities/holder/ConfigHolder.class",
                             "c99e5544b2b86342e9f35322006f0f422b5fd170b7baea636840226c03ce4942");
         }
+        if (simpleName.equals("AppMekProviderLookupMixin")) {
+            return Boolean.getBoolean("aco.measure.appMekProviderLookup") && isPinnedForge() && isPinnedAe2()
+                    && hasPinnedModVersion("appmek", "1.4.3")
+                    && matchesClass("appmek", "me/ramidzkh/mekae2/ae2/stack/MekanismExternalStorageStrategy.class",
+                            "507c16e924f7062fce1cf5085acb4c71451944d450d0dadd1434187c5948a7d8")
+                    && matchesClass("ae2", "appeng/util/BlockApiCache.class",
+                            "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b");
+        }
+        if (simpleName.equals("NativeCraftingProviderIndexMixin")) {
+            return Boolean.getBoolean("aco.measure.nativeCraftingProviderIndex") && isPinnedForge() && isPinnedAe2()
+                    && matchesClass("ae2", "appeng/me/service/helpers/NetworkCraftingProviders.class",
+                            "5988d695c9ed3b0502cb5b57b16e1cda35d6b6346aa0e2338de63f5b91420893")
+                    && matchesClass("ae2", "appeng/me/service/helpers/NetworkCraftingProviders$ProviderState.class",
+                            "eb7265a0ecdda0fee4416b13ee851142fdf8662ad77a5e23590d2760241fe59e");
+        }
+        if (simpleName.equals("MekanismDirectProviderMixin")) {
+            return useMekanismDirectIngress() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
+                    && ReceiptClasses.MATCH;
+        }
         if (simpleName.startsWith("MekanismNativeSlot")) return useMekanismNativeSlotDispatch();
         if (simpleName.startsWith("Receipt")) {
-            return (Boolean.getBoolean("aco.measure.mekanismPatternReceipt") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
+            boolean legacy = Boolean.getBoolean("aco.measure.mekanismPatternReceipt")
+                    || Boolean.getBoolean("aco.measure.ownedCraftingFlow");
+            if (simpleName.equals("ReceiptProviderMixin") && !legacy) return false;
+            return (legacy || useMekanismDirectIngress())
                     && useMekanismNativeSlotDispatch()
                     && isPinnedAe2() && !isUelmLoadedDuringBootstrap() && ReceiptClasses.MATCH;
         }
@@ -584,6 +607,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (name.equals("ReceiptProviderMixin") && !PatternProviderReceiptRewrite.apply(targetClass)) {
             LogManager.getLogger("ACO").warn("Mekanism pattern receipts use the installed provider path");
         }
+        if (name.equals("MekanismDirectProviderMixin") && !PatternProviderDirectRewrite.apply(targetClass)) {
+            LogManager.getLogger("ACO").warn("Mekanism direct ingress could not locate the native offer");
+        }
     }
 
     private static final class ReceiptClasses {
@@ -597,8 +623,14 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean useMekanismNativeSlotDispatch() {
-        return (Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
+        return (Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch")
+                || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || useMekanismDirectIngress())
                 && isPinnedForge()
+                && hasPinnedModVersion("mekanism", "10.4.16") && MekanismNativeClasses.MATCH;
+    }
+
+    private static boolean useMekanismDirectIngress() {
+        return Boolean.getBoolean("aco.measure.mekanismDirectIngress") && isPinnedForge()
                 && hasPinnedModVersion("mekanism", "10.4.16") && MekanismNativeClasses.MATCH;
     }
 

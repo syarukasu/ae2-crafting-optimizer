@@ -18,6 +18,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
         BlockApiCache<?> aco$blockApiCache();
     }
 
+    public interface ChemicalStrategy {}
+
     public interface InitialTarget {
         void aco$observeAdapterCandidate(boolean empty);
     }
@@ -33,12 +35,15 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private static final ThreadLocal<ProviderBlockObservation> ACTIVE = new ThreadLocal<>();
     static final boolean RETAIN_EMPTY_QUERY_SLOT = Boolean.getBoolean("aco.measure.providerQueryContext");
     private static final boolean USE_FIRST_FULL_CHUNK = Boolean.getBoolean("aco.measure.providerFirstFullChunk");
+    private static final boolean USE_APPMEK_LOOKUP = Boolean.getBoolean("aco.measure.appMekProviderLookup");
+    private static final String APPMEK_STRATEGY = "me.ramidzkh.mekae2.ae2.stack.MekanismExternalStorageStrategy";
 
     private final ProviderBlockObservation previous;
     private Object owner;
     private BlockApiCache<?> expected;
     private boolean external;
     private boolean expectedRead;
+    private ExternalStorageStrategy chemicalStrategy;
     private Object readingLevel;
     private BlockPos readingPos;
     private boolean noEntityType;
@@ -116,6 +121,18 @@ public final class ProviderBlockObservation implements AutoCloseable {
     public static MEStorage createWrapper(Object owner, ExternalStorageStrategy strategy,
             boolean extractableOnly, Runnable invalidationListener) {
         var attempt = ACTIVE.get();
+        if (USE_APPMEK_LOOKUP && strategy instanceof ChemicalStrategy
+                && strategy.getClass().getName().equals(APPMEK_STRATEGY) && hasConnectedLookup()) {
+            if (attempt != null && attempt.owner == owner && attempt.expected == null
+                    && attempt.chemicalStrategy == null) {
+                return attempt.chemicalWrapper(strategy, extractableOnly, invalidationListener);
+            }
+            // Also cover sendStacksOut, whose native resolution has no outer observation.
+            try (var lookup = open()) {
+                lookup.owner = owner;
+                return lookup.chemicalWrapper(strategy, extractableOnly, invalidationListener);
+            }
+        }
         if (attempt == null) return strategy.createWrapper(extractableOnly, invalidationListener);
         if (attempt.owner != owner || attempt.expected != null
                 || strategy.getClass() != ForgeExternalStorageStrategy.class
@@ -144,17 +161,52 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
     }
 
+    private MEStorage chemicalWrapper(ExternalStorageStrategy strategy, boolean extractableOnly,
+            Runnable invalidationListener) {
+        chemicalStrategy = strategy;
+        try {
+            return strategy.createWrapper(extractableOnly, invalidationListener);
+        } finally {
+            chemicalStrategy = null;
+            invalidate();
+        }
+    }
+
+    public static <C> C findChemical(ExternalStorageStrategy strategy, BlockApiCache<C> cache, Direction side) {
+        var attempt = ACTIVE.get();
+        if (attempt == null || attempt.chemicalStrategy != strategy || attempt.expected != null) {
+            if (attempt != null) attempt.invalidate();
+            return cache.find(side);
+        }
+        attempt.expected = cache;
+        attempt.external = true;
+        attempt.expectedRead = false;
+        try {
+            // Every form retains the native chunk/entity checks, capability lookup and resolver.
+            // Only the verified FULL chunk of the previous form is reusable.
+            C handler = cache.find(side);
+            if (!attempt.expectedRead) attempt.invalidate();
+            return handler;
+        } catch (RuntimeException | Error failure) {
+            attempt.invalidate();
+            throw failure;
+        } finally {
+            attempt.expected = null;
+            attempt.external = false;
+        }
+    }
+
     public static BlockEntity locate(BlockApiCache<?> cache, ServerLevel level, BlockPos pos, Direction side,
             boolean nativeExternalCapability) {
         var attempt = ACTIVE.get();
         if (attempt == null) return level.getBlockEntity(pos);
         if (attempt.expected != cache || attempt.readingLevel != null
-                || (attempt.external && !nativeExternalCapability)) {
+                || (attempt.external && !nativeExternalCapability && attempt.chemicalStrategy == null)) {
             attempt.invalidate();
             return level.getBlockEntity(pos);
         }
         if (attempt.external) attempt.expectedRead = true;
-        if (attempt.external && attempt.reusesAbsence(level, pos, side)) {
+        if (attempt.external && attempt.chemicalStrategy == null && attempt.reusesAbsence(level, pos, side)) {
             return null;
         }
         attempt.beginRead(level, pos);

@@ -5,7 +5,9 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.KeyCounterPrimaryGroupsAccess;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -18,6 +20,8 @@ import java.util.function.Predicate;
 
 /** Owns the derived long network total for unchanged KeyCounter index topology. */
 public final class StorageBusNetworkTotals {
+    private static final BigInteger MAX = BigInteger.valueOf(Long.MAX_VALUE);
+
     private final KeyCounter totals = new KeyCounter();
     private final Set<Object> primaryKeys;
     private final KeyCounter publishedCounter;
@@ -40,7 +44,10 @@ public final class StorageBusNetworkTotals {
         Map<AEKey, Slot> order = retainPublishedOrder ? new HashMap<>() : null;
         for (var entry : seed) {
             AEKey key = entry.getKey();
-            if (!isStockKey(key) || !isPositiveBounded(entry.getLongValue()) || !groups.add(key.getPrimaryKey())) {
+            long amount = entry.getLongValue();
+            if (!isStockKey(key, appliedMounts.hasExactAmounts()) || amount <= 0
+                    || (!appliedMounts.hasExactAmounts() && amount == Long.MAX_VALUE)
+                    || !groups.add(key.getPrimaryKey())) {
                 return null;
             }
             if (order != null) order.put(key, new Slot(key, order.size()));
@@ -66,7 +73,7 @@ public final class StorageBusNetworkTotals {
             return true;
         }
         var changes = positiveQuantityChanges(current);
-        if (changes == null) return false;
+        if (changes == null || !current.stayedPublished()) return false;
         changes.forEach(totals::set);
         target.addAll(totals);
         appliedMounts = current;
@@ -126,22 +133,30 @@ public final class StorageBusNetworkTotals {
 
     private Map<AEKey, Long> positiveQuantityChanges(StorageBusReadSet<AEKey> current) {
         Map<AEKey, Long> changes = new HashMap<>();
+        boolean readExact = appliedMounts.hasExactAmounts() && current.hasExactAmounts();
         try {
             if (!current.collectChangesSince(appliedMounts, change -> {
-                if (!isStockKey(change.key())
+                if (!isStockKey(change.key(), readExact)
                         // A mount can change the representative or order when its membership changes.
-                        || !isPositiveBounded(change.before()) || !isPositiveBounded(change.after())) return false;
-                changes.merge(change.key(), Math.subtractExact(change.after(), change.before()), Math::addExact);
+                        || change.before() <= 0 || change.after() <= 0) return false;
+                if (readExact) {
+                    changes.putIfAbsent(change.key(), 0L);
+                } else {
+                    if (!isPositiveBounded(change.before()) || !isPositiveBounded(change.after())) return false;
+                    changes.merge(change.key(), Math.subtractExact(change.after(), change.before()), Math::addExact);
+                }
                 return true;
             })) {
                 return null;
             }
             for (var change : changes.entrySet()) {
                 long before = totals.get(change.getKey());
-                long after = Math.addExact(before, change.getValue());
+                long after = readExact ? current.exactAmount(change.getKey()).min(MAX).longValueExact()
+                        : Math.addExact(before, change.getValue());
                 // A new or removed key can change watcher order. Boundary quantities use
                 // AE2's existing collection; the separate BigInteger snapshot owns exact values.
-                if (!isPositiveBounded(before) || !isPositiveBounded(after)) {
+                if (before <= 0 || after <= 0
+                        || (!readExact && (!isPositiveBounded(before) || !isPositiveBounded(after)))) {
                     return null;
                 }
                 change.setValue(after);
@@ -155,9 +170,10 @@ public final class StorageBusNetworkTotals {
     private record Slot(AEKey key, int index) {}
     public record Amount(AEKey key, long amount, int index) {}
 
-    private static boolean isStockKey(AEKey key) {
+    private static boolean isStockKey(AEKey key, boolean verifiedExactSource) {
         return key.getClass() == AEItemKey.class
-                || (key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag());
+                || (key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag())
+                || (verifiedExactSource && VerifiedChemicalKey.matches(key));
     }
 
     private static boolean isPositiveBounded(long amount) {

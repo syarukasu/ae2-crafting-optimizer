@@ -6,7 +6,9 @@ import appeng.me.storage.DriveWatcher;
 import appeng.me.storage.NetworkStorage;
 import com.syaru.ae2craftingoptimizer.access.ExtendedAePlusBigIntegerCellInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.NetworkStorageMountsAccess;
+import com.syaru.ae2craftingoptimizer.integration.MekanismIngressProfile;
 import java.lang.reflect.Field;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -55,15 +57,22 @@ public final class InfinityStorageReadSet {
 
     public static StorageBusReadSet<AEKey> observe(NetworkStorage network) {
         if (!ENABLED) return null;
+        boolean exact = MekanismIngressProfile.enabled("infinity");
         var leaves = new ArrayList<MEStorage>();
-        if (!collect(network, leaves, new IdentityHashMap<>(), 0) || leaves.size() < 2) return null;
+        if (!collect(network, leaves, new IdentityHashMap<>(), 0, exact) || leaves.size() < 2) return null;
+        if (exact && (!allowsCertifiedRead(appeng.api.stacks.KeyCounter.class)
+                || !MekanismIngressProfile.verifiedName("appeng.me.service.StorageService")
+                || !MekanismIngressProfile.verifiedName("appeng.api.stacks.VariantCounter")
+                || !MekanismIngressProfile.verifiedName("appeng.api.stacks.VariantCounter$UnorderedVariantMap")
+                || !MekanismIngressProfile.verifiedName("me.ramidzkh.mekae2.ae2.MekanismKey")
+                || !MekanismIngressProfile.verifiedName("mekanism.api.chemical.ChemicalStack"))) return null;
 
         // No callbacks or stateful read wrappers are skipped unless the entire ordered mount list is covered.
         var result = new StorageBusReadSet<AEKey>();
         for (var leaf : leaves) {
             var fields = REGISTRY.get(leaf.getClass()).orElse(null);
-            var source = fields == null ? null : fields.observe((ExtendedAePlusBigIntegerCellInventoryAccess) leaf);
-            if (source == null || !result.add(source)) return null;
+            if (fields == null || (exact && !allowsCertifiedRead(leaf.getClass())) || !fields.addObservation(
+                    (ExtendedAePlusBigIntegerCellInventoryAccess) leaf, result, exact)) return null;
         }
         return result;
     }
@@ -81,11 +90,6 @@ public final class InfinityStorageReadSet {
             result.add(owner);
         }
         return result;
-    }
-
-    private static boolean collect(MEStorage storage, List<MEStorage> leaves,
-            IdentityHashMap<NetworkStorage, Boolean> path, int depth) {
-        return collect(storage, leaves, path, depth, false);
     }
 
     private static boolean collect(MEStorage storage, List<MEStorage> leaves,
@@ -140,6 +144,7 @@ public final class InfinityStorageReadSet {
     };
 
     private static boolean knownReadOwners(Class<?> type, Set<String> allowed) {
+        if (MekanismIngressProfile.enabled("infinity")) return allowsCertifiedRead(type);
         try {
             return Mixins.getMixinsForClass(type.getName()).stream().allMatch(mixin -> {
                 var name = mixin.getClassName();
@@ -149,6 +154,10 @@ public final class InfinityStorageReadSet {
         } catch (RuntimeException | LinkageError unavailable) {
             return false;
         }
+    }
+
+    private static boolean allowsCertifiedRead(Class<?> type) {
+        return MekanismIngressProfile.enabled("infinity") && MekanismIngressProfile.verified(type);
     }
 
     private static final class WrapperReads {
@@ -181,22 +190,27 @@ public final class InfinityStorageReadSet {
             }
         }
 
-        private CompositeStoragePublication<AEKey> observe(ExtendedAePlusBigIntegerCellInventoryAccess cell) {
+        private boolean addObservation(ExtendedAePlusBigIntegerCellInventoryAccess cell, StorageBusReadSet<AEKey> result,
+                boolean exact) {
             try {
                 var manager = instance.get(null);
-                if (manager == null || manager.getClass() != instance.getType()) return null;
+                if (manager == null || manager.getClass() != instance.getType()) return false;
                 var registry = cells.get(manager);
-                if (registry == null || registry.getClass() != HashMap.class) return null;
+                if (registry == null || registry.getClass() != HashMap.class) return false;
                 var uuid = cell.aco$getExactStorageUuid();
                 var data = uuid == null ? null : ((HashMap<?, ?>) registry).get(uuid);
-                if (data == null) return EMPTY;
-                if (data.getClass() != dataType) return null;
+                if (data == null) return exact ? result.addExact(EMPTY, key -> BigInteger.ZERO) : result.add(EMPTY);
+                if (data.getClass() != dataType) return false;
                 // Registry lookup is read-only. The normal getOrCreate path still runs on fallback.
-                if (!(amounts.get(data) instanceof InfinityStockOwnerMap<?, ?> owner)) return null;
+                if (!(amounts.get(data) instanceof InfinityStockOwnerMap<?, ?> owner)) return false;
                 var observed = owner.observe();
-                return observed == null ? null : observed.longDelta().source();
+                if (observed == null) return false;
+                var source = observed.longDelta().source();
+                return exact ? result.addExact(source, key ->
+                        owner.get(key) instanceof BigInteger quantity ? quantity : BigInteger.ZERO)
+                        : result.add(source);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
-                return null;
+                return false;
             }
         }
     }

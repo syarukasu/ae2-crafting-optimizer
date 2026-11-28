@@ -17,6 +17,7 @@ import it.unimi.dsi.fastutil.objects.ObjectSet;
 import java.math.BigInteger;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,7 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     private transient volatile boolean unavailable;
     private transient volatile State state;
     private transient boolean writing;
+    private transient Map<Object, AEKey> chemicalRows;
     private transient ReadEntries<K, V> readEntries;
     private transient Collection<V> readAmounts;
     private transient volatile Thread sourceReader;
@@ -43,6 +45,16 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     /** A consumer must seed from the original listing on its first observation or after a gap. */
     public Observation observe() {
         if (unavailable || owner != Thread.currentThread() || writing) return null;
+        if (chemicalRows != null) {
+            for (var row : chemicalRows.entrySet()) {
+                // AppMek exposes the wrapped stack. An alias can change its primary key
+                // (e.g. emptying the stack) without calling an owner map writer.
+                if (row.getValue().getPrimaryKey() != row.getKey()) {
+                    revokePublication();
+                    return null;
+                }
+            }
+        }
         if (state == null) state = new State();
         var current = state;
         if (unavailable) {
@@ -146,9 +158,23 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     }
 
     private void finishWrite(State current, AEKey key, BigInteger before, BigInteger after) {
-        if (current == null || unavailable || before == after) return;
-        // A membership change can move native slots even without a resize.
-        if (before == null || after == null || !current.record(key, before, after)) reset();
+        if (unavailable || before == after) return;
+        if ((before == null || after == null) && key.getClass() != AEItemKey.class
+                && key.getClass() != AEFluidKey.class) {
+            var primary = key.getPrimaryKey();
+            if (after != null) {
+                if (chemicalRows == null) chemicalRows = new IdentityHashMap<>();
+                if (chemicalRows.put(primary, key) != null) revokePublication();
+            } else if (chemicalRows == null || chemicalRows.remove(primary) == null) {
+                revokePublication();
+            }
+        }
+        if (current == null || unavailable) return;
+        // A membership change can move slots or replace the key representative
+        // even if a later write restores the original quantity before publication.
+        if (before == null || after == null) current.longSource.recordLayoutChange();
+        if (!current.record(key, before == null ? BigInteger.ZERO : before,
+                after == null ? BigInteger.ZERO : after)) reset();
     }
 
     private void finishMutation(boolean success) {
@@ -253,7 +279,11 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     @Override protected void rehash(int capacity) {
         // A capacity-only change also replaces the native iterator's slot order.
         sourceRows = null;
-        reset();
+        var current = state;
+        if (current != null && !unavailable) {
+            if (writing) current.longSource.recordLayoutChange();
+            else reset();
+        }
         super.rehash(capacity);
     }
 
@@ -281,6 +311,7 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
         var copy = (InfinityStockOwnerMap<K, V>) super.clone();
         copy.unavailable = true;
         copy.state = null;
+        copy.chemicalRows = null;
         copy.readEntries = null;
         copy.readAmounts = null;
         copy.sourceRows = null;
@@ -350,6 +381,10 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     public record ExactChange(AEKey key, BigInteger before, BigInteger after) {}
 
     public record Observation(CompositeStoragePublication.Delta<AEKey> longDelta, List<ExactChange> exactChanges) {
+        public boolean retainsLayout(Observation previous) {
+            return previous != null && longDelta.retainsLayout(previous.longDelta);
+        }
+
         /** Null means a new authoritative seed is needed. */
         public List<ExactChange> exactChangesSince(Observation previous) {
             if (previous == null || longDelta.source() != previous.longDelta.source()

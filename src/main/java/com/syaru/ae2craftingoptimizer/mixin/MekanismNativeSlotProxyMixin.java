@@ -1,5 +1,8 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.stacks.AEItemKey;
+import com.syaru.ae2craftingoptimizer.integration.MekanismIngressProfile;
+import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectIngress;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import mekanism.api.Action;
@@ -23,7 +26,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
 @Mixin(targets = "mekanism.common.capabilities.proxy.ProxyItemHandler", remap = false)
-public abstract class MekanismNativeSlotProxyMixin implements MekanismPatternReceipt.Receiver {
+public abstract class MekanismNativeSlotProxyMixin
+        implements MekanismPatternReceipt.Receiver, MekanismDirectIngress.Receiver {
+    @Unique private static final boolean ACO_LEGACY_SLOT_DISPATCH =
+            Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch") || Boolean.getBoolean("aco.measure.ownedCraftingFlow");
     @Unique private ISidedItemHandler aco$slotInventory;
     @Unique private IHolder aco$slotHolder;
     @Unique private Direction aco$slotFace;
@@ -46,7 +52,7 @@ public abstract class MekanismNativeSlotProxyMixin implements MekanismPatternRec
     @Inject(method = "insertItem", at = @At("HEAD"), require = 1, allow = 1, cancellable = true)
     private void aco$insertThroughOwnedFace(int slot, ItemStack stack, boolean simulate,
             CallbackInfoReturnable<ItemStack> cir) {
-        if (!aco$ownsPatternReceipt()) return;
+        if (!ACO_LEGACY_SLOT_DISPATCH || !aco$ownsPatternReceipt()) return;
         var target = ((MekanismNativeSlotAccess.Face) aco$slotHolder).aco$selectInputSlot(aco$slotFace, slot);
         if (target == null) {
             cir.setReturnValue(stack);
@@ -60,12 +66,47 @@ public abstract class MekanismNativeSlotProxyMixin implements MekanismPatternRec
                 && aco$slotThread == Thread.currentThread();
     }
 
+    @Override public boolean aco$directInput(AEItemKey key, long amount) {
+        if (amount > Integer.MAX_VALUE || key.hasTag() || !key.equals(key.dropSecondary())
+                || aco$slotHolder == null || ((Object) this).getClass() != ProxyItemHandler.class
+                || !(aco$slotInventory instanceof TileEntityMekanism tile)
+                || !(tile.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
+                || tile.isRemoved() || level.dimension().location().getNamespace().equals("ae2machines")
+                || !MekanismIngressProfile.verified(tile.getClass())
+                || !MekanismIngressProfile.verified(key.getItem().getClass())
+                || !MekanismIngressProfile.verified(getClass()) || !aco$matchesSlotOwner(tile)
+                || !MekanismNativeSlotAccess.usesNativeInsert(tile.getClass())) return false;
+        boolean factory = switch (tile.getClass().getName()) {
+            case "mekanism.common.tile.factory.TileEntityItemStackToItemStackFactory",
+                    "mekanism.common.tile.factory.TileEntityMetallurgicInfuserFactory",
+                    "com.jerry.mekanism_extras.common.tile.factory.TileEntityItemStackToItemStackExtraFactory" -> true;
+            default -> false;
+        };
+        if (!factory) return false;
+        var slots = ((ConfigInventorySlotHolder) aco$slotHolder).getInventorySlots(aco$slotFace);
+        if (slots.isEmpty()) return false;
+        boolean occupiedSlots = MekanismIngressProfile.enabled("occupied");
+        for (var slot : slots) {
+            if (!MekanismIngressProfile.verified(slot.getClass()) || (!occupiedSlots && !slot.isEmpty())) return false;
+        }
+        return true;
+    }
+
     @Override public String aco$traceOwnerRefusal() {
         return aco$traceRefusal == null ? "thread mismatch" : aco$traceRefusal;
     }
 
     @Unique private static String aco$typeName(Object value) {
         return value == null ? "(absent)" : value.getClass().getName();
+    }
+
+    @Unique
+    private boolean aco$matchesSlotOwner(TileEntityMekanism tile) {
+        var manager = tile instanceof MekanismNativeSlotAccess.Receiver receiver
+                ? receiver.aco$verifiedItemManager() : null;
+        return manager != null && manager.getClass() == ItemHandlerManager.class
+                && manager instanceof MekanismNativeSlotAccess.Manager access
+                && access.aco$itemHolder() == aco$slotHolder && aco$slotHolder instanceof MekanismNativeSlotAccess.Face;
     }
 
     @Unique private boolean aco$verifySlotOwner() {
