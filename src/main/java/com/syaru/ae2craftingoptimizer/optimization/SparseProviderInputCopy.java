@@ -22,8 +22,7 @@ public final class SparseProviderInputCopy {
             try {
                 return Mixins.getMixinsForClass("appeng.api.stacks.AEKey2LongMap$OpenHashMap").stream()
                         .allMatch(m -> "ae2_crafting_optimizer.mixins.json".equals(m.getConfig().getName())
-                                && "com.syaru.ae2craftingoptimizer.mixin.UnorderedCraftingCandidatesMixin"
-                                        .equals(m.getClassName()))
+                                && m.getClassName().endsWith(".UnorderedCraftingCandidatesMixin"))
                         && Mixins.getMixinsForClass("it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap").isEmpty()
                         && Mixins.getMixinsForClass("it.unimi.dsi.fastutil.objects.AbstractObject2LongMap").isEmpty()
                         && Mixins.getMixinsForClass("it.unimi.dsi.fastutil.objects.Object2LongMaps").isEmpty();
