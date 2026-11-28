@@ -15,6 +15,7 @@ public final class MixinFeatureCatalog {
             entry("CraftingPatternExecutionRemainderMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("CraftingCpuHelperExecutionMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("CraftingCpuInputReadinessMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("NativeCraftingSlotExtractionMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("CraftingReadinessInventoryMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("AdvancedAeInputReadinessMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("KeyCounterEntryIterationMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),

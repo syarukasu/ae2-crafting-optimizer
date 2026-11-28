@@ -1,18 +1,58 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.KeyCounter;
+import appeng.api.stacks.GenericStack;
+import appeng.api.crafting.IPatternDetails;
 import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.optimization.ProviderPayloadProgram;
 import com.syaru.ae2craftingoptimizer.optimization.SparseProviderInputCopy;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = AEProcessingPattern.class, remap = false)
 public abstract class SparseProviderInputCopyMixin {
+    @Shadow @Final private GenericStack[] sparseInputs;
+    @Unique private volatile ProviderPayloadProgram aco$providerProgram;
+    @Unique private volatile boolean aco$programAttempted;
+    @Unique private static final boolean aco$copySingleton = Boolean.getBoolean("aco.measure.sparseProviderInputCopy");
+
+    @Inject(method = "pushInputsToExternalInventory", at = @At(value = "INVOKE",
+            target = "Lappeng/api/crafting/IPatternDetails;pushInputsToExternalInventory([Lappeng/api/stacks/KeyCounter;Lappeng/api/crafting/IPatternDetails$PatternInputSink;)V"),
+            cancellable = true, require = 1, allow = 1)
+    private void aco$emitNativeDensePayload(KeyCounter[] payload, IPatternDetails.PatternInputSink sink,
+            CallbackInfo ci) {
+        if (ProviderPayloadProgram.ENABLED && (Object) getClass() == AEProcessingPattern.class
+                && ProviderPayloadProgram.emitDense(payload, sink)) ci.cancel();
+    }
+
+    @Inject(method = "pushInputsToExternalInventory", at = @At(value = "NEW",
+            target = "()Lappeng/api/stacks/KeyCounter;"), cancellable = true, require = 1, allow = 1)
+    private void aco$emitCheckedProcessingPayload(KeyCounter[] payload, IPatternDetails.PatternInputSink sink,
+            CallbackInfo ci) {
+        if (!ProviderPayloadProgram.ENABLED || (Object) getClass() != AEProcessingPattern.class) return;
+        ProviderPayloadProgram.offered();
+        if (!aco$programAttempted) {
+            aco$providerProgram = ProviderPayloadProgram.compile(sparseInputs, payload);
+            aco$programAttempted = true;
+        }
+        var program = aco$providerProgram;
+        if (program != null && program.matches(payload)) {
+            program.emit(sparseInputs, sink);
+            ci.cancel();
+        }
+    }
+
     @Redirect(method = "pushInputsToExternalInventory", at = @At(value = "INVOKE",
             target = "Lappeng/api/stacks/KeyCounter;addAll(Lappeng/api/stacks/KeyCounter;)V"),
             require = 1, allow = 1)
     private void aco$copySparseProviderInput(KeyCounter snapshot, KeyCounter source) {
-        SparseProviderInputCopy.append(snapshot, source);
+        if (aco$copySingleton) SparseProviderInputCopy.append(snapshot, source);
+        else snapshot.addAll(source);
     }
 }

@@ -8,6 +8,7 @@
     "CraftingPatternExecutionRemainderMixin",
     "CraftingCpuHelperExecutionMixin",
     "CraftingCpuInputReadinessMixin",
+    "NativeCraftingSlotExtractionMixin",
     "CraftingReadinessInventoryMixin",
     "AdvancedAeInputReadinessMixin",
     "KeyCounterEntryIterationMixin",

@@ -22,4 +22,5 @@ public abstract class ReceiptTargetMixin implements MekanismPatternReceipt.Targe
     }
     @Override public MEStorage aco$privateExternalStorage() { return aco$privateComposite ? val$storage : null; }
     @Override public IActionSource aco$receiptSource() { return aco$source; }
+    @Override public MEStorage aco$traceStorage() { return val$storage; }
 }

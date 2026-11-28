@@ -14,7 +14,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Mixins;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -29,6 +28,7 @@ public abstract class MekanismNativeSlotProxyMixin implements MekanismPatternRec
     @Unique private IHolder aco$slotHolder;
     @Unique private Direction aco$slotFace;
     @Unique private Thread aco$slotThread;
+    @Unique private String aco$traceRefusal;
 
     @Inject(method = "<init>", at = @At("RETURN"), require = 1, allow = 1)
     private void aco$captureSlotOwner(ISidedItemHandler inventory, Direction side, IHolder holder, CallbackInfo ci) {
@@ -37,6 +37,9 @@ public abstract class MekanismNativeSlotProxyMixin implements MekanismPatternRec
             aco$slotInventory = inventory;
             aco$slotHolder = holder;
             aco$slotFace = side;
+        } else if (MekanismPatternReceipt.TRACE) {
+            aco$traceRefusal = "constructor inventory=" + aco$typeName(inventory)
+                    + " holder=" + aco$typeName(holder) + " side=" + side;
         }
     }
 
@@ -57,46 +60,45 @@ public abstract class MekanismNativeSlotProxyMixin implements MekanismPatternRec
                 && aco$slotThread == Thread.currentThread();
     }
 
+    @Override public String aco$traceOwnerRefusal() {
+        return aco$traceRefusal == null ? "thread mismatch" : aco$traceRefusal;
+    }
+
+    @Unique private static String aco$typeName(Object value) {
+        return value == null ? "(absent)" : value.getClass().getName();
+    }
+
     @Unique private boolean aco$verifySlotOwner() {
         var tile = (TileEntityMekanism) aco$slotInventory;
         if (((Object) this).getClass() != ProxyItemHandler.class || !(tile.getLevel() instanceof ServerLevel level)
-                || !level.getServer().isSameThread()) return false;
+                || !level.getServer().isSameThread()) {
+            if (MekanismPatternReceipt.TRACE) aco$traceRefusal = "proxy/level/thread tile=" + aco$typeName(tile);
+            return false;
+        }
         var itemManager = tile instanceof MekanismNativeSlotAccess.Receiver receiver
                 ? receiver.aco$verifiedItemManager() : null;
         if (itemManager == null || itemManager.getClass() != ItemHandlerManager.class
                 || !(itemManager instanceof MekanismNativeSlotAccess.Manager manager)
                 || manager.aco$itemHolder() != aco$slotHolder
-                || !(aco$slotHolder instanceof MekanismNativeSlotAccess.Face)
-                || !MekanismNativeSlotAccess.usesNativeInsert(tile.getClass())
-                || !aco$onlySlotMixin("mekanism.common.capabilities.proxy.ProxyItemHandler", "MekanismNativeSlotProxyMixin")
-                || !aco$onlySlotMixin("mekanism.common.capabilities.resolver.manager.CapabilityHandlerManager", "MekanismNativeSlotManagerMixin")
-                || !aco$ownsFace()
-                || !Mixins.getMixinsForClass("mekanism.common.capabilities.resolver.manager.ItemHandlerManager").isEmpty()
-                || !Mixins.getMixinsForClass("mekanism.common.capabilities.holder.slot.ConfigInventorySlotHolder").isEmpty()
-                || !Mixins.getMixinsForClass("mekanism.api.inventory.IMekanismInventory").isEmpty()
-                || !Mixins.getMixinsForClass("mekanism.common.capabilities.proxy.ProxyHandler").isEmpty()
-                || !Mixins.getMixinsForClass("mekanism.common.tile.component.config.slot.BaseSlotInfo").isEmpty()
-                || !Mixins.getMixinsForClass("mekanism.common.tile.component.config.slot.InventorySlotInfo").isEmpty()) {
+                || !(aco$slotHolder instanceof MekanismNativeSlotAccess.Face)) {
+            if (MekanismPatternReceipt.TRACE) aco$traceRefusal = "manager/holder tile=" + aco$typeName(tile)
+                    + " manager=" + aco$typeName(itemManager) + " holder=" + aco$typeName(aco$slotHolder);
             aco$slotHolder = null;
             return false;
         }
+        if (!MekanismNativeSlotAccess.usesNativeInsert(tile.getClass())) {
+            if (MekanismPatternReceipt.TRACE) aco$traceRefusal = "insert implementation tile=" + aco$typeName(tile);
+            aco$slotHolder = null;
+            return false;
+        }
+        if (!MekanismPatternReceipt.verifiedSlotDispatch()) {
+            if (MekanismPatternReceipt.TRACE) aco$traceRefusal = "mixin ownership tile=" + aco$typeName(tile);
+            aco$slotHolder = null;
+            return false;
+        }
+        aco$traceRefusal = null;
         aco$slotThread = Thread.currentThread();
         return true;
     }
 
-    @Unique private static boolean aco$onlySlotMixin(String target, String expected) {
-        var mixins = Mixins.getMixinsForClass(target);
-        return mixins.size() == 1 && mixins.stream().allMatch(mixin ->
-                mixin.getClassName().equals("com.syaru.ae2craftingoptimizer.mixin." + expected)
-                && mixin.getConfig().getName().equals("ae2_crafting_optimizer.mixins.json"));
-    }
-
-    @Unique private static boolean aco$ownsFace() {
-        var mixins = Mixins.getMixinsForClass("mekanism.common.capabilities.holder.ConfigHolder");
-        if (mixins.isEmpty() || mixins.size() > 2) return false;
-        return mixins.stream().allMatch(mixin ->
-                mixin.getConfig().getName().equals("ae2_crafting_optimizer.mixins.json")
-                && (mixin.getClassName().equals("com.syaru.ae2craftingoptimizer.mixin.MekanismNativeSlotFaceMixin")
-                    || mixin.getClassName().equals("com.syaru.ae2craftingoptimizer.mixin.MekanismFaceSlotsMixin")));
-    }
 }

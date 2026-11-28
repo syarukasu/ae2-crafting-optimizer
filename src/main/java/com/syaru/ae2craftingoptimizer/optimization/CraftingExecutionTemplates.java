@@ -108,9 +108,12 @@ public final class CraftingExecutionTemplates {
         var payload = new KeyCounter[inputs.length];
         var inventoryEntries = nativeEntries(inventory);
         var extraction = inventory instanceof NativeCraftingExtractionAccess access ? access : null;
-        var program = COMPILED && extraction != null && pattern.getClass() == AEProcessingPattern.class
+        var program = COMPILED && extraction != null && ProcessingExecutionProgram.supportsPattern(pattern)
                 && pattern instanceof ProcessingExecutionProgram.Owner owner
                 ? owner.aco$processingProgram(inputs) : null;
+        if (MaterialExecutionTrace.ENABLED) {
+            MaterialExecutionTrace.record(program != null ? "program ready" : "no slot program", pattern, inventory);
+        }
         for (int slot = 0; slot < inputs.length; slot++) {
             var extracted = new KeyCounter();
             payload[slot] = extracted;
@@ -118,9 +121,10 @@ public final class CraftingExecutionTemplates {
             if (fixed != null && inventoryEntries instanceof ExactProcessingInputs lookup) {
                 var exact = lookup.aco$findExactProcessingInput(fixed.template().what());
                 if (exact != null) {
+                    if (MaterialExecutionTrace.ENABLED) MaterialExecutionTrace.record("compiled slot", pattern, inventory);
                     var key = exact.key();
                     long count = 0;
-                    if (key != null) {
+                    if (key != null && inputs[slot].isValid(key, level)) {
                         long unit = fixed.template().amount();
                         count = extraction.aco$extractWholeTemplates(key, unit, fixed.copies());
                         if (count == NativeCraftingExtractionAccess.NOT_HANDLED) {
@@ -129,11 +133,8 @@ public final class CraftingExecutionTemplates {
                         }
                         extracted.add(key, count * unit);
                         // The inventory listener can replace the input before this observation.
-                        var live = inputs[slot];
-                        if (!program.stillHasNativeReturn(live)) {
-                            var remainder = live.getRemainingKey(key);
-                            if (remainder != null) containers.add(remainder, count);
-                        }
+                        var remainder = inputs[slot].getRemainingKey(key);
+                        if (remainder != null) containers.add(remainder, count);
                     }
                     if (count == fixed.copies()) continue;
                     CraftingCpuHelper.reinjectPatternInputs(inventory, payload);

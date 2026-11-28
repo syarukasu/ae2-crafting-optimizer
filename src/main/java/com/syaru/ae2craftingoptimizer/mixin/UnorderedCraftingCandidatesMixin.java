@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import com.syaru.ae2craftingoptimizer.optimization.SparseProviderInputCopy;
+import com.syaru.ae2craftingoptimizer.optimization.ProviderPayloadProgram;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -19,8 +20,16 @@ import org.spongepowered.asm.mixin.Unique;
 @Mixin(targets = "appeng.api.stacks.AEKey2LongMap$OpenHashMap", remap = false)
 public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHashMap<AEKey>
         implements UnorderedCraftingCandidates.Access, NativeStockCounterAccess.Records,
-        FilteredStockMerge.Records, SparseProviderInputCopy.Records {
+        FilteredStockMerge.Records, SparseProviderInputCopy.Records, ProviderPayloadProgram.Singleton {
     @Unique private UnorderedCraftingCandidates aco$craftingCandidates;
+
+    @Override public boolean aco$isOnlyPayloadEntry(AEKey expected, long amount) {
+        if (size != 1 || containsNullKey) return false;
+        int slot = HashCommon.mix(expected.hashCode()) & mask;
+        // A removed collision can leave a lone entry displaced. Let AE2 handle it.
+        Object[] table = key;
+        return table[slot] == expected && value[slot] == amount;
+    }
 
     @Override public int aco$addSoleListedKey(Object primary, FilteredStockMerge.Records destination, int hint) {
         if (size != 1 || containsNullKey) return -1;

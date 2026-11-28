@@ -5,10 +5,24 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AEProcessingPattern;
-import org.spongepowered.asm.mixin.Mixins;
+import com.syaru.ae2craftingoptimizer.integration.AppliedMixinOwners;
+import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
+import java.util.Set;
 
 /** Immutable instructions for a fixed processing pattern. No inventory or receiver state is retained. */
 public final class ProcessingExecutionProgram {
+    private static final String ADVANCED = "net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern";
+    private static final ClassValue<Boolean> ADVANCED_DECLARATION = new ClassValue<>() {
+        @Override protected Boolean computeValue(Class<?> type) {
+            return type.getSuperclass() == AEProcessingPattern.class && ADVANCED.equals(type.getName())
+                    && AppliedMixinOwners.matches(ADVANCED, Set.of(), Set.of());
+        }
+    };
+
+    public static boolean supportsPattern(IPatternDetails pattern) {
+        return pattern != null && (pattern.getClass() == AEProcessingPattern.class
+                || CraftingMaterialFlowOwnership.hasPinnedAdvancedPattern() && ADVANCED_DECLARATION.get(pattern.getClass()));
+    }
     public interface Owner {
         ProcessingExecutionProgram aco$processingProgram(IPatternDetails.IInput[] inputs);
     }
@@ -52,10 +66,6 @@ public final class ProcessingExecutionProgram {
         return slot.stillDeclared(input) ? slot : null;
     }
 
-    public boolean stillHasNativeReturn(IPatternDetails.IInput input) {
-        return input != null && input.getClass() == Ownership.INPUT;
-    }
-
     private static final class Ownership {
         private static final Class<?> INPUT = findInput();
         private static final boolean VERIFIED = verified();
@@ -72,7 +82,7 @@ public final class ProcessingExecutionProgram {
         private static boolean verified() {
             try {
                 return INPUT != null && INPUT.getNestHost() == AEProcessingPattern.class
-                        && Mixins.getMixinsForClass(INPUT.getName()).isEmpty();
+                        && AppliedMixinOwners.matches(INPUT.getName(), Set.of(), Set.of());
             } catch (RuntimeException | LinkageError unavailable) {
                 return false;
             }
