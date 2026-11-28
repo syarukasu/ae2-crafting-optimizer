@@ -29,11 +29,20 @@ public final class MekanismFaceSlotsRewrite implements Opcodes {
     private static final String MAP_DESC = "L" + MAP + ";";
     private static final String FIELD = "cachedSlotInfo";
     private static final String OBJECT = "Ljava/lang/Object;";
+    private static final String MERGED = "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;";
 
     private MekanismFaceSlotsRewrite() {}
 
     public static boolean apply(ClassNode owner) {
-        if (!owner.name.equals(HOLDER)) return false;
+        // Mixin has merged fields, handlers, accessors, interfaces and overwrites before postApply.
+        // A private field can only be retyped when the installed class still owns this surface.
+        if (!owner.name.equals(HOLDER) || owner.fields.size() != 7 || owner.methods.size() != 8
+                || owner.interfaces.size() != 1
+                || !owner.interfaces.get(0).equals("mekanism/common/capabilities/holder/IHolder")) return false;
+        for (var method : owner.methods) {
+            if (method.visibleAnnotations != null
+                    && method.visibleAnnotations.stream().anyMatch(annotation -> annotation.desc.equals(MERGED))) return false;
+        }
         var field = owner.fields.stream().filter(f -> f.name.equals(FIELD) && f.desc.equals(MAP_DESC)
                 && (f.access & (ACC_PRIVATE | ACC_FINAL | ACC_STATIC)) == (ACC_PRIVATE | ACC_FINAL)).findFirst().orElse(null);
         var constructor = find(owner, "<init>", "(Ljava/util/function/Supplier;Ljava/util/function/Supplier;)V");
