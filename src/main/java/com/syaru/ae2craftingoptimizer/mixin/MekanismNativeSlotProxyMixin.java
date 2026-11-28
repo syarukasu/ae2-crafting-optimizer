@@ -62,22 +62,18 @@ public abstract class MekanismNativeSlotProxyMixin
     }
 
     @Override public boolean aco$ownsPatternReceipt() {
+        if (!ACO_LEGACY_SLOT_DISPATCH) return aco$ownsDirectIngress();
         return aco$slotHolder != null && (aco$slotThread != null || aco$verifySlotOwner())
                 && aco$slotThread == Thread.currentThread();
     }
 
     @Override public boolean aco$directInput(AEItemKey key, long amount) {
-        if (amount > Integer.MAX_VALUE || key.hasTag() || !key.equals(key.dropSecondary())
+        if (amount <= 0 || amount > Integer.MAX_VALUE || key.hasTag() || !key.equals(key.dropSecondary())
+                || ACO_LEGACY_SLOT_DISPATCH || !aco$ownsPatternReceipt()
                 || !(aco$slotHolder instanceof ConfigInventorySlotHolder holder)
-                || ((Object) this).getClass() != ProxyItemHandler.class
                 || !(aco$slotInventory instanceof TileEntityMekanism tile)
-                || !(tile.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
-                || tile.isRemoved() || level.dimension().location().getNamespace().equals("ae2machines")
                 || !MekanismIngressProfile.verified(tile.getClass())
-                || !MekanismIngressProfile.verified(key.getItem().getClass())
-                || !MekanismIngressProfile.hasProof()
-                || !MekanismIngressProfile.verified(getClass()) || !aco$matchesSlotOwner(tile)
-                || !MekanismNativeSlotAccess.usesNativeInsert(tile.getClass())) return false;
+                || !MekanismIngressProfile.verified(key.getItem().getClass())) return false;
         boolean factory = switch (tile.getClass().getName()) {
             case "mekanism.common.tile.factory.TileEntityItemStackToItemStackFactory",
                     "mekanism.common.tile.factory.TileEntityMetallurgicInfuserFactory",
@@ -92,6 +88,17 @@ public abstract class MekanismNativeSlotProxyMixin
             if (!MekanismIngressProfile.verified(slot.getClass()) || (!occupiedSlots && !slot.isEmpty())) return false;
         }
         return true;
+    }
+
+    @Unique
+    private boolean aco$ownsDirectIngress() {
+        // Revalidate the live server thread and manager. The legacy cached thread does not attest this path.
+        return aco$slotHolder != null && ((Object) this).getClass() == ProxyItemHandler.class
+                && aco$slotInventory instanceof TileEntityMekanism tile
+                && tile.getLevel() instanceof ServerLevel level && level.getServer().isSameThread()
+                && !tile.isRemoved() && !level.dimension().location().getNamespace().equals("ae2machines")
+                && MekanismIngressProfile.hasProof() && MekanismIngressProfile.verified(getClass())
+                && aco$matchesSlotOwner(tile) && MekanismNativeSlotAccess.usesNativeInsert(tile.getClass());
     }
 
     @Override public String aco$traceOwnerRefusal() {
