@@ -19,6 +19,8 @@
     "PassiveSkillTreeSocketTagSnapshotMixin",
     "PassiveSkillTreeDurabilityBonusMixin",
     "PassiveSkillTreeDurabilityReductionMixin",
+    "MekanismRegistrationCacheMixin",
+    "MekanismRegisteredTileRouteMixin",
     "MekanismRecipeBucketSearchMixin",
     "MekanismFaceSlotsMixin",
     "SparseProviderInputCopyMixin",

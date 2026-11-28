@@ -109,6 +109,14 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("skilltree", "daripher/skilltree/skill/bonus/item/ItemDurabilityBonus.class",
                             "aa4780c5d9c90de414970a5178f8af62a916b7d311862dd9d30feec8a6aaba05");
         }
+        if (simpleName.equals("MekanismRegistrationCacheMixin") || simpleName.equals("MekanismRegisteredTileRouteMixin")) {
+            return Boolean.getBoolean("aco.measure.mekanismRegisteredRoute") && isPinnedForge()
+                    && hasPinnedModVersion("mekanism", "10.4.16")
+                    && matchesClass("mekanism", "mekanism/common/capabilities/CapabilityCache.class",
+                            "a0ec206e5b64b5b89bee7400e2322f1708d0d217ec1600dcde02779413f08776")
+                    && matchesClass("mekanism", "mekanism/common/tile/base/CapabilityTileEntity.class",
+                            "03dacce64e76aca1b761c963674da8f163185a62046fd0b770d274f0fcd45fd7");
+        }
         if (simpleName.equals("MekanismRecipeBucketSearchMixin")) {
             return Boolean.getBoolean("aco.measure.mekanismRecipeBucketSearch") && isPinnedForge()
                     && hasPinnedModVersion("mekanism", "10.4.16")
