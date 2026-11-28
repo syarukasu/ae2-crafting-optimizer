@@ -52,6 +52,7 @@
     "AdvancedAeCraftingCpuExecutionMixin",
     "AdvancedAeCraftingOutputTraceMixin",
     "ProviderBulkMembershipMixin",
+    "FactorySessionProviderScanMixin",
     "InsaneAeBulkProviderScanMixin",
     "CompoundTagCopyMixin",
     "AdvancedAePatternProviderLogicTargetAccessMixin",

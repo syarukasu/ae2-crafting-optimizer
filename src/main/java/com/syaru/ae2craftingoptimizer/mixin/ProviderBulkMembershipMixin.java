@@ -21,6 +21,8 @@ public abstract class ProviderBulkMembershipMixin implements BulkProviderMembers
     @Unique private int aco$changing;
     @Unique private Class<?> aco$examinedType;
     @Unique private boolean aco$absent;
+    @Unique private Class<?> aco$otherExaminedType;
+    @Unique private boolean aco$otherAbsent;
     @Unique private Boolean aco$nativeRotation;
 
     @Inject(method = "<init>", at = @At("RETURN"), require = 1)
@@ -36,6 +38,7 @@ public abstract class ProviderBulkMembershipMixin implements BulkProviderMembers
         }
         ++aco$changing;
         aco$examinedType = null;
+        aco$otherExaminedType = null;
     }
 
     @Inject(method = {"add", "remove"}, at = @At("RETURN"), require = 2, allow = 2)
@@ -48,18 +51,25 @@ public abstract class ProviderBulkMembershipMixin implements BulkProviderMembers
         if (Thread.currentThread() != aco$owner || aco$revoked || aco$changing != 0) return false;
         if (aco$nativeRotation == null) aco$nativeRotation = aco$knownRotation();
         if (!aco$nativeRotation) return false;
-        if (aco$examinedType != providerType) {
-            boolean absent = true;
-            for (int i = 0; i < providers.size(); i++) {
-                if (providerType.isInstance(providers.get(i))) {
-                    absent = false;
-                    break;
-                }
+        if (aco$examinedType == providerType) return aco$absent && !aco$revoked;
+        if (aco$otherExaminedType == providerType) return aco$otherAbsent && !aco$revoked;
+
+        boolean absent = true;
+        for (int i = 0; i < providers.size(); i++) {
+            Object provider = providers.get(i);
+            if ((provider != null && !(provider instanceof ICraftingProvider)) || providerType.isInstance(provider)) {
+                absent = false;
+                break;
             }
+        }
+        if (aco$examinedType == null) {
             aco$absent = absent;
             aco$examinedType = providerType;
+        } else {
+            aco$otherAbsent = absent;
+            aco$otherExaminedType = providerType;
         }
-        return aco$absent && !aco$revoked;
+        return absent && !aco$revoked;
     }
 
     @Unique

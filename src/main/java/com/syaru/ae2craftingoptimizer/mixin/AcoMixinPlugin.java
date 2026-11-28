@@ -4,6 +4,7 @@ import com.syaru.ae2craftingoptimizer.integration.CompoundTagCopyPatch;
 import com.syaru.ae2craftingoptimizer.integration.Ae2UelmCompatibility;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.integration.CraftingResultCpuOrderRewrite;
+import com.syaru.ae2craftingoptimizer.integration.FactorySessionProviderScanRewrite;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -188,13 +189,14 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
                             "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794");
         }
-        if (simpleName.equals("ProviderBulkMembershipMixin") || simpleName.equals("InsaneAeBulkProviderScanMixin")) {
-            return Boolean.getBoolean("aco.measure.bulkProviderMembership") && isPinnedAe2() && isPinnedForge()
-                    && !isUelmLoadedDuringBootstrap() && hasPinnedModVersion("insaneae", "1.1.1")
-                    && matchesClass("ae2", "appeng/me/service/helpers/NetworkCraftingProviders$CraftingProviderList.class",
-                            "8e72f2d608d5f0260933b4e5ec94d4354c0ec71c8034b8a3b0d510ff8d4f8b25")
-                    && matchesClass("insaneae", "jp/main/taikun/insaneae/quantum/QuantumBulkCrafting.class",
-                            "596a8da6099f274f015318a28eab32dfbb6455b302b4a0abc2a5d7dc1d1c31ed");
+        if (simpleName.equals("ProviderBulkMembershipMixin")) {
+            return hasPinnedProviderMembership() && (hasPinnedInsaneProviderScan() || hasPinnedFactoryProviderScan());
+        }
+        if (simpleName.equals("InsaneAeBulkProviderScanMixin")) {
+            return hasPinnedProviderMembership() && hasPinnedInsaneProviderScan();
+        }
+        if (simpleName.equals("FactorySessionProviderScanMixin")) {
+            return hasPinnedProviderMembership() && hasPinnedFactoryProviderScan();
         }
         if (simpleName.equals("CompoundTagCopyMixin")) {
             return Boolean.getBoolean("aco.measure.directCraftingTagCopy") && isPinnedAe2() && isPinnedForge();
@@ -392,6 +394,28 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
     }
 
+    private static boolean hasPinnedProviderMembership() {
+        return isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                && matchesClass("ae2", "appeng/me/service/helpers/NetworkCraftingProviders$CraftingProviderList.class",
+                        "8e72f2d608d5f0260933b4e5ec94d4354c0ec71c8034b8a3b0d510ff8d4f8b25");
+    }
+
+    private static boolean hasPinnedInsaneProviderScan() {
+        return Boolean.getBoolean("aco.measure.bulkProviderMembership") && hasPinnedModVersion("insaneae", "1.1.1")
+                && matchesClass("insaneae", "jp/main/taikun/insaneae/quantum/QuantumBulkCrafting.class",
+                        "596a8da6099f274f015318a28eab32dfbb6455b302b4a0abc2a5d7dc1d1c31ed");
+    }
+
+    private static boolean hasPinnedFactoryProviderScan() {
+        return Boolean.getBoolean("aco.measure.factoryProviderMembership")
+                && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
+                && hasPinnedModVersion("ae2machines", "0.1.5-dev.9")
+                && matchesClass("ae2machines", "com/syaru/ae2machines/mixin/AdvancedCpuHandoffMixin.class",
+                        "af83b14b8a72d1512b725c6d2f14a82d01a5363fc19f4bb603ac8b4beee82887")
+                && matchesClass("ae2machines", "com/syaru/ae2machines/runtime/FactorySession.class",
+                        "d5c89168f8b4d445d0aa663609192a16e223502008506b17576104cb70036606");
+    }
+
     private static boolean isPinnedForge() {
         try {
             var version = FMLLoader.versionInfo();
@@ -451,6 +475,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (name.equals("CrazyCraftingResultCpuOrderMixin")
                 && !CraftingResultCpuOrderRewrite.apply(targetClass)) {
             LogManager.getLogger("ACO").warn("Crafting result CPU ordering uses the installed implementation");
+        }
+        if (name.equals("FactorySessionProviderScanMixin") && !FactorySessionProviderScanRewrite.apply(targetClass)) {
+            LogManager.getLogger("ACO").warn("Factory-session provider scan uses the installed implementation");
         }
     }
 }
