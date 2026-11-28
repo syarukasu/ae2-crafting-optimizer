@@ -237,7 +237,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return hasPinnedInfinityStockOwner();
         }
         if (simpleName.equals("CrazyAe2TrackingStockDelegateAccessor")) {
-            return hasPinnedInfinityStockOwner() && hasPinnedModVersion("crazyae2addons", "3.1.0")
+            return Boolean.getBoolean("aco.measure.infinityStockOwner") && hasPinnedInfinityStockOwner()
+                    && hasPinnedModVersion("crazyae2addons", "3.1.0")
                     && matchesClass("crazyae2addons", "net/oktawia/crazyae2addons/tracking/TrackingMEStorage.class",
                             "23a3c6e50507c7417990954c3aea37847e4959f7b831a1a925a9000d0551d640");
         }
@@ -314,7 +315,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean hasPinnedInfinityStockOwner() {
-        return Boolean.getBoolean("aco.measure.infinityStockOwner")
+        return (Boolean.getBoolean("aco.measure.infinityStockOwner") || Boolean.getBoolean("aco.measure.infinitySourceRows"))
                 && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                 && hasPinnedModVersion("extendedae_plus", "1.5.5")
                 && matchesClass("extendedae_plus", "com/extendedae_plus/ExtendedAEPlus.class",

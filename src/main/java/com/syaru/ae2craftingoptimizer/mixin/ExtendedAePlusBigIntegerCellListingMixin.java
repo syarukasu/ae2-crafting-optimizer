@@ -5,6 +5,7 @@ import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.storage.ExtendedAePlusStockIterator;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityListingOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityStockOwnerMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
@@ -36,12 +37,16 @@ public abstract class ExtendedAePlusBigIntegerCellListingMixin {
         if ((entries instanceof InfinityStockOwnerMap.ReadEntries<?, ?>
                 || entries.getClass().getName().equals("it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap$MapEntrySet"))
                 && entries instanceof Object2ObjectMap.FastEntrySet<AEKey, BigInteger> fastEntries) {
-            var rows = fastEntries.fastIterator();
             if (ACOConfig.enableExactBigIntegerInventorySnapshots() && ACOConfig.enableCountedProcessingTransfers()
                     && (Object) target instanceof NativeStockCounterAccess access) {
-                return new ExtendedAePlusStockIterator(rows, access);
+                if (target.getClass() == KeyCounter.class && entries instanceof InfinityStockOwnerMap.ReadEntries<?, ?> source
+                        && InfinityListingOwners.supported()) {
+                    var projected = source.sourceListing(target, access);
+                    if (projected != null) return projected;
+                }
+                return new ExtendedAePlusStockIterator(fastEntries.fastIterator(), access);
             }
-            return rows;
+            return fastEntries.fastIterator();
         }
         return entries.iterator();
     }

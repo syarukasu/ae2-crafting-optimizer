@@ -3,6 +3,8 @@ package com.syaru.ae2craftingoptimizer.integration.storage;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import it.unimi.dsi.fastutil.objects.AbstractObject2ObjectMap;
 import it.unimi.dsi.fastutil.objects.AbstractObjectSet;
 import it.unimi.dsi.fastutil.objects.Object2ObjectFunction;
@@ -17,6 +19,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
@@ -30,6 +34,10 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     private transient boolean writing;
     private transient ReadEntries<K, V> readEntries;
     private transient Collection<V> readAmounts;
+    private transient volatile Thread sourceReader;
+    private transient volatile InfinitySourceRows sourceRows;
+    private transient volatile boolean sourceDisabled;
+    private final transient AtomicBoolean sourceWriting = InfinitySourceRows.ENABLED ? new AtomicBoolean() : null;
 
     /** A consumer must seed from the original listing on its first observation or after a gap. */
     public Observation observe() {
@@ -47,11 +55,34 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
 
     @Override
     public V put(K key, V value) {
+        if (!InfinitySourceRows.ENABLED || sourceDisabled) return putPublished(key, value);
+        if (sourceWriting == null || !sourceWriting.compareAndSet(false, true)) {
+            disableSourceRows();
+            return putPublished(key, value);
+        }
+        if (sourceReader != null && sourceReader != Thread.currentThread()) disableSourceRows();
+        var rows = sourceRows;
+        int previousSize = size;
+        boolean complete = false;
+        try {
+            V before = putPublished(key, value);
+            if (rows != null && rows == sourceRows && (size != previousSize
+                    || !rows.updated(key, before, value, this.key, this.value))) sourceRows = null;
+            complete = true;
+            return before;
+        } finally {
+            if (!complete) sourceRows = null;
+            sourceWriting.set(false);
+        }
+    }
+
+    private V putPublished(K key, V value) {
+        if (InfinitySourceRows.ENABLED && !InfinityStorageReadSet.enabled()) return super.put(key, value);
         if (unavailable) return super.put(key, value);
         if (!(key instanceof AEKey aeKey) || !stableKey(aeKey)
                 || !(value instanceof BigInteger amount) || value.getClass() != BigInteger.class || amount.signum() <= 0
                 || owner != Thread.currentThread() || writing) {
-            revoke();
+            revokePublication();
             return super.put(key, value);
         }
         var current = beginWrite();
@@ -68,10 +99,26 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
 
     @Override
     public V remove(Object key) {
+        if (!InfinitySourceRows.ENABLED || sourceDisabled) return removePublished(key);
+        if (sourceWriting == null || !sourceWriting.compareAndSet(false, true)) {
+            disableSourceRows();
+            return removePublished(key);
+        }
+        if (sourceReader != null && sourceReader != Thread.currentThread()) disableSourceRows();
+        sourceRows = null;
+        try {
+            return removePublished(key);
+        } finally {
+            sourceWriting.set(false);
+        }
+    }
+
+    private V removePublished(Object key) {
+        if (InfinitySourceRows.ENABLED && !InfinityStorageReadSet.enabled()) return super.remove(key);
         if (unavailable) return super.remove(key);
         if (!(key instanceof AEKey aeKey) || !stableKey(aeKey)
                 || owner != Thread.currentThread() || writing) {
-            revoke();
+            revokePublication();
             return super.remove(key);
         }
         var current = beginWrite();
@@ -116,6 +163,16 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     }
 
     private void revoke() {
+        if (InfinitySourceRows.ENABLED) disableSourceRows();
+        revokePublication();
+    }
+
+    private void disableSourceRows() {
+        sourceDisabled = true;
+        sourceRows = null;
+    }
+
+    private void revokePublication() {
         unavailable = true;
         var current = state;
         if (current != null) current.longSource.revoke();
@@ -188,6 +245,12 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
         return super.trim(expected);
     }
 
+    @Override protected void rehash(int capacity) {
+        // A capacity-only change also replaces the native iterator's slot order.
+        sourceRows = null;
+        super.rehash(capacity);
+    }
+
     @Override public void defaultReturnValue(V value) {
         revoke();
         super.defaultReturnValue(value);
@@ -214,6 +277,8 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
         copy.state = null;
         copy.readEntries = null;
         copy.readAmounts = null;
+        copy.sourceRows = null;
+        copy.sourceDisabled = true;
         return copy;
     }
 
@@ -223,8 +288,52 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     }
 
     public ReadEntries<K, V> orderedReadEntries() {
-        if (readEntries == null) readEntries = new ReadEntries<>(super.object2ObjectEntrySet());
+        if (readEntries == null) readEntries = new ReadEntries<>(this, super.object2ObjectEntrySet());
         return readEntries;
+    }
+
+    InfinitySourceRows sourceRows() { return sourceDisabled ? null : sourceRows; }
+
+    private ObjectIterator<Object2ObjectMap.Entry<AEKey, BigInteger>> sourceListing(
+            KeyCounter target, NativeStockCounterAccess access) {
+        if (!InfinitySourceRows.ENABLED || sourceDisabled || sourceWriting == null || sourceWriting.get()
+                || containsNullKey || size < 64) return null;
+        Thread reader = Thread.currentThread();
+        if (sourceReader == null) {
+            synchronized (this) {
+                if (sourceReader == null) sourceReader = reader;
+            }
+        }
+        if (sourceReader != reader || sourceWriting.get()) return null;
+        var current = sourceRows;
+        if (current == null) {
+            current = InfinitySourceRows.capture(key, value, n, size);
+            if (current == null || sourceDisabled) return null;
+            sourceRows = current;
+        }
+        return current.listing(this, target, access);
+    }
+
+    ObjectIterator<Object2ObjectMap.Entry<AEKey, BigInteger>> nativeSourceSuffix(int before, int count) {
+        // The original read-only fastutil cursor captures its count and initial slot, then
+        // fetches the current backing array on every nextEntry. Never open a new full iterator.
+        return new ObjectIterator<>() {
+            private int remaining = count;
+            private int position = before;
+            private final InfinitySourceRows.Row row = new InfinitySourceRows.Row();
+            @Override public boolean hasNext() { return remaining != 0; }
+            @Override public Object2ObjectMap.Entry<AEKey, BigInteger> next() {
+                if (!hasNext()) throw new NoSuchElementException();
+                remaining--;
+                Object[] current = key;
+                do {
+                    // No iterator.remove occurs: native MapIterator.wrapped is null on exhaustion.
+                    if (--position < 0) throw new NullPointerException("Native key removed during listing");
+                } while (current[position] == null);
+                row.read(key[position], value[position]);
+                return row;
+            }
+        };
     }
 
     public Collection<V> readAmounts() {
@@ -294,10 +403,17 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
 
     public static final class ReadEntries<K, V> extends AbstractObjectSet<Object2ObjectMap.Entry<K, V>>
             implements Object2ObjectMap.FastEntrySet<K, V> {
+        private final InfinityStockOwnerMap<K, V> owner;
         private final Object2ObjectMap.FastEntrySet<K, V> entries;
 
-        private ReadEntries(Object2ObjectMap.FastEntrySet<K, V> entries) {
+        private ReadEntries(InfinityStockOwnerMap<K, V> owner, Object2ObjectMap.FastEntrySet<K, V> entries) {
+            this.owner = owner;
             this.entries = entries;
+        }
+
+        public ObjectIterator<Object2ObjectMap.Entry<AEKey, BigInteger>> sourceListing(
+                KeyCounter target, NativeStockCounterAccess access) {
+            return owner.sourceListing(target, access);
         }
 
         @Override public int size() {
