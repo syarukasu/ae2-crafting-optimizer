@@ -6,6 +6,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageEnchantmentIds;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
@@ -38,6 +39,13 @@ public abstract class NativeKeyCounterStockMixin implements NativeStockCounterAc
         if (key == null || (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class)
                 || amount <= 0L) return false;
         Object group = lists.get(key.getPrimaryKey());
+        if (group == null && StorageEnchantmentIds.ENABLED && !saturateNegative
+                && (Object) getClass() == KeyCounter.class) {
+            // The native lookup already proved zero. Native add still runs durability callbacks and
+            // resolves the group again after any callback, including a reentrant insertion.
+            ((KeyCounter) (Object) this).add(key, amount);
+            return true;
+        }
         if (!(group instanceof NativeStockCounterAccess.Variant variant)) return false;
         String name = group.getClass().getName();
         if (!name.equals("appeng.api.stacks.VariantCounter$UnorderedVariantMap")

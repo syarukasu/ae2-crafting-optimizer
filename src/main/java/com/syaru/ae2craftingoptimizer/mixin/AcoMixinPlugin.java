@@ -164,6 +164,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
                             "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794");
         }
+        if (simpleName.equals("L2StorageEnchantmentIdMixin")) {
+            return Boolean.getBoolean("aco.measure.infinityKeyIngress") && isPinnedAe2() && isPinnedForge()
+                    && hasPinnedModVersion("l2complements", "2.6.1")
+                    && matchesClass("l2complements", "dev/xkmc/l2complements/events/EnchUtils.class",
+                            "6d89009e878ff5b3d167d44c002185cd924fcebce2f53318a8a462bdcd341987");
+        }
         if (simpleName.equals("ExtendedAePlusBigIntegerCellListingMixin")
                 && !hasPinnedModVersion("extendedae_plus", "1.5.5")) {
             return false;
