@@ -32,12 +32,14 @@ public final class PatternTargetQueryScope implements AutoCloseable {
             }
         }
         // Blocking checks may examine inputs advertised by other patterns on this provider.
-        int kinds = patternInputs instanceof NativeProviderInputSet nativeInputs ? nativeInputs.nativeKinds() : -1;
+        var nativeInputs = patternInputs instanceof NativeProviderInputSet indexed ? indexed : null;
+        int kinds = nativeInputs == null ? -1 : nativeInputs.nativeKinds();
         if (kinds < 0) {
             for (var key : patternInputs) addRequired(key);
         } else {
             if ((kinds & NativeProviderInputSet.ITEMS) != 0) addRequiredType(AEKeyType.items());
             if ((kinds & NativeProviderInputSet.FLUIDS) != 0) addRequiredType(AEKeyType.fluids());
+            addRequiredType(nativeInputs.chemicalType());
         }
         ACTIVE.set(this);
     }
@@ -50,7 +52,8 @@ public final class PatternTargetQueryScope implements AutoCloseable {
     }
 
     private void addRequired(AEKey key) {
-        if (nativeKeysOnly && key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class) {
+        if (nativeKeysOnly && key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class
+                && !VerifiedChemicalKey.matches(key)) {
             nativeKeysOnly = false;
         }
         addRequiredType(key.getType());

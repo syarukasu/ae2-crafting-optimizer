@@ -50,10 +50,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String simpleName = simpleMixinName(mixinClassName);
-        if ((simpleName.equals("ProcessingInputLookupMixin") || simpleName.equals("ExtendedAePlusInfinityStockOwnerMixin"))
+        if ((simpleName.equals("ProcessingInputLookupMixin") || simpleName.equals("ExtendedAePlusInfinityStockOwnerMixin")
+                    || simpleName.equals("NativeKeyCounterStockMixin") || simpleName.equals("PatternProviderLogicIntentCaptureMixin"))
                 && (Boolean.getBoolean("aco.measure.nativeChemicalMaterial")
                     || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || Boolean.getBoolean("aco.measure.infinityBusDelta")
-                    || Boolean.getBoolean("aco.measure.infinitySourceRows"))
+                    || Boolean.getBoolean("aco.measure.infinitySourceRows")
+                    || Boolean.getBoolean("aco.measure.ownerCraftingReceipt")
+                    || Boolean.getBoolean("aco.measure.nativeChemicalStockMerge"))
                 && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                 && hasPinnedModVersion("appmek", "1.4.3")
                 && hasPinnedModVersion("mekanism", "10.4.16")

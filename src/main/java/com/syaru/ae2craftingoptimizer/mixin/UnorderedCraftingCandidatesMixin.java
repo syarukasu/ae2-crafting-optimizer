@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
@@ -101,7 +102,10 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
             return false;
         }
         Class<?> nativeType = incoming.getClass();
-        if (nativeType != AEItemKey.class && nativeType != AEFluidKey.class) return false;
+        if (nativeType != AEItemKey.class && nativeType != AEFluidKey.class
+                && (saturateNegative || !VerifiedChemicalKey.matches(incoming))) {
+            return false;
+        }
         // The pinned open hash map uses the same key direction, probe order and insertion slot.
         // addTo reverses equals, so leave foreign occupants and their callbacks to the original methods.
         Object[] table = key;

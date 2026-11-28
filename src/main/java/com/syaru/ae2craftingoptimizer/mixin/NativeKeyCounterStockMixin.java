@@ -9,15 +9,19 @@ import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageEnchantmentIds;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import java.util.Iterator;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(value = KeyCounter.class, remap = false)
 public abstract class NativeKeyCounterStockMixin implements NativeStockCounterAccess, FilteredStockMerge.Counter {
+    @Unique private static final boolean aco$mergeChemistry =
+            Boolean.getBoolean("aco.measure.nativeChemicalStockMerge");
     @Shadow @Final private Reference2ObjectMap<Object, ? extends Iterable<Object2LongMap.Entry<AEKey>>> lists;
 
     @Override public Reference2ObjectMap<Object, ? extends Iterable<Object2LongMap.Entry<AEKey>>> aco$storageGroups() {
@@ -41,10 +45,13 @@ public abstract class NativeKeyCounterStockMixin implements NativeStockCounterAc
     }
 
     private boolean aco$tryMergePositiveStoredAmount(AEKey key, long amount, boolean saturateNegative) {
-        if (key == null || (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class)
-                || amount <= 0L) return false;
+        if (key == null || amount <= 0L) return false;
+        boolean nativeKey = key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class;
+        if (!nativeKey && (saturateNegative || !aco$mergeChemistry || !VerifiedChemicalKey.matches(key))) {
+            return false;
+        }
         Object group = lists.get(key.getPrimaryKey());
-        if (group == null && StorageEnchantmentIds.ENABLED && !saturateNegative
+        if (nativeKey && group == null && StorageEnchantmentIds.ENABLED && !saturateNegative
                 && (Object) getClass() == KeyCounter.class) {
             // The native lookup already proved zero. Native add still runs durability callbacks and
             // resolves the group again after any callback, including a reentrant insertion.
@@ -53,6 +60,7 @@ public abstract class NativeKeyCounterStockMixin implements NativeStockCounterAc
         }
         if (!(group instanceof NativeStockCounterAccess.Variant variant)) return false;
         String name = group.getClass().getName();
+        if (!nativeKey && !name.equals("appeng.api.stacks.VariantCounter$UnorderedVariantMap")) return false;
         if (!name.equals("appeng.api.stacks.VariantCounter$UnorderedVariantMap")
                 && !name.equals("appeng.api.stacks.VariantCounter$FuzzyVariantMap")) return false;
         if (saturateNegative) return variant.aco$tryProjectPositiveStoredAmount(key, amount);

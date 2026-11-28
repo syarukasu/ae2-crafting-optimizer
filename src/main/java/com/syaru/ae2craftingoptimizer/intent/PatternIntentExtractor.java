@@ -8,6 +8,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -157,10 +158,13 @@ public final class PatternIntentExtractor {
                     AEKey key = entry.getKey();
                     AEKey previousKey = expected.exactKey();
                     // Reuse only immutable native keys, checking the live amount and exact stack identity.
-                    if (key == null || (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class)
-                            || previousKey == null || key.getClass() != previousKey.getClass()
-                            || entry.getLongValue() != expected.amount()
-                            || (key != previousKey && !key.equals(previousKey))) {
+                    if (key == null || previousKey == null || key.getClass() != previousKey.getClass()
+                            || entry.getLongValue() != expected.amount()) {
+                        return false;
+                    }
+                    if (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class) {
+                        if (key != previousKey && !key.equals(previousKey)) return false;
+                    } else if (!BIND_RECEIPTS || key != previousKey || !VerifiedChemicalKey.matches(key)) {
                         return false;
                     }
                 }
