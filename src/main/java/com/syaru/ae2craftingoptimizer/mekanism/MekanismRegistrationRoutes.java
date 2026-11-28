@@ -17,10 +17,12 @@ public final class MekanismRegistrationRoutes {
     public record Route(boolean guarded, ICapabilityResolver resolver) {}
     private static final Route ABSENT = new Route(false, null);
     private final Thread owner = Thread.currentThread();
+    private final boolean hasRegisteredGuards;
     private final IdentityHashMap<Capability<?>, Route> entries = new IdentityHashMap<>();
 
     public MekanismRegistrationRoutes(Map<Capability<?>, ICapabilityResolver> resolvers,
             Set<Capability<?>> disabled, Set<Capability<?>> conditional) {
+        hasRegisteredGuards = !disabled.isEmpty() || !conditional.isEmpty();
         resolvers.forEach((cap, resolver) -> entries.put(cap, new Route(false, resolver)));
         disabled.forEach(this::markGuarded);
         conditional.forEach(this::markGuarded);
@@ -32,6 +34,10 @@ public final class MekanismRegistrationRoutes {
 
     public boolean onOwnerThread() {
         return owner == Thread.currentThread();
+    }
+
+    public boolean isGuarded(Capability<?> cap) {
+        return hasRegisteredGuards && route(cap).guarded();
     }
 
     public Route route(Capability<?> cap) {
