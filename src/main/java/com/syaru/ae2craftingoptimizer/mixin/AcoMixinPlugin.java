@@ -69,7 +69,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
         if (simpleName.equals("CrazyCraftingResultCpuOrderMixin")) {
-            return Boolean.getBoolean("aco.measure.craftingResultCpuOrder") && isPinnedForge() && isPinnedAe2()
+            return (Boolean.getBoolean("aco.measure.craftingResultCpuOrder") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
+                    && isPinnedForge() && isPinnedAe2()
                     && !isUelmLoadedDuringBootstrap() && hasPinnedModVersion("crazyae2addons", "3.1.0")
                     && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
                     && matchesClass("crazyae2addons",
