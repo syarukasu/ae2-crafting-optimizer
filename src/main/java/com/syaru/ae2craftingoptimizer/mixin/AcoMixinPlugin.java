@@ -5,6 +5,7 @@ import com.syaru.ae2craftingoptimizer.integration.Ae2UelmCompatibility;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.integration.CraftingResultCpuOrderRewrite;
 import com.syaru.ae2craftingoptimizer.integration.FactorySessionProviderScanRewrite;
+import com.syaru.ae2craftingoptimizer.integration.MekanismFaceSlotsRewrite;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -113,6 +114,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && hasPinnedModVersion("mekanism", "10.4.16")
                     && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/BaseInputCache.class",
                             "5a46468da6cb6fd7237d5b2dd25064e10b9cca5ce1cb2db05681440c54966870");
+        }
+        if (simpleName.equals("MekanismFaceSlotsMixin")) {
+            return Boolean.getBoolean("aco.measure.mekanismFaceSlots") && isPinnedForge()
+                    && hasPinnedModVersion("mekanism", "10.4.16")
+                    && matchesClass("mekanism", "mekanism/common/capabilities/holder/ConfigHolder.class",
+                            "c99e5544b2b86342e9f35322006f0f422b5fd170b7baea636840226c03ce4942");
         }
         if (simpleName.equals("SparseProviderInputCopyMixin") || simpleName.equals("SparseProviderRecordCopyMixin")) {
             return Boolean.getBoolean("aco.measure.sparseProviderInputCopy") && isPinnedAe2() && isPinnedForge()
@@ -479,6 +486,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (name.equals("FactorySessionProviderScanMixin") && !FactorySessionProviderScanRewrite.apply(targetClass)) {
             LogManager.getLogger("ACO").warn("Factory-session provider scan uses the installed implementation");
+        }
+        if (name.equals("MekanismFaceSlotsMixin") && !MekanismFaceSlotsRewrite.apply(targetClass)) {
+            LogManager.getLogger("ACO").warn("Mekanism face slots use the installed implementation");
         }
     }
 }

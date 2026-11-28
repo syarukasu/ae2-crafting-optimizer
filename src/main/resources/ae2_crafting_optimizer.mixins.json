@@ -20,6 +20,7 @@
     "PassiveSkillTreeDurabilityBonusMixin",
     "PassiveSkillTreeDurabilityReductionMixin",
     "MekanismRecipeBucketSearchMixin",
+    "MekanismFaceSlotsMixin",
     "SparseProviderInputCopyMixin",
     "SparseProviderRecordCopyMixin",
     "ProcessingInputLookupMixin",

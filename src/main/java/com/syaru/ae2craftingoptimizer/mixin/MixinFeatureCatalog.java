@@ -27,6 +27,7 @@ public final class MixinFeatureCatalog {
             entry("PassiveSkillTreeDurabilityBonusMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("PassiveSkillTreeDurabilityReductionMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismRecipeBucketSearchMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("MekanismFaceSlotsMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("SparseProviderInputCopyMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("SparseProviderRecordCopyMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("ProcessingInputLookupMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
