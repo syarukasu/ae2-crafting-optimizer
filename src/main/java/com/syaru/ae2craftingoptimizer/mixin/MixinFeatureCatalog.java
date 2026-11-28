@@ -54,6 +54,7 @@ public final class MixinFeatureCatalog {
             entry("AbstractMonitorPartDisplaySaturationMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("AdvancedAePatternProviderIntentCaptureMixin", OptimizationFeature.RECIPE_INTENT_BRIDGE),
             entry("AdvancedAeCraftingCpuExecutionMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("AdvancedAeCraftingOutputTraceMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("AdvancedAePatternProviderLogicTargetAccessMixin", OptimizationFeature.TRANSACTIONAL_BATCHING),
             entry("AdvancedAeDirectionalTargetCacheMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("AdvancedAeReactionChamberRecipeCacheMixin", OptimizationFeature.ADDON_MACHINE_CACHE),

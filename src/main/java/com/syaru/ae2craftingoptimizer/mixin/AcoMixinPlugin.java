@@ -60,6 +60,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("ae2", "appeng/util/BlockUpdate.class",
                             "e063710613a28519575b2c9eb78b7b86a2875c2581a69223fecba0fc7b25c093");
         }
+        if (simpleName.equals("AdvancedAeCraftingOutputTraceMixin")) {
+            return Boolean.getBoolean("aco.measure.craftingOutputTrace") && isPinnedForge()
+                    && isPinnedAe2() && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
+                    && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
+                            "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19");
+        }
         if (simpleName.equals("StorageServiceLevelEmitterContinuationMixin")) {
             return Boolean.getBoolean("aco.measure.levelEmitterWatcherContinuation")
                     && Boolean.getBoolean("aco.measure.publishedDeltaRefresh")

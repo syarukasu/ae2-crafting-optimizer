@@ -47,6 +47,7 @@
     "AbstractMonitorPartDisplaySaturationMixin",
     "AdvancedAePatternProviderIntentCaptureMixin",
     "AdvancedAeCraftingCpuExecutionMixin",
+    "AdvancedAeCraftingOutputTraceMixin",
     "AdvancedAePatternProviderLogicTargetAccessMixin",
     "AdvancedAeDirectionalTargetCacheMixin",
     "AdvancedAeReactionChamberRecipeCacheMixin",
