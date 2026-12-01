@@ -38,14 +38,15 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
             && pattern != null
             && pattern.getClass() == AEProcessingPattern.class
             && OrderedExecutionFeatures.crafting();
-        boolean prev = OrderedBalmDispatch.enter(authorized);
+        var scope = OrderedBalmDispatch.currentScope();
+        boolean prev = scope.enter(authorized);
         if (!authorized && !prev) {
             return findAdapter(side);
         }
         try {
             return findAdapter(side);
         } finally {
-            OrderedBalmDispatch.leave(prev);
+            scope.restore(prev);
         }
     }
 

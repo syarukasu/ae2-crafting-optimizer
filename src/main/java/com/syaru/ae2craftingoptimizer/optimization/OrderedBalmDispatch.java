@@ -11,31 +11,29 @@ import net.minecraftforge.common.capabilities.ICapabilityProvider;
 import net.minecraftforge.common.util.LazyOptional;
 
 public final class OrderedBalmDispatch {
-    private static final ThreadLocal<Boolean> SCOPED = new ThreadLocal<>();
+    private static final ThreadLocal<QueryScope> SCOPED = ThreadLocal.withInitial(QueryScope::new);
     private static final ThreadLocal<Boolean> BUILDING = new ThreadLocal<>();
 
     private OrderedBalmDispatch() {}
 
-    public static boolean enter(boolean authorized) {
-        boolean prev = Boolean.TRUE.equals(SCOPED.get());
-        if (prev != authorized) {
-            if (authorized) {
-                SCOPED.set(Boolean.TRUE);
-            } else {
-                SCOPED.remove();
-            }
-        }
-        return prev;
+    public static QueryScope currentScope() {
+        return SCOPED.get();
     }
 
-    public static void leave(boolean previous) {
-        boolean cur = Boolean.TRUE.equals(SCOPED.get());
-        if (cur != previous) {
-            if (previous) {
-                SCOPED.set(Boolean.TRUE);
-            } else {
-                SCOPED.remove();
-            }
+    /** Each synchronous nested query restores the value it observed on this thread. */
+    public static final class QueryScope {
+        private boolean active;
+
+        private QueryScope() {}
+
+        public boolean enter(boolean authorized) {
+            boolean previous = active;
+            active = authorized;
+            return previous;
+        }
+
+        public void restore(boolean previous) {
+            active = previous;
         }
     }
 
@@ -124,17 +122,18 @@ public final class OrderedBalmDispatch {
 
         @Override
         public <T> LazyOptional<T> getCapability(Capability<T> cap, Direction side) {
-            if (!Boolean.TRUE.equals(SCOPED.get())) {
+            QueryScope scope = currentScope();
+            if (!scope.active) {
                 return nativeDispatcher.getCapability(cap, side);
             }
-            boolean prev = enter(false);
+            scope.active = false;
             try {
                 ICapabilityProvider target = (cap != null && OrderedExecutionFeatures.crafting() && !isBound(cap))
                     ? getOrBuildFiltered()
                     : nativeDispatcher;
                 return target.getCapability(cap, side);
             } finally {
-                leave(prev);
+                scope.active = true;
             }
         }
 

@@ -163,7 +163,7 @@ public final class ProviderPayloadProgram {
         private static boolean verify() {
             try {
                 return NativeStockCounterAccess.hasPinnedOpenHashTable()
-                        && com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners.matches("appeng.crafting.pattern.AEProcessingPattern",
+                        && com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners.matchesPhysical("appeng.crafting.pattern.AEProcessingPattern",
                                 Set.of("ae2_crafting_optimizer.mixins.json:SparseProviderInputCopyMixin"),
                                 Set.of("ae2_crafting_optimizer.mixins.json:NativeProcessingPatternCountedMemoMixin",
                                         "ae2_crafting_optimizer.mixins.json:SparseProviderInputCopyMixin",
@@ -186,7 +186,7 @@ public final class ProviderPayloadProgram {
         private static boolean only(String target, Set<String> allowed) {
             var ids = new java.util.HashSet<String>();
             for (var name : allowed) ids.add("ae2_crafting_optimizer.mixins.json:" + name);
-            return com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners.matches(target, Set.of(), ids);
+            return com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners.matchesPhysical(target, Set.of(), ids);
         }
     }
 

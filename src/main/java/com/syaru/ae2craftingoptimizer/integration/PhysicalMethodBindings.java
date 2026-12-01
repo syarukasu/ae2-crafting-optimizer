@@ -1,0 +1,64 @@
+package com.syaru.ae2craftingoptimizer.integration;
+
+import java.util.List;
+import java.util.Map;
+import org.objectweb.asm.tree.ClassNode;
+
+public final class PhysicalMethodBindings {
+    private PhysicalMethodBindings() {}
+
+    private static final Map<String,String> MARKERS = Map.ofEntries(
+            Map.entry("appeng/crafting/pattern/AEProcessingPattern", "com/syaru/ae2craftingoptimizer/mixin/SparseProviderInputCopyMixin"),
+            Map.entry("appeng/api/stacks/KeyCounter", "com/syaru/ae2craftingoptimizer/mixin/KeyCounterExecutionIndexMixin"),
+            Map.entry("appeng/api/stacks/VariantCounter", "com/syaru/ae2craftingoptimizer/mixin/NativeVariantCounterStockMixin"),
+            Map.entry("appeng/api/stacks/VariantCounter$UnorderedVariantMap", "com/syaru/ae2craftingoptimizer/mixin/SparseProviderRecordCopyMixin"),
+            Map.entry("appeng/api/stacks/AEKey2LongMap$OpenHashMap", "com/syaru/ae2craftingoptimizer/mixin/UnorderedCraftingCandidatesMixin"),
+            Map.entry("appeng/api/stacks/AEItemKey", "com/syaru/ae2craftingoptimizer/mixin/ThunderboltReturnItemKeyInvoker"));
+
+    private static final Map<String,Map<String,List<String>>> SELECTORS = Map.ofEntries(
+            Map.entry("appeng/crafting/pattern/AEProcessingPattern", Map.ofEntries(
+                    Map.entry("pushInputsToExternalInventory([Lappeng/api/stacks/KeyCounter;Lappeng/api/crafting/IPatternDetails$PatternInputSink;)V", List.of("com/syaru/ae2craftingoptimizer/mixin/SparseProviderInputCopyMixin#aco$emitNativeDensePayload([Lappeng/api/stacks/KeyCounter;Lappeng/api/crafting/IPatternDetails$PatternInputSink;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", "com/syaru/ae2craftingoptimizer/mixin/SparseProviderInputCopyMixin#aco$emitCheckedProcessingPayload([Lappeng/api/stacks/KeyCounter;Lappeng/api/crafting/IPatternDetails$PatternInputSink;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", "com/syaru/ae2craftingoptimizer/mixin/SparseProviderInputCopyMixin#aco$copySparseProviderInput(Lappeng/api/stacks/KeyCounter;Lappeng/api/stacks/KeyCounter;)V"))
+            )),
+            Map.entry("appeng/api/stacks/KeyCounter", Map.ofEntries(
+                    Map.entry("getSubIndex(Lappeng/api/stacks/AEKey;)Lappeng/api/stacks/VariantCounter;", List.of("com/syaru/ae2craftingoptimizer/mixin/KeyCounterExecutionIndexMixin#aco$reuseNativeExecutionIndex(Lappeng/api/stacks/AEKey;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V")),
+                    Map.entry("addAll(Lappeng/api/stacks/KeyCounter;)V", List.of()),
+                    Map.entry("get(Lappeng/api/stacks/AEKey;)J", List.of()),
+                    Map.entry("remove(Lappeng/api/stacks/AEKey;J)V", List.of()),
+                    Map.entry("add(Lappeng/api/stacks/AEKey;J)V", List.of())
+            )),
+            Map.entry("appeng/api/stacks/VariantCounter", Map.ofEntries(
+                    Map.entry("get(Lappeng/api/stacks/AEKey;)J", List.of()),
+                    Map.entry("add(Lappeng/api/stacks/AEKey;J)V", List.of()),
+                    Map.entry("set(Lappeng/api/stacks/AEKey;J)V", List.of())
+            )),
+            Map.entry("appeng/api/stacks/VariantCounter$UnorderedVariantMap", Map.ofEntries(
+                    Map.entry("copy()Lappeng/api/stacks/VariantCounter;", List.of("com/syaru/ae2craftingoptimizer/mixin/SparseProviderRecordCopyMixin#aco$fillNewGroup(Ljava/lang/Object;Ljava/util/Map;)V")),
+                    Map.entry("getRecords()Lappeng/api/stacks/AEKey2LongMap;", List.of())
+            )),
+            Map.entry("appeng/api/stacks/AEKey2LongMap$OpenHashMap", Map.ofEntries(
+                    Map.entry("<init>()V", List.of())
+            )),
+            Map.entry("appeng/api/stacks/AEItemKey", Map.ofEntries(
+                    Map.entry("equals(Ljava/lang/Object;)Z", List.of()),
+                    Map.entry("hashCode()I", List.of()),
+                    Map.entry("getPrimaryKey()Ljava/lang/Object;", List.of())
+            )));
+
+    public static void observe(ClassNode node, String mixinClassName, boolean pinned) {
+        if (node == null || node.name == null || mixinClassName == null) {
+            return;
+        }
+        String target = node.name.replace('.', '/');
+        String expectedMixin = MARKERS.get(target);
+        if (expectedMixin == null) {
+            return;
+        }
+        if (!expectedMixin.replace('/', '.').equals(mixinClassName.replace('/', '.'))) {
+            return;
+        }
+        Map<String, List<String>> selectors = SELECTORS.get(target);
+        if (selectors != null && !selectors.isEmpty()) {
+            OrderedMethodWitness.observe(node, mixinClassName, pinned, selectors);
+        }
+    }
+}

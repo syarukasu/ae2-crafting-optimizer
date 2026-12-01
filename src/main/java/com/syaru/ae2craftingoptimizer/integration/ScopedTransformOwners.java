@@ -29,6 +29,14 @@ public final class ScopedTransformOwners {
     }
 
     public static boolean matchesAll(List<String> targets, Set<String> required, Set<String> allowed) {
+        return checkAll(targets, required, allowed, false);
+    }
+
+    public static boolean matchesPhysical(String target, Set<String> required, Set<String> allowed) {
+        return target != null && checkAll(List.of(target), required, allowed, true);
+    }
+
+    private static boolean checkAll(List<String> targets, Set<String> required, Set<String> allowed, boolean physical) {
         if (targets == null || targets.isEmpty() || required == null || allowed == null || !allowed.containsAll(required)) {
             return false;
         }
@@ -38,7 +46,7 @@ public final class ScopedTransformOwners {
                     .getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
             if (maps == null || trail == null) return false;
             for (String target : targets) {
-                if (!verifyTarget(target, maps, trail, required, allowed)) return false;
+                if (!verifyTarget(target, maps, trail, required, allowed, physical)) return false;
             }
             return true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
@@ -68,10 +76,16 @@ public final class ScopedTransformOwners {
     }
 
     private static boolean verifyTarget(String target, List<Map<?, ?>> maps, ITransformerAuditTrail trail,
-                                        Set<String> required, Set<String> allowed) throws ClassNotFoundException {
+                                        Set<String> required, Set<String> allowed, boolean physical) throws ClassNotFoundException {
         if (target == null || target.isEmpty()) return false;
         String dot = target.replace('/', '.');
         String slash = dot.replace('.', '/');
+        if (physical) {
+            if (!hasClassLoadReason(trail.getActivityFor(dot)) && !hasClassLoadReason(trail.getActivityFor(slash))) {
+                return false;
+            }
+            Class.forName(dot, false, ScopedTransformOwners.class.getClassLoader());
+        }
         Set<String> reg = new HashSet<>();
         for (Map<?, ?> map : maps) {
             if (!collect(map.get(dot), dot, reg)) return false;
@@ -81,14 +95,17 @@ public final class ScopedTransformOwners {
         List<ITransformerActivity> sActs = dot.equals(slash) ? List.of() : trail.getActivityFor(slash);
         boolean hasD = dActs != null && !dActs.isEmpty(), hasS = sActs != null && !sActs.isEmpty();
         if (!hasD && !hasS) return false;
-        AuditState dState = hasD ? parseActivities(dActs) : null;
-        AuditState sState = hasS ? parseActivities(sActs) : null;
+        AuditState dState = hasD ? parseActivities(dActs, physical) : null;
+        AuditState sState = hasS ? parseActivities(sActs, physical) : null;
         if ((hasD && dState == null) || (hasS && sState == null)) return false;
         if (dState != null && sState != null && !dState.equals(sState)) return false;
         AuditState state = dState != null ? dState : sState;
-        if (!state.loaded || state.modified == state.applied.isEmpty()) return false;
-        Class.forName(dot, false, ScopedTransformOwners.class.getClassLoader());
-        return reg.equals(state.applied) && state.applied.containsAll(required) && allowed.containsAll(state.applied);
+        if (!state.loaded) return false;
+        if (!physical) Class.forName(dot, false, ScopedTransformOwners.class.getClassLoader());
+        if (!state.modified) return reg.isEmpty() && state.applied.isEmpty() && required.isEmpty();
+        if (reg.isEmpty() || !allowed.containsAll(reg) || !reg.containsAll(required) || !reg.containsAll(state.applied)) return false;
+        if (state.applied.equals(reg)) return true;
+        return physical && OrderedMethodWitness.permits(target, reg, state.applied, required, allowed);
     }
 
     private static boolean collect(Object val, String dot, Set<String> out) {
@@ -104,7 +121,7 @@ public final class ScopedTransformOwners {
         return true;
     }
 
-    private static AuditState parseActivities(List<ITransformerActivity> acts) {
+    private static AuditState parseActivities(List<ITransformerActivity> acts, boolean physical) {
         boolean loaded = false, modified = false;
         Set<String> applied = new HashSet<>();
         for (ITransformerActivity a : acts) {
@@ -112,8 +129,9 @@ public final class ScopedTransformOwners {
             String[] ctx = a.getContext();
             if (ctx == null || ctx.length == 0) return null;
             if (a.getType() == ITransformerActivity.Type.REASON) {
-                if (ctx.length == 1 && ITransformerActivity.CLASSLOADING_REASON.equals(ctx[0])) loaded = true;
-                else return null;
+                if (ctx.length != 1) return null;
+                if (ITransformerActivity.CLASSLOADING_REASON.equals(ctx[0])) loaded = true;
+                else if (!physical || (!"mixin".equals(ctx[0]) && !ITransformerActivity.COMPUTING_FRAMES_REASON.equals(ctx[0]))) return null;
             } else if (a.getType() == ITransformerActivity.Type.PLUGIN && "mixin".equals(ctx[0])) {
                 if (ctx.length == 3 && "APP".equals(ctx[1]) && ctx[2] != null && !ctx[2].isEmpty()) {
                     if (!applied.add(ctx[2])) return null;
@@ -125,6 +143,21 @@ public final class ScopedTransformOwners {
             }
         }
         return new AuditState(loaded, modified, applied);
+    }
+
+    private static boolean hasClassLoadReason(List<ITransformerActivity> acts) {
+        if (acts == null || acts.isEmpty()) {
+            return false;
+        }
+        for (ITransformerActivity act : acts) {
+            if (act != null && act.getType() == ITransformerActivity.Type.REASON) {
+                String[] ctx = act.getContext();
+                if (ctx != null && ctx.length == 1 && ITransformerActivity.CLASSLOADING_REASON.equals(ctx[0])) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static Object field(Object obj, String name) throws ReflectiveOperationException {

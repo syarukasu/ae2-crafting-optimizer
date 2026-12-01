@@ -536,6 +536,35 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
     }
 
+    private static final class PhysicalResources {
+        static final boolean MATCH = matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
+                        "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794")
+                && matchesClass("ae2", "appeng/api/stacks/KeyCounter.class",
+                        "258f11fbc64f46612ccaf811ebf207c882cb6d1d8f2d0afc4a58887289c62d66")
+                && matchesClass("ae2", "appeng/api/stacks/VariantCounter.class",
+                        "b4284a2f46dd3f88ca2ed97ef6da1ccd14562c014aea3188733ddfa80ad99dbe")
+                && matchesClass("ae2", "appeng/api/stacks/VariantCounter$UnorderedVariantMap.class",
+                        "ba9f9da3e2a8f66295f67cc525544a98145526d2937a97d7aaeadbb712d3866e")
+                && matchesClass("ae2", "appeng/api/stacks/AEKey2LongMap$OpenHashMap.class",
+                        "84f4990858340b8bb4e93ad656e075cbf09e23b7a853c7effd07187078c0644a")
+                && matchesClass("ae2", "appeng/api/stacks/AEItemKey.class",
+                        "63e61c0a9bf6b820e2b2706c1f0625a65a9ba76d2034bb09e13d30b7385f29c1")
+                && matchesClass("ae2", "appeng/api/stacks/GenericStack.class",
+                        "e0e320d9b046c67fa7582c60b27ab6b99738ba82f0f5974dd3068e9eb20f9145")
+                && matchesClass("ae2", "appeng/api/stacks/AEFluidKey.class",
+                        "6e95b71a6758f0bd7af54f7623611f66b554bbba2b464352f35fed256d67613b")
+                && matchesClass("ae2", "appeng/api/crafting/IPatternDetails.class",
+                        "fe6b949d8fdb618e6939cf2d4f1b5f4b4080c9e5e7848f546130ba50f6b91fbb")
+                && matchesClass("extendedae_plus", "com/extendedae_plus/mixin/MixinConditions.class",
+                        "aa9d1bf617449a290671a6f34d31f1cfd4e868198fee1ed17368c8c8384b8255")
+                && matchesClass("extendedae_plus", "com/extendedae_plus/mixin/ae2/AEProcessingPatternMixin.class",
+                        "56a24b0836436dad809037d549a41b90bfee9f73d384b394d5b8042249dc8d11")
+                && matchesRuntimeClass("it/unimi/dsi/fastutil/objects/Object2LongOpenHashMap.class",
+                        "fea2d1d6ee52178554c7bcbd2085b24459fc05c63d055afd753383bfe5d1d388")
+                && matchesRuntimeClass("it/unimi/dsi/fastutil/objects/Reference2ObjectOpenHashMap.class",
+                        "e78caa1a40b973fadeced8b78703135d49f993567ef48dcc5e093711003c3fa9");
+    }
+
     private static boolean matchesRuntimeClass(String resource, String expected) {
         try (var bytes = AcoMixinPlugin.class.getClassLoader().getResourceAsStream(resource)) {
             return bytes != null
@@ -639,6 +668,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         String name = simpleMixinName(mixinClassName);
+        if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
+            com.syaru.ae2craftingoptimizer.integration.PhysicalMethodBindings.observe(
+                    targetClass, mixinClassName, PhysicalResources.MATCH);
+        }
         if (name.equals("OrderedBalmWitnessMixin")) {
             com.syaru.ae2craftingoptimizer.integration.RouteWitness.observe(targetClass,
                     com.syaru.ae2craftingoptimizer.integration.OnlyTargetMarker.isOnlyMixinOnTarget(
