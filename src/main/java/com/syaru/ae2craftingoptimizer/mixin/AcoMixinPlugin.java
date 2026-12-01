@@ -75,6 +75,18 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
         }
+        if (simpleName.equals("HashedItemInvoker") || simpleName.equals("OrderedRecipeIndexOwnerMarker")
+                || simpleName.equals("OrderedRecipeCacheMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
+                    && hasPinnedModVersion("mekanism", "10.4.16")
+                    && matchesClass("mekanism", "mekanism/common/lib/inventory/HashedItem.class",
+                            "2f375d346f36a4655ce844f63e7b6b01ba61d849b8ccd796be445714e152112f")
+                    && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/ItemInputCache.class",
+                            "7b2dd3a9c80d8290c1fe63956ade0c0bbbbc45e91f41ba9c58ccb04570d3d3c8")
+                    && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/NBTSensitiveInputCache.class",
+                            "fec9d4e27206ff8970316137cefba0e559735eeae479f300efdce31a3799ab28");
+        }
         if (simpleName.equals("OrderedBalmWitnessMixin") || simpleName.equals("OrderedModernDispatchMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedForge() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
@@ -621,22 +633,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             IMixinInfo mixinInfo) {
     }
 
-    private static boolean soleRegisteredWitness(String internalName, IMixinInfo witness) {
-        try {
-            var type = Class.forName("org.spongepowered.asm.mixin.transformer.ClassInfo", false,
-                    IMixinInfo.class.getClassLoader());
-            var info = type.getMethod("fromCache", String.class).invoke(null, internalName);
-            var lookup = type.getDeclaredMethod("getMixins");
-            if (info == null || !lookup.trySetAccessible() || !(lookup.invoke(info) instanceof Set<?> entries)
-                    || entries.size() != 1 || entries.iterator().next() != witness) return false;
-            return "ae2_crafting_optimizer.mixins.json".equals(witness.getConfig().getName())
-                    && "OrderedBalmWitnessMixin".equals(witness.getName())
-                    && witness.getTargetClasses().stream().anyMatch(n -> n.replace('.', '/').equals(internalName));
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
-            return false;
-        }
-    }
-
     @Override public void postApply(
             String targetClassName,
             ClassNode targetClass,
@@ -645,7 +641,14 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         String name = simpleMixinName(mixinClassName);
         if (name.equals("OrderedBalmWitnessMixin")) {
             com.syaru.ae2craftingoptimizer.integration.RouteWitness.observe(targetClass,
-                    soleRegisteredWitness(targetClass.name, mixinInfo));
+                    com.syaru.ae2craftingoptimizer.integration.OnlyTargetMarker.isOnlyMixinOnTarget(
+                            targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json"));
+        }
+        if (name.equals("HashedItemInvoker") || name.equals("OrderedRecipeIndexOwnerMarker")
+                || name.equals("OrderedRecipeCacheMixin")) {
+            com.syaru.ae2craftingoptimizer.integration.OrderedRecipeOwners.observe(targetClass,
+                    com.syaru.ae2craftingoptimizer.integration.OnlyTargetMarker.isOnlyMixinOnTarget(
+                            targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json"));
         }
         if (name.equals("CompoundTagCopyMixin") && !CompoundTagCopyPatch.install(targetClass)) {
             LogManager.getLogger("ACO").warn("NBT copying uses the installed implementation");
