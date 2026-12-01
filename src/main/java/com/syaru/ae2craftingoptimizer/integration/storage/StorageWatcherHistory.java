@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
 import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
@@ -10,6 +11,40 @@ import java.util.function.Predicate;
 
 /** Observes the last order written to StorageService's private watcher comparison map. */
 public final class StorageWatcherHistory {
+    private java.util.IdentityHashMap<AEKey, Object> identities;
+
+    private static boolean isBaseKey(Object key) {
+        if (key == null) return false;
+        Class<?> type = key.getClass();
+        return type == AEItemKey.class || type == AEFluidKey.class;
+    }
+
+    public static boolean knownEligible(AEKey key) {
+        return key != null && (isBaseKey(key) || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() && com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey.matches(key));
+    }
+
+    boolean validated(AEKey key) {
+        if (isBaseKey(key)) return true;
+        if (!knownEligible(key)) return false;
+        Object primary = key.getPrimaryKey();
+        if (primary == null) return false;
+        if (identities == null) identities = new java.util.IdentityHashMap<>();
+        Object previous = identities.putIfAbsent(key, primary);
+        // Never overwrite a changed primary: older history depends on it.
+        return previous == null || previous == primary;
+    }
+
+    public boolean stillValid() {
+        if (identities == null) return true;
+        for (java.util.Map.Entry<AEKey, Object> entry : identities.entrySet()) {
+            AEKey key = entry.getKey();
+            if (!knownEligible(key) || key.getPrimaryKey() != entry.getValue()) return false;
+        }
+        return true;
+    }
+
+    public boolean hasMutableIdentities() { return identities != null; }
+
     private final int previousSize;
     private AEKey[] keys;
     private long[] amounts;
@@ -27,7 +62,7 @@ public final class StorageWatcherHistory {
     public boolean record(AEKey key, long amount) {
         // clear() retains capacity. Keep only builds known to fit the previous table so a
         // rehash cannot have changed the order produced by inserting the same sequence.
-        if (size == previousSize) return false;
+        if (size == previousSize || !validated(key)) return false;
         if (size == keys.length) {
             int length = Math.min(previousSize, keys.length + (keys.length >> 1));
             keys = Arrays.copyOf(keys, length);
@@ -44,14 +79,25 @@ public final class StorageWatcherHistory {
         return amountUpdatesSupported;
     }
 
+    public java.util.List<StorageBusNetworkTotals.Amount> stageNativeAmounts(KeyCounter current, Object2LongMap<AEKey> previous) {
+        int count = prepareAmounts(current, previous, key -> true);
+        if (count < 0) return null;
+        java.util.List<StorageBusNetworkTotals.Amount> changes = new java.util.ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            changes.add(new StorageBusNetworkTotals.Amount(changedKey(i), changedAmount(i), changedIndices[i]));
+        }
+        return changes;
+    }
+
     public boolean matches(KeyCounter current) {
+        if (!stillValid()) return false;
         int index = 0;
         for (var entry : current) {
             if (index == size || amounts[index] != entry.getLongValue()) return false;
             if (entry.getKey() != keys[index]) return false;
             index++;
         }
-        return index == size;
+        return index == size && stillValid();
     }
 
     public boolean updateAmounts(KeyCounter current, Object2LongMap<AEKey> previous) {
@@ -67,7 +113,7 @@ public final class StorageWatcherHistory {
      */
     public int prepareAmounts(KeyCounter current, Object2LongMap<AEKey> previous,
             Predicate<AEKey> canStage) {
-        if (!amountUpdatesSupported || previous.getClass() != Object2LongOpenHashMap.class
+        if (!stillValid() || !amountUpdatesSupported || previous.getClass() != Object2LongOpenHashMap.class
                 || previous.size() != size) return -1;
         int index = 0;
         int changes = 0;
@@ -95,7 +141,7 @@ public final class StorageWatcherHistory {
             }
             index++;
         }
-        return index == size ? changes : -1;
+        return index == size && stillValid() ? changes : -1;
     }
 
     public AEKey changedKey(int index) {

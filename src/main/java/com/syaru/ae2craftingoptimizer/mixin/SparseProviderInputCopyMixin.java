@@ -18,6 +18,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = AEProcessingPattern.class, remap = false)
 public abstract class SparseProviderInputCopyMixin {
     @Shadow @Final private GenericStack[] sparseInputs;
+    @Unique
+    private volatile ProviderPayloadProgram aco$orderedFirst;
+    @Unique
+    private volatile ProviderPayloadProgram aco$orderedSecond;
+
     @Unique private volatile ProviderPayloadProgram aco$providerProgram;
     @Unique private volatile boolean aco$programAttempted;
     @Unique private static final boolean aco$copySingleton = Boolean.getBoolean("aco.measure.sparseProviderInputCopy");
@@ -35,6 +40,30 @@ public abstract class SparseProviderInputCopyMixin {
             target = "()Lappeng/api/stacks/KeyCounter;"), cancellable = true, require = 1, allow = 1)
     private void aco$emitCheckedProcessingPayload(KeyCounter[] payload, IPatternDetails.PatternInputSink sink,
             CallbackInfo ci) {
+        if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.crafting() && ((Object) this).getClass() == AEProcessingPattern.class) {
+            ProviderPayloadProgram selected = this.aco$orderedFirst;
+            if (selected == null || !selected.matches(payload)) {
+                ProviderPayloadProgram second = this.aco$orderedSecond;
+                if (second != null && second.matches(payload)) {
+                    selected = second;
+                } else {
+                    ProviderPayloadProgram compiled = ProviderPayloadProgram.physicalSingle(sparseInputs, payload);
+                    if (compiled != null && compiled.matches(payload)) {
+                        this.aco$orderedSecond = this.aco$orderedFirst;
+                        this.aco$orderedFirst = compiled;
+                        selected = compiled;
+                    } else {
+                        selected = null;
+                    }
+                }
+            }
+            if (selected != null) {
+                selected.emit(sparseInputs, sink);
+                ci.cancel();
+                return;
+            }
+        }
+
         if (!ProviderPayloadProgram.ENABLED || (Object) getClass() != AEProcessingPattern.class) return;
         ProviderPayloadProgram.offered();
         if (!aco$programAttempted) {

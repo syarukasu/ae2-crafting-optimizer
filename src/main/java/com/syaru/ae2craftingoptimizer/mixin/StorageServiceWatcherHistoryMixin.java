@@ -62,6 +62,11 @@ public abstract class StorageServiceWatcherHistoryMixin {
             // Removing empty primary groups can change the native iterator's order.
             history.aco$capturePublishedStorageOrder(cachedAvailableStacks);
         }
+        int materialized = history.aco$bindAfterNative(cachedAvailableStacks, cachedAvailableAmounts);
+        if (materialized >= 0) {
+            if (materialized == 0) ci.cancel();
+            return;
+        }
         if ((interestManager.getClass() == InterestManager.class && interestManager.getAllStacksWatchers().isEmpty()
                 && history.aco$applyUnwatchedAmounts(cachedAvailableStacks, cachedAvailableAmounts,
                         key -> !interestManager.containsKey(key), (key, amount) -> postWatcherUpdate(key, amount)))
@@ -75,7 +80,12 @@ public abstract class StorageServiceWatcherHistoryMixin {
     private void aco$beginWatcherAmountsCopy(Object2LongMap<AEKey> knownAmounts) {
         var history = (StorageWatcherHistoryAccess) this;
         var delivery = history.aco$watcherDelivery();
-        if (delivery != null && delivery.isSparse()) {
+        if (delivery != null && delivery.strictRecipients()) {
+            if (history.aco$commitAfterNative(knownAmounts)) {
+                aco$skipWatcherAmountsCopy = true;
+                return;
+            }
+        } else if (delivery != null && delivery.isSparse()) {
             // The native notification pass returned successfully for every changed key.
             delivery.copyChangedHistory(knownAmounts);
             aco$skipWatcherAmountsCopy = true;

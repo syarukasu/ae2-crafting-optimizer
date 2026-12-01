@@ -21,6 +21,14 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     @Unique private long aco$oldAmount;
 
     @Override
+    public boolean aco$orderedemptyTable() {
+        appeng.api.stacks.KeyCounter front = frontBuffer;
+        if (front == null || front.getClass() != appeng.api.stacks.KeyCounter.class) return false;
+        java.util.Map<?, ?> groups = (Object) front instanceof com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge.Counter counter ? counter.aco$storageGroups() : null;
+        return groups != null && groups.isEmpty();
+    }
+
+    @Override
     public CompositeStoragePublication<AEKey> aco$subscribeToStoragePublication() {
         if (aco$publication == null) {
             aco$publication = new CompositeStoragePublication<>();

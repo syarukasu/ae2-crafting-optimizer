@@ -60,7 +60,7 @@ public abstract class StorageServiceLevelEmitterContinuationMixin implements Sto
     private Object aco$retainWatcherPositionForNewRecipient(StackWatcher<?> watcher, AEKey key, long amount) {
         var delivery = aco$watcherDelivery();
         if (delivery == null || !delivery.isSparse()) return watcher.getHost();
-        if (watcher == null || watcher.getClass() != StackWatcher.class) delivery.retainNativePosition();
+        if (delivery.strictRecipients() || watcher == null || watcher.getClass() != StackWatcher.class) delivery.retainNativePosition();
         Object host = watcher.getHost();
         // The native all-stack pass reads its recipients after the keyed pass, which
         // may have registered a new host during a world notification for this same key.

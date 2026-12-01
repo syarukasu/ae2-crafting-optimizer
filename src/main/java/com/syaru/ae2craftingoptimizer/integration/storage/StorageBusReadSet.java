@@ -11,6 +11,29 @@ public final class StorageBusReadSet<K> {
     private final List<CompositeStoragePublication.Delta<K>> mounts = new ArrayList<>();
     private List<Function<K, BigInteger>> exactAmounts;
 
+    private boolean orderedMixed;
+    void requirePublishedTarget() { orderedMixed = true; }
+    public boolean requiresPublishedTarget() { return orderedMixed; }
+    void guard(java.util.function.BooleanSupplier validate) {
+        if (nativeValidators == null) nativeValidators = new java.util.ArrayList<>();
+        nativeValidators.add(validate);
+    }
+
+    private java.util.BitSet ordinaryLeaves;
+    private java.util.List<java.util.function.BooleanSupplier> nativeValidators;
+
+    public boolean addNativeExact(CompositeStoragePublication<K> journal, java.util.function.Function<K, java.math.BigInteger> amount, java.util.function.BooleanSupplier validator) {
+        java.util.Objects.requireNonNull(validator);
+        if (!addExact(journal, amount)) return false;
+        if (ordinaryLeaves == null) {
+            ordinaryLeaves = new java.util.BitSet();
+            if (nativeValidators == null) nativeValidators = new java.util.ArrayList<>();
+        }
+        ordinaryLeaves.set(exactAmounts.size() - 1);
+        nativeValidators.add(validator);
+        return true;
+    }
+
     public boolean add(CompositeStoragePublication<K> source) {
         var publication = source.latest();
         if (publication == null) {
@@ -27,17 +50,46 @@ public final class StorageBusReadSet<K> {
         return true;
     }
 
-    boolean hasExactAmounts() {
+    public boolean hasExactAmounts() {
         return exactAmounts != null && exactAmounts.size() == mounts.size();
     }
 
-    BigInteger exactAmount(K key) {
-        var total = BigInteger.ZERO;
-        for (var read : exactAmounts) total = total.add(read.apply(key));
-        return total;
+    public java.math.BigInteger exactAmount(K key) {
+        java.math.BigInteger invalid = java.math.BigInteger.valueOf(-1L);
+        if (exactAmounts == null) return java.math.BigInteger.ZERO;
+        if (ordinaryLeaves == null) {
+            java.math.BigInteger sum = java.math.BigInteger.ZERO;
+            for (var source : exactAmounts) {
+                java.math.BigInteger value = source.apply(key);
+                if (value.signum() < 0) return invalid;
+                sum = sum.add(value);
+            }
+            return sum;
+        }
+        java.math.BigInteger max = java.math.BigInteger.valueOf(java.lang.Long.MAX_VALUE);
+        long total = 0L;
+        int index = 0;
+        for (var source : exactAmounts) {
+            java.math.BigInteger value = source.apply(key);
+            if (value.signum() < 0) return invalid;
+            if (ordinaryLeaves.get(index++)) {
+                if (value.bitLength() > 63) return invalid;
+                long amount = value.longValue();
+                if (amount > java.lang.Long.MAX_VALUE - total) return invalid;
+                total += amount;
+            } else {
+                total = value.add(java.math.BigInteger.valueOf(total)).min(max).longValue();
+            }
+        }
+        return java.math.BigInteger.valueOf(total);
     }
 
     public boolean stayedPublished() {
+        if (nativeValidators != null) {
+            for (java.util.function.BooleanSupplier validator : nativeValidators) {
+                if (!validator.getAsBoolean()) return false;
+            }
+        }
         for (var mount : mounts) {
             if (mount.source().latest() != mount) {
                 return false;

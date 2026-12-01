@@ -4,6 +4,8 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import appeng.api.stacks.AEKey;
+import appeng.crafting.execution.InputTemplate;
+import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
@@ -19,9 +21,31 @@ import org.spongepowered.asm.mixin.Unique;
 /** The AE2-owned subclass of the pinned fastutil map. */
 @Mixin(targets = "appeng.api.stacks.AEKey2LongMap$OpenHashMap", remap = false)
 public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHashMap<AEKey>
-        implements UnorderedCraftingCandidates.Access, NativeStockCounterAccess.Records,
+        implements UnorderedCraftingCandidates.Access, CraftingExecutionTemplates.PhysicalRows, NativeStockCounterAccess.Records,
         FilteredStockMerge.Records, SparseProviderInputCopy.Records, ProviderPayloadProgram.Singleton {
     @Unique private UnorderedCraftingCandidates aco$craftingCandidates;
+    @Unique private int aco$solePhysicalSlot;
+    @Unique private InputTemplate aco$solePhysicalTemplate;
+
+    @Override
+    public InputTemplate aco$solePhysicalTemplate(long amount) {
+        if (containsNullKey || size != 1 || !NativeStockCounterAccess.hasPinnedOpenHashTable()) return null;
+        Object[] table = key;
+        int slot = aco$solePhysicalSlot;
+        if (slot >= n || table[slot] == null) {
+            slot = n;
+            while (--slot >= 0 && table[slot] == null) {}
+            if (slot < 0) return null;
+            aco$solePhysicalSlot = slot;
+        }
+        var live = (AEKey) table[slot];
+        var previous = aco$solePhysicalTemplate;
+        if (previous == null || previous.key() != live || previous.amount() != amount) {
+            previous = new InputTemplate(live, amount);
+            aco$solePhysicalTemplate = previous;
+        }
+        return previous;
+    }
 
     @Override public boolean aco$isOnlyPayloadEntry(AEKey expected, long amount) {
         if (size != 1 || containsNullKey) return false;

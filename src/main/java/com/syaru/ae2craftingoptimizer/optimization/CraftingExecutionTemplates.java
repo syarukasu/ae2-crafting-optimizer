@@ -10,6 +10,7 @@ import appeng.crafting.inv.ICraftingInventory;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.google.common.collect.AbstractIterator;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
 /** Candidate selection and material extraction for the ordinary crafting CPU. */
@@ -32,6 +34,14 @@ public final class CraftingExecutionTemplates {
 
     public interface ExactProcessingInputs {
         UnorderedCraftingCandidates.ExactMatch aco$findExactProcessingInput(AEKey key);
+    }
+
+    public interface PhysicalTemplates {
+        InputTemplate aco$solePhysicalTemplate(GenericStack definition, Collection<?> nativeRows);
+    }
+
+    public interface PhysicalRows {
+        InputTemplate aco$solePhysicalTemplate(long amount);
     }
 
     private static UnorderedCraftingCandidates.ExactMatch exactInput(NativeFuzzyEntries entries,
@@ -52,9 +62,24 @@ public final class CraftingExecutionTemplates {
         return candidates(inventory, input, level, extraction, possible, nativeEntries(inventory));
     }
 
+    /** The private loop immediately consumes these templates and exposes only their key and amount. */
+    public static Iterable<InputTemplate> forExecutionLoop(ICraftingInventory inventory, IPatternDetails.IInput input,
+            Level level, CraftingInputObservations.Extraction extraction) {
+        if (!OrderedExecutionFeatures.crafting() || !(level instanceof ServerLevel server)
+                || !server.getServer().isSameThread()) return get(inventory, input, level, extraction);
+        var possible = extraction == null ? input.getPossibleInputs() : extraction.possibleInputs(input);
+        return candidates(inventory, input, level, extraction, possible, nativeEntries(inventory), true);
+    }
+
     private static Iterable<InputTemplate> candidates(ICraftingInventory inventory, IPatternDetails.IInput input,
             Level level, CraftingInputObservations.Extraction extraction, GenericStack[] possible,
             NativeFuzzyEntries nativeEntries) {
+        return candidates(inventory, input, level, extraction, possible, nativeEntries, false);
+    }
+
+    private static Iterable<InputTemplate> candidates(ICraftingInventory inventory, IPatternDetails.IInput input,
+            Level level, CraftingInputObservations.Extraction extraction, GenericStack[] possible,
+            NativeFuzzyEntries nativeEntries, boolean preparePhysicalRow) {
         if (possible.length == 1) {
             var definition = possible[0];
             var exact = extraction == null ? exactInput(nativeEntries, input, definition.what()) : null;
@@ -63,6 +88,14 @@ public final class CraftingExecutionTemplates {
                         : new SingleCandidate(input, level, exact.key(), definition.amount(), null);
             }
             var entries = nativeEntries == null ? null : nativeEntries.aco$findFuzzyEntries(definition.what());
+            // The native fuzzy query selects the view. A complete single-row native view can
+            // expose its own representative without building a map iterator on every CPU visit.
+            if (preparePhysicalRow && nativeEntries instanceof PhysicalTemplates physical && entries != null
+                    && UnorderedCraftingCandidates.isUnorderedEntrySet(entries) && entries.size() == 1) {
+                var prepared = physical.aco$solePhysicalTemplate(definition, entries);
+                if (prepared != null)
+                    return new SingleCandidate(input, level, prepared.key(), prepared.amount(), extraction, prepared);
+            }
             var candidates = find(inventory, entries, definition.what());
             if (!candidates.hasNext()) return List.of();
             AEKey firstKey = nextKey(candidates, entries != null);
@@ -292,8 +325,12 @@ public final class CraftingExecutionTemplates {
     }
 
     private record SingleCandidate(IPatternDetails.IInput input, Level level, AEKey key, long amount,
-            CraftingInputObservations.Extraction extraction)
+            CraftingInputObservations.Extraction extraction, InputTemplate prepared)
             implements Iterable<InputTemplate> {
+        SingleCandidate(IPatternDetails.IInput input, Level level, AEKey key, long amount,
+                CraftingInputObservations.Extraction extraction) {
+            this(input, level, key, amount, extraction, null);
+        }
         @Override public Iterator<InputTemplate> iterator() {
             return new AbstractIterator<>() {
                 private boolean pending = true;
@@ -302,7 +339,7 @@ public final class CraftingExecutionTemplates {
                     if (pending) {
                         pending = false;
                         if (extraction == null ? input.isValid(key, level) : extraction.valid(input, key)) {
-                            return new InputTemplate(key, amount);
+                            return prepared != null ? prepared : new InputTemplate(key, amount);
                         }
                     }
                     return endOfData();

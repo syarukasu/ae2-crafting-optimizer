@@ -24,6 +24,8 @@ public final class StorageBusNetworkTotals {
 
     private final KeyCounter totals = new KeyCounter();
     private final Set<Object> primaryKeys;
+    private boolean publishedOnly;
+    private Set<Object> frozenSorted;
     private final KeyCounter publishedCounter;
     private final Map<AEKey, Slot> publishedOrder;
     private StorageBusReadSet<AEKey> appliedMounts;
@@ -39,7 +41,15 @@ public final class StorageBusNetworkTotals {
 
     public static StorageBusNetworkTotals capture(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
             boolean retainPublishedOrder) {
+        return capture(seed, appliedMounts, retainPublishedOrder, null);
+    }
+
+    public static StorageBusNetworkTotals capture(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
+            boolean retainPublishedOrder, StableVariantRanks ranks) {
         if (!retainPublishedOrder && !appliedMounts.hasMultipleMounts()) return null;
+        if (appliedMounts.requiresPublishedTarget() && (!retainPublishedOrder || ranks == null)) return null;
+        boolean publishedOnly = appliedMounts.requiresPublishedTarget();
+        Set<Object> frozenSorted = null;
         Set<Object> groups = Collections.newSetFromMap(new IdentityHashMap<>());
         Map<AEKey, Slot> order = retainPublishedOrder ? new HashMap<>() : null;
         for (var entry : seed) {
@@ -47,16 +57,33 @@ public final class StorageBusNetworkTotals {
             long amount = entry.getLongValue();
             if (!isStockKey(key, appliedMounts.hasExactAmounts()) || amount <= 0
                     || (!appliedMounts.hasExactAmounts() && amount == Long.MAX_VALUE)
-                    || !groups.add(key.getPrimaryKey())) {
+                    ) {
                 return null;
+            }
+            Object primary = key.getPrimaryKey();
+            boolean repeat = !groups.add(primary);
+            if (appliedMounts.requiresPublishedTarget() && ranks.containsFuzzy(seed, primary)
+                    && (key.getClass() != AEItemKey.class || !ranks.isSorted(seed, primary))) return null;
+            if (ranks != null && key.getClass() == AEItemKey.class && ranks.isSorted(seed, primary)) {
+                // Distinct equal-rank comparator inputs may have collapsed into one visible representative.
+                // Changing any source row in this group requires the native fold.
+                if (frozenSorted == null) frozenSorted = Collections.newSetFromMap(new IdentityHashMap<>());
+                frozenSorted.add(primary);
+                publishedOnly = true;
+            } else if (repeat) {
+                if (!retainPublishedOrder || ranks == null || !appliedMounts.hasExactAmounts() || !ranks.permits(seed, primary)) return null;
+                publishedOnly = true;
             }
             if (order != null) order.put(key, new Slot(key, order.size()));
         }
-        return new StorageBusNetworkTotals(seed, appliedMounts, groups, order);
+        var result = new StorageBusNetworkTotals(seed, appliedMounts, groups, order);
+        result.publishedOnly = publishedOnly;
+        result.frozenSorted = frozenSorted;
+        return result;
     }
 
     public boolean write(StorageBusReadSet<AEKey> current, KeyCounter target) {
-        if (!((Object) target instanceof KeyCounterPrimaryGroupsAccess groups)
+        if (publishedOnly || !((Object) target instanceof KeyCounterPrimaryGroupsAccess groups)
                 || !target.isEmpty() || !current.stayedPublished()) {
             return false;
         }
@@ -136,6 +163,7 @@ public final class StorageBusNetworkTotals {
         boolean readExact = appliedMounts.hasExactAmounts() && current.hasExactAmounts();
         try {
             if (!current.collectChangesSince(appliedMounts, change -> {
+                if (frozenSorted != null && frozenSorted.contains(change.key().getPrimaryKey())) return false;
                 if (!isStockKey(change.key(), readExact)
                         // A mount can change the representative or order when its membership changes.
                         || change.before() <= 0 || change.after() <= 0) return false;

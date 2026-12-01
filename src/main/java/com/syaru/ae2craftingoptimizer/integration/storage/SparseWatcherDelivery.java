@@ -20,8 +20,18 @@ public final class SparseWatcherDelivery implements Iterator<Object2LongMap.Entr
     private int nextChange;
     private int lastOrdinal = -1;
 
+    private final boolean strictRecipients;
+
+    public boolean strictRecipients() { return strictRecipients; }
+
     public SparseWatcherDelivery(KeyCounter counter, List<StorageBusNetworkTotals.Amount> changes,
             Predicate<StorageBusNetworkTotals.Amount> canContinue) {
+        this(counter, changes, canContinue, false);
+    }
+
+    public SparseWatcherDelivery(KeyCounter counter, List<StorageBusNetworkTotals.Amount> changes,
+            Predicate<StorageBusNetworkTotals.Amount> canContinue, boolean strictRecipients) {
+        this.strictRecipients = strictRecipients;
         this.counter = counter;
         this.changes = changes;
         this.canContinue = canContinue;

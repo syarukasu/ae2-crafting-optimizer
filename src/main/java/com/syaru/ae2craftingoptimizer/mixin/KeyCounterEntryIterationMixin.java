@@ -4,7 +4,9 @@ import appeng.api.config.FuzzyMode;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.execution.InputTemplate;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
@@ -20,7 +22,8 @@ import org.spongepowered.asm.mixin.Shadow;
 
 @Mixin(value = KeyCounter.class, remap = false)
 public abstract class KeyCounterEntryIterationMixin
-        implements KeyCounterEntryIterator.SmallCounterAccess, CraftingExecutionTemplates.NativeFuzzyEntries {
+        implements KeyCounterEntryIterator.SmallCounterAccess, CraftingExecutionTemplates.NativeFuzzyEntries,
+        CraftingExecutionTemplates.PhysicalTemplates {
     // AE2's package-private VariantCounter implements Iterable<Entry<AEKey>>.
     @Shadow @Final private Reference2ObjectMap<Object, ? extends Iterable<Object2LongMap.Entry<AEKey>>> lists;
 
@@ -34,6 +37,20 @@ public abstract class KeyCounterEntryIterationMixin
     @Override
     public Collection<Object2LongMap.Entry<AEKey>> aco$findFuzzyEntries(AEKey key) {
         return ((KeyCounter) (Object) this).findFuzzy(key, FuzzyMode.IGNORE_ALL);
+    }
+
+    @Override
+    public InputTemplate aco$solePhysicalTemplate(GenericStack definition, Collection<?> nativeRows) {
+        var key = definition.what();
+        if (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class) return null;
+        var group = lists.get(key.getPrimaryKey());
+        if (group == null) return null;
+        var records = UnorderedCraftingCandidates.unorderedRecords(group);
+        if (records instanceof CraftingExecutionTemplates.PhysicalRows owner
+                && records instanceof Object2LongMap<?> map && map.object2LongEntrySet() == nativeRows) {
+            return owner.aco$solePhysicalTemplate(definition.amount());
+        }
+        return null;
     }
 
     @Override

@@ -96,6 +96,49 @@ public final class ProviderPayloadProgram {
         return new ProviderPayloadProgram(sparse.clone(), bindings, original);
     }
 
+    public static ProviderPayloadProgram physicalSingle(GenericStack[] rows, KeyCounter[] payload) {
+        if ((!Owners.VERIFIED && !PhysicalOwners.VERIFIED) || !ACOConfig.enableCountedProcessingTransfers() || rows == null || payload == null || payload.length != 1) {
+            return null;
+        }
+        KeyCounter source = payload[0];
+        if (source == null || !((Object) source instanceof FilteredStockMerge.ExecutionIndex) || !((Object) source instanceof FilteredStockMerge.Counter groupsView)) {
+            return null;
+        }
+        java.util.Map<?, ?> groups = groupsView.aco$storageGroups();
+        if (groups == null || groups.size() != 1) {
+            return null;
+        }
+        Object groupValue = groups.values().iterator().next();
+        Object records = UnorderedCraftingCandidates.unorderedRecords(groupValue);
+        if (!(records instanceof ProviderPayloadProgram.Singleton) || !(records instanceof Object2LongMap<?> map) || map.size() != 1) {
+            return null;
+        }
+        GenericStack declared = null;
+        for (GenericStack row : rows) {
+            if (row != null) {
+                if (declared != null) {
+                    return null;
+                }
+                declared = row;
+            }
+        }
+        if (declared == null || declared.amount() <= 0L || !(declared.what() instanceof AEItemKey declaredKey)) {
+            return null;
+        }
+        Object2LongMap.Entry<?> entry = map.object2LongEntrySet().iterator().next();
+        if (!(entry.getKey() instanceof AEItemKey actual)) {
+            return null;
+        }
+        long amount = entry.getLongValue();
+        if (amount != declared.amount() || !declaredKey.equals(actual) || !groups.containsKey(actual.getPrimaryKey())) {
+            return null;
+        }
+        GenericStack[] bindings = new GenericStack[]{new GenericStack(actual, amount)};
+        KeyCounter pristine = new KeyCounter();
+        pristine.addAll(source);
+        return new ProviderPayloadProgram(rows.clone(), bindings, pristine);
+    }
+
     public boolean matches(KeyCounter[] payload) {
         if (inputs.length != payload.length || !ACOConfig.enableCountedProcessingTransfers()) return false;
         for (int i = 0; i < inputs.length; ++i) {
@@ -112,6 +155,39 @@ public final class ProviderPayloadProgram {
 
     public interface Singleton {
         boolean aco$isOnlyPayloadEntry(AEKey key, long count);
+    }
+
+    private static final class PhysicalOwners {
+        static final boolean VERIFIED = verify();
+
+        private static boolean verify() {
+            try {
+                return NativeStockCounterAccess.hasPinnedOpenHashTable()
+                        && com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners.matches("appeng.crafting.pattern.AEProcessingPattern",
+                                Set.of("ae2_crafting_optimizer.mixins.json:SparseProviderInputCopyMixin"),
+                                Set.of("ae2_crafting_optimizer.mixins.json:NativeProcessingPatternCountedMemoMixin",
+                                        "ae2_crafting_optimizer.mixins.json:SparseProviderInputCopyMixin",
+                                        "extendedae_plus.mixins.json:ae2.AEProcessingPatternMixin"))
+                        && only("appeng.api.crafting.IPatternDetails", Set.of())
+                        && only("appeng.api.stacks.GenericStack", Set.of())
+                        && only("appeng.api.stacks.KeyCounter", Set.of("NativeKeyCounterStockMixin",
+                                "KeyCounterExecutionIndexMixin", "KeyCounterEntryIterationMixin", "ProcessingInputLookupMixin",
+                                "KeyCounterBigIntegerSidecarLifecycleMixin", "KeyCounterCalculationIndexMixin"))
+                        && only("appeng.api.stacks.VariantCounter", Set.of("NativeVariantCounterStockMixin"))
+                        && only("appeng.api.stacks.VariantCounter$UnorderedVariantMap", Set.of("SparseProviderRecordCopyMixin"))
+                        && only("appeng.api.stacks.AEKey2LongMap$OpenHashMap", Set.of("UnorderedCraftingCandidatesMixin"))
+                        && only("appeng.api.stacks.AEItemKey", Set.of("ThunderboltReturnItemKeyInvoker"))
+                        && only("appeng.api.stacks.AEFluidKey", Set.of())
+                        && only("it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap", Set.of())
+                        && only("it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap", Set.of());
+            } catch (RuntimeException | LinkageError unavailable) { return false; }
+        }
+
+        private static boolean only(String target, Set<String> allowed) {
+            var ids = new java.util.HashSet<String>();
+            for (var name : allowed) ids.add("ae2_crafting_optimizer.mixins.json:" + name);
+            return com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners.matches(target, Set.of(), ids);
+        }
     }
 
     private static final class Owners {

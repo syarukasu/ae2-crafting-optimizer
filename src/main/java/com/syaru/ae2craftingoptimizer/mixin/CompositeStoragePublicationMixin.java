@@ -17,6 +17,13 @@ public abstract class CompositeStoragePublicationMixin implements CompositeStora
     @Unique private CompositeStoragePublicationAccess.Cache aco$cache;
 
     @Override
+    public boolean aco$orderedcompletelyEmpty() {
+        if (((Object) this).getClass() != CompositeStorage.class || forceCacheRebuild) return false;
+        Object current = aco$cache;
+        return current instanceof CompositeStoragePublicationAccess.Cache listing && listing.aco$orderedemptyTable();
+    }
+
+    @Override
     public boolean aco$hasSynchronousRebuild() {
         return forceCacheRebuild;
     }

@@ -11,7 +11,12 @@ import java.util.function.Predicate;
 
 /** Connects the audited watcher copy points to the existing refresh lifecycle. */
 public interface StorageWatcherHistoryAccess {
-    boolean PUBLISHED_DELTA_REFRESH = Boolean.getBoolean("aco.measure.publishedDeltaRefresh");
+    boolean PUBLISHED_DELTA_REFRESH = Boolean.getBoolean("aco.measure.publishedDeltaRefresh")
+            || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested();
+
+    default int aco$bindAfterNative(KeyCounter current, Object2LongMap<AEKey> previous) { return -1; }
+
+    default boolean aco$commitAfterNative(Object2LongMap<AEKey> previous) { return false; }
 
     boolean aco$advancePublishedStorage(KeyCounter current, Object2LongMap<AEKey> previous,
             Predicate<List<StorageBusNetworkTotals.Amount>> canNotifyChanges, ObjLongConsumer<AEKey> notifyChange);

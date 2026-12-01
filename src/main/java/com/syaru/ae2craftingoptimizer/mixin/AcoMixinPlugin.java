@@ -58,6 +58,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     || Boolean.getBoolean("aco.measure.infinitySourceRows")
                     || Boolean.getBoolean("aco.measure.compiledProcessingExecution")
                     || Boolean.getBoolean("aco.measure.ownerCraftingReceipt")
+                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()
                     || Boolean.getBoolean("aco.measure.nativeChemicalStockMerge"))
                 && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                 && hasPinnedModVersion("appmek", "1.4.3")
@@ -73,6 +74,18 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         // Issue #129: 責務台帳にないMixinは通常AE2へ刺さる根拠がないため適用しない。
         if (!MixinFeatureCatalog.contains(simpleName)) {
             return false;
+        }
+        if (simpleName.equals("OrderedBalmWitnessMixin") || simpleName.equals("OrderedModernDispatchMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("balm", "net/blay09/mods/balm/forge/capability/ForgeBalmCapabilities$BlockEntityCapabilityProvider.class",
+                            "54a31d847eacdddc16821001bf410c6f92ef64a028cd6230bfc3b185b5f601e0")
+                    && matchesClass("balm", "net/blay09/mods/balm/api/capability/CapabilityType.class",
+                            "e1e4ed5717e7e49518856fea8276d45eaef31103ccafe52b0d92784296e4613d")
+                    && matchesClass("modernfix", "org/embeddedt/modernfix/forge/capability/CapabilityProviderDispatcherGenerator.class",
+                            "d38841457bf134f0799463f06470ee573753426c3a9fa8e020e613424f39e273")
+                    && matchesClass("modernfix", "org/embeddedt/modernfix/common/mixin/perf/faster_capabilities/CapabilityDispatcherMixin.class",
+                            "d21d83d0e9695d59b0937fa8056731293e963bd3d6f6578f56fd8fc2a1f3fd52");
         }
         if (simpleName.equals("CrazyCraftingResultCpuOrderMixin")) {
             return (Boolean.getBoolean("aco.measure.craftingResultCpuOrder") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
@@ -106,8 +119,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19");
         }
         if (simpleName.equals("StorageServiceLevelEmitterContinuationMixin")) {
-            return Boolean.getBoolean("aco.measure.levelEmitterWatcherContinuation")
-                    && Boolean.getBoolean("aco.measure.publishedDeltaRefresh")
+            return (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()
+                    || Boolean.getBoolean("aco.measure.levelEmitterWatcherContinuation")
+                        && Boolean.getBoolean("aco.measure.publishedDeltaRefresh"))
                     && shouldApplyMixin(targetClassName, "StorageServiceWatcherHistoryMixin")
                     && shouldApplyMixin(targetClassName, "StorageServiceCraftingPlanGenerationMixin")
                     && isPinnedForge() && !isUelmLoadedDuringBootstrap()
@@ -182,14 +196,17 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && isPinnedAe2() && !isUelmLoadedDuringBootstrap() && ReceiptClasses.MATCH;
         }
         if (simpleName.equals("SparseProviderInputCopyMixin") || simpleName.equals("SparseProviderRecordCopyMixin")) {
-            if (simpleName.equals("SparseProviderInputCopyMixin") && Boolean.getBoolean("aco.measure.providerPayloadProgram")) {
+            boolean payloadProgram = simpleName.equals("SparseProviderInputCopyMixin")
+                    && (Boolean.getBoolean("aco.measure.providerPayloadProgram")
+                        || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested());
+            if (payloadProgram) {
                 var loading = FMLLoader.getLoadingModList();
                 if (loading == null || loading.getModFileById("extendedae_plus") != null
                         && !matchesClass("extendedae_plus", "com/extendedae_plus/mixin/ae2/AEProcessingPatternMixin.class",
                                 "56a24b0836436dad809037d549a41b90bfee9f73d384b394d5b8042249dc8d11")) return false;
             }
             return (Boolean.getBoolean("aco.measure.sparseProviderInputCopy")
-                    || simpleName.equals("SparseProviderInputCopyMixin") && Boolean.getBoolean("aco.measure.providerPayloadProgram"))
+                    || payloadProgram)
                     && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap()
                     && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
@@ -344,6 +361,27 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("ExtendedAePlusInfinityStockOwnerMixin")) {
             return hasPinnedInfinityStockOwner();
         }
+        if (simpleName.equals("DiskCellMixin")) {
+            var mods = FMLLoader.getLoadingModList();
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()
+                    && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                    && hasPinnedModVersion("ae2things", "1.2.1") && mods != null
+                    && (mods.getModFileById("ae2_mega_things") == null
+                        || hasPinnedModVersion("ae2_mega_things", "1.0.8")
+                        && matchesClass("ae2_mega_things", "io/github/lapis256/ae2_mega_things/storage/AE2MTDISKCellInventory.class",
+                                "0855473227845b18dd58383bf5e5bd2268167abcb45f303ab9914d898270ac2e")
+                        && matchesClass("ae2_mega_things", "io/github/lapis256/ae2_mega_things/mixin/MixinDISKCellInventory.class",
+                                "f219052b503a6d44c38dc92b0d4cd00c8dede18d0d80c5435b33d3af6295ea98"))
+                    && matchesClass("ae2things", "io/github/projectet/ae2things/storage/DISKCellInventory.class",
+                            "606207b6a1e8adec6661086360912a3d08ddb91d0ba53390190e306c756b5e52");
+        }
+        if (simpleName.equals("RadioactiveStockMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()
+                    && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                    && hasPinnedModVersion("megacells", "2.4.6")
+                    && matchesClass("megacells", "gripe/_90/megacells/integration/appmek/item/RadioactiveCellInventory.class",
+                            "ece1db62cd413562acf8122cc3cb75616f6758f43f58c973f2b2f5680f70d543");
+        }
         if (simpleName.equals("InfinityBusDeltaMixin")) {
             return Boolean.getBoolean("aco.measure.infinityBusDelta") && hasPinnedInfinityStockOwner()
                     && matchesClass("ae2", "appeng/util/prioritylist/PrecisePriorityList.class",
@@ -352,7 +390,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "81d55cb11bd4511a8c00cd03e190d2784061d3e89721c7c63e12aa95aec4393d");
         }
         if (simpleName.equals("CrazyAe2TrackingStockDelegateAccessor")) {
-            return (Boolean.getBoolean("aco.measure.infinityStockOwner") || Boolean.getBoolean("aco.measure.infinityBusDelta"))
+            return (Boolean.getBoolean("aco.measure.infinityStockOwner") || Boolean.getBoolean("aco.measure.infinityBusDelta")
+                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested())
                     && hasPinnedInfinityStockOwner()
                     && hasPinnedModVersion("crazyae2addons", "3.1.0")
                     && matchesClass("crazyae2addons", "net/oktawia/crazyae2addons/tracking/TrackingMEStorage.class",
@@ -432,7 +471,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
 
     private static boolean hasPinnedInfinityStockOwner() {
         return (Boolean.getBoolean("aco.measure.infinityStockOwner") || Boolean.getBoolean("aco.measure.infinitySourceRows")
-                || Boolean.getBoolean("aco.measure.infinityBusDelta"))
+                || Boolean.getBoolean("aco.measure.infinityBusDelta")
+                || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested())
                 && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
                 && hasPinnedModVersion("extendedae_plus", "1.5.5")
                 && matchesClass("extendedae_plus", "com/extendedae_plus/ExtendedAEPlus.class",
@@ -581,12 +621,32 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             IMixinInfo mixinInfo) {
     }
 
+    private static boolean soleRegisteredWitness(String internalName, IMixinInfo witness) {
+        try {
+            var type = Class.forName("org.spongepowered.asm.mixin.transformer.ClassInfo", false,
+                    IMixinInfo.class.getClassLoader());
+            var info = type.getMethod("fromCache", String.class).invoke(null, internalName);
+            var lookup = type.getDeclaredMethod("getMixins");
+            if (info == null || !lookup.trySetAccessible() || !(lookup.invoke(info) instanceof Set<?> entries)
+                    || entries.size() != 1 || entries.iterator().next() != witness) return false;
+            return "ae2_crafting_optimizer.mixins.json".equals(witness.getConfig().getName())
+                    && "OrderedBalmWitnessMixin".equals(witness.getName())
+                    && witness.getTargetClasses().stream().anyMatch(n -> n.replace('.', '/').equals(internalName));
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     @Override public void postApply(
             String targetClassName,
             ClassNode targetClass,
             String mixinClassName,
             IMixinInfo mixinInfo) {
         String name = simpleMixinName(mixinClassName);
+        if (name.equals("OrderedBalmWitnessMixin")) {
+            com.syaru.ae2craftingoptimizer.integration.RouteWitness.observe(targetClass,
+                    soleRegisteredWitness(targetClass.name, mixinInfo));
+        }
         if (name.equals("CompoundTagCopyMixin") && !CompoundTagCopyPatch.install(targetClass)) {
             LogManager.getLogger("ACO").warn("NBT copying uses the installed implementation");
         }

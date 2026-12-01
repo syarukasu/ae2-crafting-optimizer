@@ -1,6 +1,9 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogic;
@@ -26,6 +29,25 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
     @Shadow @Final private Set<AEKey> patternInputs;
     @Shadow private PatternProviderTarget findAdapter(Direction side) { throw new AssertionError(); }
     @Unique private int aco$adapterCandidate;
+
+    @Unique
+    private PatternProviderTarget aco$orderedFind(PatternProviderLogic provider, IPatternDetails pattern, Direction side) {
+        if (!OrderedExecutionFeatures.craftingRequested()) return findAdapter(side);
+        boolean authorized = provider != null
+            && provider.getClass() == PatternProviderLogic.class
+            && pattern != null
+            && pattern.getClass() == AEProcessingPattern.class
+            && OrderedExecutionFeatures.crafting();
+        boolean prev = OrderedBalmDispatch.enter(authorized);
+        if (!authorized && !prev) {
+            return findAdapter(side);
+        }
+        try {
+            return findAdapter(side);
+        } finally {
+            OrderedBalmDispatch.leave(prev);
+        }
+    }
 
     @Override
     public void aco$observeAdapterCandidate(boolean empty) {
@@ -57,15 +79,15 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
             IPatternDetails pattern, KeyCounter[] inputs) {
         int candidate = aco$adapterCandidate;
         aco$adapterCandidate = 0;
-        if (!ACOConfig.enableCountedProcessingTransfers()) return findAdapter(side);
+        if (!ACOConfig.enableCountedProcessingTransfers()) return aco$orderedFind(provider, pattern, side);
         boolean filter = CountedNativeContracts.defaultExternalPush(pattern);
         try (var ignored = candidate != 0 && ProviderBlockObservation.isAvailable()
                 && (candidate == 1 || ProviderBlockObservation.hasConnectedLookup())
                 ? ProviderBlockObservation.open() : null) {
-            if (!filter) return findAdapter(side);
+            if (!filter) return aco$orderedFind(provider, pattern, side);
             // #245: retain native find/insert and close even when an addon callback throws.
             try (var scope = GTCountedInputPush.openTargetQuery(provider, pattern, inputs, patternInputs)) {
-                return findAdapter(side);
+                return aco$orderedFind(provider, pattern, side);
             }
         }
     }

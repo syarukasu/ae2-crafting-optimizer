@@ -51,6 +51,11 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique private boolean aco$nativeRecipientUnproved;
     @Unique private boolean aco$notifyingPublishedChanges;
     @Unique private SparseWatcherDelivery aco$publishedWatcherDelivery;
+    @Unique private StorageWatcherHistory aco$stagedNativeHistory;
+    @Unique private int aco$stagedNativeCount;
+    @Unique private com.syaru.ae2craftingoptimizer.integration.storage.StableVariantRanks aco$nativeRankWitness;
+    @Unique private boolean aco$lastOwnedMounts;
+    @Unique private int aco$rankRetry;
     @Unique private boolean aco$storageContentsChangedWhileRefreshing;
     @Unique private boolean aco$skipUnchangedWatcherScan;
     @Unique private boolean aco$refreshInProgress;
@@ -108,6 +113,10 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
                 outerDelivery.retainNativePosition();
                 aco$publishedWatcherDelivery = null;
             }
+            aco$stagedNativeHistory = null;
+            aco$stagedNativeCount = 0;
+            aco$nativeRankWitness = null;
+            aco$lastOwnedMounts = false;
             // The outer comparison no longer proves the state copied after watcher callbacks.
             aco$invalidatePublication();
             aco$networkTotals = null;
@@ -156,6 +165,10 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             aco$copyingPublishedHistory = null;
             aco$capturingWatcherHistory = null;
             aco$collectedPublications = null;
+            aco$stagedNativeHistory = null;
+            aco$stagedNativeCount = 0;
+            aco$nativeRankWitness = null;
+            if (!success || aco$watcherHistoryInvalidated) aco$lastOwnedMounts = false;
             aco$refreshInProgress = false;
             aco$storageContentsChangedWhileRefreshing = false;
             aco$skipUnchangedWatcherScan = false;
@@ -169,6 +182,11 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     private void aco$clearUnpreparedStorage(KeyCounter cached) {
         if (!aco$publishedAmountsPrepared) {
             cached.clear();
+            aco$nativeRankWitness = null;
+            if (aco$rankRetry > 0) aco$rankRetry--;
+            else if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() && aco$lastOwnedMounts && !aco$refreshInvalidated) {
+                aco$nativeRankWitness = com.syaru.ae2craftingoptimizer.integration.storage.StableVariantRanks.capture(cached);
+            }
         }
     }
 
@@ -184,6 +202,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         var previous = aco$watcherBaseline;
         aco$watcherBaseline = null;
         var fromInfinity = aco$observeInfinityPublications(network);
+        aco$lastOwnedMounts = com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() && fromInfinity != null && fromInfinity.hasExactAmounts();
         var before = fromInfinity == null ? aco$observeStoragePublications(network) : fromInfinity;
         boolean usedTotals = before != null && aco$networkTotals != null
                 && aco$networkTotals.write(before, cached);
@@ -204,8 +223,41 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             if (fromInfinity == null || aco$networkTotals != null) {
                 aco$collectedPublications = before;
                 aco$skipUnchangedWatcherScan = before.followsUnchanged(previous);
+            } else if (aco$lastOwnedMounts && aco$nativeRankWitness != null) {
+                // This witness is for the already normalized live counter only.
+                aco$collectedPublications = before;
             }
         }
+    }
+
+    @Override
+    public int aco$bindAfterNative(KeyCounter current, Object2LongMap<AEKey> previous) {
+        if (interestManager.getClass() != InterestManager.class || !com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() || (!aco$refreshInProgress || aco$refreshInvalidated || aco$watcherHistoryInvalidated) || !aco$hasLevelEmitterContinuation() || aco$watcherHistory == null || aco$publishedWatcherDelivery != null) return -1;
+        StorageWatcherHistory captured = aco$watcherHistory;
+        List<StorageBusNetworkTotals.Amount> changes = captured.stageNativeAmounts(current, previous);
+        if (changes == null) return -1;
+        if ((!aco$refreshInProgress || aco$refreshInvalidated || aco$watcherHistoryInvalidated) || aco$watcherHistory != captured || aco$publishedWatcherDelivery != null || !captured.stillValid()) return -1;
+        if (changes.isEmpty()) return 0;
+        SparseWatcherDelivery next = new SparseWatcherDelivery(current, changes, change -> captured.stillValid(), true);
+        aco$stagedNativeHistory = captured;
+        aco$stagedNativeCount = changes.size();
+        aco$publishedWatcherDelivery = next;
+        return 1;
+    }
+
+    @Override
+    public boolean aco$commitAfterNative(Object2LongMap<AEKey> previous) {
+        StorageWatcherHistory staged = aco$stagedNativeHistory;
+        int count = aco$stagedNativeCount;
+        SparseWatcherDelivery active = aco$publishedWatcherDelivery;
+        /* Clear first so reentry cannot commit twice. Existing code owns aco$publishedWatcherDelivery teardown. */
+        aco$stagedNativeHistory = null;
+        aco$stagedNativeCount = 0;
+        if (staged == null || count <= 0 || (!aco$refreshInProgress || aco$watcherHistoryInvalidated) || aco$watcherHistory != staged
+                || active == null || !active.strictRecipients() || !active.isOnOwnerThread() || !active.isSparse()
+                || !staged.stillValid()) return false;
+        staged.commitAmounts(previous, count);
+        return true;
     }
 
     @Override
@@ -261,7 +313,8 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     public void aco$capturePublishedStorageOrder(KeyCounter current) {
         if (aco$collectedPublications != null && !aco$refreshInvalidated
                 && (aco$networkTotals == null || !aco$networkTotals.hasPublishedOrder())) {
-            aco$networkTotals = StorageBusNetworkTotals.capture(current, aco$collectedPublications, true);
+            aco$networkTotals = StorageBusNetworkTotals.capture(current, aco$collectedPublications, true, aco$nativeRankWitness);
+            if (aco$networkTotals == null && aco$nativeRankWitness != null) aco$rankRetry = 20;
         }
     }
 
@@ -327,6 +380,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
                 || !ACOConfig.enableExactBigIntegerInventorySnapshots()) {
             return false;
         }
+        if (history.hasMutableIdentities()) return false;
         // When any changed key can call out, the native pass must interleave its reads with each callback.
         int changed = history.prepareAmounts(current, previous, hasNoRecipient);
         if (changed < 0) {
@@ -398,7 +452,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             aco$copyingPublishedHistory = null;
         }
         if (aco$capturingWatcherHistory != null) {
-            if (amount > 0 && (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class)) {
+            if (amount > 0 && StorageWatcherHistory.knownEligible(key)) {
                 if (!aco$capturingWatcherHistory.record(key, amount)) {
                     aco$capturingWatcherHistory = null;
                 } else if (aco$storageContentsChangedWhileRefreshing

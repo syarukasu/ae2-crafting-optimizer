@@ -26,7 +26,7 @@ public class CraftingCpuHelperExecutionMixin {
             Level world, KeyCounter expected, KeyCounter containers) {
         var extraction = CraftingInputObservations.current(details, source, expected);
         return extraction != null || ACOConfig.enableNativeExecutionQueries()
-                ? CraftingExecutionTemplates.get(inventory, input, level, extraction)
+                ? CraftingExecutionTemplates.forExecutionLoop(inventory, input, level, extraction)
                 : CraftingCpuHelper.getValidItemTemplates(inventory, input, level);
     }
 

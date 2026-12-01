@@ -46,7 +46,49 @@ public final class InfinityStorageReadSet {
 
     private InfinityStorageReadSet() {}
 
-    public static boolean enabled() { return ENABLED; }
+    public static boolean enabled() { return ENABLED || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage(); }
+
+    static boolean isSmall(Object value) { return value instanceof SmallStockEndpoint && OrderedStockOwners.knownSmallOwner(value.getClass()); }
+
+    static boolean appendSmall(StorageBusReadSet<AEKey> set, Object v) {
+      try {
+        if (!com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() || !(v instanceof SmallStockEndpoint e) || !OrderedStockOwners.knownSmallOwner(v.getClass())) return false;
+        SmallStock tracker = e.aco$orderedstock();
+        if (tracker == null) return false;
+        SmallStock.Snapshot s = tracker.capture(o -> o == v && OrderedStockOwners.knownSmallOwner(o.getClass()));
+        if (s == null) return false;
+        return set.addNativeExact(tracker.journal(), s::amount, s::validate);
+      } catch (RuntimeException | LinkageError x) {
+        return false;
+      }
+    }
+
+    static StorageBusReadSet<AEKey> observeMixed(MEStorage root) {
+        if (!com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() || root == null) return null;
+        java.util.List<MEStorage> leaves = new java.util.ArrayList<>();
+        if (!collect(root, leaves, new java.util.IdentityHashMap<NetworkStorage, Boolean>(), 0, true) || leaves.isEmpty()) return null;
+        StorageBusReadSet<AEKey> result = new StorageBusReadSet<>();
+        result.requirePublishedTarget();
+        for (MEStorage leaf : leaves) {
+            if (leaf.getClass() == appeng.me.storage.CompositeStorage.class && (Object) leaf instanceof CompositeStoragePublicationAccess a) {
+              // Assumption: a null source means unpinned.
+              var source = a.aco$subscribeToStoragePublication();
+              if (source == null || !OrderedStockOwners.nativeRead(leaf.getClass()) || !a.aco$orderedcompletelyEmpty()) return null;
+              if (!result.addNativeExact(source, key -> BigInteger.ZERO, a::aco$orderedcompletelyEmpty)) return null;
+              continue;
+            }
+            if (isSmall(leaf)) {
+                if (!appendSmall(result, leaf)) return null;
+                continue;
+            }
+            var registry = REGISTRY.get(leaf.getClass()).orElse(null);
+            if (registry == null
+                    || !(leaf instanceof ExtendedAePlusBigIntegerCellInventoryAccess access)
+                    || !OrderedStockOwners.nativeRead(leaf.getClass()) || registry.existingOwner(access) == null
+                    || !registry.addObservation(access, result, true)) return null;
+        }
+        return result;
+    }
 
     private static CompositeStoragePublication<AEKey> emptyPublication() {
         var empty = new CompositeStoragePublication<AEKey>();
@@ -56,6 +98,9 @@ public final class InfinityStorageReadSet {
     }
 
     public static StorageBusReadSet<AEKey> observe(NetworkStorage network) {
+        if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage()) {
+            return observeMixed(network);
+        }
         if (!ENABLED) return null;
         boolean exact = MekanismIngressProfile.enabled("infinity");
         var leaves = new ArrayList<MEStorage>();
@@ -98,6 +143,10 @@ public final class InfinityStorageReadSet {
         var type = storage.getClass();
         if (type.getName().equals(CRAFTING_SINK) && type.getClassLoader() == NetworkStorage.class.getClassLoader()) {
             return !filtered || FILTERED_READ_OWNERS.get(type);
+        }
+        if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() && (isSmall(storage) || type == appeng.me.storage.CompositeStorage.class && storage instanceof CompositeStoragePublicationAccess access && access.aco$orderedcompletelyEmpty())) {
+            leaves.add(storage);
+            return true;
         }
         if (type.getName().equals(CELL) && storage instanceof ExtendedAePlusBigIntegerCellInventoryAccess) {
             leaves.add(storage);
@@ -205,6 +254,9 @@ public final class InfinityStorageReadSet {
                 if (!(amounts.get(data) instanceof InfinityStockOwnerMap<?, ?> owner)) return false;
                 var observed = owner.observe();
                 if (observed == null) return false;
+                if (result.requiresPublishedTarget()) {
+                    result.guard(() -> existingOwner(cell) == owner && owner.observe() == observed);
+                }
                 var source = observed.longDelta().source();
                 return exact ? result.addExact(source, key ->
                         owner.get(key) instanceof BigInteger quantity ? quantity : BigInteger.ZERO)
