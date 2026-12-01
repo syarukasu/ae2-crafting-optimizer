@@ -7,12 +7,14 @@ import org.objectweb.asm.tree.ClassNode;
 public final class PhysicalMethodBindings {
     private PhysicalMethodBindings() {}
 
+    static final String COUNTER_MIXIN = "com/syaru/ae2craftingoptimizer/mixin/UnorderedCraftingCandidatesMixin";
+
     private static final Map<String,String> MARKERS = Map.ofEntries(
             Map.entry("appeng/crafting/pattern/AEProcessingPattern", "com/syaru/ae2craftingoptimizer/mixin/SparseProviderInputCopyMixin"),
             Map.entry("appeng/api/stacks/KeyCounter", "com/syaru/ae2craftingoptimizer/mixin/KeyCounterExecutionIndexMixin"),
             Map.entry("appeng/api/stacks/VariantCounter", "com/syaru/ae2craftingoptimizer/mixin/NativeVariantCounterStockMixin"),
             Map.entry("appeng/api/stacks/VariantCounter$UnorderedVariantMap", "com/syaru/ae2craftingoptimizer/mixin/SparseProviderRecordCopyMixin"),
-            Map.entry("appeng/api/stacks/AEKey2LongMap$OpenHashMap", "com/syaru/ae2craftingoptimizer/mixin/UnorderedCraftingCandidatesMixin"),
+            Map.entry("appeng/api/stacks/AEKey2LongMap$OpenHashMap", COUNTER_MIXIN),
             Map.entry("appeng/api/stacks/AEItemKey", "com/syaru/ae2craftingoptimizer/mixin/ThunderboltReturnItemKeyInvoker"));
 
     private static final Map<String,Map<String,List<String>>> SELECTORS = Map.ofEntries(

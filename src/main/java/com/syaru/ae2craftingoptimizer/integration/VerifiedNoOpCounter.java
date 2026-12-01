@@ -18,7 +18,7 @@ public final class VerifiedNoOpCounter {
     private static final String TARGET_INTERNAL = TARGET.replace('.', '/');
     private static final String STOCK_SUPER_INTERNAL = Object2LongOpenHashMap.class.getName().replace('.', '/');
     private static final String ADD_TO_DESC = "(Lappeng/api/stacks/AEKey;J)J";
-    private static final String OWN_MIXIN = "com.syaru.ae2craftingoptimizer.mixin.UnorderedCraftingCandidatesMixin";
+    private static final String OWN_MIXIN = PhysicalMethodBindings.COUNTER_MIXIN.replace('/', '.');
     private static final String FEATURE_PROP = "crf.compactCounters";
     private static final String LABEL = "crf1201";
     private static final String DEFAULT_LABEL = "default";
@@ -82,7 +82,7 @@ public final class VerifiedNoOpCounter {
         if (OBSERVED_SHAPE.get() == STATE_VETO) {
             return;
         }
-        if (!originalFilesPinned || !OWN_MIXIN.equals(ownMixin)) {
+        if (!originalFilesPinned || ownMixin == null || !OWN_MIXIN.equals(ownMixin.replace('/', '.'))) {
             OBSERVED_SHAPE.set(STATE_VETO);
             return;
         }
