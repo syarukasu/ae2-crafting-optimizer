@@ -20,7 +20,7 @@ public final class ScopedTransformOwners {
     private static final String F_PREPARED = "prepared";
     private static final String F_TARGET_MAP = "mixinMapping";
 
-    private record AuditState(boolean loaded, boolean modified, Set<String> applied) {}
+    private record AuditState(boolean loaded, boolean modified, Set<String> applied, boolean stockNoop) {}
 
     private ScopedTransformOwners() {}
 
@@ -95,11 +95,14 @@ public final class ScopedTransformOwners {
         List<ITransformerActivity> sActs = dot.equals(slash) ? List.of() : trail.getActivityFor(slash);
         boolean hasD = dActs != null && !dActs.isEmpty(), hasS = sActs != null && !sActs.isEmpty();
         if (!hasD && !hasS) return false;
-        AuditState dState = hasD ? parseActivities(dActs, physical) : null;
-        AuditState sState = hasS ? parseActivities(sActs, physical) : null;
+        AuditState dState = hasD ? parseActivities(dActs, physical, dot) : null;
+        AuditState sState = hasS ? parseActivities(sActs, physical, dot) : null;
         if ((hasD && dState == null) || (hasS && sState == null)) return false;
         if (dState != null && sState != null && !dState.equals(sState)) return false;
         AuditState state = dState != null ? dState : sState;
+        if (state.stockNoop() && (!state.modified() || !Set.of("ae2_crafting_optimizer.mixins.json:UnorderedCraftingCandidatesMixin").equals(reg))) {
+            return false;
+        }
         if (!state.loaded) return false;
         if (!physical) Class.forName(dot, false, ScopedTransformOwners.class.getClassLoader());
         if (!state.modified) return reg.isEmpty() && state.applied.isEmpty() && required.isEmpty();
@@ -121,8 +124,9 @@ public final class ScopedTransformOwners {
         return true;
     }
 
-    private static AuditState parseActivities(List<ITransformerActivity> acts, boolean physical) {
+    private static AuditState parseActivities(List<ITransformerActivity> acts, boolean physical, String dot) {
         boolean loaded = false, modified = false;
+        boolean stockNoop = false;
         Set<String> applied = new HashSet<>();
         for (ITransformerActivity a : acts) {
             if (a == null) return null;
@@ -138,11 +142,14 @@ public final class ScopedTransformOwners {
                 } else if (ctx.length == 2 && "A".equals(ctx[1])) {
                     modified = true;
                 } else return null;
+            } else if (a.getType() == ITransformerActivity.Type.TRANSFORMER
+                    && physical && !stockNoop && VerifiedNoOpCounter.permits(dot, ctx)) {
+                stockNoop = true;
             } else {
                 return null;
             }
         }
-        return new AuditState(loaded, modified, applied);
+        return new AuditState(loaded, modified, Set.copyOf(applied), stockNoop);
     }
 
     private static boolean hasClassLoadReason(List<ITransformerActivity> acts) {

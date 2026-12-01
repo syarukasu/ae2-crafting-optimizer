@@ -58,7 +58,11 @@ public final class PhysicalMethodBindings {
         }
         Map<String, List<String>> selectors = SELECTORS.get(target);
         if (selectors != null && !selectors.isEmpty()) {
-            OrderedMethodWitness.observe(node, mixinClassName, pinned.getAsBoolean(), selectors);
+            boolean resourcesMatch = pinned.getAsBoolean();
+            if ("appeng/api/stacks/AEKey2LongMap$OpenHashMap".equals(node.name)) {
+                VerifiedNoOpCounter.observe(node, mixinClassName, resourcesMatch);
+            }
+            OrderedMethodWitness.observe(node, mixinClassName, resourcesMatch, selectors);
         }
     }
 }
