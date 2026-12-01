@@ -536,8 +536,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
     }
 
-    private static final class PhysicalResources {
-        static final boolean MATCH = matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
+    private static Boolean physicalResources;
+
+    private static synchronized boolean physicalResourcesMatch() {
+        if (physicalResources != null) return physicalResources;
+        physicalResources = matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
                         "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794")
                 && matchesClass("ae2", "appeng/api/stacks/KeyCounter.class",
                         "258f11fbc64f46612ccaf811ebf207c882cb6d1d8f2d0afc4a58887289c62d66")
@@ -563,6 +566,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         "fea2d1d6ee52178554c7bcbd2085b24459fc05c63d055afd753383bfe5d1d388")
                 && matchesRuntimeClass("it/unimi/dsi/fastutil/objects/Reference2ObjectOpenHashMap.class",
                         "e78caa1a40b973fadeced8b78703135d49f993567ef48dcc5e093711003c3fa9");
+        return physicalResources;
     }
 
     private static boolean matchesRuntimeClass(String resource, String expected) {
@@ -670,7 +674,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         String name = simpleMixinName(mixinClassName);
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
             com.syaru.ae2craftingoptimizer.integration.PhysicalMethodBindings.observe(
-                    targetClass, mixinClassName, PhysicalResources.MATCH);
+                    targetClass, mixinClassName, AcoMixinPlugin::physicalResourcesMatch);
         }
         if (name.equals("OrderedBalmWitnessMixin")) {
             com.syaru.ae2craftingoptimizer.integration.RouteWitness.observe(targetClass,

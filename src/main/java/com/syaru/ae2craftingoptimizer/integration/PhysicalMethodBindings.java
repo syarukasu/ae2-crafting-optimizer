@@ -44,7 +44,7 @@ public final class PhysicalMethodBindings {
                     Map.entry("getPrimaryKey()Ljava/lang/Object;", List.of())
             )));
 
-    public static void observe(ClassNode node, String mixinClassName, boolean pinned) {
+    public static void observe(ClassNode node, String mixinClassName, java.util.function.BooleanSupplier pinned) {
         if (node == null || node.name == null || mixinClassName == null) {
             return;
         }
@@ -58,7 +58,7 @@ public final class PhysicalMethodBindings {
         }
         Map<String, List<String>> selectors = SELECTORS.get(target);
         if (selectors != null && !selectors.isEmpty()) {
-            OrderedMethodWitness.observe(node, mixinClassName, pinned, selectors);
+            OrderedMethodWitness.observe(node, mixinClassName, pinned.getAsBoolean(), selectors);
         }
     }
 }
