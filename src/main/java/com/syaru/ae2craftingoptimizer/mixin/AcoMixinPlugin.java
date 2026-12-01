@@ -390,7 +390,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("RadioactiveStockMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()
                     && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
-                    && hasPinnedModVersion("megacells", "2.4.6")
+                    && (hasPinnedModVersion("megacells", "2.4.6-1.20.1")
+                        || hasPinnedModVersion("megacells", "2.4.6"))
                     && matchesClass("megacells", "gripe/_90/megacells/integration/appmek/item/RadioactiveCellInventory.class",
                             "ece1db62cd413562acf8122cc3cb75616f6758f43f58c973f2b2f5680f70d543");
         }
