@@ -86,12 +86,13 @@ public final class StockTransformCompatibility {
         }
         for (MethodNode m : node.methods) {
             if ("<init>".equals(m.name) && "()V".equals(m.desc)) {
-                if (seenInit || !isStockOriginalMethod(m) || !matchesStockInit(m, pin.stockSuperInternalName())) {
+                if (seenInit || !isStockOriginalMethod(m, Opcodes.ACC_PUBLIC) || !matchesStockInit(m, pin.stockSuperInternalName())) {
                     return false;
                 }
                 seenInit = true;
             } else if ("addTo".equals(m.name) && pin.addToDescriptor().equals(m.desc)) {
-                if (seenAddTo || !isStockOriginalMethod(m) || !matchesStockAddTo(m, pin.stockSuperInternalName())) {
+                int bridgeFlags = Opcodes.ACC_PUBLIC | Opcodes.ACC_BRIDGE | Opcodes.ACC_SYNTHETIC;
+                if (seenAddTo || !isStockOriginalMethod(m, bridgeFlags) || !matchesStockAddTo(m, pin.stockSuperInternalName())) {
                     return false;
                 }
                 seenAddTo = true;
@@ -151,8 +152,8 @@ public final class StockTransformCompatibility {
         }
     }
 
-    private static boolean isStockOriginalMethod(MethodNode m) {
-        return m.access == Opcodes.ACC_PUBLIC && countAnyMixinMerged(m) == 0
+    private static boolean isStockOriginalMethod(MethodNode m, int expectedAccess) {
+        return m.access == expectedAccess && countAnyMixinMerged(m) == 0
             && (m.tryCatchBlocks == null || m.tryCatchBlocks.isEmpty()) && (m.exceptions == null || m.exceptions.isEmpty());
     }
 
