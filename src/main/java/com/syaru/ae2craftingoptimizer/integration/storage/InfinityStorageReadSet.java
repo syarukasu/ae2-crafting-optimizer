@@ -142,7 +142,8 @@ public final class InfinityStorageReadSet {
         if (storage == null || depth == MAX_DELEGATE_DEPTH) return false;
         var type = storage.getClass();
         if (type.getName().equals(CRAFTING_SINK) && type.getClassLoader() == NetworkStorage.class.getClassLoader()) {
-            return !filtered || FILTERED_READ_OWNERS.get(type);
+            return !filtered || (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage()
+                    ? EMPTY_NATIVE_SINK.get(type) : FILTERED_READ_OWNERS.get(type));
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() && (isSmall(storage) || type == appeng.me.storage.CompositeStorage.class && storage instanceof CompositeStoragePublicationAccess access && access.aco$orderedcompletelyEmpty())) {
             leaves.add(storage);
@@ -179,6 +180,16 @@ public final class InfinityStorageReadSet {
         }
         return false;
     }
+
+    private static final ClassValue<Boolean> EMPTY_NATIVE_SINK = new ClassValue<>() {
+        @Override protected Boolean computeValue(Class<?> type) {
+            return InheritedListing.usesExactDefault(type, MEStorage.class, "getAvailableStacks", appeng.api.stacks.KeyCounter.class)
+                    && StorageWatcherSparseProof.matches(MEStorage.class.getClassLoader(), java.util.Map.of(
+                            MEStorage.class.getName(), "b9ae84633bb714f9a224ed073555b0826670c13e2ed58bf8ea6dec91838d9fd5"))
+                    && OrderedStockOwners.knownMethodOwners(MEStorage.class, java.util.Set.of(), null,
+                            "org.spongepowered.asm.mixin.transformer.meta.MixinMerged");
+        }
+    };
 
     private static final ClassValue<Boolean> FILTERED_READ_OWNERS = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {

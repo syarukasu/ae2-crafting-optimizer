@@ -1,6 +1,13 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.integration.storage.NativePositiveLookup;
+import com.syaru.ae2craftingoptimizer.integration.storage.PositiveSlotPass;
+import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import appeng.api.stacks.KeyCounter;
 import appeng.me.helpers.StackWatcher;
 import appeng.me.service.StorageService;
@@ -19,6 +26,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = StorageService.class, remap = false)
 public abstract class StorageServiceLevelEmitterContinuationMixin implements StorageWatcherHistoryAccess {
+    @Shadow @Final private Object2LongMap<AEKey> cachedAvailableAmounts;
+    @Unique private PositiveSlotPass<AEKey> aco$positiveSlotCache;
+    @Unique private volatile PositiveSlotPass<AEKey> aco$positiveVisit;
+    @Unique private long aco$positiveCurrent;
+    @Unique private boolean aco$nestedPositiveVisit;
+
+    @Override public void aco$stopPositiveVisit() {
+        aco$nestedPositiveVisit = true;
+        var active = aco$positiveVisit;
+        if (active != null) active.stop();
+    }
+
+    @Override public void aco$endPositiveVisit() {
+        var active = aco$positiveVisit;
+        aco$positiveVisit = null;
+        if (active != null) active.end();
+        aco$nestedPositiveVisit = false;
+    }
+
     @Override
     public boolean aco$hasLevelEmitterContinuation() {
         return true;
@@ -28,6 +54,8 @@ public abstract class StorageServiceLevelEmitterContinuationMixin implements Sto
     private void aco$retainWatcherPositionBeforeReturningInventory(CallbackInfoReturnable<KeyCounter> cir) {
         var delivery = aco$watcherDelivery();
         if (delivery != null) delivery.retainNativePosition();
+        var active = aco$positiveVisit;
+        if (active != null) active.invalidate();
     }
 
     @Redirect(method = "updateCachedStacks", at = @At(value = "INVOKE",
@@ -43,6 +71,15 @@ public abstract class StorageServiceLevelEmitterContinuationMixin implements Sto
     private Iterator<Object2LongMap.Entry<AEKey>> aco$firstWatcherPass(KeyCounter counter) {
         var delivery = aco$watcherDelivery();
         if (LevelEmitterTrace.ENABLED && delivery != null && delivery.isSparse()) LevelEmitterTrace.sparsePass();
+        if (delivery == null && !aco$nestedPositiveVisit && OrderedExecutionFeatures.storage()) {
+            var proof = NativePositiveLookup.bind(counter, cachedAvailableAmounts);
+            if (proof != null) {
+                var active = aco$positiveSlotCache;
+                if (active == null) aco$positiveSlotCache = active = new PositiveSlotPass<>();
+                if (active.begin((it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap<AEKey>) cachedAvailableAmounts,
+                        NativePositiveLookup::pureFlatKey, proof::recordable, proof::opaque)) aco$positiveVisit = active;
+            }
+        }
         return delivery == null ? counter.iterator() : delivery;
     }
 
@@ -55,10 +92,37 @@ public abstract class StorageServiceLevelEmitterContinuationMixin implements Sto
         return delivery != null && delivery.isSparse() ? ObjectSets.emptySet() : previous.keySet();
     }
 
+    @Redirect(method = "updateCachedStacks", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lit/unimi/dsi/fastutil/objects/Object2LongMap$Entry;getLongValue()J"), require = 1, allow = 1)
+    private long aco$positiveCurrentAmount(Object2LongMap.Entry<AEKey> entry) {
+        long value = entry.getLongValue();
+        var active = aco$positiveVisit;
+        if (active != null) aco$positiveCurrent = value;
+        return value;
+    }
+
+    @Redirect(method = "updateCachedStacks", at = @At(value = "INVOKE",
+            target = "Lit/unimi/dsi/fastutil/objects/Object2LongMap;getLong(Ljava/lang/Object;)J"), require = 1, allow = 1)
+    private long aco$positiveOldAmount(Object2LongMap<AEKey> previous, Object rawKey) {
+        var active = aco$positiveVisit;
+        AEKey key = (AEKey) rawKey;
+        return active == null ? previous.getLong(key) : active.readPrevious(previous, key, aco$positiveCurrent);
+    }
+
+    @Redirect(method = "updateCachedStacks", at = @At(value = "INVOKE",
+            target = "Lit/unimi/dsi/fastutil/objects/ObjectSet;iterator()Lit/unimi/dsi/fastutil/objects/ObjectIterator;"), require = 1, allow = 1)
+    private ObjectIterator<AEKey> aco$positiveRemainingRows(ObjectSet<AEKey> previousKeys) {
+        var original = previousKeys.iterator();
+        var active = aco$positiveVisit;
+        return active == null ? original : active.remaining(original, cachedAvailableAmounts.size());
+    }
+
     @Redirect(method = "postWatcherUpdate", at = @At(value = "INVOKE",
             target = "Lappeng/me/helpers/StackWatcher;getHost()Ljava/lang/Object;"), require = 2, allow = 2)
     private Object aco$retainWatcherPositionForNewRecipient(StackWatcher<?> watcher, AEKey key, long amount) {
         var delivery = aco$watcherDelivery();
+        var active = aco$positiveVisit;
+        if (active != null) active.invalidate();
         if (delivery == null || !delivery.isSparse()) return watcher.getHost();
         if (delivery.strictRecipients() || watcher == null || watcher.getClass() != StackWatcher.class) delivery.retainNativePosition();
         Object host = watcher.getHost();

@@ -14,6 +14,9 @@ public interface StorageWatcherHistoryAccess {
     boolean PUBLISHED_DELTA_REFRESH = Boolean.getBoolean("aco.measure.publishedDeltaRefresh")
             || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested();
 
+    default void aco$stopPositiveVisit() {}
+    default void aco$endPositiveVisit() {}
+
     default int aco$bindAfterNative(KeyCounter current, Object2LongMap<AEKey> previous) { return -1; }
 
     default boolean aco$commitAfterNative(Object2LongMap<AEKey> previous) { return false; }

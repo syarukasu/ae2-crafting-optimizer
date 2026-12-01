@@ -162,7 +162,7 @@ public final class StorageWatcherSparseProof {
         return field;
     }
 
-    private static boolean matches(ClassLoader loader, Map<String, String> classes) {
+    static boolean matches(ClassLoader loader, Map<String, String> classes) {
         if (loader == null) return false;
         try {
             var sha256 = MessageDigest.getInstance("SHA-256");

@@ -108,6 +108,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             require = 2)
     private void aco$runStorageRefresh(StorageService owner) {
         if (aco$refreshInProgress) {
+            aco$stopPositiveVisit();
             var outerDelivery = aco$watcherDelivery();
             if (outerDelivery != null) {
                 outerDelivery.retainNativePosition();
@@ -152,6 +153,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             updateCachedStacks();
             success = true;
         } finally {
+            aco$endPositiveVisit();
             aco$watcherBaseline = success && !aco$refreshInvalidated ? aco$collectedPublications : null;
             var delivery = aco$publishedWatcherDelivery;
             if (!success || (delivery != null && !delivery.isSparse())) {
