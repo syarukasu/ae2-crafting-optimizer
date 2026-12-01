@@ -21,7 +21,7 @@ public final class OrderedSlotLoopRewrite {
     private static final String CPU_DESC = "(" + PATTERN + INV + LEVEL + KEYS + KEYS + ")[" + KEYS;
     private static final String QUERY_DESC = "(" + INV + INPUT + LEVEL + PATTERN + INV + LEVEL + KEYS + KEYS + ")Ljava/lang/Iterable;";
     private static final String SELECT_DESC = "(" + PATTERN + INV + LEVEL + KEYS + "[" + INPUT + "I)Ljava/lang/Object;";
-    private static final String OWNER = "com.syaru.ae2craftingoptimizer.mixin.CraftingCpuHelperExecutionMixin";
+    private static final String OWNER = "com/syaru/ae2craftingoptimizer/mixin/CraftingCpuHelperExecutionMixin";
     private static final MethodNode EXPECTED_QUERY = originalQuery();
     private OrderedSlotLoopRewrite() {}
 
@@ -143,7 +143,7 @@ public final class OrderedSlotLoopRewrite {
             for (var annotation : method.visibleAnnotations) {
                 if (!annotation.desc.equals("Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;") || annotation.values == null) continue;
                 for (int i = 0; i + 1 < annotation.values.size(); i += 2)
-                    if ("mixin".equals(annotation.values.get(i)) && OWNER.equals(annotation.values.get(i+1)))
+                    if ("mixin".equals(annotation.values.get(i)) && OWNER.replace('/', '.').equals(annotation.values.get(i+1)))
                         return unchangedQuery(method);
             }
         }
@@ -151,7 +151,7 @@ public final class OrderedSlotLoopRewrite {
     }
 
     private static MethodNode originalQuery() {
-        try (var in = OrderedSlotLoopRewrite.class.getResourceAsStream("/" + OWNER.replace('.', '/') + ".class")) {
+        try (var in = OrderedSlotLoopRewrite.class.getResourceAsStream("/" + OWNER + ".class")) {
             if (in == null) return null;
             ClassNode source = new ClassNode();
             new ClassReader(in).accept(source, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
