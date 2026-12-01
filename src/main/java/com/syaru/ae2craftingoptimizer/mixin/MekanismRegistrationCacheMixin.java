@@ -86,7 +86,7 @@ public abstract class MekanismRegistrationCacheMixin implements MekanismRegistra
         // any guard execute the original loop, including its reentrant BooleanSuppliers.
         var routes = aco$currentRegistrations();
         if (routes != null && !routes.isGuarded(cap)) {
-            cir.setReturnValue(config != null && config.isCapabilityDisabled(cap, face));
+            cir.setReturnValue(config != null && com.syaru.ae2craftingoptimizer.mekanism.DeclaredTransmissionTypes.isDisabled(config, cap, face));
         }
     }
 }

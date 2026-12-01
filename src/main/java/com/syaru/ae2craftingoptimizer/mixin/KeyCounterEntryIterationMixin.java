@@ -10,6 +10,7 @@ import appeng.crafting.execution.InputTemplate;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedItemExtraction;
+import com.syaru.ae2craftingoptimizer.optimization.OrderedProcessingSlots;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -31,7 +32,8 @@ public abstract class KeyCounterEntryIterationMixin
 
     @Override
     public long aco$liveUnorderedItemCount(AEItemKey key) {
-        return OrderedItemExtraction.read(lists, key);
+        int hint = this instanceof OrderedProcessingSlots.Lookup lookup ? lookup.aco$itemPosition() : -1;
+        return OrderedItemExtraction.read(lists, key, hint);
     }
 
     @Override

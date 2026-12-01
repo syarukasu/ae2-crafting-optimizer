@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import com.syaru.ae2craftingoptimizer.integration.RouteWitness;
+import com.syaru.ae2craftingoptimizer.integration.CompiledCapabilityRoutes;
 
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import java.util.Arrays;
@@ -25,6 +26,10 @@ public final class OrderedBalmDispatch {
         private boolean active;
 
         private QueryScope() {}
+
+        public boolean isActive() {
+            return active;
+        }
 
         public boolean enter(boolean authorized) {
             boolean previous = active;
@@ -51,9 +56,12 @@ public final class OrderedBalmDispatch {
         int len = providers.length;
         int firstIdx = -1;
         Capability<?> firstCap = null;
+        boolean aeBlockAttachment = false;
         for (int i = 0; i < len; i++) {
             ICapabilityProvider p = providers[i];
             if (p != null) {
+                // Eligibility for this crafting-only wrapper; the class name does not establish any capability proof.
+                if ("appeng.init.InitCapabilities$1".equals(p.getClass().getName())) aeBlockAttachment = true;
                 Capability<?> cap = RouteWitness.eligible(p);
                 if (cap != null) {
                     firstIdx = i;
@@ -63,7 +71,9 @@ public final class OrderedBalmDispatch {
             }
         }
         if (firstIdx < 0) {
-            return nativeDispatcher;
+            if (!aeBlockAttachment) return nativeDispatcher;
+            var declaration = CompiledCapabilityRoutes.forDispatcher(nativeDispatcher);
+            return declaration == null ? nativeDispatcher : new ScopedDispatcher(nativeDispatcher, declaration);
         }
         Capability<?>[] bound = new Capability<?>[len - firstIdx];
         ICapabilityProvider[] kept = new ICapabilityProvider[len - 1];
@@ -101,12 +111,23 @@ public final class OrderedBalmDispatch {
         return false;
     }
 
+    private record ScopedDispatcher(ICapabilityProvider nativeDispatcher, CompiledCapabilityRoutes.Declaration declaration)
+            implements ICapabilityProvider {
+        @Override public <T> LazyOptional<T> getCapability(Capability<T> cap, Direction side) {
+            if (currentScope().active && OrderedExecutionFeatures.crafting() && declaration.excludesMeStorage(cap)) {
+                return LazyOptional.empty();
+            }
+            return nativeDispatcher.getCapability(cap, side);
+        }
+    }
+
     private static final class DualDispatcher implements ICapabilityProvider {
         private final ICapabilityProvider nativeDispatcher;
         private final Function<ICapabilityProvider[], ICapabilityProvider> factory;
         private final Capability<?>[] boundCaps;
         private final ICapabilityProvider[] filteredSnapshot;
         private volatile ICapabilityProvider filteredDispatcher;
+        private CompiledCapabilityRoutes.Declaration filteredDeclaration;
 
         DualDispatcher(
             ICapabilityProvider nativeDispatcher,
@@ -128,10 +149,13 @@ public final class OrderedBalmDispatch {
             }
             scope.active = false;
             try {
-                ICapabilityProvider target = (cap != null && OrderedExecutionFeatures.crafting() && !isBound(cap))
-                    ? getOrBuildFiltered()
-                    : nativeDispatcher;
-                return target.getCapability(cap, side);
+                if (cap != null && OrderedExecutionFeatures.crafting() && !isBound(cap)) {
+                    ICapabilityProvider target = getOrBuildFiltered();
+                    var declaration = filteredDeclaration;
+                    if (declaration != null && declaration.excludesMeStorage(cap)) return LazyOptional.empty();
+                    return target.getCapability(cap, side);
+                }
+                return nativeDispatcher.getCapability(cap, side);
             } finally {
                 scope.active = true;
             }
@@ -167,6 +191,7 @@ public final class OrderedBalmDispatch {
                 if (d == null) {
                     d = nativeDispatcher;
                 }
+                filteredDeclaration = CompiledCapabilityRoutes.forDispatcher(d);
                 filteredDispatcher = d;
                 return d;
             }

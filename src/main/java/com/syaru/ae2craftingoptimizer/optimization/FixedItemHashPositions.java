@@ -1,0 +1,56 @@
+package com.syaru.ae2craftingoptimizer.optimization;
+
+import appeng.api.stacks.AEItemKey;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import it.unimi.dsi.fastutil.HashCommon;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+
+/** Only for the previously certified, exact AE2 stock open map. No table is retained by a plan. */
+final class FixedItemHashPositions {
+    static final int ABSENT = -1, UNAVAILABLE = -2;
+    private record Fields(VarHandle keys, VarHandle values, VarHandle mask, VarHandle nullKey) {}
+    private static final Fields FIELDS = fields();
+    private FixedItemHashPositions() {}
+
+    private static Fields fields() {
+        try {
+            if (!NativeStockCounterAccess.hasPinnedOpenHashTable()) return null;
+            var type = Object2LongOpenHashMap.class;
+            var lookup = MethodHandles.privateLookupIn(type, MethodHandles.lookup());
+            return new Fields(lookup.findVarHandle(type, "key", Object[].class),
+                    lookup.findVarHandle(type, "value", long[].class), lookup.findVarHandle(type,"mask",int.class),
+                    lookup.findVarHandle(type,"containsNullKey",boolean.class));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return null; }
+    }
+
+    static Object[] keys(Object table) {
+        return FIELDS == null || (boolean) FIELDS.nullKey.get(table) ? null : (Object[]) FIELDS.keys.get(table);
+    }
+
+    static int find(Object table, Object[] keys, int previous, AEItemKey representative, AEItemKey requested) {
+        if (keys == null) return UNAVAILABLE;
+        int mask = (int) FIELDS.mask.get(table);
+        if (mask < 0 || (long)mask + 2 != keys.length) return UNAVAILABLE;
+        if (representative != null && previous >= 0 && previous <= mask && keys[previous] == representative) return previous;
+        int slot = HashCommon.mix(requested.hashCode()) & mask;
+        for (int tested = 0; tested <= mask; tested++) {
+            Object present = keys[slot];
+            if (present == null) return ABSENT;
+            if (requested.equals(present)) return slot;
+            slot = (slot + 1) & mask;
+        }
+        return UNAVAILABLE;
+    }
+
+    static long read(Object2LongOpenHashMap<?> table, AEItemKey actual, int hint) {
+        if (hint >= 0 && FIELDS != null) {
+            Object[] keys = (Object[]) FIELDS.keys.get(table);
+            if (hint < keys.length - 1 && keys[hint] == actual) {
+                return ((long[]) FIELDS.values.get(table))[hint];
+            }
+        }
+        return table.getOrDefault(actual, 0L);
+    }
+}

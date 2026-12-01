@@ -17,6 +17,7 @@ public final class PhysicalMethodBindings {
             Map.entry("appeng/api/stacks/VariantCounter", "com/syaru/ae2craftingoptimizer/mixin/NativeVariantCounterStockMixin"),
             Map.entry("appeng/api/stacks/VariantCounter$UnorderedVariantMap", "com/syaru/ae2craftingoptimizer/mixin/SparseProviderRecordCopyMixin"),
             Map.entry("appeng/api/stacks/AEKey2LongMap$OpenHashMap", COUNTER_MIXIN),
+            Map.entry("com/extendedae_plus/api/storage/InfinityBigIntegerCellInventory", "com/syaru/ae2craftingoptimizer/mixin/ExtendedAePlusBigIntegerCellListingMixin"),
             Map.entry("appeng/api/stacks/AEItemKey", "com/syaru/ae2craftingoptimizer/mixin/ThunderboltReturnItemKeyInvoker"));
 
     private static final Map<String,Map<String,List<String>>> SELECTORS = Map.ofEntries(
@@ -30,21 +31,30 @@ public final class PhysicalMethodBindings {
             )),
             Map.entry("appeng/api/stacks/KeyCounter", Map.ofEntries(
                     Map.entry("getSubIndex(Lappeng/api/stacks/AEKey;)Lappeng/api/stacks/VariantCounter;", List.of("com/syaru/ae2craftingoptimizer/mixin/KeyCounterExecutionIndexMixin#aco$reuseNativeExecutionIndex(Lappeng/api/stacks/AEKey;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V")),
+                    Map.entry("getSubIndexOrNull(Lappeng/api/stacks/AEKey;)Lappeng/api/stacks/VariantCounter;", List.of()),
+                    Map.entry("set(Lappeng/api/stacks/AEKey;J)V", List.of()),
                     Map.entry("addAll(Lappeng/api/stacks/KeyCounter;)V", List.of()),
                     Map.entry("get(Lappeng/api/stacks/AEKey;)J", List.of()),
                     Map.entry("remove(Lappeng/api/stacks/AEKey;J)V", List.of()),
                     Map.entry("add(Lappeng/api/stacks/AEKey;J)V", List.of())
             )),
             Map.entry("appeng/api/stacks/VariantCounter", Map.ofEntries(
+                    Map.entry("isDropZeros()Z", List.of()),
                     Map.entry("get(Lappeng/api/stacks/AEKey;)J", List.of()),
                     Map.entry("add(Lappeng/api/stacks/AEKey;J)V", List.of()),
                     Map.entry("set(Lappeng/api/stacks/AEKey;J)V", List.of())
             )),
             Map.entry("appeng/api/stacks/VariantCounter$UnorderedVariantMap", Map.ofEntries(
+                    Map.entry("<init>()V", List.of()),
                     Map.entry("copy()Lappeng/api/stacks/VariantCounter;", List.of("com/syaru/ae2craftingoptimizer/mixin/SparseProviderRecordCopyMixin#aco$fillNewGroup(Ljava/lang/Object;Ljava/util/Map;)V")),
                     Map.entry("getRecords()Lappeng/api/stacks/AEKey2LongMap;", List.of())
             )),
+            Map.entry("com/extendedae_plus/api/storage/InfinityBigIntegerCellInventory", Map.of(
+                    "getAvailableStacks(Lappeng/api/stacks/KeyCounter;)V", List.of(
+                            "com/syaru/ae2craftingoptimizer/mixin/ExtendedAePlusBigIntegerCellListingMixin#aco$readStoredAmounts(Lit/unimi/dsi/fastutil/objects/Object2ObjectMap;)Lit/unimi/dsi/fastutil/objects/ObjectSet;",
+                            "com/syaru/ae2craftingoptimizer/mixin/ExtendedAePlusBigIntegerCellListingMixin#aco$iterateStoredAmounts(Lit/unimi/dsi/fastutil/objects/ObjectSet;Lappeng/api/stacks/KeyCounter;)Lit/unimi/dsi/fastutil/objects/ObjectIterator;"))),
             Map.entry("appeng/api/stacks/AEKey2LongMap$OpenHashMap", Map.ofEntries(
+                    Map.entry("addTo(Lappeng/api/stacks/AEKey;J)J", List.of()),
                     Map.entry("<init>()V", List.of())
             )),
             Map.entry("appeng/api/stacks/AEItemKey", Map.ofEntries(

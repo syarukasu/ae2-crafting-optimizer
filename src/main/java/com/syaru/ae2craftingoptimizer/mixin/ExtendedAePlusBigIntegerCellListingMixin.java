@@ -39,6 +39,12 @@ public abstract class ExtendedAePlusBigIntegerCellListingMixin {
                 && entries instanceof Object2ObjectMap.FastEntrySet<AEKey, BigInteger> fastEntries) {
             if (ACOConfig.enableExactBigIntegerInventorySnapshots() && ACOConfig.enableCountedProcessingTransfers()
                     && (Object) target instanceof NativeStockCounterAccess access) {
+                if (entries instanceof InfinityStockOwnerMap.ReadEntries<?, ?> actual
+                        && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage()) {
+                    var cursor = com.syaru.ae2craftingoptimizer.integration.storage.ResidentInfinityRows.listing(
+                            actual.publishingOwner(), getClass(), target, access);
+                    if (cursor != null) return cursor;
+                }
                 if (target.getClass() == KeyCounter.class && entries instanceof InfinityStockOwnerMap.ReadEntries<?, ?> source
                         && InfinityListingOwners.supported()) {
                     var projected = source.sourceListing(target, access);

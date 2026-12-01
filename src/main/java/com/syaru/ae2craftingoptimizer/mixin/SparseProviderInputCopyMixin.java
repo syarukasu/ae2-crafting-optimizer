@@ -6,6 +6,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderPayloadProgram;
 import com.syaru.ae2craftingoptimizer.optimization.SparseProviderInputCopy;
+import com.syaru.ae2craftingoptimizer.optimization.NativeCraftingProviderIndex;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
@@ -16,7 +17,16 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = AEProcessingPattern.class, remap = false)
-public abstract class SparseProviderInputCopyMixin {
+public abstract class SparseProviderInputCopyMixin implements NativeCraftingProviderIndex.PatternSlot {
+    @Unique private volatile NativeCraftingProviderIndex.Binding aco$directProviderRoute;
+
+    @Override public NativeCraftingProviderIndex.Binding aco$registeredProviderRoute() {
+        return aco$directProviderRoute;
+    }
+
+    @Override public void aco$registeredProviderRoute(Object writer, NativeCraftingProviderIndex.Binding route) {
+        if (NativeCraftingProviderIndex.mayPublish(writer)) aco$directProviderRoute = route;
+    }
     @Shadow @Final private GenericStack[] sparseInputs;
     @Unique
     private volatile ProviderPayloadProgram aco$orderedFirst;
@@ -41,13 +51,14 @@ public abstract class SparseProviderInputCopyMixin {
     private void aco$emitCheckedProcessingPayload(KeyCounter[] payload, IPatternDetails.PatternInputSink sink,
             CallbackInfo ci) {
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.crafting() && ((Object) this).getClass() == AEProcessingPattern.class) {
+            ProviderPayloadProgram.offered();
             ProviderPayloadProgram selected = this.aco$orderedFirst;
             if (selected == null || !selected.matches(payload)) {
                 ProviderPayloadProgram second = this.aco$orderedSecond;
                 if (second != null && second.matches(payload)) {
                     selected = second;
                 } else {
-                    ProviderPayloadProgram compiled = ProviderPayloadProgram.physicalSingle(sparseInputs, payload);
+                    ProviderPayloadProgram compiled = ProviderPayloadProgram.compile(sparseInputs, payload);
                     if (compiled != null && compiled.matches(payload)) {
                         this.aco$orderedSecond = this.aco$orderedFirst;
                         this.aco$orderedFirst = compiled;
@@ -65,7 +76,7 @@ public abstract class SparseProviderInputCopyMixin {
         }
 
         if (!ProviderPayloadProgram.ENABLED || (Object) getClass() != AEProcessingPattern.class) return;
-        ProviderPayloadProgram.offered();
+        if (!com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.crafting()) ProviderPayloadProgram.offered();
         if (!aco$programAttempted) {
             aco$providerProgram = ProviderPayloadProgram.compile(sparseInputs, payload);
             aco$programAttempted = true;

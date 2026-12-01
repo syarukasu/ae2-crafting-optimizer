@@ -58,6 +58,19 @@ public final class CraftingMaterialFlowOwnership {
         return RecordRead.CONFIRMED;
     }
 
+    /** Reusing a template also needs known consumers. Failure only requests a fresh value for each delivery. */
+    public static boolean orderedTemplateConsumersConfirmed() { return TemplateConsumers.CONFIRMED; }
+
+    private static final class TemplateConsumers {
+        private static final boolean CONFIRMED = confirm();
+        private static boolean confirm() {
+            var helpers = acoOwners(HELPER_MIXINS);
+            if (pinnedCrazyTracker) helpers.add("mixins.crazyae2addons.json:resourcetracking.MixinCraftingCpuHelper");
+            return ScopedTransformOwners.matchesPhysical("appeng.crafting.execution.CraftingCpuHelper",
+                    Set.of(ACO_CONFIG + "NativeCraftingSlotExtractionMixin"), helpers);
+        }
+    }
+
     private static final class SlotOwners {
         private static final boolean CONFIRMED = confirm();
 

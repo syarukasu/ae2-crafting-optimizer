@@ -11,7 +11,7 @@ import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.AppliedMixinOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.Set;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -62,9 +62,9 @@ public final class ProviderPayloadProgram {
     }
 
     public static ProviderPayloadProgram compile(GenericStack[] sparse, KeyCounter[] payload) {
-        if (payload.length == 0 || !Owners.VERIFIED
+        if (payload == null || sparse == null || payload.length == 0 || (!Owners.VERIFIED && !PhysicalOwners.VERIFIED)
                 || !ACOConfig.enableCountedProcessingTransfers()) return null;
-        var totals = new IdentityHashMap<AEKey, Long>();
+        var totals = new HashMap<AEKey, Long>();
         for (var slot : sparse) {
             if (slot == null) continue;
             var key = slot.what();
@@ -76,14 +76,18 @@ public final class ProviderPayloadProgram {
         if (totals.size() != payload.length) return null;
         var bindings = new GenericStack[payload.length];
         for (int i = 0; i < payload.length; ++i) {
-            if (!((Object) payload[i] instanceof FilteredStockMerge.ExecutionIndex)
+            if (payload[i] == null || payload[i].getClass() != KeyCounter.class
+                    || !((Object) payload[i] instanceof FilteredStockMerge.ExecutionIndex)
                     || !((Object) payload[i] instanceof FilteredStockMerge.Counter access)) return null;
             var groups = access.aco$storageGroups();
             if (groups.size() != 1) return null;
             var records = UnorderedCraftingCandidates.unorderedRecords(groups.values().iterator().next());
-            if (!(records instanceof Object2LongMap<?> map) || map.size() != 1) return null;
+            if (!(records instanceof Singleton)
+                    || records.getClass().getSuperclass() != it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap.class
+                    || !(records instanceof Object2LongMap<?> map) || map.size() != 1) return null;
             var entry = map.object2LongEntrySet().iterator().next();
             if (!(entry.getKey() instanceof AEKey key)) return null;
+            if (!(key instanceof AEItemKey) && !(key instanceof AEFluidKey fluid && !fluid.hasTag())) return null;
             var required = totals.remove(key);
             if (required == null || entry.getLongValue() != required.longValue()
                     || !groups.containsKey(key.getPrimaryKey())) return null;
@@ -97,57 +101,21 @@ public final class ProviderPayloadProgram {
     }
 
     public static ProviderPayloadProgram physicalSingle(GenericStack[] rows, KeyCounter[] payload) {
-        if ((!Owners.VERIFIED && !PhysicalOwners.VERIFIED) || !ACOConfig.enableCountedProcessingTransfers() || rows == null || payload == null || payload.length != 1) {
-            return null;
-        }
-        KeyCounter source = payload[0];
-        if (source == null || !((Object) source instanceof FilteredStockMerge.ExecutionIndex) || !((Object) source instanceof FilteredStockMerge.Counter groupsView)) {
-            return null;
-        }
-        java.util.Map<?, ?> groups = groupsView.aco$storageGroups();
-        if (groups == null || groups.size() != 1) {
-            return null;
-        }
-        Object groupValue = groups.values().iterator().next();
-        Object records = UnorderedCraftingCandidates.unorderedRecords(groupValue);
-        if (!(records instanceof ProviderPayloadProgram.Singleton) || !(records instanceof Object2LongMap<?> map) || map.size() != 1) {
-            return null;
-        }
-        GenericStack declared = null;
-        for (GenericStack row : rows) {
-            if (row != null) {
-                if (declared != null) {
-                    return null;
-                }
-                declared = row;
-            }
-        }
-        if (declared == null || declared.amount() <= 0L || !(declared.what() instanceof AEItemKey declaredKey)) {
-            return null;
-        }
-        Object2LongMap.Entry<?> entry = map.object2LongEntrySet().iterator().next();
-        if (!(entry.getKey() instanceof AEItemKey actual)) {
-            return null;
-        }
-        long amount = entry.getLongValue();
-        if (amount != declared.amount() || !declaredKey.equals(actual) || !groups.containsKey(actual.getPrimaryKey())) {
-            return null;
-        }
-        GenericStack[] bindings = new GenericStack[]{new GenericStack(actual, amount)};
-        KeyCounter pristine = new KeyCounter();
-        pristine.addAll(source);
-        return new ProviderPayloadProgram(rows.clone(), bindings, pristine);
+        return compile(rows, payload);
     }
 
     public boolean matches(KeyCounter[] payload) {
         if (inputs.length != payload.length || !ACOConfig.enableCountedProcessingTransfers()) return false;
         for (int i = 0; i < inputs.length; ++i) {
             var expected = inputs[i];
-            if (!((Object) payload[i] instanceof FilteredStockMerge.Counter access)) return false;
+            if (payload[i] == null || payload[i].getClass() != KeyCounter.class
+                    || !((Object) payload[i] instanceof FilteredStockMerge.Counter access)) return false;
             var groups = access.aco$storageGroups();
             if (groups.size() != 1) return false;
             var group = groups.get(expected.what().getPrimaryKey());
-            if (group == null || !(UnorderedCraftingCandidates.unorderedRecords(group) instanceof Singleton row)
+            var records = group == null ? null : UnorderedCraftingCandidates.unorderedRecords(group);
+            if (!(records instanceof Singleton row)
+                    || records.getClass().getSuperclass() != it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap.class
                     || !row.aco$isOnlyPayloadEntry(expected.what(), expected.amount())) return false;
         }
         return true;

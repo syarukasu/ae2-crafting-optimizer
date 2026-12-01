@@ -373,6 +373,26 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
         };
     }
 
+    Object residentValueAt(int slot) { return value[slot]; }
+
+    boolean residentRevoked() {
+        // A foreign writer or escaped mutable view sets this before it touches the native map.
+        return unavailable;
+    }
+
+    boolean residentStillPublished(Observation expected) {
+        State published = state;
+        // Every supported owner write opens the publication, including an ordinary quantity replacement.
+        // Unknown mutable views revoke it before escape. An alias-only change to a chemical never
+        // rewrites any source slot. Its own row still reads the live chemical through native code.
+        return owner == Thread.currentThread() && !unavailable && !writing && published != null && !published.pending
+                && published.latest == expected && expected.longDelta().source().latest() == expected.longDelta();
+    }
+
+    ResidentInfinityRows seedResidentRows(KeyCounter target, Observation observed) {
+        return containsNullKey || size < 64 ? null : ResidentInfinityRows.seed(this, target, observed, key, value, n, size);
+    }
+
     public Collection<V> readAmounts() {
         if (readAmounts == null) readAmounts = Collections.unmodifiableCollection(super.values());
         return readAmounts;
@@ -456,6 +476,8 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
                 KeyCounter target, NativeStockCounterAccess access) {
             return owner.sourceListing(target, access);
         }
+
+        public InfinityStockOwnerMap<?, ?> publishingOwner() { return owner; }
 
         @Override public int size() {
             return entries.size();

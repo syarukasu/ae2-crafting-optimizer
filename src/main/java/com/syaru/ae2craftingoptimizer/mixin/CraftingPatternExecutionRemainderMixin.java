@@ -6,6 +6,7 @@ import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionRemainders;
 import com.syaru.ae2craftingoptimizer.optimization.ThunderboltSharedInputScan;
+import com.syaru.ae2craftingoptimizer.optimization.NativeCraftingProviderIndex;
 import java.util.Objects;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.ItemStack;
@@ -13,13 +14,24 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Avoid rebuilding AE2's whole crafting frame for a proven slot-local remainder. */
 @Mixin(value = AECraftingPattern.class, remap = false)
-public abstract class CraftingPatternExecutionRemainderMixin implements ThunderboltSharedInputScan.ToolReturnPattern {
+public abstract class CraftingPatternExecutionRemainderMixin
+        implements ThunderboltSharedInputScan.ToolReturnPattern, NativeCraftingProviderIndex.PatternSlot {
+    @Unique private volatile NativeCraftingProviderIndex.Binding aco$directProviderRoute;
+
+    @Override public NativeCraftingProviderIndex.Binding aco$registeredProviderRoute() {
+        return aco$directProviderRoute;
+    }
+
+    @Override public void aco$registeredProviderRoute(Object writer, NativeCraftingProviderIndex.Binding route) {
+        if (NativeCraftingProviderIndex.mayPublish(writer)) aco$directProviderRoute = route;
+    }
     @Shadow @Final private CraftingRecipe recipe;
     @Shadow @Final private GenericStack[] sparseInputs;
     @Shadow @Final private CraftingContainer testFrame;

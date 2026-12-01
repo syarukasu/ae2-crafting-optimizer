@@ -62,9 +62,16 @@ public final class MekanismRegistrationRoutes {
 
         private static boolean owns(String target, String expected) {
             var mixins = Mixins.getMixinsForClass(target);
-            return mixins.size() == 1 && mixins.stream().allMatch(mixin ->
-                    "ae2_crafting_optimizer.mixins.json".equals(mixin.getConfig().getName())
-                    && ("com.syaru.ae2craftingoptimizer.mixin." + expected).equals(mixin.getClassName()));
+            String prefix = "com.syaru.ae2craftingoptimizer.mixin.";
+            String required = prefix + expected;
+            boolean seen = false;
+            for (var mixin : mixins) {
+                if (!"ae2_crafting_optimizer.mixins.json".equals(mixin.getConfig().getName())) return false;
+                if (required.equals(mixin.getClassName())) seen = true;
+                else if (!"MekanismRegistrationCacheMixin".equals(expected)
+                        || !(prefix + "OrderedMekTransmissionMixin").equals(mixin.getClassName())) return false;
+            }
+            return seen;
         }
     }
 }

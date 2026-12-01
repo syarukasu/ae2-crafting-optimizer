@@ -87,6 +87,26 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/NBTSensitiveInputCache.class",
                             "fec9d4e27206ff8970316137cefba0e559735eeae479f300efdce31a3799ab28");
         }
+        if (simpleName.equals("FactoryRegularMaterialWriteMixin") || simpleName.equals("FactorySingleMaterialMixin")
+                || simpleName.equals("FactorySingleRecipeMixin")) {
+            return shouldApplyMixin(targetClassName, "OrderedRecipeCacheMixin")
+                    && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/BaseInputCache.class",
+                            "5a46468da6cb6fd7237d5b2dd25064e10b9cca5ce1cb2db05681440c54966870")
+                    && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/AbstractInputRecipeCache.class",
+                            "62b36d394b21077ccbf0e4dd6f23d1ff48cb5e7438fe3b5f79606b3509e7c2d9")
+                    && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/SingleInputRecipeCache.class",
+                            "16384f2cf4502e3f8f0a0de219a2711f9092501b777f7535b0fd16392629724b")
+                    && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/InputRecipeCache$SingleItem.class",
+                            "9da71d56d59cc412b810afe5f56f17631cbe0cf4596ce67d0fb74826a961d4cf");
+        }
+        if (simpleName.equals("OrderedMekTransmissionMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("mekanism", "mekanism/common/capabilities/CapabilityCache.class",
+                            "a0ec206e5b64b5b89bee7400e2322f1708d0d217ec1600dcde02779413f08776")
+                    && matchesClass("mekanism", "mekanism/common/tile/component/TileComponentConfig.class",
+                            "af6192b8f345e32303ced3752052fd0be1a336506238e152dd451151a948e898");
+        }
         if (simpleName.equals("OrderedBalmWitnessMixin") || simpleName.equals("OrderedModernDispatchMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedForge() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
@@ -192,11 +212,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b");
         }
         if (simpleName.equals("NativeCraftingProviderIndexMixin")) {
-            return Boolean.getBoolean("aco.measure.nativeCraftingProviderIndex") && isPinnedForge() && isPinnedAe2()
-                    && matchesClass("ae2", "appeng/me/service/helpers/NetworkCraftingProviders.class",
-                            "5988d695c9ed3b0502cb5b57b16e1cda35d6b6346aa0e2338de63f5b91420893")
-                    && matchesClass("ae2", "appeng/me/service/helpers/NetworkCraftingProviders$ProviderState.class",
-                            "eb7265a0ecdda0fee4416b13ee851142fdf8662ad77a5e23590d2760241fe59e");
+            return com.syaru.ae2craftingoptimizer.integration.ProviderRouteOwnership.requested()
+                    && !isUelmLoadedDuringBootstrap() && providerResourcesMatch();
         }
         if (simpleName.equals("MekanismDirectProviderMixin")) {
             return useMekanismDirectIngress() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
@@ -214,6 +231,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("SparseProviderInputCopyMixin") || simpleName.equals("SparseProviderRecordCopyMixin")) {
             boolean payloadProgram = simpleName.equals("SparseProviderInputCopyMixin")
                     && (Boolean.getBoolean("aco.measure.providerPayloadProgram")
+                        || Boolean.getBoolean("aco.measure.nativeCraftingProviderIndex")
                         || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested());
             if (payloadProgram) {
                 var loading = FMLLoader.getLoadingModList();
@@ -260,6 +278,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap() && slotResourcesMatch()) {
                 CraftingMaterialFlowOwnership.registerOrderedItemSlot();
+                CraftingMaterialFlowOwnership.registerAdvancedPattern(matchesClass("advanced_ae",
+                        "net/pedroksl/advanced_ae/common/patterns/AdvProcessingPattern.class",
+                        "effd4b7d0d07cf51d9260fdb4593c933f5a1d48bc62457023d5e3503afec92d6"));
                 CraftingMaterialFlowOwnership.registerCrazyTracker(matchesClass("crazyae2addons",
                         CraftingMaterialFlowOwnership.CRAZY_TRACKER.replace('.', '/') + ".class",
                         "edabb8576d27c72857cec025aa50a703a3f03c38c1fa37877bf48e2674883d0e"));
@@ -552,7 +573,23 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         "25985db708a66c7c67ca9335c9aa7deb69dafc2b8b4111e3d2f5425c7d3d10a7");
     }
 
-    private static Boolean physicalResources, counterResources, slotResources;
+    private static Boolean physicalResources, counterResources, slotResources, providerResources;
+
+    private static synchronized boolean providerResourcesMatch() {
+        if (providerResources != null) return providerResources;
+        providerResources = isPinnedForge() && isPinnedAe2()
+                && matchesClass("ae2", "appeng/me/service/helpers/NetworkCraftingProviders.class",
+                        "5988d695c9ed3b0502cb5b57b16e1cda35d6b6346aa0e2338de63f5b91420893")
+                && matchesClass("ae2", "appeng/me/service/helpers/NetworkCraftingProviders$ProviderState.class",
+                        "eb7265a0ecdda0fee4416b13ee851142fdf8662ad77a5e23590d2760241fe59e")
+                && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern.class",
+                        "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794")
+                && matchesClass("ae2", "appeng/crafting/pattern/AECraftingPattern.class",
+                        "3d2af1d6a691f5c5bd222e45ebcdea8c7f875dac16f5b71e5e1e3c3241904e93")
+                && matchesClass("ae2", "appeng/api/stacks/AEItemKey.class",
+                        "63e61c0a9bf6b820e2b2706c1f0625a65a9ba76d2034bb09e13d30b7385f29c1");
+        return providerResources;
+    }
 
     private static synchronized boolean counterResourcesMatch() {
         if (counterResources != null) return counterResources;
@@ -705,11 +742,32 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         String name = simpleMixinName(mixinClassName);
+        if (name.equals("NativeCraftingProviderIndexMixin") || name.equals("SparseProviderInputCopyMixin")
+                || name.equals("CraftingPatternExecutionRemainderMixin") || name.equals("ThunderboltReturnItemKeyInvoker")) {
+            com.syaru.ae2craftingoptimizer.integration.ProviderRouteOwnership.observe(
+                    targetClass, mixinClassName, providerResourcesMatch());
+        }
+        if (name.equals("FactoryRegularMaterialWriteMixin") || name.equals("FactorySingleMaterialMixin")
+                || name.equals("FactorySingleRecipeMixin")) {
+            com.syaru.ae2craftingoptimizer.integration.FactoryMaterialOwners.observe(targetClass, mixinClassName,
+                    com.syaru.ae2craftingoptimizer.integration.OnlyTargetMarker.isOnlyMixinOnTarget(
+                            targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json"));
+        }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
+            if (name.equals("NativeCraftingSlotExtractionMixin")
+                    && !com.syaru.ae2craftingoptimizer.integration.OrderedSlotLoopRewrite.apply(targetClass)) {
+                LogManager.getLogger("ACO").debug("The native CPU retains its installed input selection loop");
+            }
+        }
+        boolean stockTarget = targetClass.name.startsWith("appeng/api/stacks/")
+                || targetClass.name.equals("com/extendedae_plus/api/storage/InfinityBigIntegerCellInventory");
+        if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                || stockTarget && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()) {
             com.syaru.ae2craftingoptimizer.integration.PhysicalMethodBindings.observe(
                     targetClass, mixinClassName, () -> switch (targetClass.name) {
                         case "appeng/crafting/execution/CraftingCpuHelper", "appeng/crafting/inv/ListCraftingInventory" -> slotResourcesMatch();
                         case "appeng/crafting/pattern/AEProcessingPattern" -> physicalResourcesMatch();
+                        case "com/extendedae_plus/api/storage/InfinityBigIntegerCellInventory" -> hasInfinityCellListing();
                         default -> counterResourcesMatch();
                     });
         }

@@ -45,6 +45,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Unique private StorageBusReadSet<AEKey> aco$watcherBaseline;
     @Unique private StorageBusReadSet<AEKey> aco$collectedPublications;
     @Unique private StorageBusNetworkTotals aco$networkTotals;
+    @Unique private com.syaru.ae2craftingoptimizer.integration.storage.ResidentInfinityRows.Cache aco$residentCells;
     @Unique private StorageBusNetworkTotals aco$publishedHistoryTotals;
     @Unique private StorageBusNetworkTotals aco$copyingPublishedHistory;
     @Unique private int aco$publishedHistoryRows;
@@ -211,7 +212,13 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         if (!usedTotals) {
             aco$networkTotals = null;
             aco$publishedHistoryTotals = null;
-            network.getAvailableStacks(cached);
+            if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage()) {
+                if (aco$residentCells == null) aco$residentCells = new com.syaru.ae2craftingoptimizer.integration.storage.ResidentInfinityRows.Cache();
+                aco$residentCells.collect(network, cached);
+            } else {
+                aco$residentCells = null;
+                network.getAvailableStacks(cached);
+            }
         }
         // A synchronous rebuild invokes external code during collection. Keep the normal watcher
         // scan in that case because the shared cached counter can be observed or changed reentrantly.

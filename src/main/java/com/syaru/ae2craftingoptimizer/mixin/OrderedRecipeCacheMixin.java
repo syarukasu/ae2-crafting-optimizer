@@ -4,6 +4,11 @@ import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.OrderedRecipeOwners;
 import com.syaru.ae2craftingoptimizer.mekanism.MachineRecipeHashes;
 
+import com.syaru.ae2craftingoptimizer.mekanism.FactoryMaterialProgram;
+import java.util.Collection;
+import java.util.HashMap;
+import mekanism.common.recipe.lookup.cache.type.IInputCache;
+import net.minecraft.world.item.Item;
 import java.util.Map;
 import java.util.function.Predicate;
 import mekanism.api.recipes.MekanismRecipe;
@@ -22,7 +27,69 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Pseudo
 @Mixin(value = NBTSensitiveInputCache.class, remap = false)
-public abstract class OrderedRecipeCacheMixin {
+public abstract class OrderedRecipeCacheMixin implements FactoryMaterialProgram.Source {
+    @Unique private final FactoryMaterialProgram aco$factoryProgram =
+            ((Object) this).getClass() == ItemInputCache.class ? new FactoryMaterialProgram() : null;
+
+    @Override public FactoryMaterialProgram aco$factoryProgram() { return aco$factoryProgram; }
+
+    @Inject(method = "addNbtInputCache(Ljava/lang/Object;Lmekanism/api/recipes/MekanismRecipe;)V",
+            at = @At(value = "INVOKE", target = "Ljava/util/Set;add(Ljava/lang/Object;)Z"), require = 1, allow = 1)
+    private void aco$strictFactoryWrite(Object key, MekanismRecipe recipe, CallbackInfo ignored) {
+        if (aco$factoryProgram != null) aco$factoryProgram.recordStrict(key, OrderedRecipeOwners.hashReadable());
+    }
+    @Inject(method = "addNbtInputCache(Ljava/lang/Object;Lmekanism/api/recipes/MekanismRecipe;)V",
+            at = @At("RETURN"), require = 1)
+    private void aco$strictFactoryDone(Object key, MekanismRecipe recipe, CallbackInfo ignored) {
+        if (aco$factoryProgram != null) aco$factoryProgram.end();
+    }
+    @Inject(method = "clear()V", at = @At("RETURN"), require = 1)
+    private void aco$strictFactoryClear(CallbackInfo ignored) {
+        if (aco$factoryProgram != null) aco$factoryProgram.clearedStrict();
+    }
+
+    @Override @SuppressWarnings({"unchecked","rawtypes"})
+    public boolean aco$containsFactoryStack(ItemStack stack) {
+        IInputCache nativeCache = (IInputCache) (Object) this;
+        if (!((Object) this instanceof FactoryMaterialProgram.Ordinary base)
+                || !base.aco$hasCanonicalOrdinaryTable() || nbtInputCache.getClass() != HashMap.class
+                || !aco$hashes.canDefer(nbtInputCache)) return nativeCache.contains(stack);
+        Item material = stack.getItem();
+        int hash = material.hashCode();
+        boolean tagged = stack.hasTag();
+        if (tagged) hash = 31 * hash + stack.getTag().hashCode();
+
+        var row = tagged ? null : aco$factoryProgram.proof(material, hash);
+        if (row == null && !aco$hashes.isDefinitelyAbsent(nbtInputCache, hash)
+                && nbtInputCache.containsKey(HashedItemInvoker.aco$create(stack, hash))) return true;
+        Item current = stack.getItem();
+        // An accessor can reenter and change tables or the stack; resume at the ordinary lookup.
+        if (current == material && row != null && aco$factoryProgram.proof(material, hash) == row) return true;
+        return base.aco$lookupOrdinaryItem(current);
+    }
+
+    @Override @SuppressWarnings({"unchecked","rawtypes"})
+    public MekanismRecipe aco$findFactoryStack(ItemStack stack, Predicate<MekanismRecipe> accept) {
+        IInputCache nativeCache = (IInputCache) (Object) this;
+        if (!((Object) this instanceof FactoryMaterialProgram.Ordinary base)
+                || !base.aco$hasCanonicalOrdinaryTable() || nbtInputCache.getClass() != HashMap.class
+                || !aco$hashes.canDefer(nbtInputCache)) return nativeCache.findFirstRecipe(stack, accept);
+        Item material = stack.getItem();
+        int hash = material.hashCode();
+        boolean tagged = stack.hasTag();
+        if (tagged) hash = 31 * hash + stack.getTag().hashCode();
+
+        var row = tagged ? null : aco$factoryProgram.proof(material, hash);
+        if (row == null && !aco$hashes.isDefinitelyAbsent(nbtInputCache, hash)) {
+            var strict = (Collection<MekanismRecipe>) nbtInputCache.get(HashedItemInvoker.aco$create(stack, hash));
+            MekanismRecipe match = base.aco$searchOriginalBucket(strict, accept);
+            if (match != null) return match;
+        }
+        Item current = stack.getItem();
+        if (current == material && row != null && aco$factoryProgram.proof(material, hash) == row) return row.first(accept);
+        return base.aco$findOrdinaryRecipe(current, accept);
+    }
+
     @Shadow
     @Final
     private Map<?, ?> nbtInputCache;
@@ -41,6 +108,7 @@ public abstract class OrderedRecipeCacheMixin {
     )
     private void aco$onRegister(Object key, MekanismRecipe recipe, CallbackInfo ci) {
         if (((Object) this).getClass() == ItemInputCache.class) {
+            this.aco$factoryProgram.begin(FactoryMaterialProgram.dedicatedServerThread());
             this.aco$hashes.recordRegister(key, this.nbtInputCache);
         }
     }

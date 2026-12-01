@@ -16,6 +16,15 @@ public final class OrderedItemExtraction {
     }
 
     public static long read(Reference2ObjectMap<Object, ?> groups, AEItemKey key) {
+        return read(groups, key, -1);
+    }
+
+    public static boolean stockClass(Object records) {
+        return records instanceof Object2LongOpenHashMap<?> table && table.getClass().getSuperclass() == Object2LongOpenHashMap.class
+                && "appeng.api.stacks.AEKey2LongMap$OpenHashMap".equals(table.getClass().getName());
+    }
+
+    public static long read(Reference2ObjectMap<Object, ?> groups, AEItemKey key, int hint) {
         if (groups.getClass() != Reference2ObjectOpenHashMap.class || !CraftingMaterialFlowOwnership.orderedItemKeyConfirmed()) {
             return NativeCraftingExtractionAccess.NOT_HANDLED;
         }
@@ -23,12 +32,9 @@ public final class OrderedItemExtraction {
         if (group == null) return 0;
         Object records = UnorderedCraftingCandidates.unorderedRecords(group);
         // A fuzzy tree can call foreign comparators. CRF's compact map can store entries outside fastutil.
-        if (!(records instanceof Object2LongOpenHashMap<?> table)
-                || table.getClass().getSuperclass() != Object2LongOpenHashMap.class
-                || !"appeng.api.stacks.AEKey2LongMap$OpenHashMap".equals(table.getClass().getName())
-                || !CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()) {
+        if (!stockClass(records) || !CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()) {
             return NativeCraftingExtractionAccess.NOT_HANDLED;
         }
-        return table.getOrDefault(key, 0L);
+        return FixedItemHashPositions.read((Object2LongOpenHashMap<?>) records, key, hint);
     }
 }
