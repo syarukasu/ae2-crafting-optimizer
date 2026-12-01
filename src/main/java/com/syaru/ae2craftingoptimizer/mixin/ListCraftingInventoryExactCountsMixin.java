@@ -9,6 +9,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobLedger;
+import com.syaru.ae2craftingoptimizer.optimization.OrderedItemExtraction;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import java.math.BigInteger;
 import java.util.LinkedHashMap;
@@ -55,7 +56,21 @@ public abstract class ListCraftingInventoryExactCountsMixin
                 || unit <= 0 || maximumTemplates <= 0 || maximumTemplates > Long.MAX_VALUE / unit) {
             return NOT_HANDLED;
         }
-        long stored = list.get(key);
+        return aco$takeWholeTemplates(key, unit, maximumTemplates, list.get(key));
+    }
+
+    @Override
+    public long aco$extractOrderedItemTemplates(AEKey key, long unit, long maximumTemplates) {
+        if (aco$exactCounts != null || !(key instanceof AEItemKey item) || unit <= 0
+                || maximumTemplates <= 0 || maximumTemplates > Long.MAX_VALUE / unit
+                || list.getClass() != KeyCounter.class || !((Object) list instanceof OrderedItemExtraction.Source source)) {
+            return NOT_HANDLED;
+        }
+        return aco$takeWholeTemplates(key, unit, maximumTemplates, source.aco$liveUnorderedItemCount(item));
+    }
+
+    @Unique
+    private long aco$takeWholeTemplates(AEKey key, long unit, long maximumTemplates, long stored) {
         if (stored < 0) return NOT_HANDLED;
         long fullTemplates = Math.min(maximumTemplates, stored / unit);
         if (fullTemplates == 0) return 0;

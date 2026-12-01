@@ -65,10 +65,11 @@ public final class InfinityStorageReadSet {
 
     static StorageBusReadSet<AEKey> observeMixed(MEStorage root) {
         if (!com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() || root == null) return null;
-        java.util.List<MEStorage> leaves = new java.util.ArrayList<>();
+        OrderedMounts leaves = new OrderedMounts(root);
         if (!collect(root, leaves, new java.util.IdentityHashMap<NetworkStorage, Boolean>(), 0, true) || leaves.isEmpty()) return null;
         StorageBusReadSet<AEKey> result = new StorageBusReadSet<>();
         result.requirePublishedTarget();
+        for (var probe : leaves.emptyPrefix) result.guard(probe);
         for (MEStorage leaf : leaves) {
             if (leaf.getClass() == appeng.me.storage.CompositeStorage.class && (Object) leaf instanceof CompositeStoragePublicationAccess a) {
               // Assumption: a null source means unpinned.
@@ -88,6 +89,33 @@ public final class InfinityStorageReadSet {
                     || !registry.addObservation(access, result, true)) return null;
         }
         return result;
+    }
+
+    private static final class OrderedMounts extends ArrayList<MEStorage> {
+        private final MEStorage root;
+        private final List<java.util.function.BooleanSupplier> emptyPrefix = new ArrayList<>();
+
+        private OrderedMounts(MEStorage root) { this.root = root; }
+
+        private boolean includeEmptyPrefix(NetworkStorage parent, NetworkStorageMountsAccess mountOwner,
+                List<MEStorage> group, int index, MEStorage child) {
+            if (parent != root || child == null || !child.getClass().getName().equals(STORAGE_BUS)
+                    || child.getClass().getClassLoader() != NetworkStorage.class.getClassLoader()
+                    || !StorageBusRowTransfer.ownsFilter(child.getClass()) || !(child instanceof ObservedSelfBus bus)
+                    || !bus.aco$stillReadsOwnGrid(parent)) return false;
+            var proof = FirstObservedEdge.capture(mountOwner::aco$getPriorityInventory, child, group, index,
+                    InfinityStorageReadSet::emptyNativeSink, same -> same == child && !mountOwner.aco$areMountsInUse()
+                            && bus.aco$stillReadsOwnGrid(parent));
+            if (proof == null) return false;
+            emptyPrefix.add(proof);
+            return true;
+        }
+    }
+
+    private static boolean emptyNativeSink(MEStorage storage) {
+        return storage != null && storage.getClass().getName().equals(CRAFTING_SINK)
+                && storage.getClass().getClassLoader() == NetworkStorage.class.getClassLoader()
+                && EMPTY_NATIVE_SINK.get(storage.getClass());
     }
 
     private static CompositeStoragePublication<AEKey> emptyPublication() {
@@ -159,7 +187,11 @@ public final class InfinityStorageReadSet {
             if (access.aco$areMountsInUse() || path.put(network, Boolean.TRUE) != null) return false;
             try {
                 for (var group : access.aco$getPriorityInventory().values()) {
+                    int index = 0;
                     for (var mounted : group) {
+                        int currentIndex = index++;
+                        if (depth == 0 && leaves instanceof OrderedMounts ordered
+                                && ordered.includeEmptyPrefix(network, access, group, currentIndex, mounted)) continue;
                         if (!collect(mounted, leaves, path, depth + 1, filtered)) return false;
                     }
                 }

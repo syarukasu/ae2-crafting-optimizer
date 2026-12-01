@@ -5,9 +5,16 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.MEInventoryHandler;
+import appeng.me.storage.NetworkStorage;
+import com.syaru.ae2craftingoptimizer.access.DelegatingMEInventoryAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.ObservedSelfBus;
 import appeng.util.prioritylist.IPartitionList;
 import appeng.util.prioritylist.PrecisePriorityList;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.integration.storage.CanonicalEmptyRead;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityFilteredStock;
+import com.syaru.ae2craftingoptimizer.integration.storage.LiveBusEmptyInput;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusRowTransfer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -15,12 +22,41 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = MEInventoryHandler.class, remap = false)
-public abstract class InfinityBusDeltaMixin {
+public abstract class InfinityBusDeltaMixin implements ObservedSelfBus {
+    @Shadow private boolean filterAvailableContents;
+    @Shadow private boolean allowExtraction;
+    @Shadow private boolean gettingAvailableContent;
+    @Unique private MEStorage aco$lastEmptyDelegate;
+    @Unique private NetworkStorage aco$lastEmptyRoot;
+
+    @Override public boolean aco$stillReadsOwnGrid(NetworkStorage root) {
+        if (!OrderedExecutionFeatures.storage() || InfinityFilteredStock.enabled() || !StorageBusRowTransfer.onServerThread()
+                || !filterAvailableContents || !allowExtraction || gettingAvailableContent
+                || aco$lastEmptyRoot != root || !StorageBusRowTransfer.ownsFilter(getClass())
+                || !(this instanceof DelegatingMEInventoryAccess wrapper)) return false;
+        MEStorage now = wrapper.aco$getDelegateStorage();
+        return now == aco$lastEmptyDelegate && LiveBusEmptyInput.actualDelegate(now) == root;
+    }
+
+    @Unique private KeyCounter aco$observeNativeEmptyRead(MEStorage delegate) {
+        // Called inside the actual MEInventoryHandler listing, after its original getDelegate().
+        var root = LiveBusEmptyInput.activeGrid(delegate);
+        aco$lastEmptyDelegate = null;
+        aco$lastEmptyRoot = null;
+        var result = delegate.getAvailableStacks();
+        if (root != null && LiveBusEmptyInput.isEmptyView(result) && LiveBusEmptyInput.activeGrid(delegate) == root) {
+            aco$lastEmptyDelegate = delegate;
+            aco$lastEmptyRoot = root;
+        }
+        return result;
+    }
+
     @Shadow private IPartitionList partitionList;
     @Shadow private IncludeExclude partitionListMode;
     @Shadow protected abstract boolean canExtract(AEKey key);
     @Unique private InfinityFilteredStock aco$filteredOwnerListing;
-    @Unique private final KeyCounter aco$emptyFilteredListing = new KeyCounter();
+    @Unique private KeyCounter aco$emptyFilteredListing;
+    @Unique private CanonicalEmptyRead<KeyCounter> aco$provenEmptyInput;
 
     @Redirect(method = "getAvailableStacks(Lappeng/api/stacks/KeyCounter;)V", at = @At(value = "INVOKE",
             target = "Lappeng/api/storage/MEStorage;getAvailableStacks()Lappeng/api/stacks/KeyCounter;"),
@@ -29,12 +65,26 @@ public abstract class InfinityBusDeltaMixin {
         var type = getClass();
         if (!type.getName().equals("appeng.parts.storagebus.StorageBusPart$StorageBusInventory")
                 || type.getClassLoader() != MEInventoryHandler.class.getClassLoader()) return delegate.getAvailableStacks();
+        if (!InfinityFilteredStock.enabled()) {
+            if (!OrderedExecutionFeatures.storage() || !StorageBusRowTransfer.onServerThread()
+                    || !StorageBusRowTransfer.ownsFilter(type)) return delegate.getAvailableStacks();
+            if (aco$lastEmptyDelegate != delegate || aco$lastEmptyRoot == null) {
+                if (LiveBusEmptyInput.activeGrid(delegate) != null) return aco$observeNativeEmptyRead(delegate);
+            }
+            if (aco$provenEmptyInput == null) {
+                if (!LiveBusEmptyInput.isEmptyNow(delegate)) return delegate.getAvailableStacks();
+                aco$provenEmptyInput = new CanonicalEmptyRead<>();
+            }
+            return aco$provenEmptyInput.read(delegate, LiveBusEmptyInput::isEmptyNow, this::aco$observeNativeEmptyRead,
+                    LiveBusEmptyInput::isEmptyView);
+        }
         if (aco$filteredOwnerListing == null) aco$filteredOwnerListing = new InfinityFilteredStock();
         var listed = aco$filteredOwnerListing.read(delegate);
         if (partitionListMode == IncludeExclude.WHITELIST && partitionList != null
                 && partitionList.getClass() == PrecisePriorityList.class
                 && aco$filteredOwnerListing.addPreciseWhitelist(type, listed, destination,
                         (PrecisePriorityList) partitionList, this::canExtract)) {
+            if (aco$emptyFilteredListing == null) aco$emptyFilteredListing = new KeyCounter();
             return aco$emptyFilteredListing;
         }
         return listed;

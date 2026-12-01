@@ -4,6 +4,7 @@ import appeng.api.behaviors.ExternalStorageStrategy;
 import appeng.api.storage.MEStorage;
 import appeng.parts.automation.ForgeExternalStorageStrategy;
 import appeng.util.BlockApiCache;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerChunkCache;
@@ -19,6 +20,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     public interface ChemicalStrategy {}
+    public interface EnergyStrategy {}
 
     public interface InitialTarget {
         void aco$observeAdapterCandidate(boolean empty);
@@ -38,12 +40,15 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private static final boolean USE_APPMEK_LOOKUP = Boolean.getBoolean("aco.measure.appMekProviderLookup");
     private static final String APPMEK_STRATEGY = "me.ramidzkh.mekae2.ae2.stack.MekanismExternalStorageStrategy";
 
+    private static final String ENERGY_STRATEGY = "com.glodblock.github.appflux.common.me.strategy.FEExternalStorageStrategy";
+
     private final ProviderBlockObservation previous;
     private Object owner;
     private BlockApiCache<?> expected;
     private boolean external;
     private boolean expectedRead;
     private ExternalStorageStrategy chemicalStrategy;
+    private boolean liveWrapperRead;
     private Object readingLevel;
     private BlockPos readingPos;
     private boolean noEntityType;
@@ -121,6 +126,19 @@ public final class ProviderBlockObservation implements AutoCloseable {
     public static MEStorage createWrapper(Object owner, ExternalStorageStrategy strategy,
             boolean extractableOnly, Runnable invalidationListener) {
         var attempt = ACTIVE.get();
+        if (attempt != null && (strategy instanceof ChemicalStrategy || strategy instanceof EnergyStrategy)
+                && attempt.owner == owner && attempt.expected == null && attempt.chemicalStrategy == null
+                && attempt.readingLevel == null && OrderedExecutionFeatures.crafting()
+                && (strategy instanceof ChemicalStrategy ? APPMEK_STRATEGY : ENERGY_STRATEGY)
+                        .equals(strategy.getClass().getName())
+                && hasConnectedLookup()) {
+            attempt.liveWrapperRead = true;
+            try {
+                return attempt.chemicalWrapper(strategy, extractableOnly, invalidationListener);
+            } finally {
+                attempt.liveWrapperRead = false;
+            }
+        }
         if (USE_APPMEK_LOOKUP && strategy instanceof ChemicalStrategy
                 && strategy.getClass().getName().equals(APPMEK_STRATEGY) && hasConnectedLookup()) {
             if (attempt != null && attempt.owner == owner && attempt.expected == null
@@ -200,7 +218,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
             boolean nativeExternalCapability) {
         var attempt = ACTIVE.get();
         if (attempt == null) return level.getBlockEntity(pos);
+        // The additional owner hooks must not invoke user-defined BlockPos accessors or equality.
         if (attempt.expected != cache || attempt.readingLevel != null
+                || (attempt.liveWrapperRead && (pos == null || pos.getClass() != BlockPos.class))
                 || (attempt.external && !nativeExternalCapability && attempt.chemicalStrategy == null)) {
             attempt.invalidate();
             return level.getBlockEntity(pos);
@@ -233,7 +253,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
     public static LevelChunk lookupChunk(Level level, BlockPos pos) {
         var attempt = ACTIVE.get();
         if (attempt == null || level.getClass() != ServerLevel.class
-                || attempt.readingLevel != level || !pos.equals(attempt.readingPos)
+                || attempt.readingLevel != level
+                || (attempt.liveWrapperRead ? pos != attempt.readingPos : !pos.equals(attempt.readingPos))
                 || attempt.readInterrupted || !Support.CHUNK_LOOKUP) {
             return level.getChunkAt(pos);
         }
@@ -263,7 +284,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     private boolean reusesChunk(Level level, BlockPos pos, Direction side) {
-        return observedChunk != null && chunkLevel == level && chunkSide == side && pos.equals(chunkPos);
+        return observedChunk != null && chunkLevel == level && chunkSide == side
+                && (liveWrapperRead ? pos == chunkPos : pos.equals(chunkPos));
     }
 
     private void publishChunk(LevelChunk chunk) {
@@ -290,7 +312,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     void observeBlockType(Object level, BlockPos pos) {
-        if (readingLevel == level && !readInterrupted && pos.equals(readingPos)) noEntityType = true;
+        if (readingLevel == level && !readInterrupted
+                && (liveWrapperRead ? pos == readingPos : pos.equals(readingPos))) noEntityType = true;
     }
 
     void publishAbsence(Direction side, boolean ownerThread) {

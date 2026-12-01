@@ -10,6 +10,8 @@ public final class PhysicalMethodBindings {
     static final String COUNTER_MIXIN = "com/syaru/ae2craftingoptimizer/mixin/UnorderedCraftingCandidatesMixin";
 
     private static final Map<String,String> MARKERS = Map.ofEntries(
+            Map.entry("appeng/crafting/execution/CraftingCpuHelper", "com/syaru/ae2craftingoptimizer/mixin/NativeCraftingSlotExtractionMixin"),
+            Map.entry("appeng/crafting/inv/ListCraftingInventory", "com/syaru/ae2craftingoptimizer/mixin/ListCraftingInventoryExactCountsMixin"),
             Map.entry("appeng/crafting/pattern/AEProcessingPattern", "com/syaru/ae2craftingoptimizer/mixin/SparseProviderInputCopyMixin"),
             Map.entry("appeng/api/stacks/KeyCounter", "com/syaru/ae2craftingoptimizer/mixin/KeyCounterExecutionIndexMixin"),
             Map.entry("appeng/api/stacks/VariantCounter", "com/syaru/ae2craftingoptimizer/mixin/NativeVariantCounterStockMixin"),
@@ -18,6 +20,11 @@ public final class PhysicalMethodBindings {
             Map.entry("appeng/api/stacks/AEItemKey", "com/syaru/ae2craftingoptimizer/mixin/ThunderboltReturnItemKeyInvoker"));
 
     private static final Map<String,Map<String,List<String>>> SELECTORS = Map.ofEntries(
+            Map.entry("appeng/crafting/execution/CraftingCpuHelper", Map.of(
+                    "extractTemplates(Lappeng/crafting/inv/ICraftingInventory;Lappeng/crafting/execution/InputTemplate;J)J", List.of())),
+            Map.entry("appeng/crafting/inv/ListCraftingInventory", Map.of(
+                    "extract(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;)J",
+                    List.of("com/syaru/ae2craftingoptimizer/mixin/ListCraftingInventoryExactCountsMixin#aco$extractExact(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V"))),
             Map.entry("appeng/crafting/pattern/AEProcessingPattern", Map.ofEntries(
                     Map.entry("pushInputsToExternalInventory([Lappeng/api/stacks/KeyCounter;Lappeng/api/crafting/IPatternDetails$PatternInputSink;)V", List.of("com/syaru/ae2craftingoptimizer/mixin/SparseProviderInputCopyMixin#aco$emitNativeDensePayload([Lappeng/api/stacks/KeyCounter;Lappeng/api/crafting/IPatternDetails$PatternInputSink;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", "com/syaru/ae2craftingoptimizer/mixin/SparseProviderInputCopyMixin#aco$emitCheckedProcessingPayload([Lappeng/api/stacks/KeyCounter;Lappeng/api/crafting/IPatternDetails$PatternInputSink;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", "com/syaru/ae2craftingoptimizer/mixin/SparseProviderInputCopyMixin#aco$copySparseProviderInput(Lappeng/api/stacks/KeyCounter;Lappeng/api/stacks/KeyCounter;)V"))
             )),

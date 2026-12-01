@@ -45,6 +45,7 @@ public final class MixinFeatureCatalog {
             entry("ReceiptProviderMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismDirectProviderMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("AppMekProviderLookupMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("AppliedFluxProviderLookupMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("NativeCraftingProviderIndexMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("InfinityBusDeltaMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ReceiptTargetFactoryMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),

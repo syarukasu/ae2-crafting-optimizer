@@ -38,6 +38,7 @@
     "ReceiptProviderMixin",
     "MekanismDirectProviderMixin",
     "AppMekProviderLookupMixin",
+    "AppliedFluxProviderLookupMixin",
     "NativeCraftingProviderIndexMixin",
     "InfinityBusDeltaMixin",
     "ReceiptTargetFactoryMixin",

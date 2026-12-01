@@ -9,6 +9,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.InputTemplate;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
+import com.syaru.ae2craftingoptimizer.optimization.OrderedItemExtraction;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -24,9 +25,14 @@ import org.spongepowered.asm.mixin.Shadow;
 @Mixin(value = KeyCounter.class, remap = false)
 public abstract class KeyCounterEntryIterationMixin
         implements KeyCounterEntryIterator.SmallCounterAccess, CraftingExecutionTemplates.NativeFuzzyEntries,
-        CraftingExecutionTemplates.PhysicalTemplates {
+        CraftingExecutionTemplates.PhysicalTemplates, OrderedItemExtraction.Source {
     // AE2's package-private VariantCounter implements Iterable<Entry<AEKey>>.
     @Shadow @Final private Reference2ObjectMap<Object, ? extends Iterable<Object2LongMap.Entry<AEKey>>> lists;
+
+    @Override
+    public long aco$liveUnorderedItemCount(AEItemKey key) {
+        return OrderedItemExtraction.read(lists, key);
+    }
 
     @Override
     public Iterator<Object2LongMap.Entry<AEKey>> aco$iterateSmallEntryGroups() {

@@ -7,7 +7,10 @@ import appeng.util.prioritylist.DefaultPriorityList;
 import appeng.util.prioritylist.IPartitionList;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
+import com.syaru.ae2craftingoptimizer.integration.storage.LiveFilterFold;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusRowTransfer;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.Collections;
 import java.util.Iterator;
@@ -23,11 +26,32 @@ public abstract class FilteredStorageGroupMergeMixin {
     @Shadow private IPartitionList partitionList;
     @Shadow protected abstract boolean canExtract(AEKey key);
     @Unique private FilteredStockMerge aco$filteredGroups;
+    @Unique private static final boolean aco$legacyFilteredGroups = Boolean.getBoolean("aco.measure.filteredStockGroups");
+
+    @Unique
+    private boolean aco$admitsEveryKey() {
+        return allowExtraction && partitionList == DefaultPriorityList.INSTANCE;
+    }
 
     @Redirect(method = "getAvailableStacks", at = @At(value = "INVOKE",
             target = "Lappeng/api/stacks/KeyCounter;iterator()Ljava/util/Iterator;"), require = 1, allow = 1)
     private Iterator<Object2LongMap.Entry<AEKey>> aco$mergeListedGroups(KeyCounter listed, KeyCounter destination) {
-        if (allowExtraction && partitionList == DefaultPriorityList.INSTANCE
+        if (OrderedExecutionFeatures.storage() && !aco$legacyFilteredGroups) {
+            if (allowExtraction && partitionList == DefaultPriorityList.INSTANCE && StorageBusRowTransfer.onServerThread()
+                    && listed != destination && StorageBusRowTransfer.ownsFilter(getClass())) {
+                var direct = StorageBusRowTransfer.forTarget(destination);
+                if (direct == null) {
+                    LiveFilterFold.visitIf(true, listed::iterator, this::aco$admitsEveryKey,
+                            this::canExtract, destination::add);
+                } else {
+                    LiveFilterFold.visitIf(true, listed::iterator, this::aco$admitsEveryKey,
+                            this::canExtract, destination::add, direct);
+                }
+                return Collections.emptyIterator();
+            }
+            return listed.iterator();
+        }
+        if (aco$legacyFilteredGroups && allowExtraction && partitionList == DefaultPriorityList.INSTANCE
                 && getClass().getName().equals("appeng.parts.storagebus.StorageBusPart$StorageBusInventory")
                 && ACOConfig.enableExactBigIntegerInventorySnapshots() && ACOConfig.enableCountedProcessingTransfers()
                 && NativeStockCounterAccess.hasPinnedOpenHashTable() && FilteredStockMerge.nativeOwners()) {

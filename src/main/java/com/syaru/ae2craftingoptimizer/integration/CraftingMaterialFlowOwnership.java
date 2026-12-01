@@ -20,6 +20,7 @@ public final class CraftingMaterialFlowOwnership {
             "net.oktawia.crazyae2addons.mixins.resourcetracking.MixinCraftingCpuHelper";
     private static volatile boolean pinnedCrazyTracker;
     private static volatile boolean pinnedAdvancedPattern;
+    private static volatile boolean pinnedOrderedItemSlot;
 
     private CraftingMaterialFlowOwnership() {}
 
@@ -38,6 +39,56 @@ public final class CraftingMaterialFlowOwnership {
     /** Call after the transformed helper, stock and counter have been loaded. */
     public static boolean confirmed() {
         return Applied.CONFIRMED;
+    }
+
+    /** Only the stock read, whole-template arithmetic and native inventory extraction are replaced. */
+    public static boolean orderedItemSlotConfirmed() {
+        return pinnedOrderedItemSlot && SlotOwners.CONFIRMED;
+    }
+
+    public static void registerOrderedItemSlot() {
+        pinnedOrderedItemSlot = true;
+    }
+
+    public static boolean orderedItemKeyConfirmed() {
+        return ItemRead.CONFIRMED;
+    }
+
+    public static boolean orderedItemRecordsConfirmed() {
+        return RecordRead.CONFIRMED;
+    }
+
+    private static final class SlotOwners {
+        private static final boolean CONFIRMED = confirm();
+
+        private static boolean confirm() {
+            var helpers = acoOwners(HELPER_MIXINS);
+            if (pinnedCrazyTracker) helpers.add("mixins.crazyae2addons.json:resourcetracking.MixinCraftingCpuHelper");
+            return ScopedTransformOwners.matchesPhysical("appeng.crafting.execution.CraftingCpuHelper",
+                            Set.of(ACO_CONFIG + "NativeCraftingSlotExtractionMixin"), helpers)
+                    && ScopedTransformOwners.matchesPhysical("appeng.crafting.execution.InputTemplate", Set.of(), Set.of())
+                    && ScopedTransformOwners.matchesPhysical("appeng.crafting.inv.ListCraftingInventory",
+                            Set.of(ACO_CONFIG + "ListCraftingInventoryExactCountsMixin"), acoOwners(INVENTORY_MIXINS))
+                    && ScopedTransformOwners.matchesPhysical("appeng.api.stacks.KeyCounter",
+                            Set.of(ACO_CONFIG + "KeyCounterEntryIterationMixin"), acoOwners(COUNTER_MIXINS));
+        }
+    }
+
+    // First use of an empty inventory, a fluid, or a fuzzy group must not permanently disable ordinary item slots.
+    private static final class ItemRead {
+        static final boolean CONFIRMED = stock("appeng.api.stacks.AEItemKey", "ThunderboltReturnItemKeyInvoker")
+                && stock("it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap");
+    }
+
+    private static final class RecordRead {
+        static final boolean CONFIRMED = stock("appeng.api.stacks.VariantCounter", "NativeVariantCounterStockMixin")
+                && stock("appeng.api.stacks.VariantCounter$UnorderedVariantMap", "SparseProviderRecordCopyMixin")
+                && stock("appeng.api.stacks.AEKey2LongMap$OpenHashMap", "UnorderedCraftingCandidatesMixin")
+                && stock("it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap");
+    }
+
+    private static boolean stock(String type, String... permittedMixins) {
+        return ScopedTransformOwners.matchesPhysical(type, Set.of(), acoOwners(Set.of(permittedMixins)));
     }
 
     private static final class Applied {
