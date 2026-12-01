@@ -93,6 +93,7 @@ public final class PositiveSlotPass<K> {
         if (Thread.currentThread() != owner) {
             revocations.incrementAndGet();
         } else if (frame != null && frame.live) {
+            frame.live = false;
             slots.invalidate();
         }
     }
