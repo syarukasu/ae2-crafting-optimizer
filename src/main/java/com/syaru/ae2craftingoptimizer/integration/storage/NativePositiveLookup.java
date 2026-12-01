@@ -58,6 +58,13 @@ public final class NativePositiveLookup {
             var loader = KeyCounter.class.getClassLoader();
             return OpenTablePort.available() && NativeStockCounterAccess.hasPinnedOpenHashTable()
                     && StorageWatcherSparseProof.matches(loader, Map.of(
+                            "appeng.me.service.StorageService", "b45c1a905dc209ce7b786555f6b22397e746fd0957f364cb7598460a0461a3a7",
+                            "appeng.me.helpers.InterestManager", "c1032d8fe2446055b2158969224f1b32a9b7309e4e46101f6553b0a53e1fa440"))
+                    && OrderedStockOwners.knownMethodOwners(appeng.me.service.StorageService.class, Set.of(
+                            "aco:StorageServiceCraftingPlanGenerationMixin", "aco:StorageServiceWatcherHistoryMixin",
+                            "aco:StorageServiceLevelEmitterContinuationMixin"), "aco:StorageServiceLevelEmitterContinuationMixin", MERGED)
+                    && OrderedStockOwners.knownMethodOwners(appeng.me.helpers.InterestManager.class, Set.of(), null, MERGED)
+                    && StorageWatcherSparseProof.matches(loader, Map.of(
                             "it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap$MapIterator", "fc971ff8ee6dba08e12aed899d529c6e80f95067163aa4c437a4e92b9dea76b6",
                             "it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap$KeyIterator", "02130fba1bbdec1d476b46f24d43fe155e3766891de2cdcdb812883f3e9ab335"))
                     && StorageWatcherSparseProof.matches(loader, Map.of(

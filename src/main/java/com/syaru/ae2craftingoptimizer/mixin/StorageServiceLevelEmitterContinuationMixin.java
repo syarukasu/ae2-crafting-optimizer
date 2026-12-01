@@ -27,6 +27,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value = StorageService.class, remap = false)
 public abstract class StorageServiceLevelEmitterContinuationMixin implements StorageWatcherHistoryAccess {
     @Shadow @Final private Object2LongMap<AEKey> cachedAvailableAmounts;
+    @Shadow @Final private appeng.me.helpers.InterestManager<?> interestManager;
     @Unique private PositiveSlotPass<AEKey> aco$positiveSlotCache;
     @Unique private volatile PositiveSlotPass<AEKey> aco$positiveVisit;
     @Unique private long aco$positiveCurrent;
@@ -71,7 +72,8 @@ public abstract class StorageServiceLevelEmitterContinuationMixin implements Sto
     private Iterator<Object2LongMap.Entry<AEKey>> aco$firstWatcherPass(KeyCounter counter) {
         var delivery = aco$watcherDelivery();
         if (LevelEmitterTrace.ENABLED && delivery != null && delivery.isSparse()) LevelEmitterTrace.sparsePass();
-        if (delivery == null && !aco$nestedPositiveVisit && OrderedExecutionFeatures.storage()) {
+        if (delivery == null && !aco$nestedPositiveVisit && OrderedExecutionFeatures.storage()
+                && interestManager.getClass() == appeng.me.helpers.InterestManager.class) {
             var proof = NativePositiveLookup.bind(counter, cachedAvailableAmounts);
             if (proof != null) {
                 var active = aco$positiveSlotCache;
