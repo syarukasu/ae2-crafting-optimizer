@@ -11,6 +11,7 @@ import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import java.util.Collection;
 import java.util.Collections;
@@ -47,6 +48,8 @@ public abstract class KeyCounterEntryIterationMixin
         if (group == null) return null;
         var records = UnorderedCraftingCandidates.unorderedRecords(group);
         if (records instanceof CraftingExecutionTemplates.PhysicalRows owner
+                // CRF can replace the AE2 map's superclass and keep its first entry outside the fastutil table.
+                && records.getClass().getSuperclass() == Object2LongOpenHashMap.class
                 && records instanceof Object2LongMap<?> map && map.object2LongEntrySet() == nativeRows) {
             return owner.aco$solePhysicalTemplate(definition.amount());
         }
