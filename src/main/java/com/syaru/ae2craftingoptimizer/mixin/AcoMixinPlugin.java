@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import static com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts.matchesClass;
+
 import com.syaru.ae2craftingoptimizer.integration.CompoundTagCopyPatch;
 import com.syaru.ae2craftingoptimizer.integration.Ae2UelmCompatibility;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
@@ -7,6 +9,7 @@ import com.syaru.ae2craftingoptimizer.integration.CraftingResultCpuOrderRewrite;
 import com.syaru.ae2craftingoptimizer.integration.FactorySessionProviderScanRewrite;
 import com.syaru.ae2craftingoptimizer.integration.MekanismFaceSlotsRewrite;
 import com.syaru.ae2craftingoptimizer.integration.MekanismNativeSlotDispatchRewrite;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.PatternProviderReceiptRewrite;
 import com.syaru.ae2craftingoptimizer.integration.PatternProviderDirectRewrite;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
@@ -51,6 +54,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String simpleName = simpleMixinName(mixinClassName);
+        if (!MixinFeatureCatalog.contains(simpleName)
+                || !OptionalAddonMixinContracts.contractAllows(targetClassName, simpleName)) {
+            return false;
+        }
         if ((simpleName.equals("ProcessingInputLookupMixin") || simpleName.equals("ExtendedAePlusInfinityStockOwnerMixin")
                     || simpleName.equals("NativeKeyCounterStockMixin") || simpleName.equals("PatternProviderLogicIntentCaptureMixin"))
                 && (Boolean.getBoolean("aco.measure.nativeChemicalMaterial")
@@ -61,8 +68,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()
                     || Boolean.getBoolean("aco.measure.nativeChemicalStockMerge"))
                 && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
-                && hasPinnedModVersion("appmek", "1.4.3")
-                && hasPinnedModVersion("mekanism", "10.4.16")
                 && matchesClass("mekanism", "mekanism/api/chemical/Chemical.class",
                         "f6e51871404756f124d887a3b418206cf5fb8ef224999781f3d18300a6c4cb06")
                 && matchesClass("mekanism", "mekanism/api/chemical/ChemicalStack.class",
@@ -71,15 +76,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         "3889d044b7aad373cb28b1698dabae5e663a9c76daf4dc71f2aef8c15a6a8e24")) {
             VerifiedChemicalKey.enablePinnedVersion();
         }
-        // Issue #129: 責務台帳にないMixinは通常AE2へ刺さる根拠がないため適用しない。
-        if (!MixinFeatureCatalog.contains(simpleName)) {
-            return false;
-        }
         if (simpleName.equals("HashedItemInvoker") || simpleName.equals("OrderedRecipeIndexOwnerMarker")
                 || simpleName.equals("OrderedRecipeCacheMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedForge() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
-                    && hasPinnedModVersion("mekanism", "10.4.16")
                     && matchesClass("mekanism", "mekanism/common/lib/inventory/HashedItem.class",
                             "2f375d346f36a4655ce844f63e7b6b01ba61d849b8ccd796be445714e152112f")
                     && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/ItemInputCache.class",
@@ -102,8 +102,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("CrazyCraftingResultCpuOrderMixin")) {
             return (Boolean.getBoolean("aco.measure.craftingResultCpuOrder") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
                     && isPinnedForge() && isPinnedAe2()
-                    && !isUelmLoadedDuringBootstrap() && hasPinnedModVersion("crazyae2addons", "3.1.0")
-                    && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
+                    && !isUelmLoadedDuringBootstrap()
                     && matchesClass("crazyae2addons",
                             "net/oktawia/crazyae2addons/mixins/compat/MixinAdvancedAECraftingServiceCompat.class",
                             "b5a253429c87b5533c189ff05ed030ae50b4948590811ab7baf19542d0cdf3f4")
@@ -126,7 +125,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("AdvancedAeCraftingOutputTraceMixin")) {
             return Boolean.getBoolean("aco.measure.craftingOutputTrace") && isPinnedForge()
-                    && isPinnedAe2() && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
+                    && isPinnedAe2()
                     && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
                             "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19");
         }
@@ -151,7 +150,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("PassiveSkillTreeDurabilityReductionMixin")
                 || simpleName.equals("PassiveSkillTreeDurabilityBonusMixin")) {
             return Boolean.getBoolean("aco.measure.pstDurabilityReduction") && isPinnedForge()
-                    && hasPinnedModVersion("skilltree", "0.6.14a")
                     && matchesClass("skilltree", "daripher/skilltree/mixin/minecraft/ItemStackMixin.class",
                             "0ae6bba2660cc41c0c399a457210fc4e8704b3f3e5bec1d21914253d64f1507b")
                     && matchesClass("skilltree", "daripher/skilltree/item/ItemHelper.class",
@@ -161,7 +159,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("MekanismRegistrationCacheMixin") || simpleName.equals("MekanismRegisteredTileRouteMixin")) {
             return Boolean.getBoolean("aco.measure.mekanismRegisteredRoute") && isPinnedForge()
-                    && hasPinnedModVersion("mekanism", "10.4.16")
                     && matchesClass("mekanism", "mekanism/common/capabilities/CapabilityCache.class",
                             "a0ec206e5b64b5b89bee7400e2322f1708d0d217ec1600dcde02779413f08776")
                     && matchesClass("mekanism", "mekanism/common/tile/base/CapabilityTileEntity.class",
@@ -169,19 +166,16 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("MekanismRecipeBucketSearchMixin")) {
             return Boolean.getBoolean("aco.measure.mekanismRecipeBucketSearch") && isPinnedForge()
-                    && hasPinnedModVersion("mekanism", "10.4.16")
                     && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/BaseInputCache.class",
                             "5a46468da6cb6fd7237d5b2dd25064e10b9cca5ce1cb2db05681440c54966870");
         }
         if (simpleName.equals("MekanismFaceSlotsMixin")) {
             return Boolean.getBoolean("aco.measure.mekanismFaceSlots") && isPinnedForge()
-                    && hasPinnedModVersion("mekanism", "10.4.16")
                     && matchesClass("mekanism", "mekanism/common/capabilities/holder/ConfigHolder.class",
                             "c99e5544b2b86342e9f35322006f0f422b5fd170b7baea636840226c03ce4942");
         }
         if (simpleName.equals("AppMekProviderLookupMixin")) {
             return Boolean.getBoolean("aco.measure.appMekProviderLookup") && isPinnedForge() && isPinnedAe2()
-                    && hasPinnedModVersion("appmek", "1.4.3")
                     && matchesClass("appmek", "me/ramidzkh/mekae2/ae2/stack/MekanismExternalStorageStrategy.class",
                             "507c16e924f7062fce1cf5085acb4c71451944d450d0dadd1434187c5948a7d8")
                     && matchesClass("ae2", "appeng/util/BlockApiCache.class",
@@ -196,7 +190,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("MekanismDirectProviderMixin")) {
             return useMekanismDirectIngress() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
-                    && ReceiptClasses.MATCH;
+                    && OptionalAddonMixinContracts.receiptClassesMatch();
         }
         if (simpleName.startsWith("MekanismNativeSlot")) return useMekanismNativeSlotDispatch();
         if (simpleName.startsWith("Receipt")) {
@@ -205,7 +199,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             if (simpleName.equals("ReceiptProviderMixin") && !legacy) return false;
             return (legacy || useMekanismDirectIngress())
                     && useMekanismNativeSlotDispatch()
-                    && isPinnedAe2() && !isUelmLoadedDuringBootstrap() && ReceiptClasses.MATCH;
+                    && isPinnedAe2() && !isUelmLoadedDuringBootstrap() && OptionalAddonMixinContracts.receiptClassesMatch();
         }
         if (simpleName.equals("SparseProviderInputCopyMixin") || simpleName.equals("SparseProviderRecordCopyMixin")) {
             boolean payloadProgram = simpleName.equals("SparseProviderInputCopyMixin")
@@ -264,7 +258,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && (Boolean.getBoolean("aco.measure.nativeCpuMaterialFlow") || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
                         || Boolean.getBoolean("aco.measure.compiledProcessingExecution"));
             boolean readiness = (Boolean.getBoolean("aco.measure.advancedCraftingReadiness") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
-                    && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
                     && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
                             "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19");
             boolean verified = (material || readiness) && isPinnedAe2() && isPinnedForge()
@@ -285,7 +278,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "f56ae4827a6aadc7edc4241ce4ea8f1a18b96f61199465f992fdc9d52a461b11");
             if (material && verified) {
                 CraftingMaterialFlowOwnership.registerAdvancedPattern(
-                        hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1") && matchesClass("advanced_ae",
+                        matchesClass("advanced_ae",
                                 "net/pedroksl/advanced_ae/common/patterns/AdvProcessingPattern.class",
                                 "effd4b7d0d07cf51d9260fdb4593c933f5a1d48bc62457023d5e3503afec92d6"));
                 // The pinned CrazyAE tracker observes tryExtractInitialItems, outside this slice.
@@ -297,7 +290,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("ThunderboltSharedInputScanMixin")) {
             return isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
-                    && hasPinnedModVersion("thunderbolt", "2.0.0-beta.2")
                     && matchesClass("thunderbolt", "com/moakiee/thunderbolt/core/crafting/batch/SharedBatchInputs.class",
                             "fcbdba55a7efff10f7e100a032683c49af146af7772f173b04c72cd6b6230415")
                     && matchesClass("ae2", "appeng/crafting/pattern/AEProcessingPattern$Input.class",
@@ -313,8 +305,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("ThunderboltToolInputMixin") || simpleName.equals("ThunderboltReturnItemKeyInvoker")) {
             return Boolean.getBoolean("aco.measure.thunderboltToolProbe") && isPinnedForge() && isPinnedAe2()
-                    && !isUelmLoadedDuringBootstrap() && hasPinnedModVersion("gtceu", "7.5.3")
-                    && hasPinnedModVersion("thunderbolt", "2.0.0-beta.2")
+                    && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("thunderbolt", "com/moakiee/thunderbolt/core/crafting/batch/SharedBatchInputs.class",
+                            "fcbdba55a7efff10f7e100a032683c49af146af7772f173b04c72cd6b6230415")
                     && matchesClass("gtceu", "com/gregtechceu/gtceu/api/item/tool/GTToolItem.class",
                             "25985db708a66c7c67ca9335c9aa7deb69dafc2b8b4111e3d2f5425c7d3d10a7")
                     && matchesClass("ae2", "appeng/crafting/pattern/AECraftingPattern.class",
@@ -362,12 +355,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("L2StorageEnchantmentIdMixin")) {
             return Boolean.getBoolean("aco.measure.infinityKeyIngress") && isPinnedAe2() && isPinnedForge()
-                    && hasPinnedModVersion("l2complements", "2.6.1")
                     && matchesClass("l2complements", "dev/xkmc/l2complements/events/EnchUtils.class",
                             "6d89009e878ff5b3d167d44c002185cd924fcebce2f53318a8a462bdcd341987");
         }
         if (simpleName.equals("ExtendedAePlusBigIntegerCellListingMixin")
-                && !hasPinnedModVersion("extendedae_plus", "1.5.5")) {
+                && !hasInfinityCellListing()) {
             return false;
         }
         if (simpleName.equals("ExtendedAePlusInfinityStockOwnerMixin")) {
@@ -377,10 +369,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             var mods = FMLLoader.getLoadingModList();
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()
                     && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
-                    && hasPinnedModVersion("ae2things", "1.2.1") && mods != null
+                    && mods != null
                     && (mods.getModFileById("ae2_mega_things") == null
-                        || hasPinnedModVersion("ae2_mega_things", "1.0.8")
-                        && matchesClass("ae2_mega_things", "io/github/lapis256/ae2_mega_things/storage/AE2MTDISKCellInventory.class",
+                        || matchesClass("ae2_mega_things", "io/github/lapis256/ae2_mega_things/storage/AE2MTDISKCellInventory.class",
                                 "0855473227845b18dd58383bf5e5bd2268167abcb45f303ab9914d898270ac2e")
                         && matchesClass("ae2_mega_things", "io/github/lapis256/ae2_mega_things/mixin/MixinDISKCellInventory.class",
                                 "f219052b503a6d44c38dc92b0d4cd00c8dede18d0d80c5435b33d3af6295ea98"))
@@ -390,8 +381,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("RadioactiveStockMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()
                     && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
-                    && (hasPinnedModVersion("megacells", "2.4.6-1.20.1")
-                        || hasPinnedModVersion("megacells", "2.4.6"))
                     && matchesClass("megacells", "gripe/_90/megacells/integration/appmek/item/RadioactiveCellInventory.class",
                             "ece1db62cd413562acf8122cc3cb75616f6758f43f58c973f2b2f5680f70d543");
         }
@@ -406,12 +395,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return (Boolean.getBoolean("aco.measure.infinityStockOwner") || Boolean.getBoolean("aco.measure.infinityBusDelta")
                     || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested())
                     && hasPinnedInfinityStockOwner()
-                    && hasPinnedModVersion("crazyae2addons", "3.1.0")
                     && matchesClass("crazyae2addons", "net/oktawia/crazyae2addons/tracking/TrackingMEStorage.class",
                             "23a3c6e50507c7417990954c3aea37847e4959f7b831a1a925a9000d0551d640");
         }
         if (simpleName.equals("NativeKeyCounterStockMixin") || simpleName.equals("NativeVariantCounterStockMixin")) {
-            return isPinnedAe2() && hasPinnedModVersion("extendedae_plus", "1.5.5") && !isUelmLoadedDuringBootstrap();
+            return isPinnedAe2() && hasInfinityCellListing() && !isUelmLoadedDuringBootstrap();
         }
         if (PINNED_AE2_MIXINS.contains(simpleName)) {
             if (!isPinnedAe2() || isUelmLoadedDuringBootstrap()) {
@@ -419,10 +407,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             }
             if (simpleName.equals("PatternProviderInputIterationMixin")
                     && targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic")) {
-                return isSupportedAdvancedAe();
+                return matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvPatternProviderLogic.class",
+                        "7b15bd2f31481cc10e2ac70ba72a62130dda38b5d2d38d2defae8f53493c5946");
             }
             return switch (simpleName) {
-                case "ExternalFluidStorageSimulationMixin" -> isPinnedForge() && hasPinnedModVersion("gtceu", "7.5.3");
+                case "ExternalFluidStorageSimulationMixin" -> isPinnedForge() && hasGtFluidSimulationContract();
                 case "ProviderBlockApiLookupMixin", "ProviderBlockEntityAbsenceMixin",
                         "ForgeExternalStrategyCacheAccessor", "ProviderLevelChunkLookupMixin",
                         "ProviderFullChunkCacheMixin" -> isPinnedForge();
@@ -431,11 +420,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("AdvancedAeDirectionalTargetCacheMixin")) {
             return targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache")
-                    && isSupportedAdvancedAe() && isPinnedAe2() && !isUelmLoadedDuringBootstrap();
+                    && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvPatternProviderTargetCache.class",
+                            "2d6a8f26c14f4275316f15fa824bfd553410f258064ceccd13d3c4040803dab6");
         }
         if (targetClassName.equals("net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic")
                 && simpleName.equals("AdvancedAeCraftingCpuExecutionMixin")
-                && !isSupportedAdvancedAe()) {
+                && !hasAdvancedCpuContract()) {
             return false;
         }
         if (simpleName.equals("CraftingCpuLogicCountedTransferMixin") && hasMachinesCraftingHandoff()) {
@@ -463,19 +454,27 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         return separator >= 0 ? mixinClassName.substring(separator + 1) : mixinClassName;
     }
 
-    private static boolean isSupportedAdvancedAe() {
-        var loading = FMLLoader.getLoadingModList();
-        var modFile = loading == null ? null : loading.getModFileById("advanced_ae");
-        if (modFile == null) {
-            return false;
-        }
-        for (var mod : modFile.getMods()) {
-            if ("advanced_ae".equals(mod.getModId())) {
-                String version = mod.getVersion().toString();
-                return version.equals("1.3.5-1.20.1") || version.equals("1.3.6-1.20.1");
-            }
-        }
-        return false;
+    private static boolean hasAdvancedCpuContract() {
+        return matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
+                        "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19")
+                && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/ExecutingCraftingJob.class",
+                        "8d81eee8a5c102badcf5360e61f30327c94e58f381d12f6e3ab20d2ace177556");
+    }
+
+    private static boolean hasGtFluidSimulationContract() {
+        return matchesClass("gtceu", "com/gregtechceu/gtceu/api/machine/trait/NotifiableFluidTank.class",
+                        "2eed5767fcb8e01cd6b2df7dcfe90bda9af19b3b4087d818cb7c5c982dfa7cc4")
+                && matchesClass("gtceu", "com/gregtechceu/gtceu/api/transfer/fluid/CustomFluidTank.class",
+                        "d475b185499f48b934d64ec0e7f0df7ae8fe1e31c4f16c26648d7e10753b64c9")
+                && matchesClass("gtceu", "com/gregtechceu/gtceu/api/machine/trait/ICapabilityTrait.class",
+                        "237a70071e81b0319579ba4c3c52e60195deb216f027958b21655d306f24ad69")
+                && matchesClass("gtceu", "com/gregtechceu/gtceu/api/machine/trait/NotifiableRecipeHandlerTrait.class",
+                        "5a7e4d3f08f1aa11eb89c2f001868f70d69578de3f8ec3dcd8b6880c67380acf");
+    }
+
+    private static boolean hasInfinityCellListing() {
+        return matchesClass("extendedae_plus", "com/extendedae_plus/api/storage/InfinityBigIntegerCellInventory.class",
+                "95f71c0423eeb2d721a1560fb0276068f74114c765e3e69bd4469b2a505d10d4");
     }
 
     private static boolean isPinnedAe2() {
@@ -487,15 +486,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 || Boolean.getBoolean("aco.measure.infinityBusDelta")
                 || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested())
                 && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
-                && hasPinnedModVersion("extendedae_plus", "1.5.5")
                 && matchesClass("extendedae_plus", "com/extendedae_plus/ExtendedAEPlus.class",
                         "8b7301c421f6ce61dea02c179826e23d8cf2492002eb1737ea7e56b6110160e7")
                 && matchesClass("extendedae_plus", "com/extendedae_plus/util/storage/InfinityStorageManager.class",
                         "15a512b3e4dc895bbd6dca699812f777446d87065a61633d38e081721c1249e8")
                 && matchesClass("extendedae_plus", "com/extendedae_plus/util/storage/InfinityDataStorage.class",
                         "36d1304f83f146aa4c4e15b929bb4de553a81d86a02e3e5bf4e3756103de279b")
-                && matchesClass("extendedae_plus", "com/extendedae_plus/api/storage/InfinityBigIntegerCellInventory.class",
-                        "95f71c0423eeb2d721a1560fb0276068f74114c765e3e69bd4469b2a505d10d4")
+                && hasInfinityCellListing()
                 && matchesClass("ae2", "appeng/me/storage/NetworkStorage.class",
                         "e29819916d3575179b4489a475b528f6701800eed4e8416daa7e2ed24751858e")
                 && matchesClass("ae2", "appeng/me/storage/DriveWatcher.class",
@@ -511,8 +508,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean isPinnedPassiveSkillTree() {
-        return isPinnedForge() && hasPinnedModVersion("skilltree", "0.6.14a")
-                && hasPinnedModVersion("gtceu", "7.5.3")
+        return isPinnedForge()
                 && matchesClass("skilltree", "daripher/skilltree/item/ItemHelper.class",
                         "b3cf275022a32096b95cf2d747c0dfb99da8a1380a492e9cf196d99052b9f5fb")
                 && matchesClass("skilltree", "daripher/skilltree/skill/bonus/condition/item/EquipmentCondition.class",
@@ -523,18 +519,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         "f9028f4a404cd1d7c7bcb28de1d7b08ff1097d547135ebb86be4b01f86233ffa")
                 && matchesClass("gtceu", "com/gregtechceu/gtceu/api/item/tool/GTToolItem.class",
                         "25985db708a66c7c67ca9335c9aa7deb69dafc2b8b4111e3d2f5425c7d3d10a7");
-    }
-
-    private static boolean matchesClass(String modId, String resource, String expected) {
-        try {
-            var file = FMLLoader.getLoadingModList().getModFileById(modId).getFile();
-            try (var bytes = Files.newInputStream(file.findResource(resource))) {
-                var checksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes.readAllBytes()));
-                return checksum.equals(expected);
-            }
-        } catch (IOException | NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
-            return false;
-        }
     }
 
     private static Boolean physicalResources;
@@ -605,15 +589,14 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean hasPinnedInsaneProviderScan() {
-        return Boolean.getBoolean("aco.measure.bulkProviderMembership") && hasPinnedModVersion("insaneae", "1.1.1")
+        return Boolean.getBoolean("aco.measure.bulkProviderMembership")
                 && matchesClass("insaneae", "jp/main/taikun/insaneae/quantum/QuantumBulkCrafting.class",
                         "596a8da6099f274f015318a28eab32dfbb6455b302b4a0abc2a5d7dc1d1c31ed");
     }
 
     private static boolean hasPinnedFactoryProviderScan() {
         return Boolean.getBoolean("aco.measure.factoryProviderMembership")
-                && hasPinnedModVersion("advanced_ae", "1.3.6-1.20.1")
-                && hasPinnedModVersion("ae2machines", "0.1.5-dev.9")
+                && hasAdvancedCpuContract()
                 && matchesClass("ae2machines", "com/syaru/ae2machines/mixin/AdvancedCpuHandoffMixin.class",
                         "af83b14b8a72d1512b725c6d2f14a82d01a5363fc19f4bb603ac8b4beee82887")
                 && matchesClass("ae2machines", "com/syaru/ae2machines/runtime/FactorySession.class",
@@ -713,21 +696,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
     }
 
-    private static final class ReceiptClasses {
-        private static final boolean MATCH =
-                matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderLogic.class", "77132116b776d1ac237759986878758f5083d6ddfaec6cd163b71c7886c3fff6")
-                && matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderTargetCache.class", "a74e9c4e6888aac85dfb297caf746f4ca2cc70264d194c5b7dd559b633cee6b6")
-                && matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderTargetCache$1.class", "a6035bbf68b220cb585fa243026155aeaee005b9641ea0a98951f0dbfe37bf17")
-                && matchesClass("ae2", "appeng/me/storage/CompositeStorage.class", "8823a1827bd0dfddb3c7093e15f614864d9838688c842f0ea9279f62984218c9")
-                && matchesClass("ae2", "appeng/me/storage/ExternalStorageFacade.class", "106044c11cbb280ea2000cc68d13996c86a422095c0f8e1073babb3a710b9bf9")
-                && matchesClass("ae2", "appeng/me/storage/ExternalStorageFacade$ItemHandlerFacade.class", "55ea16ed708faa41b8e53a78e64507deb062f0859ffa5d6b93e98062f7140f65");
-    }
-
     private static boolean useMekanismNativeSlotDispatch() {
         return (Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch")
                 || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || useMekanismDirectIngress())
                 && isPinnedForge()
-                && hasPinnedModVersion("mekanism", "10.4.16") && MekanismNativeClasses.MATCH;
+                && OptionalAddonMixinContracts.mekanismSlotClassesMatch();
     }
 
     private static boolean useMekanismDirectIngress() {
@@ -735,20 +708,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 && !Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch")
                 && !Boolean.getBoolean("aco.measure.mekanismPatternReceipt")
                 && !Boolean.getBoolean("aco.measure.ownedCraftingFlow")
-                && hasPinnedModVersion("mekanism", "10.4.16") && MekanismNativeClasses.MATCH;
-    }
-
-    private static final class MekanismNativeClasses {
-        private static final boolean MATCH =
-                matchesClass("mekanism", "mekanism/api/inventory/IMekanismInventory.class", "2976b380f271ef9218580972a43c7debafeddd4e17ccb5a7b9646a822981059f")
-                && matchesClass("mekanism", "mekanism/common/capabilities/holder/ConfigHolder.class", "c99e5544b2b86342e9f35322006f0f422b5fd170b7baea636840226c03ce4942")
-                && matchesClass("mekanism", "mekanism/common/capabilities/holder/slot/ConfigInventorySlotHolder.class", "10a1e372c995041a421fbc159374e5594261b0789ee77e5b99e5854773a45096")
-                && matchesClass("mekanism", "mekanism/common/capabilities/proxy/ProxyHandler.class", "f3db33666d68993bd8cde9d8229488915ddcc3c9419fed1db267987fd0150119")
-                && matchesClass("mekanism", "mekanism/common/capabilities/proxy/ProxyItemHandler.class", "df7296dca2e62cc265abf0d42723f8c89e7cdb1b08ac15aef3df87f425d3e097")
-                && matchesClass("mekanism", "mekanism/common/capabilities/resolver/manager/CapabilityHandlerManager.class", "ba1154d24185c9824ff56137ce03550e2fd35ffebe98248797d26ff9f948fcb8")
-                && matchesClass("mekanism", "mekanism/common/capabilities/resolver/manager/ItemHandlerManager.class", "a6bf38b8f4566cc5543c8e10bccfde65437ed1c0a03226da72d194fe8aa07987")
-                && matchesClass("mekanism", "mekanism/common/tile/base/TileEntityMekanism.class", "7d8e523033781f7a9602fe14bd5a135ee88e96e84ca40eb724aca834681690ac")
-                && matchesClass("mekanism", "mekanism/common/tile/component/config/slot/BaseSlotInfo.class", "19416fbdd9f574e53b9b1607e31a9ee8ac974df2fed5309759240be54daca680")
-                && matchesClass("mekanism", "mekanism/common/tile/component/config/slot/InventorySlotInfo.class", "fcbd0d3666ef4751261f1a1b19912eb8269efb840cf804ae1111613bc422bf50");
+                && OptionalAddonMixinContracts.mekanismSlotClassesMatch();
     }
 }

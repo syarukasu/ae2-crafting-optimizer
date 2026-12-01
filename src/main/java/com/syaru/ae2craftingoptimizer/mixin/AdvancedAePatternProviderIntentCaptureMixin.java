@@ -17,7 +17,7 @@ public abstract class AdvancedAePatternProviderIntentCaptureMixin {
     @Unique
     private final PatternIntentExtractor aco$intentDescriptions = new PatternIntentExtractor();
 
-    @Inject(method = "pushPattern", at = @At("RETURN"), require = 0)
+    @Inject(method = "pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z", at = @At("RETURN"), require = 0)
     private void aco$captureSuccessfulAdvancedPatternPush(
             IPatternDetails pattern,
             KeyCounter[] inputHolder,
