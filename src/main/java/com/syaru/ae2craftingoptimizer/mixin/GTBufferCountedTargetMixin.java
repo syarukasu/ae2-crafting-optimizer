@@ -1,24 +1,95 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
+import com.gregtechceu.gtceu.integration.ae2.machine.MEPatternBufferPartMachine;
 import com.google.common.collect.BiMap;
 import com.syaru.ae2craftingoptimizer.access.CountedPatternBufferSlot;
 import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
+import com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedPatternBatchTarget;
 import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
 import java.math.BigInteger;
 import java.util.Map;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.Item;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 @Pseudo
 @Mixin(targets = "com.gregtechceu.gtceu.integration.ae2.machine.MEPatternBufferPartMachine", remap = false)
-public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchTarget {
+public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchTarget, GtThunderboltBridge.Buffer {
     @Shadow @Final private BiMap<IPatternDetails, ?> detailsSlotMap;
+    @Shadow private boolean checkInput(KeyCounter[] inputs) { throw new AssertionError(); }
+    @Unique private Object aco$batchView;
+
+    @Unique
+    private static AEItemKey aco$batchMaterial(IPatternDetails pattern) {
+        if (pattern == null || pattern.getClass() != AEProcessingPattern.class) return null;
+        var inputs = pattern.getInputs();
+        if (inputs.length != 1) return null;
+        var alternatives = inputs[0].getPossibleInputs();
+        if (alternatives.length != 1 || alternatives[0] == null || alternatives[0].amount() != 1
+                || !(alternatives[0].what() instanceof AEItemKey item) || item.hasTag()
+                || item.getItem().getClass() != Item.class) return null;
+        return item;
+    }
+
+    @Unique
+    private CountedPatternBufferSlot aco$liveBatchSlot(IPatternDetails pattern) {
+        var machine = (MEPatternBufferPartMachine) (Object) this;
+        if (machine.getClass() != MEPatternBufferPartMachine.class
+                || !(machine.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
+                || !machine.isFormed() || !machine.getMainNode().isActive()) return null;
+        return detailsSlotMap.get(pattern) instanceof CountedPatternBufferSlot slot ? slot : null;
+    }
+
+    @Override public Object aco$batchView() {
+        if (aco$batchView == null) aco$batchView = GtThunderboltBridge.view(this);
+        return aco$batchView;
+    }
+
+    @Override public long aco$batchCapacity(IPatternDetails pattern) {
+        var key = aco$batchMaterial(pattern);
+        if (key == null) return 0;
+        var material = key.toStack();
+        var slot = aco$liveBatchSlot(pattern);
+        if (slot == null) return 0;
+        long capacity = slot.aco$batchItemCapacity(material, pattern.getInputs()[0].getMultiplier());
+        return capacity >= 2 ? capacity : 0;
+    }
+
+    /** Thunderbolt supplies exactly one extracted copy and expects unaccepted copies back. */
+    @Override public long aco$pushBatch(IPatternDetails pattern, KeyCounter[] single, long offered) {
+        var key = aco$batchMaterial(pattern);
+        if (offered <= 0 || key == null || single == null || single.length != 1 || single[0] == null
+                || single[0].getClass() != KeyCounter.class) return offered;
+        long units = pattern.getInputs()[0].getMultiplier();
+        if (units <= 0 || !aco$matchesSingle(single[0], key, units) || !checkInput(single)) return offered;
+        var material = key.toStack();
+        // Conversion and installed input validation may run owner callbacks. Recheck the
+        // actual inputs and route before any physical write.
+        if (aco$batchMaterial(pattern) != key || pattern.getInputs()[0].getMultiplier() != units
+                || single[0] == null || single[0].getClass() != KeyCounter.class
+                || !aco$matchesSingle(single[0], key, units)) return offered;
+        var slot = aco$liveBatchSlot(pattern);
+        if (slot == null) return offered;
+        return offered - slot.aco$acceptBatchItem(material, units, offered);
+    }
+
+    @Unique
+    private static boolean aco$matchesSingle(KeyCounter counter, AEItemKey key, long units) {
+        var iterator = counter.iterator();
+        if (!iterator.hasNext()) return false;
+        var row = iterator.next();
+        return row.getKey().equals(key) && row.getLongValue() == units && !iterator.hasNext();
+    }
 
     @Override public boolean aco$supportsCountedPattern(IPatternDetails pattern) {
         // Issue #161: subclasses may change acceptance or retain inputs; require the audited provider.

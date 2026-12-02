@@ -16,6 +16,7 @@
     "CraftingCpuHelperEntryIterationMixin",
     "CrazyCraftingResultCpuOrderMixin",
     "ThunderboltSharedInputScanMixin",
+    "ThunderboltGtReceiverMixin",
     "ThunderboltToolInputMixin",
     "ThunderboltReturnItemKeyInvoker",
     "PassiveSkillTreeSocketClassificationMixin",

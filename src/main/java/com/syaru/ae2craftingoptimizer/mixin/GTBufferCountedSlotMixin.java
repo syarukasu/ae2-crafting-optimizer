@@ -8,6 +8,7 @@ import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
 import com.syaru.ae2craftingoptimizer.access.CountedPatternBufferSlot;
 import com.syaru.ae2craftingoptimizer.access.SharedPatternBufferAmounts;
+import com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -91,6 +92,47 @@ public abstract class GTBufferCountedSlotMixin implements CountedPatternBufferSl
 
     @Shadow @Final private Object2LongOpenCustomHashMap<ItemStack> itemInventory;
     @Shadow @Final private Object2LongOpenHashMap<FluidStack> fluidInventory;
+    @Shadow public abstract void onContentsChanged();
+    @Unique private boolean aco$batchNoticeFault;
+    @Unique private boolean aco$committingBatch;
+
+    @Override public long aco$batchItemCapacity(ItemStack material, long units) {
+        if (aco$batchNoticeFault || aco$committingBatch
+                || itemInventory.getClass() != Object2LongOpenCustomHashMap.class
+                || itemInventory.defaultReturnValue() != 0) return 0;
+        return GtThunderboltBridge.accepted(itemInventory.getLong(material), units, Long.MAX_VALUE);
+    }
+
+    @Override public long aco$acceptBatchItem(ItemStack material, long units, long offered) {
+        if (aco$batchNoticeFault || aco$committingBatch
+                || itemInventory.getClass() != Object2LongOpenCustomHashMap.class
+                || itemInventory.defaultReturnValue() != 0) return 0;
+        aco$committingBatch = true;
+        try {
+            long present = itemInventory.getLong(material);
+            long accepted = GtThunderboltBridge.accepted(present, units, offered);
+            if (accepted == 0) return 0;
+            // Updating one already present row is the receipt boundary. No stack conversion,
+            // resizing or other material writes can happen after this assignment.
+            itemInventory.put(material, present + units * accepted);
+            try {
+                onContentsChanged();
+            } catch (Throwable notificationError) {
+                // Thunderbolt treats a thrown pushBatch as full rejection and refunds it.
+                // This write is already committed. Preserve that result and disable later batches.
+                aco$batchNoticeFault = true;
+                try {
+                    System.getLogger("ACO.GTBatch").log(System.Logger.Level.ERROR,
+                            "GT buffer accepted a batch but its change listener failed", notificationError);
+                } catch (Throwable loggingError) {
+                    // The material receipt must still reach the source.
+                }
+            }
+            return accepted;
+        } finally {
+            aco$committingBatch = false;
+        }
+    }
 
     @Override public long aco$countedHeadroom(Map<AEKey, BigInteger> inputs, long offered) {
         if (offered < 0) return 0;

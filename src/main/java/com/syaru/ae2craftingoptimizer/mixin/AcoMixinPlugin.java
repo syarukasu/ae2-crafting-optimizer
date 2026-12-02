@@ -58,6 +58,17 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 || !OptionalAddonMixinContracts.contractAllows(targetClassName, simpleName)) {
             return false;
         }
+        if (simpleName.equals("ThunderboltGtReceiverMixin")) {
+            return Boolean.getBoolean("aco.measure.thunderboltGtBufferBatch")
+                    && isPinnedForge() && isPinnedAe2() && hasAdvancedCpuContract()
+                    && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("thunderbolt", "com/moakiee/thunderbolt/api/crafting/batch/IBatchCraftingProvider.class",
+                            "bef5040bd5f7358f897df3b9a3592911ef24c6a5f675461de04b6062757169ce")
+                    && matchesClass("thunderbolt", "com/moakiee/thunderbolt/core/crafting/batch/BatchExecutor.class",
+                            "37b76954841d8cd67aac647d0d35273e56d425609b136c8628ec846933cd0974")
+                    && matchesClass("thunderbolt", "com/moakiee/thunderbolt/mixin/compat/advancedae/AdvCraftingCpuLogicBatchMixin.class",
+                            "369abac808a800209fc126896db6220c1ae9ae061b294ac4827b8634fd1c3579");
+        }
         if ((simpleName.equals("ProcessingInputLookupMixin") || simpleName.equals("ExtendedAePlusInfinityStockOwnerMixin")
                     || simpleName.equals("NativeKeyCounterStockMixin") || simpleName.equals("PatternProviderLogicIntentCaptureMixin"))
                 && (Boolean.getBoolean("aco.measure.nativeChemicalMaterial")
@@ -742,6 +753,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         String name = simpleMixinName(mixinClassName);
+        if (name.equals("ThunderboltGtReceiverMixin")
+                && com.syaru.ae2craftingoptimizer.integration.OnlyTargetMarker.isOnlyMixinOnTarget(
+                        targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json")) {
+            if (!com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge.install(targetClass)) {
+                LogManager.getLogger("ACO").debug("Thunderbolt retains its native provider selection");
+            }
+        }
         if (name.equals("NativeCraftingProviderIndexMixin") || name.equals("SparseProviderInputCopyMixin")
                 || name.equals("CraftingPatternExecutionRemainderMixin") || name.equals("ThunderboltReturnItemKeyInvoker")) {
             com.syaru.ae2craftingoptimizer.integration.ProviderRouteOwnership.observe(
