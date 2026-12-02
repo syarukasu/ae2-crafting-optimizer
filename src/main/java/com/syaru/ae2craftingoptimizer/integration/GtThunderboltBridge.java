@@ -75,7 +75,12 @@ public final class GtThunderboltBridge {
     public static Object candidate(Object provider) {
         if (Api.TYPE == null) return null;
         if (Api.TYPE.isInstance(provider)) return provider;
-        return provider instanceof Buffer buffer && inAdvancedWave() ? buffer.aco$batchView() : null;
+        if (!(provider instanceof Buffer buffer) || !inAdvancedWave()) return null;
+        try {
+            return buffer.aco$batchView();
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        }
     }
 
     public static Object view(Buffer receiver) {
@@ -97,7 +102,7 @@ public final class GtThunderboltBridge {
         private static Class<?> load() {
             try {
                 return Class.forName(API.replace('/', '.'), false, GtThunderboltBridge.class.getClassLoader());
-            } catch (ClassNotFoundException | LinkageError unavailable) {
+            } catch (ClassNotFoundException | SecurityException | LinkageError unavailable) {
                 return null;
             }
         }
