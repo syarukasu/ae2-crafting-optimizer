@@ -34,6 +34,8 @@ public final class CraftingExecutionTemplates {
         default List<AEKey> aco$findProvenUnorderedKeys(AEKey key, Collection<Object2LongMap.Entry<AEKey>> entries) {
             return null;
         }
+
+        default List<AEKey> aco$readUnorderedCandidates(AEKey key) { return null; }
     }
 
     public interface ExactProcessingInputs {
@@ -101,12 +103,7 @@ public final class CraftingExecutionTemplates {
                     return new SingleCandidate(input, level, prepared.key(), prepared.amount(), extraction, prepared);
             }
             var physicalKeys = provenKeys(preparePhysicalRow, nativeEntries, definition.what(), entries);
-            if (physicalKeys != null) {
-                if (physicalKeys.isEmpty()) return List.of();
-                if (physicalKeys.size() == 1)
-                    return new SingleCandidate(input, level, physicalKeys.get(0), definition.amount(), extraction);
-                return multipleCandidates(input, level, extraction, definition, physicalKeys);
-            }
+            if (physicalKeys != null) return candidatesFromKeys(input, level, extraction, definition, physicalKeys);
             var candidates = find(inventory, entries, definition.what());
             if (!candidates.hasNext()) return List.of();
             AEKey firstKey = nextKey(candidates, entries != null);
@@ -117,15 +114,30 @@ public final class CraftingExecutionTemplates {
         }
         List<Group> groups = null;
         for (var definition : possible) {
-            var entries = nativeEntries == null ? null : nativeEntries.aco$findFuzzyEntries(definition.what());
-            var keys = provenKeys(preparePhysicalRow, nativeEntries, definition.what(), entries);
-            if (keys == null)
-                keys = snapshot(find(inventory, entries, definition.what()), nativeEntries, definition.what(), entries);
+            var keys = readUnorderedCandidates(preparePhysicalRow, nativeEntries, definition.what());
+            if (keys == null) {
+                var entries = nativeEntries == null ? null : nativeEntries.aco$findFuzzyEntries(definition.what());
+                keys = provenKeys(preparePhysicalRow, nativeEntries, definition.what(), entries);
+                if (keys == null) {
+                    keys = snapshot(find(inventory, entries, definition.what()), nativeEntries, definition.what(), entries);
+                }
+            }
             if (keys.isEmpty()) continue;
             if (groups == null) groups = new ArrayList<>(1);
             groups.add(new Group(keys, definition.amount()));
         }
         return groups == null ? List.of() : new GroupedCandidates(input, level, groups, extraction);
+    }
+
+    private static List<AEKey> readUnorderedCandidates(boolean execution, NativeFuzzyEntries nativeEntries, AEKey filter) {
+        return execution && nativeEntries != null ? nativeEntries.aco$readUnorderedCandidates(filter) : null;
+    }
+
+    private static Iterable<InputTemplate> candidatesFromKeys(IPatternDetails.IInput input, Level level,
+            CraftingInputObservations.Extraction extraction, GenericStack definition, List<AEKey> keys) {
+        if (keys.isEmpty()) return List.of();
+        if (keys.size() == 1) return new SingleCandidate(input, level, keys.get(0), definition.amount(), extraction);
+        return multipleCandidates(input, level, extraction, definition, keys);
     }
 
     private static List<AEKey> provenKeys(boolean execution, NativeFuzzyEntries nativeEntries, AEKey filter,

@@ -76,6 +76,22 @@ public abstract class KeyCounterEntryIterationMixin
     }
 
     @Override
+    public List<AEKey> aco$readUnorderedCandidates(AEKey key) {
+        if (((Object) this).getClass() != KeyCounter.class || lists.getClass() != Reference2ObjectOpenHashMap.class
+                || !NativeStockCounterAccess.hasPinnedOpenHashTable() || !OrderedItemExtraction.supportsFixedKey(key)) {
+            return null;
+        }
+        Object group = lists.get(key.getPrimaryKey());
+        if (group == null) return null;
+        Object records = UnorderedCraftingCandidates.unorderedRecords(group);
+        if (!OrderedItemExtraction.stockClass(records) || records.getClass().getClassLoader() != KeyCounter.class.getClassLoader()
+                || !(records instanceof UnorderedCraftingCandidates.Access access)
+                || !CraftingMaterialFlowOwnership.directCandidateReadConfirmed()) return null;
+        // The installed unordered findFuzzy returns precisely this entry set, regardless of fuzzy mode.
+        return access.aco$unorderedCraftingKeys();
+    }
+
+    @Override
     public InputTemplate aco$solePhysicalTemplate(GenericStack definition, Collection<?> nativeRows) {
         var key = definition.what();
         if (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class) return null;

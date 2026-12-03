@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.integration.storage;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
@@ -62,6 +63,8 @@ public final class FilteredStockMerge {
         default void aco$commitExistingPrimaryAdd(int slot, AEKey key, long amount) {
             throw new UnsupportedOperationException();
         }
+
+        default boolean aco$projectResidentRow(AEKey key, int mixedHash, long amount, boolean wide) { return false; }
     }
 
     // A hint never constitutes proof: a freshly collected counter can contain different keys.
@@ -95,7 +98,7 @@ public final class FilteredStockMerge {
                     && output.get(primary) instanceof Group dest) {
                 Records from = source.aco$plainListingRecords();
                 Records to = dest.aco$plainListingRecords();
-                if (from != null && to != null) {
+                if (isNativeRecord(from) && isNativeRecord(to)) {
                     int slot = from.aco$addSoleListedKey(primary, to, slots[index]);
                     if (slot >= 0) {
                         slots[index++] = slot;
@@ -108,5 +111,11 @@ public final class FilteredStockMerge {
                 if (canExtract.test(row.getKey())) add.accept(row.getKey(), row.getLongValue());
             }
         }
+    }
+
+    static boolean isNativeRecord(Records records) {
+        return records != null && records.getClass().getSuperclass() == Object2LongOpenHashMap.class
+                && records.getClass().getClassLoader() == KeyCounter.class.getClassLoader()
+                && records.getClass().getName().equals("appeng.api.stacks.AEKey2LongMap$OpenHashMap");
     }
 }

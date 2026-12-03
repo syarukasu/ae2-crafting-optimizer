@@ -12,6 +12,7 @@ import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import com.syaru.ae2craftingoptimizer.optimization.SparseProviderInputCopy;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderPayloadProgram;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
+import com.syaru.ae2craftingoptimizer.optimization.OrderedItemExtraction;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -29,6 +30,9 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
     @Unique private UnorderedCraftingCandidates aco$craftingCandidates;
     @Unique private int aco$solePhysicalSlot;
     @Unique private InputTemplate aco$solePhysicalTemplate;
+    @Unique private AEKey aco$exactDeclaration;
+    @Unique private int aco$exactPosition;
+    @Unique private UnorderedCraftingCandidates.ExactMatch aco$exactHit;
 
     @Override
     public InputTemplate aco$solePhysicalTemplate(long amount) {
@@ -147,15 +151,45 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
         if (size == 0) return UnorderedCraftingCandidates.ExactMatch.MISSING;
         // Use the live probe chain so equal keys retain the representative held by the inventory.
         Object[] table = key;
+        boolean stable = (template instanceof AEItemKey item && !item.hasTag()
+                || template instanceof AEFluidKey fluid && !fluid.hasTag()) && OrderedItemExtraction.supportsFixedKey(template);
+        var previous = aco$exactHit;
+        if (stable && aco$exactDeclaration == template && previous != null
+                && aco$exactPosition < n && table[aco$exactPosition] == previous.key()) return previous;
         int slot = HashCommon.mix(template.hashCode()) & mask;
         Object stored;
         while ((stored = table[slot]) != null) {
             if (template.equals(stored)) {
-                return new UnorderedCraftingCandidates.ExactMatch((AEKey) stored);
+                var match = new UnorderedCraftingCandidates.ExactMatch((AEKey) stored);
+                if (stable && stored.getClass() == template.getClass()) {
+                    aco$exactDeclaration = template;
+                    aco$exactPosition = slot;
+                    aco$exactHit = match;
+                }
+                return match;
             }
             slot = (slot + 1) & mask;
         }
         return UnorderedCraftingCandidates.ExactMatch.MISSING;
+    }
+
+    @Override
+    public boolean aco$projectResidentRow(AEKey incoming, int mixedHash, long projected, boolean wide) {
+        if (containsNullKey || defRetValue != 0L || maxFill < 1) return false;
+        Object[] table = key;
+        int slot = mixedHash & mask;
+        if (table[slot] == incoming) {
+            long current = value[slot];
+            long next = wide ? Long.MAX_VALUE : NativeStockCounterAccess.mergePositive(current, projected, false);
+            if (next == 0) return false;
+            value[slot] = next;
+            return true;
+        }
+        if (table[slot] != null || size != 0) return false;
+        table[slot] = incoming;
+        value[slot] = projected;
+        size = 1;
+        return true;
     }
 
     @Override

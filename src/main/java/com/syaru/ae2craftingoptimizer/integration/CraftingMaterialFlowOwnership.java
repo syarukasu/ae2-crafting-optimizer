@@ -62,6 +62,10 @@ public final class CraftingMaterialFlowOwnership {
         return RecordRead.CONFIRMED;
     }
 
+    public static boolean directCandidateReadConfirmed() {
+        return DirectCandidateRead.CONFIRMED;
+    }
+
     public static boolean orderedItemMutationConfirmed() {
         return orderedItemSlotConfirmed() && ItemMutation.CONFIRMED;
     }
@@ -116,6 +120,16 @@ public final class CraftingMaterialFlowOwnership {
                 && stock("appeng.api.stacks.VariantCounter$UnorderedVariantMap", "SparseProviderRecordCopyMixin")
                 && stock("appeng.api.stacks.AEKey2LongMap$OpenHashMap", "UnorderedCraftingCandidatesMixin")
                 && stock("it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap");
+    }
+
+    private static final class DirectCandidateRead {
+        private static final boolean CONFIRMED = RecordRead.CONFIRMED
+                && OptionalAddonMixinContracts.matchesClass("ae2", "appeng/api/stacks/KeyCounter.class",
+                        "258f11fbc64f46612ccaf811ebf207c882cb6d1d8f2d0afc4a58887289c62d66")
+                && OptionalAddonMixinContracts.matchesClass("ae2", "appeng/api/stacks/VariantCounter$UnorderedVariantMap.class",
+                        "ba9f9da3e2a8f66295f67cc525544a98145526d2937a97d7aaeadbb712d3866e")
+                && ScopedTransformOwners.matchesPhysical("appeng.api.stacks.KeyCounter",
+                        Set.of(ACO_CONFIG + "KeyCounterEntryIterationMixin"), acoOwners(COUNTER_MIXINS));
     }
 
     private static boolean stock(String type, String... permittedMixins) {

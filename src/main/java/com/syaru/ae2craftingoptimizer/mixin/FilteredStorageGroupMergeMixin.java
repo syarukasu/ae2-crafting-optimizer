@@ -43,6 +43,13 @@ public abstract class FilteredStorageGroupMergeMixin {
                 if (this instanceof StorageBusListing.PreciseProjection projection
                         && projection.aco$tryPreciseBusListing(listed, destination)) return Collections.emptyIterator();
                 if (partitionList != DefaultPriorityList.INSTANCE) return listed.iterator();
+                if (ACOConfig.enableCountedProcessingTransfers() && NativeStockCounterAccess.hasPinnedOpenHashTable()
+                        && FilteredStockMerge.nativeOwners()) {
+                    if (aco$filteredGroups == null) aco$filteredGroups = new FilteredStockMerge();
+                    if (aco$filteredGroups.merge(listed, destination, this::aco$admitsEveryKey, this::canExtract)) {
+                        return Collections.emptyIterator();
+                    }
+                }
                 var direct = StorageBusRowTransfer.forTarget(destination);
                 if (direct == null) {
                     LiveFilterFold.visitIf(true, listed::iterator, this::aco$admitsEveryKey,

@@ -9,7 +9,6 @@ import appeng.util.prioritylist.DefaultPriorityList;
 import appeng.util.prioritylist.IPartitionList;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
-import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.ArrayList;
@@ -100,9 +99,7 @@ public final class StorageBusRowTransfer implements LiveFilterFold.FreshTransfer
         var records = nativeGroup.aco$plainListingRecords();
         // This is the existing ordinary signed-long add used by a storage bus, including wraparound.
         // Cold/fuzzy/colliding/foreign groups and all chemical variants take the real KeyCounter.add.
-        return records != null && records.getClass().getSuperclass() == Object2LongOpenHashMap.class
-                && records.getClass().getClassLoader() == KeyCounter.class.getClassLoader()
-                && records.getClass().getName().equals("appeng.api.stacks.AEKey2LongMap$OpenHashMap") ? records : null;
+        return FilteredStockMerge.isNativeRecord(records) ? records : null;
     }
 
     private record RowWrite(FilteredStockMerge.Records records, int slot, StorageBusNetworkTotals.Amount row) {}

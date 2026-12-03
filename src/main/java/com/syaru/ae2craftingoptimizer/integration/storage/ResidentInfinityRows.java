@@ -83,8 +83,7 @@ public final class ResidentInfinityRows {
 
         private ObjectIterator<Object2ObjectMap.Entry<AEKey, BigInteger>> listing(InfinityStockOwnerMap<?, ?> source,
                 Class<?> cell, KeyCounter target, NativeStockCounterAccess access) {
-            if (InfinitySourceRows.ENABLED || target.getClass() != KeyCounter.class || !TABLES_PINNED || !ResidentRecordWrite.available()
-
+            if (InfinitySourceRows.ENABLED || target.getClass() != KeyCounter.class || !TABLES_PINNED
                     || !((Object) target instanceof FilteredStockMerge.ExecutionIndex)) return null;
             if (!physicalOwners) {
                 if (auditRetry > 0) { auditRetry--; return null; }
@@ -175,7 +174,7 @@ public final class ResidentInfinityRows {
         final PublishedAmounts.Amount amount;
         int groupSlot = -1;
         Object group;
-        Object2LongOpenHashMap<?> physical;
+        FilteredStockMerge.Records physical;
 
         CellRow(AEKey key, Object primary, int mixed, int sourceSlot, PublishedAmounts.Amount amount) {
             this.key = key;
@@ -203,12 +202,12 @@ public final class ResidentInfinityRows {
                 physical = null;
                 if (!(live instanceof FilteredStockMerge.Group nativeGroup)) return false;
                 var records = nativeGroup.aco$plainListingRecords();
-                if (!(records instanceof Object2LongOpenHashMap<?> candidate) || records.getClass().getSuperclass() != Object2LongOpenHashMap.class
+                if (!(records instanceof Object2LongOpenHashMap<?>) || records.getClass().getSuperclass() != Object2LongOpenHashMap.class
                         || !records.getClass().getName().equals(MAP)
                         || records.getClass().getClassLoader() != KeyCounter.class.getClassLoader()) return false;
-                physical = candidate;
+                physical = records;
             }
-            return ResidentRecordWrite.apply(physical, key, mixed, amount.projected(), amount.wide());
+            return physical.aco$projectResidentRow(key, mixed, amount.projected(), amount.wide());
         }
     }
 
