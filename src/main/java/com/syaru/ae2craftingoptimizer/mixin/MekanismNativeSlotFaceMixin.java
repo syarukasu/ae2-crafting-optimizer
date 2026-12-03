@@ -37,7 +37,7 @@ public abstract class MekanismNativeSlotFaceMixin implements MekanismNativeSlotA
         if (side == null || ((Object) this).getClass() != ConfigInventorySlotHolder.class
                 || !(facingSupplier instanceof MekanismNativeSlotAccess.FactoryFacing facing) || facing.factory() != tile
                 || !(tile instanceof MekanismNativeSlotAccess.Receiver receiver)
-                || !MekanismFactoryFacingOwnership.verified() || !tile.isDirectional()) {
+                || !MekanismFactoryFacingOwnership.verified(tile.getClass()) || !tile.isDirectional()) {
             return MekanismNativeSlotAccess.USE_NATIVE_PERMISSION;
         }
 

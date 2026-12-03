@@ -12,7 +12,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Pseudo
-@Mixin(targets = "mekanism.common.tile.factory.TileEntityFactory", remap = false)
+@Mixin(targets = {"mekanism.common.tile.factory.TileEntityFactory",
+        "com.jerry.mekanism_extras.common.tile.factory.TileEntityExtraFactory"}, remap = false)
 public abstract class MekanismNativeSlotFactoryMixin {
     @Redirect(method = "getInitialInventory", at = @At(value = "INVOKE", target =
             "Lmekanism/common/capabilities/holder/slot/InventorySlotHelper;forSideWithConfig("

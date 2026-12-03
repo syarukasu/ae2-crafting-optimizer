@@ -236,7 +236,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("MekanismNativeSlotFactoryMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && useMekanismNativeSlotDispatch()
-                    && com.syaru.ae2craftingoptimizer.mekanism.MekanismFactoryFacingOwnership.factoryClassMatches();
+                    && com.syaru.ae2craftingoptimizer.mekanism.MekanismFactoryFacingOwnership.factoryClassMatches(targetClassName);
         }
         if (simpleName.startsWith("MekanismNativeSlot")) return useMekanismNativeSlotDispatch();
         if (simpleName.startsWith("Receipt")) {
