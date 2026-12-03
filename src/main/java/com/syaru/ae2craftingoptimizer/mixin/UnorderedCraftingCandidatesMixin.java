@@ -91,17 +91,27 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
     }
 
     @Override public boolean aco$addIntoExistingPrimary(AEKey incoming, long amount) {
-        Object[] table = key;
+        int slot = aco$planExistingPrimaryAdd(incoming);
+        if (slot < 0) return false;
+        aco$commitExistingPrimaryAdd(slot, incoming, amount);
+        return true;
+    }
+
+    @Override public int aco$planExistingPrimaryAdd(AEKey incoming) {
         int slot = HashCommon.mix(incoming.hashCode()) & mask;
+        Object[] table = key;
+        return table[slot] == incoming || (size == 0 && defRetValue == 0 && maxFill != 0) ? slot : -1;
+    }
+
+    @Override public void aco$commitExistingPrimaryAdd(int slot, AEKey incoming, long amount) {
+        Object[] table = key;
         if (table[slot] == incoming) {
             value[slot] += amount; // The storage bus uses ordinary long addition, including wraparound.
-            return true;
+        } else {
+            table[slot] = incoming;
+            value[slot] = amount;
+            size = 1;
         }
-        if (size != 0 || defRetValue != 0 || maxFill == 0) return false;
-        table[slot] = incoming;
-        value[slot] = amount;
-        size = 1;
-        return true;
     }
 
     @Override

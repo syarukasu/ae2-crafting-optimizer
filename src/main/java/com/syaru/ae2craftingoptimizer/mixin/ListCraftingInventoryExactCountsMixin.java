@@ -63,12 +63,12 @@ public abstract class ListCraftingInventoryExactCountsMixin
 
     @Override
     public long aco$extractOrderedItemTemplates(AEKey key, long unit, long maximumTemplates) {
-        if (aco$exactCounts != null || !(key instanceof AEItemKey item) || unit <= 0
+        if (aco$exactCounts != null || unit <= 0
                 || maximumTemplates <= 0 || maximumTemplates > Long.MAX_VALUE / unit
                 || list.getClass() != KeyCounter.class || !((Object) list instanceof OrderedItemExtraction.Source source)) {
             return NOT_HANDLED;
         }
-        long taken = source.aco$takeOrderedItem(list, item, unit, maximumTemplates);
+        long taken = source.aco$takeOrderedTemplates(list, key, unit, maximumTemplates);
         if (taken > 0) listener.onChange(key);
         return taken;
     }

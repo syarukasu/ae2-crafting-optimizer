@@ -22,7 +22,7 @@ public abstract class ProcessingInputLookupMixin implements CraftingExecutionTem
 
     @Override public int aco$itemPosition() { return aco$itemPosition; }
     @Override public void aco$setItemPosition(int position) { aco$itemPosition = position; }
-    @Override public Object aco$currentFixedItemRecords(AEItemKey key) {
+    @Override public Object aco$currentFixedItemRecords(AEKey key) {
         if (lists.getClass() != Reference2ObjectOpenHashMap.class) return null;
         Object group = lists.get(key.getPrimaryKey());
         return group == null ? OrderedProcessingSlots.EXHAUSTED : UnorderedCraftingCandidates.unorderedRecords(group);

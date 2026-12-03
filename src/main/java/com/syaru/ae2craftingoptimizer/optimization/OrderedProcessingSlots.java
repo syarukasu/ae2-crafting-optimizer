@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.InputTemplate;
@@ -25,7 +25,7 @@ public final class OrderedProcessingSlots {
     private static final String NATIVE_INPUT = "appeng.crafting.pattern.AEProcessingPattern$Input";
     public interface Owner { OrderedProcessingSlots aco$nativeInputSlots(IPatternDetails.IInput[] live); }
     public interface Lookup {
-        Object aco$currentFixedItemRecords(AEItemKey key);
+        Object aco$currentFixedItemRecords(AEKey key);
         void aco$setItemPosition(int position);
         int aco$itemPosition();
     }
@@ -71,25 +71,25 @@ public final class OrderedProcessingSlots {
                 || input.getClass() != Declaration.TYPE || Declaration.TEMPLATE == null) return null;
         var options = (GenericStack[]) Declaration.TEMPLATE.get(input);
         if (options == null || options.length != 1 || options[0] == null
-                || !(options[0].what() instanceof AEItemKey) || options[0].amount() <= 0) return null;
+                || !OrderedItemExtraction.supportsFixedKey(options[0].what()) || options[0].amount() <= 0) return null;
         return owner.aco$nativeInputSlots(inputs).selectFixed(slot, input, options[0], lookup, level);
     }
 
     Object selectFixed(int slot, IPatternDetails.IInput input, GenericStack declaration,
                        CraftingExecutionTemplates.ExactProcessingInputs lookup, Level level) {
         Row row = rows[slot];
-        if (lookup instanceof Lookup physical && declaration.what() instanceof AEItemKey key
-                && CraftingMaterialFlowOwnership.orderedItemKeyConfirmed()) {
+        if (lookup instanceof Lookup physical) {
+            AEKey key = declaration.what();
             Object records = physical.aco$currentFixedItemRecords(key);
             if (records == EXHAUSTED) return EXHAUSTED;
             if (OrderedItemExtraction.stockClass(records) && CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()) {
                 Object[] keys = FixedItemHashPositions.keys(records);
                 boolean same = row != null && row.input == input && row.declaration == declaration;
                 int pos = FixedItemHashPositions.find(records, keys, same ? row.position : -1,
-                        same ? (AEItemKey) row.template.key() : null, key);
+                        same ? row.template.key() : null, key);
                 if (pos == FixedItemHashPositions.ABSENT) return EXHAUSTED;
                 if (pos >= 0) {
-                    AEItemKey actual = (AEItemKey) keys[pos];
+                    AEKey actual = (AEKey) keys[pos];
                     if (!input.isValid(actual, level)) return EXHAUSTED;
                     physical.aco$setItemPosition(pos);
                     if (!same || row.position != pos || row.template.key() != actual) {

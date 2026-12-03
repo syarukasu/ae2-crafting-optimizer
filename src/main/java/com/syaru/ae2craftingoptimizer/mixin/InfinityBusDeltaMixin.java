@@ -68,7 +68,7 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
     @Override public boolean aco$tryPreciseBusListing(KeyCounter source, KeyCounter destination) {
         return aco$orderedFilteredListing != null && allowExtraction && partitionListMode == IncludeExclude.WHITELIST
                 && partitionList != null && partitionList.getClass() == PrecisePriorityList.class
-                && aco$orderedFilteredListing.trySinglePrecise(source, destination, (PrecisePriorityList) partitionList);
+                && aco$orderedFilteredListing.tryPrecise(source, destination, (PrecisePriorityList) partitionList);
     }
 
     @Redirect(method = "getAvailableStacks(Lappeng/api/stacks/KeyCounter;)V", at = @At(value = "INVOKE",

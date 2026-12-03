@@ -42,6 +42,11 @@ public abstract class KeyCounterEntryIterationMixin
 
     @Override
     public long aco$takeOrderedItem(KeyCounter stock, AEItemKey key, long unit, long maximum) {
+        return aco$takeOrderedTemplates(stock, key, unit, maximum);
+    }
+
+    @Override
+    public long aco$takeOrderedTemplates(KeyCounter stock, AEKey key, long unit, long maximum) {
         int hint = this instanceof OrderedProcessingSlots.Lookup lookup ? lookup.aco$itemPosition() : -1;
         return OrderedItemExtraction.take(lists, stock, key, hint, unit, maximum);
     }

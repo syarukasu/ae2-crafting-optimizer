@@ -8,6 +8,8 @@ import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Set;
 
@@ -41,38 +43,55 @@ public final class StorageBusListing {
     private StorageBusNetworkTotals totals;
     private int retry;
 
-    public boolean trySinglePrecise(KeyCounter source, KeyCounter destination, PrecisePriorityList partition) {
+    public boolean tryPrecise(KeyCounter source, KeyCounter destination, PrecisePriorityList partition) {
         if (source == destination || source != listing || totals == null || !totals.hasPlainPreciseRows(source)) {
             return false;
         }
-        AEKey filterKey = singlePositiveFilterKey(partition);
+        var field = NativeFilter.STOCK;
+        if (field == null || partition.getClass() != PrecisePriorityList.class) return false;
+        KeyCounter counter;
+        try {
+            counter = (KeyCounter) field.get(partition);
+        } catch (IllegalAccessException | RuntimeException unavailable) {
+            return false;
+        }
+        if (counter == null || counter == destination || counter == source || counter.getClass() != KeyCounter.class
+                || !((Object) counter instanceof FilteredStockMerge.Counter owner)) return false;
+        var groups = owner.aco$storageGroups();
+        if (groups.size() == 1) return trySoleGroup(source, destination, groups.values().iterator().next());
+        // Larger filters still use the complete native loop. This branch only saves a larger stock scan.
+        if (groups.isEmpty() || groups.size() > 32 || totals.publishedSize() <= groups.size()) return false;
+        var rows = new ArrayList<StorageBusNetworkTotals.Amount>(groups.size());
+        for (var group : groups.values()) {
+            var key = singlePositiveFilterKey(group);
+            if (key == null) return false;
+            var row = totals.preciseRow(source, key);
+            if (row != null) rows.add(row);
+        }
+        if (rows.isEmpty()) return true;
+        rows.sort(Comparator.comparingInt(StorageBusNetworkTotals.Amount::index));
+        var transfer = StorageBusRowTransfer.forTarget(destination);
+        return transfer != null && transfer.tryTransferPreciseRows(rows);
+    }
+
+    private boolean trySoleGroup(KeyCounter source, KeyCounter destination, Object group) {
+        AEKey filterKey = singlePositiveFilterKey(group);
         if (filterKey == null) return false;
         var stored = totals.preciseRepresentative(filterKey);
         if (stored == null) return true;
         var transfer = StorageBusRowTransfer.forTarget(destination);
-        // The one possible write must be callback-free. A refusal leaves the native loop untouched.
         return transfer != null && transfer.tryTransferFresh(stored, source.get(stored));
     }
 
-    private static AEKey singlePositiveFilterKey(PrecisePriorityList partition) {
-        var field = NativeFilter.STOCK;
-        if (field == null || partition.getClass() != PrecisePriorityList.class) return null;
-        try {
-            var counter = (KeyCounter) field.get(partition);
-            if (counter.getClass() != KeyCounter.class || !((Object) counter instanceof FilteredStockMerge.Counter owner))
-                return null;
-            var groups = owner.aco$storageGroups();
-            if (groups.size() != 1 || !(groups.values().iterator().next() instanceof FilteredStockMerge.Group group)
-                    || !(group.aco$plainListingRecords() instanceof Object2LongOpenHashMap<?> records)
-                    || !records.getClass().getName().equals("appeng.api.stacks.AEKey2LongMap$OpenHashMap")
-                    || records.getClass().getSuperclass() != Object2LongOpenHashMap.class
-                    || records.defaultReturnValue() != 0 || records.size() != 1) return null;
-            var entry = records.object2LongEntrySet().iterator().next();
-            return entry.getLongValue() > 0 && entry.getKey() instanceof AEKey key
-                    && StorageBusNetworkTotals.plainPreciseKey(key) ? key : null;
-        } catch (IllegalAccessException | RuntimeException unavailable) {
-            return null;
-        }
+    private static AEKey singlePositiveFilterKey(Object candidate) {
+        if (!(candidate instanceof FilteredStockMerge.Group group)
+                || !(group.aco$plainListingRecords() instanceof Object2LongOpenHashMap<?> records)
+                || !records.getClass().getName().equals("appeng.api.stacks.AEKey2LongMap$OpenHashMap")
+                || records.getClass().getSuperclass() != Object2LongOpenHashMap.class
+                || records.defaultReturnValue() != 0 || records.size() != 1) return null;
+        var entry = records.object2LongEntrySet().iterator().next();
+        return entry.getLongValue() > 0 && entry.getKey() instanceof AEKey key
+                && StorageBusNetworkTotals.plainPreciseKey(key) ? key : null;
     }
 
     public KeyCounter read(MEStorage current) {

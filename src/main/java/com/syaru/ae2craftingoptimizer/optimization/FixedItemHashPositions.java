@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
-import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import it.unimi.dsi.fastutil.HashCommon;
@@ -30,7 +30,7 @@ final class FixedItemHashPositions {
         return FIELDS == null || (boolean) FIELDS.nullKey.get(table) ? null : (Object[]) FIELDS.keys.get(table);
     }
 
-    static int find(Object table, Object[] keys, int previous, AEItemKey representative, AEItemKey requested) {
+    static int find(Object table, Object[] keys, int previous, AEKey representative, AEKey requested) {
         if (keys == null) return UNAVAILABLE;
         int mask = (int) FIELDS.mask.get(table);
         if (mask < 0 || (long)mask + 2 != keys.length) return UNAVAILABLE;
@@ -45,7 +45,7 @@ final class FixedItemHashPositions {
         return UNAVAILABLE;
     }
 
-    static long read(Object2LongOpenHashMap<?> table, AEItemKey actual, int hint) {
+    static long read(Object2LongOpenHashMap<?> table, AEKey actual, int hint) {
         if (hint >= 0 && FIELDS != null) {
             Object[] keys = (Object[]) FIELDS.keys.get(table);
             if (hint < keys.length - 1 && keys[hint] == actual) {
@@ -56,14 +56,15 @@ final class FixedItemHashPositions {
     }
 
     /** No structural write or foreign equality callback. Exhaustion goes to native remove. */
-    static long takePartial(Object2LongOpenHashMap<?> table, Object actual, long unit, long maximum) {
+    static long takePartial(Object2LongOpenHashMap<?> table, Object actual, int hint, long unit, long maximum) {
         if (unit <= 0 || maximum <= 0 || table.defaultReturnValue() != 0)
             return NativeCraftingExtractionAccess.NOT_HANDLED;
         Object[] keys = keys(table);
         if (keys == null) return NativeCraftingExtractionAccess.NOT_HANDLED;
         int mask = (int) FIELDS.mask.get(table);
         if (mask < 0 || (long) mask + 2 != keys.length) return NativeCraftingExtractionAccess.NOT_HANDLED;
-        int slot = HashCommon.mix(actual.hashCode()) & mask;
+        int slot = hint >= 0 && hint <= mask && keys[hint] == actual
+                ? hint : HashCommon.mix(actual.hashCode()) & mask;
         if (keys[slot] != actual) return NativeCraftingExtractionAccess.NOT_HANDLED;
         long[] values = (long[]) FIELDS.values.get(table);
         if (values.length != keys.length) return NativeCraftingExtractionAccess.NOT_HANDLED;

@@ -57,6 +57,11 @@ public final class FilteredStockMerge {
     public interface Records {
         int aco$addSoleListedKey(Object primary, Records destination, int hint);
         boolean aco$addIntoExistingPrimary(AEKey key, long amount);
+
+        default int aco$planExistingPrimaryAdd(AEKey key) { return -1; }
+        default void aco$commitExistingPrimaryAdd(int slot, AEKey key, long amount) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     // A hint never constitutes proof: a freshly collected counter can contain different keys.

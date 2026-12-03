@@ -140,6 +140,11 @@ public final class StorageBusNetworkTotals {
         return slot == null ? null : slot.key();
     }
 
+    Amount preciseRow(KeyCounter source, AEKey wanted) {
+        var slot = publishedOrder.get(wanted);
+        return slot == null ? null : new Amount(slot.key(), source.get(slot.key()), slot.index());
+    }
+
     static boolean plainPreciseKey(AEKey key) {
         return key instanceof AEItemKey item && key.getClass() == AEItemKey.class && !item.hasTag()
                 || key instanceof AEFluidKey fluid && key.getClass() == AEFluidKey.class && !fluid.hasTag();
@@ -208,7 +213,9 @@ public final class StorageBusNetworkTotals {
                         // A mount can change the representative or order when its membership changes.
                         || change.before() <= 0 || change.after() <= 0) return false;
                 if (readExact) {
-                    changes.putIfAbsent(change.key(), 0L);
+                    long delta = isPositiveBounded(change.before()) && isPositiveBounded(change.after())
+                            ? change.after() - change.before() : Long.MIN_VALUE;
+                    changes.merge(change.key(), delta, StorageBusNetworkTotals::combineExactDelta);
                 } else {
                     if (!isPositiveBounded(change.before()) || !isPositiveBounded(change.after())) return false;
                     changes.merge(change.key(), Math.subtractExact(change.after(), change.before()), Math::addExact);
@@ -219,8 +226,11 @@ public final class StorageBusNetworkTotals {
             }
             for (var change : changes.entrySet()) {
                 long before = totals.get(change.getKey());
-                long after = readExact ? current.exactAmount(change.getKey()).min(MAX).longValueExact()
+                long after = readExact ? boundedExactSum(before, change.getValue())
                         : Math.addExact(before, change.getValue());
+                if (readExact && after == Long.MIN_VALUE) {
+                    after = current.exactAmount(change.getKey()).min(MAX).longValueExact();
+                }
                 // A new or removed key can change watcher order. Boundary quantities use
                 // AE2's existing collection; the separate BigInteger snapshot owns exact values.
                 if (before <= 0 || after <= 0
@@ -233,6 +243,22 @@ public final class StorageBusNetworkTotals {
             return null;
         }
         return changes;
+    }
+
+    private static long combineExactDelta(long left, long right) {
+        if (left == Long.MIN_VALUE || right == Long.MIN_VALUE) return Long.MIN_VALUE;
+        try {
+            return Math.addExact(left, right);
+        } catch (ArithmeticException overflow) {
+            return Long.MIN_VALUE;
+        }
+    }
+
+    /** For positive mounts an unsaturated total proves that no preceding ordered contribution saturated. */
+    static long boundedExactSum(long before, long delta) {
+        if (!isPositiveBounded(before) || delta == Long.MIN_VALUE) return Long.MIN_VALUE;
+        if (delta >= Long.MAX_VALUE - before || delta <= -before) return Long.MIN_VALUE;
+        return before + delta;
     }
 
     private record Slot(AEKey key, int index) {}

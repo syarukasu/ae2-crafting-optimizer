@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
@@ -20,6 +21,21 @@ public final class OrderedItemExtraction {
         default long aco$takeOrderedItem(KeyCounter stock, AEItemKey key, long unit, long maximum) {
             return takeFromCount(stock, key, unit, maximum, aco$liveUnorderedItemCount(key));
         }
+
+        default long aco$takeOrderedTemplates(KeyCounter stock, AEKey key, long unit, long maximum) {
+            return key instanceof AEItemKey item ? aco$takeOrderedItem(stock, item, unit, maximum)
+                    : NativeCraftingExtractionAccess.NOT_HANDLED;
+        }
+    }
+
+    public static boolean supportsFixedKey(AEKey key) {
+        if (key instanceof AEItemKey && key.getClass() == AEItemKey.class) {
+            return CraftingMaterialFlowOwnership.orderedItemKeyConfirmed();
+        }
+        if (key instanceof AEFluidKey fluid && key.getClass() == AEFluidKey.class) {
+            return !fluid.hasTag() && CraftingMaterialFlowOwnership.orderedFluidKeyConfirmed();
+        }
+        return VerifiedChemicalKey.matches(key) && CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed();
     }
 
     public static long read(Reference2ObjectMap<Object, ?> groups, AEItemKey key) {
@@ -46,9 +62,9 @@ public final class OrderedItemExtraction {
     }
 
     public static long take(Reference2ObjectMap<Object, ?> groups, KeyCounter stock,
-                            AEItemKey key, int hint, long unit, long maximum) {
+                            AEKey key, int hint, long unit, long maximum) {
         if (groups.getClass() != Reference2ObjectOpenHashMap.class
-                || !CraftingMaterialFlowOwnership.orderedItemKeyConfirmed()) {
+                || !supportsFixedKey(key)) {
             return NativeCraftingExtractionAccess.NOT_HANDLED;
         }
         Object group = groups.get(key.getPrimaryKey());
@@ -60,10 +76,11 @@ public final class OrderedItemExtraction {
         var table = (Object2LongOpenHashMap<?>) records;
         // With the existing-group redirect enabled, native remove(amount) also bypasses
         // the item durability hook and adds a negative amount to the same existing row.
-        if (!key.hasTag() && records.getClass().getClassLoader() == KeyCounter.class.getClassLoader()
+        if (key instanceof AEItemKey item && !item.hasTag()
+                && records.getClass().getClassLoader() == KeyCounter.class.getClassLoader()
                 && ACOConfig.enableCountedProcessingTransfers()
                 && CraftingMaterialFlowOwnership.orderedItemMutationConfirmed()) {
-            long copies = FixedItemHashPositions.takePartial(table, key, unit, maximum);
+            long copies = FixedItemHashPositions.takePartial(table, key, hint, unit, maximum);
             if (copies != NativeCraftingExtractionAccess.NOT_HANDLED) return copies;
         }
         return takeFromCount(stock, key, unit, maximum, FixedItemHashPositions.read(table, key, hint));
