@@ -118,13 +118,34 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     private static final class AbsentWrapper {
-        private static final boolean NATIVE_CACHE = owns("ae2", "appeng.util.BlockApiCache",
-                "ProviderBlockApiLookupMixin", "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b");
-        private static final boolean FORGE = NATIVE_CACHE && owns("ae2",
-                "appeng.parts.automation.ForgeExternalStorageStrategy", "ForgeExternalStrategyCacheAccessor",
-                "fd9f6e8dbe6b2502033337db55060f86c432462a82910ccced5c4b929e1eb717");
-        private static final boolean CHEMICAL = NATIVE_CACHE && owns("appmek", APPMEK_STRATEGY,
-                "AppMekProviderLookupMixin", "507c16e924f7062fce1cf5085acb4c71451944d450d0dadd1434187c5948a7d8");
+        private static final String CACHE = "appeng.util.BlockApiCache";
+        private static final String NATIVE_PARALLEL = "ae2machines.mixins.json:NativeParallelStorageMixin";
+        private static final boolean NATIVE_CACHE = verifiedCache();
+
+        private static boolean verifiedCache() {
+            var nativeOwner = "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin";
+            var required = Set.of(nativeOwner);
+            if (!OptionalAddonMixinContracts.matchesClass("ae2", CACHE.replace('.', '/') + ".class",
+                    "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b")) return false;
+            if (ScopedTransformOwners.matchesPhysical(CACHE, required, required)) return true;
+            // The pinned HEAD hook returns before consulting the level unless the capability is STORAGE.
+            // Neither absence endpoint accepts STORAGE, and the original direct probe is kept.
+            return OptionalAddonMixinContracts.matchesClass("ae2machines",
+                    "com/syaru/ae2machines/mixin/NativeParallelStorageMixin.class",
+                    "95957df871f567fb8a55fed985f68d127053272b65e97732a63a2b0971b4e213")
+                    && ScopedTransformOwners.matchesPhysical(CACHE, required, Set.of(nativeOwner, NATIVE_PARALLEL));
+        }
+
+        private static final class Forge {
+            private static final boolean VERIFIED = NATIVE_CACHE && owns("ae2",
+                    "appeng.parts.automation.ForgeExternalStorageStrategy", "ForgeExternalStrategyCacheAccessor",
+                    "fd9f6e8dbe6b2502033337db55060f86c432462a82910ccced5c4b929e1eb717");
+        }
+
+        private static final class Chemical {
+            private static final boolean VERIFIED = NATIVE_CACHE && owns("appmek", APPMEK_STRATEGY,
+                    "AppMekProviderLookupMixin", "507c16e924f7062fce1cf5085acb4c71451944d450d0dadd1434187c5948a7d8");
+        }
 
         private static boolean owns(String mod, String type, String mixin, String hash) {
             var owners = Set.of("ae2_crafting_optimizer.mixins.json:" + mixin);
@@ -185,7 +206,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
             // With no block entity, the native loop would return null for every form before
             // consulting Forge capabilities or wiring the wrapper's invalidation callback.
             if (strategy instanceof ChemicalStrategy chemical && attempt.absentLevel != null
-                    && !attempt.readInterrupted && AbsentWrapper.CHEMICAL
+                    && !attempt.readInterrupted && AbsentWrapper.Chemical.VERIFIED
                     && chemical.aco$allChemicalFacesAbsent(attempt.absentLevel, attempt.absentPos,
                             attempt.absentSide)) return null;
             attempt.liveWrapperRead = true;
@@ -223,7 +244,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
         // strategy would make one native item/fluid lookup and return null before touching conversion.
         if (attempt.absentLevel != null && !attempt.readInterrupted && OrderedExecutionFeatures.crafting()
                 && attempt.absentSide == access.aco$fromSide() && cache.getClass() == BlockApiCache.class
-                && cache instanceof NativeLookup endpoint && AbsentWrapper.FORGE
+                && cache instanceof NativeLookup endpoint && AbsentWrapper.Forge.VERIFIED
                 && endpoint.aco$matchesAbsentFace(attempt.absentLevel, attempt.absentPos)) return null;
         attempt.expected = cache;
         attempt.external = true;
@@ -289,7 +310,10 @@ public final class ProviderBlockObservation implements AutoCloseable {
             return level.getBlockEntity(pos);
         }
         if (attempt.external) attempt.expectedRead = true;
-        if (attempt.external && attempt.chemicalStrategy == null && attempt.reusesAbsence(level, pos, side)) {
+        if (attempt.external && attempt.chemicalStrategy == null && attempt.absentLevel != null
+                && !attempt.readInterrupted && cache.getClass() == BlockApiCache.class
+                && cache instanceof NativeLookup lookup && lookup.aco$matchesAbsentFace(level, pos)
+                && attempt.reusesAbsence(level, pos, side) && AbsentWrapper.NATIVE_CACHE) {
             return null;
         }
         attempt.beginRead(level, pos);

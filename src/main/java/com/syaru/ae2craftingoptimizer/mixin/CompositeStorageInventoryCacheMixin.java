@@ -16,7 +16,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(targets = "appeng.me.storage.CompositeStorage$InventoryCache", remap = false)
 public abstract class CompositeStorageInventoryCacheMixin implements CompositeStoragePublicationAccess.Cache {
@@ -29,6 +31,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     @Unique private volatile boolean aco$unownedListing;
     @Unique private CompositeStockLayout aco$publishedRows;
     @Unique private Thread aco$publishingThread;
+    @Unique private boolean aco$expectNativeUpdate;
 
     @Override
     public boolean aco$orderedemptyTable() {
@@ -74,6 +77,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
         var previousRows = aco$publishedRows;
         aco$publishedRows = null;
         try {
+            aco$expectNativeUpdate = true;
             boolean changed = update();
             if (!aco$unownedListing && OrderedExecutionFeatures.storage() && StorageBusRowTransfer.onServerThread()
                     && CompositeStockLayout.ownsRead()) {
@@ -86,8 +90,24 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
             success = true;
             return changed;
         } finally {
+            aco$expectNativeUpdate = false;
             if (!success) aco$publishedRows = null;
             publication.finishUpdate(success);
+        }
+    }
+
+    @Inject(method = "update", at = @At("HEAD"), require = 1, allow = 1)
+    private void aco$retireUntrackedPublication(CallbackInfoReturnable<Boolean> callback) {
+        if (aco$publishingThread != null && aco$publishingThread != Thread.currentThread()) {
+            aco$unownedListing = true;
+            return;
+        }
+        if (aco$expectNativeUpdate) {
+            // A callback reached during this update cannot consume the wrapper's permission.
+            aco$expectNativeUpdate = false;
+        } else if (aco$publication != null) {
+            aco$publishedRows = null;
+            aco$publication.discardUntrackedUpdate();
         }
     }
 

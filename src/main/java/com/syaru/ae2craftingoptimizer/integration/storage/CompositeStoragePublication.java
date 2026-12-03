@@ -58,6 +58,15 @@ public final class CompositeStoragePublication<K> {
         if (updating && !interrupted) pendingLayoutChange = true;
     }
 
+    public void discardUntrackedUpdate() {
+        if (updating) {
+            interrupted = true;
+        } else {
+            latest = null;
+            clearHistory(generation);
+        }
+    }
+
     public void finishUpdate(boolean success) {
         try {
             if (success && !interrupted) {

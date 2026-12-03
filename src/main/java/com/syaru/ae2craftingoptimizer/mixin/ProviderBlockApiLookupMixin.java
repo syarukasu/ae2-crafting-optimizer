@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.capabilities.Capabilities;
 import appeng.util.BlockApiCache;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import net.minecraft.core.BlockPos;
@@ -25,6 +26,7 @@ public abstract class ProviderBlockApiLookupMixin implements ProviderBlockObserv
     public boolean aco$matchesAbsentFace(Object observedLevel, BlockPos observedPos) {
         return level == observedLevel && fromPos != null && fromPos.getClass() == BlockPos.class
                 && fromPos.equals(observedPos)
+                && capability != Capabilities.STORAGE
                 && (capability == ForgeCapabilities.ITEM_HANDLER || capability == ForgeCapabilities.FLUID_HANDLER);
     }
 
@@ -32,6 +34,7 @@ public abstract class ProviderBlockApiLookupMixin implements ProviderBlockObserv
     public boolean aco$matchesAbsentChemicalFace(Object observedLevel, BlockPos observedPos) {
         return level == observedLevel && fromPos != null && fromPos.getClass() == BlockPos.class
                 && fromPos.equals(observedPos)
+                && capability != Capabilities.STORAGE
                 && ProviderBlockObservation.isChemicalCapability(capability);
     }
 
