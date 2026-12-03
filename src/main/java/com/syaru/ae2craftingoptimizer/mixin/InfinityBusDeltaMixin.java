@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = MEInventoryHandler.class, remap = false)
-public abstract class InfinityBusDeltaMixin implements ObservedSelfBus {
+public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageBusListing.PreciseProjection {
     @Shadow private boolean filterAvailableContents;
     @Shadow private boolean allowExtraction;
     @Shadow private boolean gettingAvailableContent;
@@ -64,6 +64,12 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus {
     @Unique private InfinityFilteredStock aco$filteredOwnerListing;
     @Unique private KeyCounter aco$emptyFilteredListing;
     @Unique private CanonicalEmptyRead<KeyCounter> aco$provenEmptyInput;
+
+    @Override public boolean aco$tryPreciseBusListing(KeyCounter source, KeyCounter destination) {
+        return aco$orderedFilteredListing != null && allowExtraction && partitionListMode == IncludeExclude.WHITELIST
+                && partitionList != null && partitionList.getClass() == PrecisePriorityList.class
+                && aco$orderedFilteredListing.trySinglePrecise(source, destination, (PrecisePriorityList) partitionList);
+    }
 
     @Redirect(method = "getAvailableStacks(Lappeng/api/stacks/KeyCounter;)V", at = @At(value = "INVOKE",
             target = "Lappeng/api/storage/MEStorage;getAvailableStacks()Lappeng/api/stacks/KeyCounter;"),

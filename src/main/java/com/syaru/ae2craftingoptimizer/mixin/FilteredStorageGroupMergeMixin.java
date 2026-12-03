@@ -11,6 +11,7 @@ import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.integration.storage.LiveFilterFold;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusRowTransfer;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusListing;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.Collections;
 import java.util.Iterator;
@@ -37,8 +38,11 @@ public abstract class FilteredStorageGroupMergeMixin {
             target = "Lappeng/api/stacks/KeyCounter;iterator()Ljava/util/Iterator;"), require = 1, allow = 1)
     private Iterator<Object2LongMap.Entry<AEKey>> aco$mergeListedGroups(KeyCounter listed, KeyCounter destination) {
         if (OrderedExecutionFeatures.storage() && !aco$legacyFilteredGroups) {
-            if (allowExtraction && partitionList == DefaultPriorityList.INSTANCE && StorageBusRowTransfer.onServerThread()
-                    && listed != destination && StorageBusRowTransfer.ownsFilter(getClass())) {
+            if (allowExtraction && listed != destination && StorageBusRowTransfer.onServerThread()
+                    && StorageBusRowTransfer.ownsFilter(getClass())) {
+                if (this instanceof StorageBusListing.PreciseProjection projection
+                        && projection.aco$tryPreciseBusListing(listed, destination)) return Collections.emptyIterator();
+                if (partitionList != DefaultPriorityList.INSTANCE) return listed.iterator();
                 var direct = StorageBusRowTransfer.forTarget(destination);
                 if (direct == null) {
                     LiveFilterFold.visitIf(true, listed::iterator, this::aco$admitsEveryKey,

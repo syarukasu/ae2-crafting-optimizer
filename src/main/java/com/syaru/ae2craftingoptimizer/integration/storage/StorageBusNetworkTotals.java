@@ -25,6 +25,7 @@ public final class StorageBusNetworkTotals {
     private final KeyCounter totals = new KeyCounter();
     private final Set<Object> primaryKeys;
     private boolean publishedOnly;
+    private boolean plainPreciseRows;
     private Set<Object> frozenSorted;
     private final KeyCounter publishedCounter;
     private final Map<AEKey, Slot> publishedOrder;
@@ -46,6 +47,16 @@ public final class StorageBusNetworkTotals {
 
     public static StorageBusNetworkTotals capture(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
             boolean retainPublishedOrder, StableVariantRanks ranks) {
+        return capture(seed, appliedMounts, retainPublishedOrder, ranks, false);
+    }
+
+    static StorageBusNetworkTotals captureBusListing(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
+            StableVariantRanks ranks) {
+        return capture(seed, appliedMounts, true, ranks, true);
+    }
+
+    private static StorageBusNetworkTotals capture(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
+            boolean retainPublishedOrder, StableVariantRanks ranks, boolean plainPreciseRows) {
         if (!retainPublishedOrder && !appliedMounts.hasMultipleMounts()) return null;
         if (appliedMounts.requiresPublishedTarget() && (!retainPublishedOrder || ranks == null)) return null;
         boolean publishedOnly = appliedMounts.requiresPublishedTarget();
@@ -62,6 +73,9 @@ public final class StorageBusNetworkTotals {
             }
             Object primary = key.getPrimaryKey();
             boolean repeat = !groups.add(primary);
+            if (plainPreciseRows && (!plainPreciseKey(key) || repeat || ranks.containsFuzzy(seed, primary))) {
+                plainPreciseRows = false;
+            }
             if (appliedMounts.requiresPublishedTarget() && ranks.containsFuzzy(seed, primary)
                     && (key.getClass() != AEItemKey.class || !ranks.isSorted(seed, primary))) return null;
             if (ranks != null && key.getClass() == AEItemKey.class && ranks.isSorted(seed, primary)) {
@@ -79,6 +93,7 @@ public final class StorageBusNetworkTotals {
         var result = new StorageBusNetworkTotals(seed, appliedMounts, groups, order);
         result.publishedOnly = publishedOnly;
         result.frozenSorted = frozenSorted;
+        result.plainPreciseRows = plainPreciseRows;
         return result;
     }
 
@@ -113,6 +128,21 @@ public final class StorageBusNetworkTotals {
 
     public int publishedSize() {
         return publishedOrder == null ? -1 : publishedOrder.size();
+    }
+
+    boolean hasPlainPreciseRows(KeyCounter listing) {
+        return plainPreciseRows && listing == publishedCounter;
+    }
+
+    /** Resolves a whitelist key to the representative AE2 would deliver in the native loop. */
+    AEKey preciseRepresentative(AEKey wanted) {
+        var slot = publishedOrder.get(wanted);
+        return slot == null ? null : slot.key();
+    }
+
+    static boolean plainPreciseKey(AEKey key) {
+        return key instanceof AEItemKey item && key.getClass() == AEItemKey.class && !item.hasTag()
+                || key instanceof AEFluidKey fluid && key.getClass() == AEFluidKey.class && !fluid.hasTag();
     }
 
     public boolean matchesPublishedRow(int index, AEKey key, long amount) {
