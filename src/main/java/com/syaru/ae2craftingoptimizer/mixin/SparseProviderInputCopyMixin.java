@@ -4,6 +4,8 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.stacks.GenericStack;
 import appeng.api.crafting.IPatternDetails;
 import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.optimization.ProcessingExecutionProgram;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderPayloadProgram;
 import com.syaru.ae2craftingoptimizer.optimization.SparseProviderInputCopy;
 import com.syaru.ae2craftingoptimizer.optimization.NativeCraftingProviderIndex;
@@ -50,7 +52,8 @@ public abstract class SparseProviderInputCopyMixin implements NativeCraftingProv
             target = "()Lappeng/api/stacks/KeyCounter;"), cancellable = true, require = 1, allow = 1)
     private void aco$emitCheckedProcessingPayload(KeyCounter[] payload, IPatternDetails.PatternInputSink sink,
             CallbackInfo ci) {
-        if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.crafting() && ((Object) this).getClass() == AEProcessingPattern.class) {
+        if (OrderedExecutionFeatures.crafting()
+                && ProcessingExecutionProgram.supportsOrderedPattern((IPatternDetails) (Object) this)) {
             ProviderPayloadProgram.offered();
             ProviderPayloadProgram selected = this.aco$orderedFirst;
             if (selected == null || !selected.matches(payload)) {
@@ -76,7 +79,7 @@ public abstract class SparseProviderInputCopyMixin implements NativeCraftingProv
         }
 
         if (!ProviderPayloadProgram.ENABLED || (Object) getClass() != AEProcessingPattern.class) return;
-        if (!com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.crafting()) ProviderPayloadProgram.offered();
+        if (!OrderedExecutionFeatures.crafting()) ProviderPayloadProgram.offered();
         if (!aco$programAttempted) {
             aco$providerProgram = ProviderPayloadProgram.compile(sparseInputs, payload);
             aco$programAttempted = true;

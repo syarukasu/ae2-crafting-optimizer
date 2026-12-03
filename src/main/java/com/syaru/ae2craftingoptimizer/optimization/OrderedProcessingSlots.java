@@ -28,7 +28,6 @@ public final class OrderedProcessingSlots {
     private static volatile boolean observedNativeTemplate;
     private static final String NATIVE_INPUT = "appeng.crafting.pattern.AEProcessingPattern$Input";
     private static final String CRAFTING_INPUT = "appeng.crafting.pattern.AECraftingPattern$Input";
-    private static final String ADVANCED_PROCESSING = "net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern";
     private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
     public interface Owner { OrderedProcessingSlots aco$nativeInputSlots(IPatternDetails.IInput[] live); }
     public interface Lookup {
@@ -80,7 +79,7 @@ public final class OrderedProcessingSlots {
                     || !((Object) stock instanceof Lookup live)) return null;
             return selectSingleCrafting(input, input.getPossibleInputs(), live, level);
         }
-        if (!(pattern instanceof Owner owner) || !supportsOrderedProcessing(pattern)
+        if (!(pattern instanceof Owner owner) || !ProcessingExecutionProgram.supportsOrderedPattern(pattern)
                 || !((Object) stock instanceof CraftingExecutionTemplates.ExactProcessingInputs lookup)) return null;
         if (input == null || !NATIVE_INPUT.equals(input.getClass().getName())
                 || input.getClass() != Declaration.TYPE || Declaration.TEMPLATE == null) return null;
@@ -88,18 +87,6 @@ public final class OrderedProcessingSlots {
         if (options == null || options.length != 1 || options[0] == null
                 || !OrderedItemExtraction.supportsFixedKey(options[0].what()) || options[0].amount() <= 0) return null;
         return owner.aco$nativeInputSlots(inputs).selectFixed(slot, input, options[0], lookup, level);
-    }
-
-    private static boolean supportsOrderedProcessing(IPatternDetails pattern) {
-        var type = pattern.getClass();
-        return type == AEProcessingPattern.class || CraftingMaterialFlowOwnership.hasPinnedAdvancedPattern()
-                && type.getSuperclass() == AEProcessingPattern.class && ADVANCED_PROCESSING.equals(type.getName())
-                && AdvancedOwner.VERIFIED;
-    }
-
-    private static final class AdvancedOwner {
-        private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(
-                ADVANCED_PROCESSING, Set.of(), Set.of());
     }
 
     private static final class CraftingOwners {

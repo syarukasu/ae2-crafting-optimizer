@@ -7,6 +7,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.integration.AppliedMixinOwners;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.Set;
 
 /** Immutable instructions for a fixed processing pattern. No inventory or receiver state is retained. */
@@ -22,6 +23,18 @@ public final class ProcessingExecutionProgram {
     public static boolean supportsPattern(IPatternDetails pattern) {
         return pattern != null && (pattern.getClass() == AEProcessingPattern.class
                 || CraftingMaterialFlowOwnership.hasPinnedAdvancedPattern() && ADVANCED_DECLARATION.get(pattern.getClass()));
+    }
+
+    public static boolean supportsOrderedPattern(IPatternDetails pattern) {
+        if (pattern == null) return false;
+        var type = pattern.getClass();
+        return type == AEProcessingPattern.class || CraftingMaterialFlowOwnership.hasPinnedAdvancedPattern()
+                && type.getSuperclass() == AEProcessingPattern.class && ADVANCED.equals(type.getName())
+                && OrderedAdvancedOwner.VERIFIED;
+    }
+
+    private static final class OrderedAdvancedOwner {
+        private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(ADVANCED, Set.of(), Set.of());
     }
     public interface Owner {
         ProcessingExecutionProgram aco$processingProgram(IPatternDetails.IInput[] inputs);

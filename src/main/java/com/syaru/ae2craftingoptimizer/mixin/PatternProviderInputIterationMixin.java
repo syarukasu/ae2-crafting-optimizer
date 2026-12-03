@@ -22,11 +22,19 @@ public abstract class PatternProviderInputIterationMixin {
             at = @At(value = "INVOKE", target = "Lappeng/api/stacks/KeyCounter;iterator()Ljava/util/Iterator;"),
             require = 0, allow = 1)
     private Iterator<Object2LongMap.Entry<AEKey>> aco$iterateLiveInputSlot(KeyCounter counter) {
-        // The supported AdvancedAE provider has its own hierarchy and keeps its original iterator.
         if ((Object) this instanceof PatternProviderLogic) {
             return KeyCounterEntryIterator.forProviderAdmission(counter);
         }
-        return KeyCounterEntryIterator.forCrafting(counter);
+        var entries = KeyCounterEntryIterator.tryAdvancedProviderAdmission(getClass(), counter);
+        return entries != null ? entries : KeyCounterEntryIterator.forCrafting(counter);
+    }
+
+    @Redirect(method = "adapterAcceptsItem",
+            at = @At(value = "INVOKE", target = "Lappeng/api/stacks/KeyCounter;iterator()Ljava/util/Iterator;"),
+            require = 0, allow = 1)
+    private Iterator<Object2LongMap.Entry<AEKey>> aco$iterateDirectionalInputSlot(KeyCounter counter) {
+        var entries = KeyCounterEntryIterator.tryAdvancedProviderAdmission(getClass(), counter);
+        return entries != null ? entries : counter.iterator();
     }
 
     @Redirect(method = "adapterAcceptsAll",
