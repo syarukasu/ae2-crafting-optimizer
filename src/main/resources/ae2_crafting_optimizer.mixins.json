@@ -27,7 +27,6 @@
     "OrderedBalmWitnessMixin",
     "OrderedModernDispatchMixin",
     "OrderedMekTransmissionMixin",
-    "MekanismProviderSlotRoutesMixin",
     "HashedItemInvoker",
     "OrderedRecipeIndexOwnerMarker",
     "OrderedRecipeCacheMixin",

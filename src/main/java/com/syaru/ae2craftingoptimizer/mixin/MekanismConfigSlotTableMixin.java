@@ -15,9 +15,8 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import com.syaru.ae2craftingoptimizer.mekanism.DeclaredTransmissionTypes;
 
 /** Resolves relative faces at configuration writes using the same slot-info objects as Mekanism. */
 @Pseudo
@@ -25,23 +24,27 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class MekanismConfigSlotTableMixin {
     @Shadow @Final private Map<RelativeSide, DataType> sideConfig;
     @Shadow @Final private Map<DataType, ISlotInfo> slotInfo;
+    @Unique private static final RelativeSide[] ACO$SIDES = RelativeSide.values();
     @Unique private volatile ISlotInfo[] aco$faceSlots;
     @Unique private static volatile boolean aco$configOwnerVerified;
     @Unique private static volatile long aco$nextOwnerCheck;
 
-    @Inject(method = "getSlotInfo(Lmekanism/api/RelativeSide;)Lmekanism/common/tile/component/config/slot/ISlotInfo;",
-            at = @At("HEAD"), cancellable = true, require = 1, allow = 1)
-    private void aco$publishedSlotInfo(RelativeSide side, CallbackInfoReturnable<ISlotInfo> result) {
+    @Unique
+    private ISlotInfo[] aco$providerSlotRoutes(RelativeSide side) {
         if (side == null || !OrderedExecutionFeatures.crafting()
-                || ((Object) this).getClass() != ConfigInfo.class) return;
+                || ((Object) this).getClass() != ConfigInfo.class) return null;
         var slots = aco$faceSlots;
         if (slots == null && aco$verifiedConfigOwner()) slots = aco$publishFaceSlots();
-        if (slots != null) result.setReturnValue(slots[side.ordinal()]);
+        return slots;
     }
 
     @Unique
     private static boolean aco$verifiedConfigOwner() {
         if (aco$configOwnerVerified) return true;
+        if (DeclaredTransmissionTypes.ownsProviderSlotRoutes()) {
+            aco$configOwnerVerified = true;
+            return true;
+        }
         long now = System.nanoTime();
         if (aco$nextOwnerCheck != 0 && now - aco$nextOwnerCheck < 0) return false;
         aco$nextOwnerCheck = now + 1_000_000_000L;
@@ -54,9 +57,8 @@ public abstract class MekanismConfigSlotTableMixin {
     private synchronized ISlotInfo[] aco$publishFaceSlots() {
         if (aco$faceSlots != null) return aco$faceSlots;
         if (sideConfig.getClass() != EnumMap.class || slotInfo.getClass() != EnumMap.class) return null;
-        var sides = RelativeSide.values();
-        var slots = new ISlotInfo[sides.length];
-        for (var side : sides) slots[side.ordinal()] = slotInfo.get(sideConfig.get(side));
+        var slots = new ISlotInfo[ACO$SIDES.length];
+        for (var side : ACO$SIDES) slots[side.ordinal()] = slotInfo.get(sideConfig.get(side));
         return aco$faceSlots = slots;
     }
 

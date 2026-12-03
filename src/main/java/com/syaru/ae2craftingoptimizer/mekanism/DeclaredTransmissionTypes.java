@@ -92,7 +92,7 @@ public final class DeclaredTransmissionTypes {
 
     private static final class ProviderSlotOwner {
         private static final boolean VERIFIED = ScopedTransformOwners.matchesSingleWovenMixin(SLOT_CONFIG,
-                "ae2_crafting_optimizer.mixins.json:MekanismProviderSlotRoutesMixin");
+                "ae2_crafting_optimizer.mixins.json:MekanismConfigSlotTableMixin");
     }
 
     static Map<Capability<?>, MekanismRegistrationRoutes.Route> fixedRoutes() {
