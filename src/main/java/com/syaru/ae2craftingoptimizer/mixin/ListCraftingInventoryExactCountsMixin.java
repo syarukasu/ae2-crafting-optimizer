@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -17,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -70,6 +72,16 @@ public abstract class ListCraftingInventoryExactCountsMixin
         }
         long taken = source.aco$takeOrderedTemplates(list, key, unit, maximumTemplates);
         if (taken > 0) listener.onChange(key);
+        return taken;
+    }
+
+    @Override
+    public FixedTake aco$takeFixedProcessingInput(IPatternDetails.IInput input, AEKey key, long unit,
+            long maximumTemplates, Level level) {
+        if (aco$exactCounts != null || list.getClass() != KeyCounter.class
+                || !((Object) list instanceof OrderedItemExtraction.Source source)) return null;
+        var taken = source.aco$takeFixedProcessingInput(list, input, key, unit, maximumTemplates, level);
+        if (taken != null && taken.copies() > 0) listener.onChange(taken.key());
         return taken;
     }
 

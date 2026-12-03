@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.FuzzyMode;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -8,6 +9,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.InputTemplate;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess.FixedTake;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
@@ -23,6 +25,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -49,6 +52,12 @@ public abstract class KeyCounterEntryIterationMixin
     public long aco$takeOrderedTemplates(KeyCounter stock, AEKey key, long unit, long maximum) {
         int hint = this instanceof OrderedProcessingSlots.Lookup lookup ? lookup.aco$itemPosition() : -1;
         return OrderedItemExtraction.take(lists, stock, key, hint, unit, maximum);
+    }
+
+    @Override
+    public FixedTake aco$takeFixedProcessingInput(KeyCounter stock, IPatternDetails.IInput input, AEKey key,
+            long unit, long maximum, Level level) {
+        return OrderedItemExtraction.takeFixedProcessingInput(lists, stock, input, key, unit, maximum, level);
     }
 
     @Override

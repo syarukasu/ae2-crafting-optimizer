@@ -7,6 +7,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.integration.AppliedMixinOwners;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.Set;
 
@@ -35,6 +36,23 @@ public final class ProcessingExecutionProgram {
 
     private static final class OrderedAdvancedOwner {
         private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(ADVANCED, Set.of(), Set.of());
+    }
+
+    static boolean ownsFixedInput(IPatternDetails.IInput input) {
+        return input != null && input.getClass() == Ownership.INPUT && PhysicalInput.VERIFIED;
+    }
+
+    private static final class PhysicalInput {
+        private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("ae2",
+                "appeng/crafting/pattern/AEProcessingPattern$Input.class",
+                "f56ae4827a6aadc7edc4241ce4ea8f1a18b96f61199465f992fdc9d52a461b11")
+                && OptionalAddonMixinContracts.matchesClass("ae2", "appeng/api/stacks/AEKey.class",
+                        "d92a48b5d62fc5edf3fba3593e32bb86b8a653aa5d404375d622518e5de727f6")
+                && OptionalAddonMixinContracts.matchesClass("ae2", "appeng/api/stacks/GenericStack.class",
+                        "e0e320d9b046c67fa7582c60b27ab6b99738ba82f0f5974dd3068e9eb20f9145")
+                && ScopedTransformOwners.matchesPhysical(Ownership.INPUT.getName(), Set.of(), Set.of())
+                && ScopedTransformOwners.matchesPhysical("appeng.api.stacks.AEKey", Set.of(), Set.of())
+                && ScopedTransformOwners.matchesPhysical(GenericStack.class.getName(), Set.of(), Set.of());
     }
     public interface Owner {
         ProcessingExecutionProgram aco$processingProgram(IPatternDetails.IInput[] inputs);

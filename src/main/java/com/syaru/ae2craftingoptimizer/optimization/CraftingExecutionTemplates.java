@@ -232,17 +232,24 @@ public final class CraftingExecutionTemplates {
             payload[slot] = extracted;
             var fixed = program == null ? null : program.liveSlot(slot, inputs[slot]);
             if (fixed != null && inventoryEntries instanceof ExactProcessingInputs lookup) {
-                var exact = lookup.aco$findExactProcessingInput(fixed.template().what());
-                if (exact != null) {
-                    if (MaterialExecutionTrace.ENABLED) MaterialExecutionTrace.record("compiled slot", pattern, inventory);
-                    var key = exact.key();
-                    long count = 0;
-                    if (key != null && inputs[slot].isValid(key, level)) {
-                        long unit = fixed.template().amount();
-                        count = extraction.aco$extractWholeTemplates(key, unit, fixed.copies());
-                        if (count == NativeCraftingExtractionAccess.NOT_HANDLED) {
-                            count = CraftingCpuHelper.extractTemplates(inventory, new InputTemplate(key, unit),
-                                    fixed.copies());
+                var definition = fixed.template();
+                long unit = definition.amount();
+                var taken = OrderedExecutionFeatures.crafting()
+                        ? extraction.aco$takeFixedProcessingInput(inputs[slot], definition.what(), unit, fixed.copies(), level)
+                        : null;
+                var exact = taken == null ? lookup.aco$findExactProcessingInput(definition.what()) : null;
+                if (taken != null || exact != null) {
+                    if (MaterialExecutionTrace.ENABLED) MaterialExecutionTrace.record(
+                            taken == null ? "compiled slot" : "fused compiled slot", pattern, inventory);
+                    var key = taken == null ? exact.key() : taken.key();
+                    long count = taken == null ? 0 : taken.copies();
+                    if (key != null && (taken != null || inputs[slot].isValid(key, level))) {
+                        if (taken == null) {
+                            count = extraction.aco$extractWholeTemplates(key, unit, fixed.copies());
+                            if (count == NativeCraftingExtractionAccess.NOT_HANDLED) {
+                                count = CraftingCpuHelper.extractTemplates(inventory, new InputTemplate(key, unit),
+                                        fixed.copies());
+                            }
                         }
                         extracted.add(key, count * unit);
                         // The inventory listener can replace the input before this observation.
