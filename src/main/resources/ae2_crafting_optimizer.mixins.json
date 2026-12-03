@@ -88,6 +88,7 @@
     "AdvancedAePatternProviderIntentCaptureMixin",
     "AdvancedAeCraftingCpuExecutionMixin",
     "AdvancedAeCraftingOutputTraceMixin",
+    "AdvancedAeProviderTransferHandoffMixin",
     "ProviderBulkMembershipMixin",
     "FactorySessionProviderScanMixin",
     "InsaneAeBulkProviderScanMixin",

@@ -1,10 +1,12 @@
 package com.syaru.ae2craftingoptimizer.diagnostics;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.crafting.CraftingLink;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderTarget;
@@ -37,6 +39,14 @@ public final class ProviderTransferTrace {
     private static final String UNKNOWN = "";
 
     private ProviderTransferTrace() {}
+
+    public static boolean observePush(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs,
+            Object cpu, ICraftingLink job) {
+        try (var trace = open(cpu, job, provider, pattern)) {
+            boolean accepted = provider.pushPattern(pattern, inputs);
+            return trace == null ? accepted : trace.finish(accepted);
+        }
+    }
 
     public static Attempt open(Object cpu, Object job, ICraftingProvider provider, IPatternDetails pattern) {
         if (!REQUESTED || !Recording.TYPE.isEnabled()) return null;

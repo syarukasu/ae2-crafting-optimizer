@@ -157,6 +157,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return Boolean.getBoolean("aco.measure.providerTransferTrace") && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap();
         }
+        if (simpleName.equals("AdvancedAeProviderTransferHandoffMixin")) {
+            return shouldApplyMixin("appeng.helpers.patternprovider.PatternProviderLogic", "ProviderTransferTraceMixin")
+                    && hasAdvancedCpuContract()
+                    && matchesClass("ae2machines", "com/syaru/ae2machines/mixin/AdvancedCpuHandoffMixin.class",
+                            "af83b14b8a72d1512b725c6d2f14a82d01a5363fc19f4bb603ac8b4beee82887");
+        }
         if (simpleName.startsWith("LevelEmitterTrace")) {
             return Boolean.getBoolean("aco.measure.levelEmitterTrace")
                     && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
@@ -817,6 +823,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         String name = simpleMixinName(mixinClassName);
+        if (name.equals("AdvancedAeProviderTransferHandoffMixin")) {
+            if (com.syaru.ae2craftingoptimizer.integration.AdvancedAeProviderTraceRewrite.apply(targetClass)) {
+                LogManager.getLogger("ACO").info("Observing ordinary AdvancedAE provider handoff for JFR");
+            } else {
+                LogManager.getLogger("ACO").warn("Ordinary AdvancedAE provider handoff did not match the JFR probe");
+            }
+        }
         if (name.equals("GtCapabilityTraitsMixin")
                 && !com.syaru.ae2craftingoptimizer.integration.GtCapabilityTraitsRewrite.apply(targetClass)) {
             LogManager.getLogger("ACO").debug("GTm capabilities retain the installed trait collection");
