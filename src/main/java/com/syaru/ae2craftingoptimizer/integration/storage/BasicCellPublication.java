@@ -35,6 +35,9 @@ public final class BasicCellPublication<K> {
         var preceding = dirty == null ? null : dirty.get(key);
         if (preceding != null && preceding.after() != before) return false;
         if (before == after) return true;
+        // Adding or removing a row can move native hash slots even when a later write
+        // restores the original amount. Keep that boundary when coalescing the delta.
+        if (before == 0L || after == 0L) publication.recordLayoutChange();
         if (dirty == null) dirty = new LinkedHashMap<>();
         long original = preceding == null ? before : preceding.before();
         if (original == after) {

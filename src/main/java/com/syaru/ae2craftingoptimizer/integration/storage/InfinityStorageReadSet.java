@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.integration.storage;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
+import appeng.me.cells.BasicCellInventory;
 import appeng.me.storage.DriveWatcher;
 import appeng.me.storage.NetworkStorage;
 import com.syaru.ae2craftingoptimizer.access.ExtendedAePlusBigIntegerCellInventoryAccess;
@@ -89,6 +90,10 @@ public final class InfinityStorageReadSet {
                 continue;
             }
             MEStorage leaf = leaves.get(i);
+            if (leaf.getClass() == BasicCellInventory.class && leaf instanceof BasicCellPublicationAccess cell) {
+                if (!OrderedStockOwners.nativeRead(leaf.getClass()) || !cell.aco$appendBasicCellStock(result)) return null;
+                continue;
+            }
             if (leaf.getClass() == appeng.me.storage.CompositeStorage.class && (Object) leaf instanceof CompositeStoragePublicationAccess a) {
                 if (!OrderedStockOwners.nativeRead(leaf.getClass())) return null;
                 var source = a.aco$subscribeToStoragePublication();
@@ -221,7 +226,9 @@ public final class InfinityStorageReadSet {
                     ? EMPTY_NATIVE_SINK.get(type) : FILTERED_READ_OWNERS.get(type));
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage()
-                && (isSmall(storage) || type == appeng.me.storage.CompositeStorage.class
+                && (isSmall(storage) || leaves instanceof OrderedMounts && type == BasicCellInventory.class
+                        && storage instanceof BasicCellPublicationAccess
+                        || type == appeng.me.storage.CompositeStorage.class
                         && storage instanceof CompositeStoragePublicationAccess)) {
             leaves.add(storage);
             return true;

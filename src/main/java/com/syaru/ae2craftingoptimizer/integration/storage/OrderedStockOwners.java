@@ -1,6 +1,9 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
 import appeng.api.storage.MEStorage;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import java.util.Set;
 
 public final class OrderedStockOwners {
     private OrderedStockOwners() {}
@@ -68,6 +71,19 @@ public final class OrderedStockOwners {
         @Override protected Boolean computeValue(Class<?> type) {
             if (type.getClassLoader() != MEStorage.class.getClassLoader()) return false;
             return switch (type.getName()) {
+                case "appeng.me.cells.BasicCellInventory" -> {
+                    var owners = Set.of("ae2_crafting_optimizer.mixins.json:BasicCellInventoryCountsMixin");
+                    if (!OptionalAddonMixinContracts.matchesClass("ae2", "appeng/me/cells/BasicCellInventory.class",
+                            "f45f7bfaf66e375f57edea2c23221aca79d3a377f6031726f56ea18f4a6a3c5a")) yield false;
+                    if (ScopedTransformOwners.matchesPhysical(type.getName(), owners, owners)) yield true;
+                    // The pinned InsaneAE mixin only adjusts counters and limits of IHugeCellItem.
+                    yield OptionalAddonMixinContracts.matchesClass("insaneae",
+                            "jp/main/taikun/insaneae/mixin/BasicCellInventoryMixin.class",
+                            "4e5f6c842b0c11c263f272ab6878b254ff87906ed5f1a93692bd11dec25f9eb1")
+                            && ScopedTransformOwners.matchesPhysical(type.getName(), owners, Set.of(
+                                    "ae2_crafting_optimizer.mixins.json:BasicCellInventoryCountsMixin",
+                                    "insaneae.mixins.json:BasicCellInventoryMixin"));
+                }
                 case "com.extendedae_plus.api.storage.InfinityBigIntegerCellInventory" -> knownMethodOwners(type, java.util.Set.of("aco:ExtendedAePlusBigIntegerCellConsistencyMixin", "aco:ExtendedAePlusBigIntegerCellListingMixin", "aco:ExtendedAePlusBigIntegerCellInventoryAccessor"), "aco:ExtendedAePlusBigIntegerCellListingMixin", MERGED);
                 case "appeng.me.storage.CompositeStorage" -> knownMethodOwners(type, java.util.Set.of("aco:CompositeStoragePublicationMixin", "aco:ReceiptCompositeMixin"), "aco:CompositeStoragePublicationMixin", MERGED);
                 default -> false;

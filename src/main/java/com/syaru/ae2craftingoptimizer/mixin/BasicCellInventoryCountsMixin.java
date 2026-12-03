@@ -10,11 +10,13 @@ import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.storage.BasicCellPublication;
 import com.syaru.ae2craftingoptimizer.integration.storage.BasicCellPublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublication;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
 import it.unimi.dsi.fastutil.longs.LongCollection;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongIterators;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import java.math.BigInteger;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -42,7 +44,7 @@ public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicat
     @Unique private boolean aco$nonNativeKeys;
     @Unique private long aco$writeEpoch;
     @Unique private int aco$writesInProgress;
-    @Unique private boolean aco$hasNegativeCellAmount;
+    @Unique private boolean aco$hasNonPositiveStoredAmount;
     @Unique private Object2LongMap<AEKey> aco$sourceLoadedMap;
     @Unique private volatile BasicCellPublication<AEKey> aco$sourcePublication;
 
@@ -121,6 +123,7 @@ public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicat
             aco$writtenMap = null;
             if (amount == 0) {
                 // AE2's listing can include a stored zero, even if the numeric delta is empty.
+                aco$hasNonPositiveStoredAmount = true;
                 aco$invalidateCellPublication();
             } else {
                 aco$recordPublishedWrite(publication, map, epoch, (AEKey) key, oldAmount, amount);
@@ -307,7 +310,7 @@ public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicat
     @Override
     public CompositeStoragePublication<AEKey> aco$basicCellPublication() {
         var map = storedAmounts;
-        if (aco$cellWriter != Thread.currentThread() || aco$writesInProgress != 0 || aco$hasNegativeCellAmount
+        if (aco$cellWriter != Thread.currentThread() || aco$writesInProgress != 0 || aco$hasNonPositiveStoredAmount
                 || map != aco$sourceLoadedMap || !aco$supportsCounts(map)) {
             return null;
         }
@@ -324,6 +327,18 @@ public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicat
             return null;
         }
         return publication.publish(size);
+    }
+
+    @Override
+    public boolean aco$appendBasicCellStock(StorageBusReadSet<AEKey> target) {
+        var journal = aco$basicCellPublication();
+        var source = aco$sourcePublication;
+        var map = storedAmounts;
+        if (journal == null || source == null || !source.belongsTo(map)) return false;
+        return target.addNativeExact(journal,
+                key -> aco$isNativeKey(key) ? BigInteger.valueOf(map.getLong(key)) : BigInteger.ZERO,
+                () -> Thread.currentThread() == aco$cellWriter && !aco$mapUntrusted && aco$writesInProgress == 0
+                        && storedAmounts == map && aco$sourcePublication == source);
     }
 
     @Unique
@@ -347,7 +362,7 @@ public abstract class BasicCellInventoryCountsMixin implements BasicCellPublicat
     private void aco$recordPublishedWrite(BasicCellPublication<AEKey> publication, Object2LongMap<AEKey> map,
             long epoch, AEKey key, long before, long after) {
         if (before < 0 || after < 0) {
-            aco$hasNegativeCellAmount = true;
+            aco$hasNonPositiveStoredAmount = true;
             aco$invalidateCellPublication();
             return;
         }
