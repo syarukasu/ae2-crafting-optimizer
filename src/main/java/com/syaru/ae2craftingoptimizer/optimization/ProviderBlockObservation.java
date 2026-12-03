@@ -42,7 +42,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     public interface FullChunkCache {
         LevelChunk aco$confirmedProviderChunk(ServerLevel level, BlockPos pos, LevelChunk observed);
-        LevelChunk aco$firstFullProviderChunk(ServerLevel level, BlockPos pos);
+        LevelChunk aco$liveFullProviderChunk(ServerLevel level, BlockPos pos);
     }
 
     private static final boolean USE_FIRST_FULL_CHUNK = Boolean.getBoolean("aco.measure.providerFirstFullChunk");
@@ -313,8 +313,35 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
     }
 
+    public static BlockEntity initialProviderBlock(Level level, BlockPos pos) {
+        if (!USE_FIRST_FULL_CHUNK || !OrderedExecutionFeatures.crafting() || !hasConnectedLookup()
+                || level.getClass() != ServerLevel.class || pos == null || pos.getClass() != BlockPos.class) {
+            return level.getBlockEntity(pos);
+        }
+        var frames = ProviderLookupFrames.current();
+        if (frames.block != null) return level.getBlockEntity(pos);
+        var previousLevel = frames.initialLevel;
+        var previousPosition = frames.initialPosition;
+        frames.initialLevel = level;
+        frames.initialPosition = pos;
+        try {
+            // The same Level method owns all height/thread checks, entity promotion and removal.
+            return level.getBlockEntity(pos);
+        } finally {
+            frames.initialLevel = previousLevel;
+            frames.initialPosition = previousPosition;
+        }
+    }
+
     public static LevelChunk lookupChunk(Level level, BlockPos pos) {
-        var attempt = ProviderLookupFrames.current().block;
+        var frames = ProviderLookupFrames.current();
+        // Consume this scope before accessing the resolver. A reentrant lookup owns its own read.
+        if (frames.initialLevel == level && frames.initialPosition == pos) {
+            frames.initialLevel = null;
+            var current = liveFullChunk((ServerLevel) level, pos);
+            return current != null ? current : level.getChunkAt(pos);
+        }
+        var attempt = frames.block;
         if (attempt == null || level.getClass() != ServerLevel.class
                 || attempt.readingLevel != level
                 || (attempt.liveWrapperRead ? pos != attempt.readingPos : !pos.equals(attempt.readingPos))
@@ -323,15 +350,10 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
         var serverLevel = (ServerLevel) level;
         if (USE_FIRST_FULL_CHUNK) {
-            // A first-slot hit is observationally equivalent to the installed FULL resolver.
-            // The caller still performs the live block entity read and capability lookup.
-            var chunkSource = serverLevel.getChunkSource();
-            if (chunkSource.getClass() == ServerChunkCache.class && chunkSource instanceof FullChunkCache cache) {
-                var current = cache.aco$firstFullProviderChunk(serverLevel, pos);
-                if (current != null) {
-                    attempt.readChunk = current;
-                    return current;
-                }
+            var current = liveFullChunk(serverLevel, pos);
+            if (current != null) {
+                attempt.readChunk = current;
+                return current;
             }
         } else if (attempt.reusesChunk(level, pos, attempt.readingSide)
                 && serverLevel.getChunkSource() instanceof FullChunkCache cache) {
@@ -344,6 +366,12 @@ public final class ProviderBlockObservation implements AutoCloseable {
         LevelChunk chunk = level.getChunkAt(pos);
         attempt.readChunk = chunk;
         return chunk;
+    }
+
+    private static LevelChunk liveFullChunk(ServerLevel level, BlockPos pos) {
+        var chunkSource = level.getChunkSource();
+        return chunkSource.getClass() == ServerChunkCache.class && chunkSource instanceof FullChunkCache cache
+                ? cache.aco$liveFullProviderChunk(level, pos) : null;
     }
 
     private boolean reusesChunk(Level level, BlockPos pos, Direction side) {

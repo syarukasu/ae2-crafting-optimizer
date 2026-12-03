@@ -20,8 +20,8 @@ public abstract class ProviderFullChunkCacheMixin implements ProviderBlockObserv
     }
 
     @Override
-    public LevelChunk aco$firstFullProviderChunk(ServerLevel level, BlockPos pos) {
-        return aco$providerCache().firstFullChunk(level, pos);
+    public LevelChunk aco$liveFullProviderChunk(ServerLevel level, BlockPos pos) {
+        return aco$providerCache().liveFullChunk(level, pos);
     }
 
     @Unique

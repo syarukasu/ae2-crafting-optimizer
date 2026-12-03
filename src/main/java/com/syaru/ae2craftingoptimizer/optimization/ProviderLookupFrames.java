@@ -1,5 +1,8 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+
 /** Scratch frames for synchronous provider lookups. Idle frames hold no world or provider state. */
 final class ProviderLookupFrames {
     private static final ThreadLocal<ProviderLookupFrames> LOCAL =
@@ -10,6 +13,8 @@ final class ProviderLookupFrames {
     PatternTargetQueryScope idleQuery;
     ProviderBlockObservation block;
     ProviderBlockObservation idleBlock;
+    Level initialLevel;
+    BlockPos initialPosition;
 
     static ProviderLookupFrames current() {
         return LOCAL.get();

@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.optimization;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import net.minecraft.util.profiling.InactiveProfiler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerChunkCache;
@@ -12,7 +13,7 @@ import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraftforge.fml.ModList;
 
-/** Reads the current first native chunk cache slot, with no copied cache. */
+/** Reads the current native chunk cache, with no copied cache. */
 public final class ProviderChunkCacheAccess {
     private static final ProviderChunkCacheAccess UNAVAILABLE = new ProviderChunkCacheAccess(null, null, null, null);
     private static final String SUPPORTED_VERSION = "0.12.4+git.26c9d8e";
@@ -73,10 +74,23 @@ public final class ProviderChunkCacheAccess {
         return matchesFullPosition(level, pos);
     }
 
-    public LevelChunk firstFullChunk(ServerLevel level, BlockPos pos) {
-        if (Thread.currentThread() != ownerThread
-                || !(chunks[0] instanceof LevelChunk chunk) || chunk.getLevel() != level) return null;
-        return matchesFullPosition(level, pos) ? chunk : null;
+    public LevelChunk liveFullChunk(ServerLevel level, BlockPos pos) {
+        if (Thread.currentThread() != ownerThread) return null;
+        if (statuses == null && Layout.CERTIFIED_RADIUM) {
+            long key = fullKey(pos.getX() >> 4, pos.getZ() >> 4, ChunkStatus.FULL.getIndex());
+            // Radium's hit loop returns the first non-null match without mutating its four entries.
+            int slot = matchingSlot(keys, chunks, key);
+            return slot >= 0 && chunks[slot] instanceof LevelChunk chunk && chunk.getLevel() == level ? chunk : null;
+        }
+        return chunks[0] instanceof LevelChunk chunk && chunk.getLevel() == level && matchesFullPosition(level, pos)
+                ? chunk : null;
+    }
+
+    static int matchingSlot(long[] keys, Object[] chunks, long fullKey) {
+        for (int slot = 0; slot < keys.length; slot++) {
+            if (keys[slot] == fullKey && chunks[slot] != null) return slot;
+        }
+        return -1;
     }
 
     private boolean matchesFullPosition(ServerLevel level, BlockPos pos) {
@@ -100,6 +114,13 @@ public final class ProviderChunkCacheAccess {
                 && !ModList.get().isLoaded("lithium");
         private static final boolean FIELDS_PRESENT = SUPPORTED
                 && hasField("cacheKeys", long[].class) && hasField("cacheChunks", ChunkAccess[].class);
+        private static final boolean CERTIFIED_RADIUM = FIELDS_PRESENT
+                && OptionalAddonMixinContracts.matchesClass("radium",
+                        "me/jellysquid/mods/lithium/mixin/world/chunk_access/ServerChunkManagerMixin.class",
+                        "7c930dc612035cd2ef1d419eb5c8e7250bb29320390dfa8fd67d8508699eab4a")
+                && OptionalAddonMixinContracts.matchesClass("radium",
+                        "me/jellysquid/mods/lithium/mixin/world/chunk_access/WorldMixin.class",
+                        "9a22cca95329a71617993058c74d11cb01a5f58a667ea1931686a52b6e988fb5");
 
         private static boolean hasField(String name, Class<?> type) {
             try {
