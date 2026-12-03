@@ -131,6 +131,7 @@ public final class MixinFeatureCatalog {
             entry("ExternalFluidStorageSimulationMixin", OptimizationFeature.EXACT_INVENTORY_SNAPSHOT),
             entry("ExtendedAeAssemblerMatrixClusterCacheMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
             entry("ExtendedAeAssemblerMatrixCrafterCacheMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
+            entry("ExtendedAeMatrixAwakeThreadsMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
             entry("ExtendedAeCircuitCutterRecipeCacheMixin", OptimizationFeature.CIRCUIT_CUTTER_RECIPE_CACHE),
             entry("ExtendedAePlusAssemblerMatrixBusyCaptureMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
             entry("ExecutingCraftingJobTransactionAccessMixin", OptimizationFeature.TRANSACTIONAL_BATCHING),

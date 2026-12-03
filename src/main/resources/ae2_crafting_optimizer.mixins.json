@@ -124,6 +124,7 @@
     "ExternalFluidStorageSimulationMixin",
     "ExtendedAeAssemblerMatrixClusterCacheMixin",
     "ExtendedAeAssemblerMatrixCrafterCacheMixin",
+    "ExtendedAeMatrixAwakeThreadsMixin",
     "ExtendedAeCircuitCutterRecipeCacheMixin",
     "ExtendedAePlusAssemblerMatrixBusyCaptureMixin",
     "ExecutingCraftingJobTransactionAccessMixin",
