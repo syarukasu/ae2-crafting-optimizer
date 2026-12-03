@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import mekanism.api.Action;
 import mekanism.api.AutomationType;
+import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.api.inventory.ISidedItemHandler;
 import mekanism.common.capabilities.holder.IHolder;
@@ -58,13 +59,18 @@ public abstract class MekanismNativeSlotProxyMixin
     @Inject(method = "insertItem", at = @At("HEAD"), require = 1, allow = 1, cancellable = true)
     private void aco$insertThroughOwnedFace(int slot, ItemStack stack, boolean simulate,
             CallbackInfoReturnable<ItemStack> cir) {
-        if (!ACO_LEGACY_SLOT_DISPATCH || !aco$ownsPatternReceipt()) return;
-        var target = ((MekanismNativeSlotAccess.Face) aco$slotHolder).aco$selectInputSlot(aco$slotFace, slot);
-        if (target == null) {
-            cir.setReturnValue(stack);
-            return;
+        if (ACO_LEGACY_SLOT_DISPATCH) {
+            if (!aco$ownsPatternReceipt()) return;
+            var target = ((MekanismNativeSlotAccess.Face) aco$slotHolder).aco$selectInputSlot(aco$slotFace, slot);
+            cir.setReturnValue(target == null ? stack : target.insertItem(stack, Action.get(!simulate), AutomationType.EXTERNAL));
+        } else if (aco$slotThread == Thread.currentThread()
+                && aco$slotHolder instanceof MekanismNativeSlotAccess.Face face
+                && OrderedExecutionFeatures.crafting()) {
+            var target = face.aco$tryFactoryInputSlot((TileEntityMekanism) aco$slotInventory, aco$slotFace, slot);
+            if (target == MekanismNativeSlotAccess.USE_NATIVE_PERMISSION) return;
+            cir.setReturnValue(target == null ? stack
+                    : ((IInventorySlot) target).insertItem(stack, Action.get(!simulate), AutomationType.EXTERNAL));
         }
-        cir.setReturnValue(target.insertItem(stack, Action.get(!simulate), AutomationType.EXTERNAL));
     }
 
     @Redirect(method = "insertItem", at = @At(value = "INVOKE", target =

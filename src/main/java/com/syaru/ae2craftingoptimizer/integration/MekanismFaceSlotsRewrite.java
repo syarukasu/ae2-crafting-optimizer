@@ -42,15 +42,15 @@ public final class MekanismFaceSlotsRewrite implements Opcodes {
         // Mixin has merged fields, handlers, accessors, interfaces and overwrites before postApply.
         // A private field can only be retyped when the installed class still owns this surface.
         boolean ownFace = owner.interfaces.contains(OWN_FACE);
-        int extras = ownFace ? 1 : 0;
-        if (!owner.name.equals(HOLDER) || owner.fields.size() != 7 || owner.methods.size() != 8 + extras
-                || owner.interfaces.size() != 1 + extras
+        if (!owner.name.equals(HOLDER) || owner.fields.size() != 7 || owner.methods.size() != (ownFace ? 10 : 8)
+                || owner.interfaces.size() != (ownFace ? 2 : 1)
                 || !owner.interfaces.contains("mekanism/common/capabilities/holder/IHolder")) return false;
         for (var method : owner.methods) {
             if (method.visibleAnnotations == null) continue;
             for (var annotation : method.visibleAnnotations) {
                 if (!annotation.desc.equals(MERGED)) continue;
-                if (!ownFace || !method.name.equals("aco$selectInputSlot") || annotation.values == null
+                if (!ownFace || (!method.name.equals("aco$selectInputSlot") && !method.name.equals("aco$tryFactoryInputSlot"))
+                        || annotation.values == null
                         || nativeSlotFaceMixin == null || !annotation.values.contains(nativeSlotFaceMixin)) return false;
             }
         }

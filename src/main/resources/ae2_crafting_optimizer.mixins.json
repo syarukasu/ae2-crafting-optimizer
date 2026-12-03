@@ -37,6 +37,7 @@
     "MekanismRecipeBucketSearchMixin",
     "MekanismFaceSlotsMixin",
     "MekanismNativeSlotFaceMixin",
+    "MekanismNativeSlotFactoryMixin",
     "MekanismNativeSlotManagerMixin",
     "MekanismNativeSlotReceiverMixin",
     "MekanismNativeSlotProxyMixin",
