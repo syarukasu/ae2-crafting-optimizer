@@ -7,6 +7,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
@@ -28,10 +29,11 @@ public final class PatternIntentExtractor {
     }
 
     ProviderRoutes routes(ResourceLocation dimension, BlockPos providerPos) {
-        if (!BIND_RECEIPTS || providerPos.getClass() != BlockPos.class
+        if ((!BIND_RECEIPTS && !OrderedExecutionFeatures.crafting()) || providerPos.getClass() != BlockPos.class
                 || dimension.getClass() != ResourceLocation.class) return null;
         var current = routes;
-        if (current == null || current.dimension != dimension || !current.pos.equals(providerPos)) {
+        if (current == null || current.dimension != dimension
+                || (current.pos != providerPos && !current.pos.equals(providerPos))) {
             routes = current = new ProviderRoutes(dimension, providerPos);
         }
         return current;

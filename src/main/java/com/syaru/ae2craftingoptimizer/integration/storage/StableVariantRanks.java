@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
-import appeng.api.stacks.KeyCounter; // Assumed AE2 type. Not compiled or tested.
+import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.lang.reflect.Field;
@@ -22,6 +22,10 @@ public final class StableVariantRanks {
     private final Predicate<Object> acceptedOpen;
     private final Map<Object, Saved> saved = new IdentityHashMap<>();
     private boolean valid;
+
+    boolean isValid() {
+        return valid;
+    }
 
     private StableVariantRanks(KeyCounter target, Predicate<Object> acceptedOpen) {
         this.target = target;

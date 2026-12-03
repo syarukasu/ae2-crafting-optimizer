@@ -15,6 +15,7 @@ import com.syaru.ae2craftingoptimizer.integration.storage.CanonicalEmptyRead;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityFilteredStock;
 import com.syaru.ae2craftingoptimizer.integration.storage.LiveBusEmptyInput;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusRowTransfer;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusListing;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -28,6 +29,7 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus {
     @Shadow private boolean gettingAvailableContent;
     @Unique private MEStorage aco$lastEmptyDelegate;
     @Unique private NetworkStorage aco$lastEmptyRoot;
+    @Unique private StorageBusListing aco$orderedFilteredListing;
 
     @Override public boolean aco$stillReadsOwnGrid(NetworkStorage root) {
         if (!OrderedExecutionFeatures.storage() || InfinityFilteredStock.enabled() || !StorageBusRowTransfer.onServerThread()
@@ -43,12 +45,17 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus {
         var root = LiveBusEmptyInput.activeGrid(delegate);
         aco$lastEmptyDelegate = null;
         aco$lastEmptyRoot = null;
-        var result = delegate.getAvailableStacks();
+        var result = root == null ? aco$readPrivateBusListing(delegate) : delegate.getAvailableStacks();
         if (root != null && LiveBusEmptyInput.isEmptyView(result) && LiveBusEmptyInput.activeGrid(delegate) == root) {
             aco$lastEmptyDelegate = delegate;
             aco$lastEmptyRoot = root;
         }
         return result;
+    }
+
+    @Unique private KeyCounter aco$readPrivateBusListing(MEStorage delegate) {
+        if (aco$orderedFilteredListing == null) aco$orderedFilteredListing = new StorageBusListing();
+        return aco$orderedFilteredListing.read(delegate);
     }
 
     @Shadow private IPartitionList partitionList;
@@ -72,7 +79,7 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus {
                 if (LiveBusEmptyInput.activeGrid(delegate) != null) return aco$observeNativeEmptyRead(delegate);
             }
             if (aco$provenEmptyInput == null) {
-                if (!LiveBusEmptyInput.isEmptyNow(delegate)) return delegate.getAvailableStacks();
+                if (!LiveBusEmptyInput.isEmptyNow(delegate)) return aco$readPrivateBusListing(delegate);
                 aco$provenEmptyInput = new CanonicalEmptyRead<>();
             }
             return aco$provenEmptyInput.read(delegate, LiveBusEmptyInput::isEmptyNow, this::aco$observeNativeEmptyRead,

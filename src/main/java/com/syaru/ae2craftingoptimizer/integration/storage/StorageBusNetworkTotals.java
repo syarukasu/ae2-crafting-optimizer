@@ -128,6 +128,16 @@ public final class StorageBusNetworkTotals {
      */
     public List<Amount> advancePublished(StorageBusReadSet<AEKey> current, KeyCounter target,
             Object2LongMap<AEKey> previous, Predicate<AEKey> hasNoWatcher) {
+        return advance(current, target, java.util.Objects.requireNonNull(previous), hasNoWatcher);
+    }
+
+    /** The enclosing storage bus still runs its normal filter and writes to the network in native order. */
+    boolean advanceBusListing(StorageBusReadSet<AEKey> current, KeyCounter target) {
+        return advance(current, target, null, key -> true) != null;
+    }
+
+    private List<Amount> advance(StorageBusReadSet<AEKey> current, KeyCounter target,
+            Object2LongMap<AEKey> previous, Predicate<AEKey> hasNoWatcher) {
         if (publishedOrder == null || target != publishedCounter || !current.stayedPublished()) return null;
         if (current.followsUnchanged(appliedMounts)) {
             appliedMounts = current;
@@ -142,7 +152,7 @@ public final class StorageBusNetworkTotals {
             long before = totals.get(key);
             long after = change.getValue();
             if (slot == null || slot.key() != key || target.get(key) != before
-                    || previous.getLong(key) != before) return null;
+                    || (previous != null && previous.getLong(key) != before)) return null;
             if (before != after) {
                 if (!hasNoWatcher.test(key)) return null;
                 ordered.add(new Amount(key, after, slot.index()));
