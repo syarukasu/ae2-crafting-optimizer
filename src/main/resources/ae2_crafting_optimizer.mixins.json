@@ -38,6 +38,7 @@
     "MekanismFaceSlotsMixin",
     "MekanismNativeSlotFaceMixin",
     "MekanismNativeSlotFactoryMixin",
+    "OrderedChemicalTransferMixin",
     "MekanismNativeSlotManagerMixin",
     "MekanismNativeSlotReceiverMixin",
     "MekanismNativeSlotProxyMixin",
