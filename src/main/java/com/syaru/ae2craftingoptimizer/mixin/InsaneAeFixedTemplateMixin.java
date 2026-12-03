@@ -9,9 +9,8 @@ import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
-import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import com.syaru.ae2craftingoptimizer.integration.ExecutionRouteOwners;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
-import java.util.Set;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,7 +28,7 @@ public abstract class InsaneAeFixedTemplateMixin {
     private static void aco$fixedProcessingTemplate(ListCraftingInventory inventory,
             IPatternDetails.IInput input, Level level, boolean includeDeclared,
             CallbackInfoReturnable<Iterable<InputTemplate>> cir) {
-        if (OrderedExecutionFeatures.crafting() && QuantumOwner.VERIFIED) {
+        if (OrderedExecutionFeatures.crafting() && ExecutionRouteOwners.quantumTemplates()) {
             var prepared = CraftingExecutionTemplates.fixedQuantumTemplates(inventory, input, level, includeDeclared);
             if (prepared != null) cir.setReturnValue(prepared);
         }
@@ -41,7 +40,7 @@ public abstract class InsaneAeFixedTemplateMixin {
     private static long aco$debitLocalTemplates(ICraftingInventory source, InputTemplate template, long copies,
             @Coerce Object job, IPatternDetails pattern, ListCraftingInventory inventory,
             Level level, long times, boolean network, KeyCounter waiting) {
-        if (OrderedExecutionFeatures.crafting() && QuantumOwner.VERIFIED
+        if (OrderedExecutionFeatures.crafting() && ExecutionRouteOwners.quantumTemplates()
                 && source instanceof NativeCraftingExtractionAccess nativeSource
                 && source.getClass() == ListCraftingInventory.class
                 && level instanceof ServerLevel server && server.getServer().isSameThread()
@@ -52,10 +51,4 @@ public abstract class InsaneAeFixedTemplateMixin {
         return CraftingCpuHelper.extractTemplates(source, template, copies);
     }
 
-    private static final class QuantumOwner {
-        private static final String TEMPLATE = "ae2_crafting_optimizer.mixins.json:InsaneAeFixedTemplateMixin";
-        private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(
-                "jp.main.taikun.insaneae.quantum.QuantumBulkCrafting", Set.of(TEMPLATE),
-                Set.of(TEMPLATE, "ae2_crafting_optimizer.mixins.json:InsaneAeBulkProviderScanMixin"));
-    }
 }

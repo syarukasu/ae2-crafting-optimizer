@@ -3,7 +3,6 @@ package com.syaru.ae2craftingoptimizer.mixin;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
-import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.DiskStockPublication;
 import com.syaru.ae2craftingoptimizer.integration.storage.OrderedStockOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.SmallStock;
@@ -14,7 +13,6 @@ import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -28,7 +26,7 @@ public abstract class DiskCellMixin implements SmallStockEndpoint {
 
     @Override public boolean aco$appendTrackedStock(StorageBusReadSet<AEKey> target) {
         if (!OrderedExecutionFeatures.storage() || !StorageBusRowTransfer.onServerThread()
-                || !OrderedStockOwners.knownSmallOwner(getClass()) || !WriteOwners.CELLS.get(getClass())
+                || !OrderedStockOwners.knownSmallOwner(getClass()) || !OrderedStockOwners.canTrackDiskWrites(getClass())
                 || storedAmounts == null || storedAmounts.getClass() != Object2LongOpenHashMap.class
                 || !NativeStockCounterAccess.hasPinnedOpenHashTable()) return false;
         var tracked = aco$trackedAmounts;
@@ -42,7 +40,7 @@ public abstract class DiskCellMixin implements SmallStockEndpoint {
     @Override public SmallStock aco$orderedstock() {
         if (!OrderedExecutionFeatures.storage() || !OrderedStockOwners.knownSmallOwner(getClass())) return null;
         if (aco$orderedtracker == null && storedAmounts != null) {
-            aco$orderedtracker = new SmallStock(this, this::aco$orderedrows, WriteOwners.CELLS.get(getClass()));
+            aco$orderedtracker = new SmallStock(this, this::aco$orderedrows, OrderedStockOwners.canTrackDiskWrites(getClass()));
         }
         return aco$orderedtracker;
     }
@@ -89,18 +87,6 @@ public abstract class DiskCellMixin implements SmallStockEndpoint {
         }
     }
 
-    private static final class WriteOwners {
-        private static final String DISK = "io.github.projectet.ae2things.storage.DISKCellInventory";
-        private static final String ACO = "ae2_crafting_optimizer.mixins.json:DiskCellMixin";
-        private static final String MEGA = "ae2_mega_things.mixins.json:MixinDISKCellInventory";
-        private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(DISK, Set.of(ACO), Set.of(ACO, MEGA));
-        private static final ClassValue<Boolean> CELLS = new ClassValue<>() {
-            @Override protected Boolean computeValue(Class<?> type) {
-                return VERIFIED && (type.getName().equals(DISK)
-                        || ScopedTransformOwners.matchesPhysical(type.getName(), Set.of(), Set.of()));
-            }
-        };
-    }
 
     @Unique private List<SmallStock.Row> aco$orderedrows() {
         if (storedAmounts == null

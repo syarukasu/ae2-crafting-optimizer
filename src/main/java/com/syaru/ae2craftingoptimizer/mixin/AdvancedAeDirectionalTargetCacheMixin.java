@@ -8,13 +8,11 @@ import appeng.helpers.patternprovider.PatternProviderTarget;
 import appeng.util.BlockApiCache;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.AdvancedAeDirectionalTargetStorage;
-import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ExecutionRouteOwners;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
-import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import java.util.IdentityHashMap;
-import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -56,7 +54,7 @@ public abstract class AdvancedAeDirectionalTargetCacheMixin {
             aco$enteringNativeFind = false;
             return;
         }
-        if (!OrderedExecutionFeatures.crafting() || !RouteOwner.VERIFIED
+        if (!OrderedExecutionFeatures.crafting() || !ExecutionRouteOwners.directionalTarget()
                 || !ProviderBlockObservation.hasConnectedLookup()) return;
         try (var observation = ProviderBlockObservation.open()) {
             aco$enteringNativeFind = true;
@@ -74,7 +72,7 @@ public abstract class AdvancedAeDirectionalTargetCacheMixin {
             require = 0, allow = 1)
     private Object aco$resolveDirectStorage(BlockApiCache<?> cache, Direction side) {
         if (aco$targetThread != Thread.currentThread()
-                || !OrderedExecutionFeatures.crafting() || !RouteOwner.VERIFIED) return cache.find(side);
+                || !OrderedExecutionFeatures.crafting() || !ExecutionRouteOwners.directionalTarget()) return cache.find(side);
         var scope = OrderedBalmDispatch.currentScope();
         var previous = scope.enter(OrderedBalmDispatch.Lookup.TARGET);
         try {
@@ -90,7 +88,7 @@ public abstract class AdvancedAeDirectionalTargetCacheMixin {
     private MEStorage aco$resolveObservedWrapper(ExternalStorageStrategy strategy, boolean extractableOnly,
             Runnable invalidationListener) {
         if (aco$targetThread != Thread.currentThread() || !OrderedExecutionFeatures.crafting()
-                || !RouteOwner.VERIFIED || !ProviderBlockObservation.hasConnectedLookup()) {
+                || !ExecutionRouteOwners.directionalTarget() || !ProviderBlockObservation.hasConnectedLookup()) {
             return strategy.createWrapper(extractableOnly, invalidationListener);
         }
         return ProviderBlockObservation.createObservedWrapper(this, strategy, extractableOnly, invalidationListener);
@@ -103,37 +101,9 @@ public abstract class AdvancedAeDirectionalTargetCacheMixin {
             Direction resolvedSide, MEStorage directStorage, IdentityHashMap<AEKeyType, MEStorage> externalStorages) {
         // This point is after every capability/strategy call and the native non-empty check.
         if (ACOConfig.enableCountedProcessingTransfers() && (requestedSide != null
-                || OrderedExecutionFeatures.crafting() && RouteOwner.NATIVE_ORDINARY_STORAGE)) {
+                || OrderedExecutionFeatures.crafting() && ExecutionRouteOwners.directionalNativeStorage())) {
             cir.setReturnValue(wrapMeStorage(new AdvancedAeDirectionalTargetStorage(externalStorages)));
         }
     }
 
-    private static final class RouteOwner {
-        private static final String TARGET = "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache";
-        private static final String ADAPTER = TARGET + "$1";
-        private static final String COMPOSITE = "appeng.me.storage.CompositeStorage";
-        private static final Set<String> MIXINS = Set.of(
-                "ae2_crafting_optimizer.mixins.json:AdvancedAeDirectionalTargetCacheMixin");
-        private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(TARGET, MIXINS, MIXINS);
-        private static final boolean NATIVE_ORDINARY_STORAGE = verifyOrdinaryStorage();
-
-        private static boolean verifyOrdinaryStorage() {
-            if (!VERIFIED || !OptionalAddonMixinContracts.matchesClass("advanced_ae",
-                    ADAPTER.replace('.', '/') + ".class",
-                    "d29849e7e82e04ea93ed356a59bd872a98d9b51aad91193a17ac44032e505a2e")
-                    || !OptionalAddonMixinContracts.matchesClass("ae2", COMPOSITE.replace('.', '/') + ".class",
-                    "8823a1827bd0dfddb3c7093e15f614864d9838688c842f0ea9279f62984218c9")) return false;
-            try {
-                var loader = AdvancedAeDirectionalTargetStorage.class.getClassLoader();
-                Class.forName(ADAPTER, false, loader);
-                Class.forName(COMPOSITE, false, loader);
-            } catch (ClassNotFoundException | LinkageError unavailable) {
-                return false;
-            }
-            return ScopedTransformOwners.matchesPhysical(ADAPTER, Set.of(), Set.of())
-                    && ScopedTransformOwners.matchesPhysical(COMPOSITE, Set.of(), Set.of(
-                            "ae2_crafting_optimizer.mixins.json:ReceiptCompositeMixin",
-                            "ae2_crafting_optimizer.mixins.json:CompositeStoragePublicationMixin"));
-        }
-    }
 }

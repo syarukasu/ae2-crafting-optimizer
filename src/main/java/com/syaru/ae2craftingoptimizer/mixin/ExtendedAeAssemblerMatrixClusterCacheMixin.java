@@ -1,12 +1,10 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
-import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
-import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import com.syaru.ae2craftingoptimizer.integration.ExecutionRouteOwners;
 import com.syaru.ae2craftingoptimizer.optimization.AssemblerMatrixBusyCountCache;
 import com.syaru.ae2craftingoptimizer.optimization.OptimizationMetrics;
 import com.syaru.ae2craftingoptimizer.optimization.ServerTickClock;
-import java.util.Set;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
@@ -60,7 +58,7 @@ public abstract class ExtendedAeAssemblerMatrixClusterCacheMixin {
     private boolean aco$canReuseRoute() {
         return !aco$routeUnowned && aco$routeThread == Thread.currentThread()
                 && ACOConfig.cacheAssemblerMatrixRouting() && ACO$CLUSTER.equals(getClass().getName())
-                && MatrixRouteOwner.VERIFIED;
+                && ExecutionRouteOwners.matrixRouting();
     }
 
     @Inject(method = "addCrafter", at = @At("HEAD"), require = 0)
@@ -136,19 +134,4 @@ public abstract class ExtendedAeAssemblerMatrixClusterCacheMixin {
         aco$statusValue = status;
     }
 
-    private static final class MatrixRouteOwner {
-        private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
-        private static final String ROUTING = ACO + "ExtendedAeAssemblerMatrixClusterCacheMixin";
-        private static final String BUSY = ACO + "ExtendedAePlusAssemblerMatrixBusyCaptureMixin";
-        private static final String PLUS = "extendedae_plus.mixins.json:extendedae.common.matrix.ClusterAssemblerMatrixMixin";
-        private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("expatternprovider",
-                ACO$CLUSTER.replace('.', '/') + ".class",
-                "3f52b5686f7303c5aea730b020709b61fce36ae9d47d3ecb11ea5a5c17f5a1aa")
-                && (ScopedTransformOwners.matchesPhysical(ACO$CLUSTER, Set.of(ROUTING), Set.of(ROUTING))
-                    || OptionalAddonMixinContracts.matchesClass("extendedae_plus",
-                            "com/extendedae_plus/mixin/extendedae/common/matrix/ClusterAssemblerMatrixMixin.class",
-                            "efb7b67e5693da1b23ed9a74817ae7bcc2eae2f06450c4a763d5105f113ac81a")
-                        && ScopedTransformOwners.matchesPhysical(
-                            ACO$CLUSTER, Set.of(ROUTING, PLUS), Set.of(ROUTING, PLUS, BUSY)));
-    }
 }

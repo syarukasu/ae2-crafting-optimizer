@@ -19,6 +19,23 @@ public final class OrderedStockOwners {
             return certify(type);
         }
     };
+    public static boolean canTrackDiskWrites(Class<?> type) {
+        return WriteOwners.CELLS.get(type);
+    }
+
+    private static final class WriteOwners {
+        private static final String DISK = "io.github.projectet.ae2things.storage.DISKCellInventory";
+        private static final String ACO = "ae2_crafting_optimizer.mixins.json:DiskCellMixin";
+        private static final String MEGA = "ae2_mega_things.mixins.json:MixinDISKCellInventory";
+        private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(DISK, Set.of(ACO), Set.of(ACO, MEGA));
+        private static final ClassValue<Boolean> CELLS = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                return VERIFIED && (type.getName().equals(DISK)
+                        || ScopedTransformOwners.matchesPhysical(type.getName(), Set.of(), Set.of()));
+            }
+        };
+    }
+
     public static boolean knownSmallOwner(Class<?> type) { return READ_OWNERS.get(type); }
     private static boolean certify(Class<?> t) {
       try {
