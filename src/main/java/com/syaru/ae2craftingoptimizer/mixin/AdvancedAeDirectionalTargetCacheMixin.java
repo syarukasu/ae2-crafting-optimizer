@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEKeyType;
+import appeng.api.behaviors.ExternalStorageStrategy;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.storage.MEStorage;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import appeng.util.BlockApiCache;
@@ -10,39 +12,88 @@ import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
+import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import java.util.IdentityHashMap;
 import java.util.Set;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache", remap = false)
 public abstract class AdvancedAeDirectionalTargetCacheMixin {
+    @Unique private Thread aco$targetThread;
+    @Unique private boolean aco$enteringNativeFind;
+
+    @Shadow abstract PatternProviderTarget find(Direction side);
+
     @Shadow
     private PatternProviderTarget wrapMeStorage(MEStorage storage) {
         throw new AssertionError();
     }
 
-    @Redirect(method = "find(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;",
+    @Inject(method = "<init>", at = @At("RETURN"), require = 1, allow = 1)
+    private void aco$bindTargetThread(ServerLevel level, BlockPos pos, Direction face,
+            IActionSource source, CallbackInfo ci) {
+        if (level != null && level.getServer().isSameThread()) aco$targetThread = Thread.currentThread();
+    }
+
+    @Inject(method = "find", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)
+    private void aco$observeNativeTarget(Direction side, CallbackInfoReturnable<PatternProviderTarget> cir) {
+        if (aco$targetThread != Thread.currentThread()) return;
+        if (aco$enteringNativeFind) {
+            // Consume the bridge before the native body. A wrapper callback can enter a new query.
+            aco$enteringNativeFind = false;
+            return;
+        }
+        if (!OrderedExecutionFeatures.crafting() || !RouteOwner.VERIFIED
+                || !ProviderBlockObservation.hasConnectedLookup()) return;
+        try (var observation = ProviderBlockObservation.open()) {
+            aco$enteringNativeFind = true;
+            try {
+                cir.setReturnValue(find(side));
+            } finally {
+                aco$enteringNativeFind = false;
+            }
+        }
+    }
+
+    @Redirect(method = "find",
             at = @At(value = "INVOKE", target =
                     "Lappeng/util/BlockApiCache;find(Lnet/minecraft/core/Direction;)Ljava/lang/Object;"),
             require = 0, allow = 1)
     private Object aco$resolveDirectStorage(BlockApiCache<?> cache, Direction side) {
-        if (!OrderedExecutionFeatures.crafting() || !RouteOwner.VERIFIED) return cache.find(side);
+        if (aco$targetThread != Thread.currentThread()
+                || !OrderedExecutionFeatures.crafting() || !RouteOwner.VERIFIED) return cache.find(side);
         var scope = OrderedBalmDispatch.currentScope();
         var previous = scope.enter(OrderedBalmDispatch.Lookup.TARGET);
         try {
-            return cache.find(side);
+            return ProviderBlockObservation.findDirect(this, cache, side);
         } finally {
             scope.restore(previous);
         }
+    }
+
+    @Redirect(method = "find", at = @At(value = "INVOKE", target =
+            "Lappeng/api/behaviors/ExternalStorageStrategy;createWrapper(ZLjava/lang/Runnable;)Lappeng/api/storage/MEStorage;"),
+            require = 1, allow = 1)
+    private MEStorage aco$resolveObservedWrapper(ExternalStorageStrategy strategy, boolean extractableOnly,
+            Runnable invalidationListener) {
+        if (aco$targetThread != Thread.currentThread() || !OrderedExecutionFeatures.crafting()
+                || !RouteOwner.VERIFIED || !ProviderBlockObservation.hasConnectedLookup()) {
+            return strategy.createWrapper(extractableOnly, invalidationListener);
+        }
+        return ProviderBlockObservation.createObservedWrapper(this, strategy, extractableOnly, invalidationListener);
     }
 
     @Inject(method = "find(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;",

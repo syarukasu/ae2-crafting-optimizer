@@ -168,6 +168,12 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
     }
 
+    public static MEStorage createObservedWrapper(Object owner, ExternalStorageStrategy strategy,
+            boolean extractableOnly, Runnable invalidationListener) {
+        var attempt = ProviderLookupFrames.current().block;
+        return createWrapper(attempt, owner, strategy, extractableOnly, invalidationListener);
+    }
+
     static MEStorage createWrapper(ProviderBlockObservation attempt, Object owner,
             ExternalStorageStrategy strategy, boolean extractableOnly, Runnable invalidationListener) {
         if (attempt != null && (strategy instanceof ChemicalStrategy || strategy instanceof EnergyStrategy)

@@ -8,6 +8,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.access.KeyCounterPrimaryGroupsAccess;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
@@ -34,7 +35,7 @@ public final class CraftingInputReadiness {
             revoked = true;
             return;
         }
-        if (revoked) return;
+        if (revoked || blocked.isEmpty()) return;
         if (!nativeKey(key)) {
             // An addon key can alias a native group. Observe fresh failures after this change.
             blocked.clear();
@@ -85,8 +86,15 @@ public final class CraftingInputReadiness {
 
     private static IPatternDetails.IInput firstInput(IPatternDetails pattern) {
         Class<?> type = pattern.getClass();
-        Class<?> inputType = type == AEProcessingPattern.class ? NativeInput.PROCESSING
-                : type == AECraftingPattern.class ? NativeInput.CRAFTING : null;
+        Class<?> inputType;
+        if (type == AECraftingPattern.class) {
+            inputType = NativeInput.CRAFTING;
+        } else if (type == AEProcessingPattern.class || OrderedExecutionFeatures.crafting()
+                && ProcessingExecutionProgram.supportsOrderedPattern(pattern)) {
+            inputType = NativeInput.PROCESSING;
+        } else {
+            return null;
+        }
         if (inputType == null) return null;
         var inputs = pattern.getInputs();
         if (inputs == null || inputs.length == 0) return null;
