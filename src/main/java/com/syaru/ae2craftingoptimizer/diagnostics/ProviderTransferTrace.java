@@ -95,6 +95,13 @@ public final class ProviderTransferTrace {
         attempt.emit(endpoint, face, target == null ? "no_adapter" : "resolved", null, 0, 0);
     }
 
+    public static void emptyLaneExit() {
+        var attempt = ACTIVE.get();
+        if (attempt != null && attempt.depth == 1 && !attempt.reentered) {
+            attempt.emit(null, null, "empty_lane_exit", null, 0, 0);
+        }
+    }
+
     public static void insert(Object provider, PatternProviderTarget target, AEKey key, long offered, long accepted,
             String stage) {
         var attempt = active(provider);

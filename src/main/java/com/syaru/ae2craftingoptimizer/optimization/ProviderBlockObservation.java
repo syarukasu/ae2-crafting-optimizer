@@ -199,6 +199,30 @@ public final class ProviderBlockObservation implements AutoCloseable {
         return createWrapper(attempt, owner, strategy, extractableOnly, invalidationListener);
     }
 
+    boolean provesAbsentLanes(Object cacheOwner, ExternalStorageStrategy first, ExternalStorageStrategy second) {
+        return owner == cacheOwner && expected == null && readingLevel == null && absentLevel != null
+                && !readInterrupted && provesAbsentLane(first)
+                && (second == null || second == first || provesAbsentLane(second));
+    }
+
+    private boolean provesAbsentLane(ExternalStorageStrategy strategy) {
+        return provesAbsentForge(strategy) || provesAbsentChemical(strategy);
+    }
+
+    private boolean provesAbsentForge(ExternalStorageStrategy strategy) {
+        if (!(strategy instanceof StrategyCache access) || strategy.getClass() != ForgeExternalStorageStrategy.class
+                || !AbsentWrapper.Forge.VERIFIED || absentSide != access.aco$fromSide()) return false;
+        var cache = access.aco$blockApiCache();
+        return cache != null && cache.getClass() == BlockApiCache.class && cache instanceof NativeLookup endpoint
+                && endpoint.aco$matchesAbsentFace(absentLevel, absentPos);
+    }
+
+    private boolean provesAbsentChemical(ExternalStorageStrategy strategy) {
+        return strategy instanceof ChemicalStrategy chemical && APPMEK_STRATEGY.equals(strategy.getClass().getName())
+                && AbsentWrapper.Chemical.VERIFIED
+                && chemical.aco$allChemicalFacesAbsent(absentLevel, absentPos, absentSide);
+    }
+
     static MEStorage createWrapper(ProviderBlockObservation attempt, Object owner,
             ExternalStorageStrategy strategy, boolean extractableOnly, Runnable invalidationListener) {
         if (attempt != null && (strategy instanceof ChemicalStrategy || strategy instanceof EnergyStrategy)

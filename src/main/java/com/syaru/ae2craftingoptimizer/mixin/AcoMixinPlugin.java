@@ -157,6 +157,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return Boolean.getBoolean("aco.measure.providerTransferTrace") && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap();
         }
+        if (simpleName.equals("PatternProviderEmptyLaneExitMixin")) {
+            return Boolean.getBoolean("aco.measure.providerEmptyLaneExit")
+                    && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderTargetCache.class",
+                            "a74e9c4e6888aac85dfb297caf746f4ca2cc70264d194c5b7dd559b633cee6b6");
+        }
         if (simpleName.equals("AdvancedAeProviderTransferHandoffMixin")) {
             return shouldApplyMixin("appeng.helpers.patternprovider.PatternProviderLogic", "ProviderTransferTraceMixin")
                     && hasAdvancedCpuContract()
