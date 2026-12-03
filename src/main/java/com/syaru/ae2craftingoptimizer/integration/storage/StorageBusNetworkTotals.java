@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ public final class StorageBusNetworkTotals {
     private final KeyCounter publishedCounter;
     private final Map<AEKey, Slot> publishedOrder;
     private StorageBusReadSet<AEKey> appliedMounts;
+    private Set<AEKey> boundedExactKeys;
 
     private StorageBusNetworkTotals(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
             Set<Object> primaryKeys, Map<AEKey, Slot> publishedOrder) {
@@ -118,6 +120,7 @@ public final class StorageBusNetworkTotals {
         if (changes == null || !current.stayedPublished()) return false;
         changes.forEach(totals::set);
         target.addAll(totals);
+        rememberExactAmounts(current, changes);
         appliedMounts = current;
         return true;
     }
@@ -199,6 +202,7 @@ public final class StorageBusNetworkTotals {
             totals.set(entry.key(), entry.amount());
             target.set(entry.key(), entry.amount());
         }
+        rememberExactAmounts(current, changes);
         appliedMounts = current;
         return ordered;
     }
@@ -226,10 +230,13 @@ public final class StorageBusNetworkTotals {
             }
             for (var change : changes.entrySet()) {
                 long before = totals.get(change.getKey());
-                long after = readExact ? boundedExactSum(before, change.getValue())
-                        : Math.addExact(before, change.getValue());
-                if (readExact && after == Long.MIN_VALUE) {
-                    after = current.exactAmount(change.getKey()).min(MAX).longValueExact();
+                long after;
+                if (readExact) {
+                    boolean verified = boundedExactKeys != null && boundedExactKeys.contains(change.getKey());
+                    after = verified ? boundedExactSum(before, change.getValue()) : Long.MIN_VALUE;
+                    if (after == Long.MIN_VALUE) after = current.exactAmount(change.getKey()).min(MAX).longValueExact();
+                } else {
+                    after = Math.addExact(before, change.getValue());
                 }
                 // A new or removed key can change watcher order. Boundary quantities use
                 // AE2's existing collection; the separate BigInteger snapshot owns exact values.
@@ -243,6 +250,23 @@ public final class StorageBusNetworkTotals {
             return null;
         }
         return changes;
+    }
+
+    private void rememberExactAmounts(StorageBusReadSet<AEKey> current, Map<AEKey, Long> changes) {
+        if (!appliedMounts.hasExactAmounts() || !current.hasExactAmounts()) {
+            boundedExactKeys = null;
+            return;
+        }
+        // A native long seed can already have wrapped on ordinary mounts. A dirty row gains proof
+        // only after the ordered fold (or a continuation of that proof) has committed its new total.
+        for (var change : changes.entrySet()) {
+            if (isPositiveBounded(change.getValue())) {
+                if (boundedExactKeys == null) boundedExactKeys = new HashSet<>();
+                boundedExactKeys.add(change.getKey());
+            } else if (boundedExactKeys != null) {
+                boundedExactKeys.remove(change.getKey());
+            }
+        }
     }
 
     private static long combineExactDelta(long left, long right) {
