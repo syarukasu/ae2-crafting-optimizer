@@ -24,6 +24,7 @@ public final class MixinFeatureCatalog {
             entry("CrazyCraftingResultCpuOrderMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("ThunderboltSharedInputScanMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("ThunderboltGtReceiverMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("ThunderboltGtOriginMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("GtCapabilityTraitsMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("ThunderboltToolInputMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("ThunderboltReturnItemKeyInvoker", OptimizationFeature.NATIVE_EXECUTION_QUERIES),

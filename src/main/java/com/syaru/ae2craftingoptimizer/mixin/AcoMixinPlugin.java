@@ -58,7 +58,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 || !OptionalAddonMixinContracts.contractAllows(targetClassName, simpleName)) {
             return false;
         }
-        if (simpleName.equals("ThunderboltGtReceiverMixin")) {
+        if (simpleName.equals("ThunderboltGtReceiverMixin") || simpleName.equals("ThunderboltGtOriginMixin")) {
             return (Boolean.getBoolean("aco.measure.thunderboltGtBufferBatch")
                     || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
                     && isPinnedForge() && isPinnedAe2() && hasAdvancedCpuContract()
@@ -833,6 +833,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         String name = simpleMixinName(mixinClassName);
+        if (name.equals("ThunderboltGtOriginMixin")) {
+            com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge.bindAdvancedCall(targetClass);
+        }
         if (name.equals("MekanismConfigSlotTableMixin")) {
             com.syaru.ae2craftingoptimizer.mekanism.DeclaredTransmissionTypes.installProviderSlotRoutes(targetClass);
         }
