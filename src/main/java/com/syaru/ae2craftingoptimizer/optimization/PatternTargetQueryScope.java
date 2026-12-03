@@ -9,6 +9,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -148,6 +149,7 @@ public final class PatternTargetQueryScope implements AutoCloseable {
     public static boolean allRequestedLanesAbsent(Object cache, Map<AEKeyType, ExternalStorageStrategy> strategies) {
         if (!EMPTY_LANE_EXIT || !OrderedExecutionFeatures.crafting()
                 || strategies.getClass() != IdentityHashMap.class) return emptyLaneDecline("empty_lane_not_enabled");
+        if (!EmptyTarget.VERIFIED) return emptyLaneDecline("empty_lane_target_owner");
         var frames = ProviderLookupFrames.current();
         var scope = frames.query;
         var observation = frames.block;
@@ -162,6 +164,10 @@ public final class PatternTargetQueryScope implements AutoCloseable {
         // A null value or a foreign strategy still uses the original loop and its callbacks.
         if (first == null || scope.secondType != null && second == null) return emptyLaneDecline("empty_lane_no_strategy");
         return observation.provesAbsentLanes(cache, first, second);
+    }
+
+    private static final class EmptyTarget {
+        private static final boolean VERIFIED = ProviderLookupWitness.verified(ProviderLookupWitness.TARGET);
     }
 
     static boolean emptyLaneDecline(String stage) {

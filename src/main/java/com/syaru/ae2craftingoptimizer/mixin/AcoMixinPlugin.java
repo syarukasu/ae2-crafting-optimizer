@@ -830,7 +830,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         String name = simpleMixinName(mixinClassName);
-        if (Boolean.getBoolean("aco.measure.providerEmptyLaneExit")) {
+        if (Boolean.getBoolean("aco.measure.providerEmptyLaneExit") && !name.equals("PatternProviderTargetQueryCacheMixin")) {
             com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness.observe(targetClass, name);
         }
         if (name.equals("AdvancedAeProviderTransferHandoffMixin")) {
@@ -868,6 +868,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         "a74e9c4e6888aac85dfb297caf746f4ca2cc70264d194c5b7dd559b633cee6b6")
                     && !com.syaru.ae2craftingoptimizer.integration.DeferredProviderTargets.install(targetClass)) {
                 LogManager.getLogger("ACO").debug("The provider target retains its installed lane table allocation");
+            }
+            if (name.equals("PatternProviderTargetQueryCacheMixin") && Boolean.getBoolean("aco.measure.providerEmptyLaneExit")) {
+                com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness.observe(targetClass, name);
             }
             if (name.equals("NativeCraftingSlotExtractionMixin")
                     && !com.syaru.ae2craftingoptimizer.integration.OrderedSlotLoopRewrite.apply(targetClass)) {

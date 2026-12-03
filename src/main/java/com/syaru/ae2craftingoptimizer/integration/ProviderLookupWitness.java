@@ -21,6 +21,7 @@ import org.objectweb.asm.tree.MethodNode;
 /** Pins the complete woven bodies used to certify native provider absence. */
 public final class ProviderLookupWitness {
     public static final String CACHE = "appeng.util.BlockApiCache";
+    public static final String TARGET = "appeng.helpers.patternprovider.PatternProviderTargetCache";
     public static final String FORGE = "appeng.parts.automation.ForgeExternalStorageStrategy";
     public static final String CHEMICAL = "me.ramidzkh.mekae2.ae2.stack.MekanismExternalStorageStrategy";
     public static final String ENERGY = "com.glodblock.github.appflux.common.me.strategy.FEExternalStorageStrategy";
@@ -28,16 +29,21 @@ public final class ProviderLookupWitness {
     private static final String PARALLEL = "ae2machines.mixins.json:NativeParallelStorageMixin";
     private static final String MERGED = "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;";
     private static final Set<String> GENERATED = Set.of("machines$nativeStorage", "aco$reuseProvenAbsentTarget",
-            "aco$reuseMappedAbsentTarget", "aco$probeChemicalReceiver", "aco$findLiveChemicalForm", "aco$findLiveEnergy");
+            "aco$reuseMappedAbsentTarget", "aco$probeChemicalReceiver", "aco$findLiveChemicalForm", "aco$findLiveEnergy",
+            "aco$bindQuery", "aco$observeDirectBlock", "aco$skipUnrequestedType", "aco$finishEmptyLaneQuery",
+            "aco$deferExternalInventoryBuffers");
 
     private record Pin(String mixin, String digest, String alternateDigest) {}
 
+    // Captured inside Mixin postApply. The later class writer normalizes some instruction forms.
     private static final Map<String, Pin> PINS = Map.of(
-            CACHE, new Pin("ProviderBlockApiLookupMixin", "253bae711947d7ab9785576939ba48035433d63f3c5601ee012c14bb89ad9e6c",
-                    "4b75be3ac6ca2d100684fcf1befd8480d60100885591dc63c5a0a7f66b05d527"),
-            FORGE, new Pin("ForgeExternalStrategyCacheAccessor", "4a8d25560076e990fa85c69c165ae1b05594b29376b54254b42ca0642f278f65", ""),
-            CHEMICAL, new Pin("AppMekProviderLookupMixin", "e26641997333a2a63c7c31b83d234738fff2138136f614a4b59d44a467bc7869", ""),
-            ENERGY, new Pin("AppliedFluxProviderLookupMixin", "ec3ae34e4762eaddb1839887e0de23f15621b25bcbc3c6e0a9fb4e92e1cfbde1", ""));
+            CACHE, new Pin("ProviderBlockApiLookupMixin", "d7346f9a950b764fa58aaa172a91471836e7ff80e6e630756d33d7aaba5db49d",
+                    "3bd6f781fa9c96e901a4e97cdaf6126612712b2dcc391f20ae310ff8bbdde61c"),
+            TARGET, new Pin("PatternProviderTargetQueryCacheMixin", "a69855b738ce4acaf9d515c8b5e100aad7614440255fa2753d9fbd283d5b198a",
+                    "dfb6b1270323ff494e0390f740f7ba20a1d701428d2e3bb0e51eb4ce8afa56af"),
+            FORGE, new Pin("ForgeExternalStrategyCacheAccessor", "ec77f80b1b1933ee8269c67b79434c1a0da481fe0f02e1121443376b8b7ff702", ""),
+            CHEMICAL, new Pin("AppMekProviderLookupMixin", "4e83129c364d5f6d6d87ddbba01799566ef390efcfb108fae770936735e82add", ""),
+            ENERGY, new Pin("AppliedFluxProviderLookupMixin", "8bc92abefb3ecd5db6f87857e6da1509df356eb240a46d23545ebd355e03bb14", ""));
     private static final Map<String, String> OBSERVED = new ConcurrentHashMap<>();
 
     private ProviderLookupWitness() {}
@@ -63,11 +69,15 @@ public final class ProviderLookupWitness {
         String observed = OBSERVED.get(name);
         if (pin == null || observed == null || observed.isEmpty()) return false;
         boolean parallel = name.equals(CACHE) && observed.equals(pin.alternateDigest());
-        if (!parallel && !observed.equals(pin.digest())) return false;
+        if (!observed.equals(pin.digest()) && !observed.equals(pin.alternateDigest())) return false;
         if (parallel && !OptionalAddonMixinContracts.matchesClass("ae2machines",
                 "com/syaru/ae2machines/mixin/NativeParallelStorageMixin.class",
                 "95957df871f567fb8a55fed985f68d127053272b65e97732a63a2b0971b4e213")) return false;
-        var owners = parallel ? Set.of(ACO + pin.mixin(), PARALLEL) : Set.of(ACO + pin.mixin());
+        var owners = switch (name) {
+            case TARGET -> Set.of(ACO + pin.mixin(), ACO + "PatternProviderEmptyLaneExitMixin", ACO + "PatternProviderLazyTargetMixin");
+            case CACHE -> parallel ? Set.of(ACO + pin.mixin(), PARALLEL) : Set.of(ACO + pin.mixin());
+            default -> Set.of(ACO + pin.mixin());
+        };
         boolean proven = ScopedTransformOwners.matchesWovenDefinition(name, owners);
         if (Boolean.getBoolean("aco.measure.providerTransferTrace")) {
             org.apache.logging.log4j.LogManager.getLogger("ACO").info("Provider lookup definition {} verified={}", name, proven);
