@@ -39,6 +39,12 @@ public abstract class ProviderBlockApiLookupMixin implements ProviderBlockObserv
                 && ProviderBlockObservation.isChemicalCapability(capability);
     }
 
+    @Override
+    public boolean aco$matchesAbsentEnergyFace(Object observedLevel, BlockPos observedPos) {
+        return level == observedLevel && fromPos != null && fromPos.getClass() == BlockPos.class
+                && fromPos.equals(observedPos) && capability == ForgeCapabilities.ENERGY;
+    }
+
     // The Forge distribution has no refmap. AE2's packaged call uses the SRG member.
     @Redirect(method = "find", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/server/level/ServerLevel;m_7702_(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;"),

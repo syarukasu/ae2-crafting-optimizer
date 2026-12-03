@@ -151,9 +151,12 @@ public final class PatternTargetQueryScope implements AutoCloseable {
         var frames = ProviderLookupFrames.current();
         var scope = frames.query;
         var observation = frames.block;
-        if (scope == null || scope.owner != cache) return emptyLaneDecline("empty_lane_unbound_types");
-        if (scope.firstType == null || scope.additionalTypes != null) return emptyLaneDecline("empty_lane_type_count");
         if (observation == null) return emptyLaneDecline("empty_lane_no_observation");
+        // AEProcessingPattern owns its external push and has no counted-input query scope.
+        // In this case every registered strategy remains relevant.
+        if (scope == null || scope.owner != cache || scope.firstType == null || scope.additionalTypes != null) {
+            return observation.provesEveryLaneAbsent(cache, strategies.values());
+        }
         var first = strategies.get(scope.firstType);
         var second = scope.secondType == null ? null : strategies.get(scope.secondType);
         // A null value or a foreign strategy still uses the original loop and its callbacks.

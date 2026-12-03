@@ -32,7 +32,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
         boolean aco$hasNoChemicalCapability(Capability<?> capability);
         default boolean aco$hasNoProviderCapability(Capability<?> capability) { return false; }
     }
-    public interface EnergyStrategy {}
+    public interface EnergyStrategy {
+        boolean aco$matchesAbsentEnergyFace(Object level, BlockPos pos, Direction side);
+    }
 
     public interface InitialTarget {
         void aco$observeAdapterCandidate(boolean empty);
@@ -41,6 +43,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     public interface NativeLookup {
         boolean aco$matchesAbsentFace(Object level, BlockPos pos);
         boolean aco$matchesAbsentChemicalFace(Object level, BlockPos pos);
+        default boolean aco$matchesAbsentEnergyFace(Object level, BlockPos pos) { return false; }
     }
     public interface WorldChunkLookup {}
 
@@ -151,6 +154,26 @@ public final class ProviderBlockObservation implements AutoCloseable {
                     "AppMekProviderLookupMixin", "507c16e924f7062fce1cf5085acb4c71451944d450d0dadd1434187c5948a7d8");
         }
 
+        private static final class Energy {
+            private static final String ROOT = "com.glodblock.github.appflux.";
+            private static final String FACTORY = ROOT + "xmod.mek.MekEnergy";
+            private static final String PORT = ROOT + "xmod.mek.MekInductionPortHandler";
+            private static final String NULL_PORT = ROOT + "xmod.mek.NullEnergy";
+            private static final String TILE = ROOT + "util.TileCache";
+            private static final boolean VERIFIED = NATIVE_CACHE && owns("appflux", ENERGY_STRATEGY,
+                    "AppliedFluxProviderLookupMixin", "22cb78ab294409d4cab0c09c2fa1b59af6059b631d7dd78b5eda0800f3aad8d2")
+                    && unchanged(FACTORY, "b78f51ca78b6c7723a203d63d42033c00bab68163ae38298f2e68f0b700a4a77")
+                    && (ModList.get().isLoaded("mekanism")
+                    ? unchanged(PORT, "655bc62e6142a1163837c6a2bcbaff3ff574ea8fedca3ff398cb11276479182a")
+                        && unchanged(TILE, "87a650445dea394a3e4829c7a23ff49b5e240f90869e65d09211a998b8585621")
+                    : unchanged(NULL_PORT, "d656d0c12d7942b678506952514419266c46fc372ef4513a977549907b7e374e"));
+
+            private static boolean unchanged(String type, String hash) {
+                return OptionalAddonMixinContracts.matchesClass("appflux", type.replace('.', '/') + ".class", hash)
+                        && ScopedTransformOwners.matchesPhysical(type, Set.of(), Set.of());
+            }
+        }
+
         private static boolean owns(String mod, String type, String mixin, String hash) {
             var owners = Set.of("ae2_crafting_optimizer.mixins.json:" + mixin);
             return OptionalAddonMixinContracts.matchesClass(mod, type.replace('.', '/') + ".class", hash)
@@ -200,11 +223,23 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     boolean provesAbsentLanes(Object cacheOwner, ExternalStorageStrategy first, ExternalStorageStrategy second) {
+        return holdsAbsence(cacheOwner) && provesAbsentLane(first)
+                && (second == null || second == first || provesAbsentLane(second));
+    }
+
+    boolean provesEveryLaneAbsent(Object cacheOwner, Iterable<ExternalStorageStrategy> lanes) {
+        if (!holdsAbsence(cacheOwner)) return false;
+        for (var lane : lanes) {
+            if (lane == null || !provesAbsentLane(lane)) return false;
+        }
+        return true;
+    }
+
+    private boolean holdsAbsence(Object cacheOwner) {
         if (owner != cacheOwner || expected != null || readingLevel != null || readInterrupted) {
             return PatternTargetQueryScope.emptyLaneDecline("empty_lane_observation_owner");
         }
-        if (absentLevel == null) return PatternTargetQueryScope.emptyLaneDecline("empty_lane_no_absence");
-        return provesAbsentLane(first) && (second == null || second == first || provesAbsentLane(second));
+        return absentLevel != null || PatternTargetQueryScope.emptyLaneDecline("empty_lane_no_absence");
     }
 
     private boolean provesAbsentLane(ExternalStorageStrategy strategy) {
@@ -215,6 +250,11 @@ public final class ProviderBlockObservation implements AutoCloseable {
         if (APPMEK_STRATEGY.equals(strategy.getClass().getName())) {
             if (!AbsentWrapper.Chemical.VERIFIED) return PatternTargetQueryScope.emptyLaneDecline("empty_lane_chemical_owner");
             return provesAbsentChemical(strategy) || PatternTargetQueryScope.emptyLaneDecline("empty_lane_chemical_endpoint");
+        }
+        if (strategy instanceof EnergyStrategy energy && ENERGY_STRATEGY.equals(strategy.getClass().getName())) {
+            if (!AbsentWrapper.Energy.VERIFIED) return PatternTargetQueryScope.emptyLaneDecline("empty_lane_energy_owner");
+            return energy.aco$matchesAbsentEnergyFace(absentLevel, absentPos, absentSide)
+                    || PatternTargetQueryScope.emptyLaneDecline("empty_lane_energy_endpoint");
         }
         return PatternTargetQueryScope.emptyLaneDecline("empty_lane_foreign_strategy");
     }

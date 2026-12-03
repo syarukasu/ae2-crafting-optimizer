@@ -3,10 +3,13 @@ package com.syaru.ae2craftingoptimizer.mixin;
 import appeng.util.BlockApiCache;
 import appeng.api.behaviors.ExternalStorageStrategy;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -14,6 +17,15 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Pseudo
 @Mixin(targets = "com.glodblock.github.appflux.common.me.strategy.FEExternalStorageStrategy", remap = false)
 public abstract class AppliedFluxProviderLookupMixin implements ProviderBlockObservation.EnergyStrategy {
+    @Shadow @Final private BlockApiCache<?> apiCache;
+    @Shadow @Final private Direction fromSide;
+
+    @Override
+    public boolean aco$matchesAbsentEnergyFace(Object level, BlockPos pos, Direction side) {
+        return fromSide == side && apiCache != null && apiCache.getClass() == BlockApiCache.class
+                && apiCache instanceof ProviderBlockObservation.NativeLookup lookup
+                && lookup.aco$matchesAbsentEnergyFace(level, pos);
+    }
 
     @Redirect(
         method = "createWrapper(ZLjava/lang/Runnable;)Lappeng/api/storage/MEStorage;",
