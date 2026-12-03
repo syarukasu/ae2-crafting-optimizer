@@ -84,6 +84,7 @@
     "ProviderBulkMembershipMixin",
     "FactorySessionProviderScanMixin",
     "InsaneAeBulkProviderScanMixin",
+    "InsaneAeFixedTemplateMixin",
     "CompoundTagCopyMixin",
     "AdvancedAePatternProviderLogicTargetAccessMixin",
     "AdvancedAeDirectionalTargetCacheMixin",

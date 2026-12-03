@@ -383,6 +383,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("InsaneAeBulkProviderScanMixin")) {
             return hasPinnedProviderMembership() && hasPinnedInsaneProviderScan();
         }
+        if (simpleName.equals("InsaneAeFixedTemplateMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                    && matchesPinnedInsaneBulkCrafting();
+        }
         if (simpleName.equals("FactorySessionProviderScanMixin")) {
             return hasPinnedProviderMembership() && hasPinnedFactoryProviderScan();
         }
@@ -694,8 +699,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean hasPinnedInsaneProviderScan() {
-        return Boolean.getBoolean("aco.measure.bulkProviderMembership")
-                && matchesClass("insaneae", "jp/main/taikun/insaneae/quantum/QuantumBulkCrafting.class",
+        return Boolean.getBoolean("aco.measure.bulkProviderMembership") && matchesPinnedInsaneBulkCrafting();
+    }
+
+    private static boolean matchesPinnedInsaneBulkCrafting() {
+        return matchesClass("insaneae", "jp/main/taikun/insaneae/quantum/QuantumBulkCrafting.class",
                         "596a8da6099f274f015318a28eab32dfbb6455b302b4a0abc2a5d7dc1d1c31ed");
     }
 

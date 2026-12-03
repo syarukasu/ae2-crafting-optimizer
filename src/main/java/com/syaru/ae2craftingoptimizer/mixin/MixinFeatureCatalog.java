@@ -91,6 +91,7 @@ public final class MixinFeatureCatalog {
             entry("ProviderBulkMembershipMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("FactorySessionProviderScanMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("InsaneAeBulkProviderScanMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("InsaneAeFixedTemplateMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("CompoundTagCopyMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("AdvancedAePatternProviderLogicTargetAccessMixin", OptimizationFeature.TRANSACTIONAL_BATCHING),
             entry("AdvancedAeDirectionalTargetCacheMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),

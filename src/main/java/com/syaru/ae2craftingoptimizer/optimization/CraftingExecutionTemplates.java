@@ -9,8 +9,11 @@ import appeng.crafting.execution.InputTemplate;
 import appeng.crafting.inv.ICraftingInventory;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
+import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.google.common.collect.AbstractIterator;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
@@ -18,6 +21,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
@@ -169,6 +173,33 @@ public final class CraftingExecutionTemplates {
 
     public static boolean supportsMaterialFlow(ICraftingInventory inventory) {
         return inventory instanceof NativeCraftingExtractionAccess && nativeEntries(inventory) != null;
+    }
+
+    /** Select the one valid row of a fixed processing input without enumerating its fuzzy group. */
+    public static Iterable<InputTemplate> fixedQuantumTemplates(ICraftingInventory inventory,
+            IPatternDetails.IInput input, Level level) {
+        if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()
+                || input.getClass() != NativeProcessingInput.TYPE
+                || !(nativeEntries(inventory) instanceof ExactProcessingInputs exact)
+                || inventory instanceof ExactCraftingInventoryAccess exactStock
+                        && exactStock.aco$hasExactCounts()
+                || !CraftingMaterialFlowOwnership.orderedItemSlotConfirmed()
+                || !CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()
+                || !QuantumInputOwner.VERIFIED) return null;
+        var options = input.getPossibleInputs();
+        if (options.length != 1 || options[0] == null || options[0].amount() <= 0
+                || !OrderedItemExtraction.supportsFixedKey(options[0].what())) return null;
+        var definition = options[0];
+        var match = exact.aco$findExactProcessingInput(definition.what());
+        if (match == null) return null;
+        return match.key() == null ? List.of() : new SingleCandidate(
+                input, level, match.key(), definition.amount(), null);
+    }
+
+    private static final class QuantumInputOwner {
+        private static final boolean VERIFIED =
+                ScopedTransformOwners.matchesPhysical(
+                        "appeng.crafting.pattern.AEProcessingPattern$Input", Set.of(), Set.of());
     }
 
     /** Runs the ordinary CPU material phase with the native candidate and callback order. */
