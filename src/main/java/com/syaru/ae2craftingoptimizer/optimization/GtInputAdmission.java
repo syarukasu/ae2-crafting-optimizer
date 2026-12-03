@@ -4,6 +4,10 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
+import appeng.api.crafting.IPatternDetails;
+import appeng.crafting.pattern.AEProcessingPattern;
+import com.google.common.collect.HashBiMap;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
@@ -11,6 +15,11 @@ import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.server.ServerLifecycleHooks;
@@ -22,6 +31,10 @@ public final class GtInputAdmission {
     private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
 
     private GtInputAdmission() {}
+
+    public interface SingletonRow {
+        Object aco$soleAdmissionKey();
+    }
 
     public static boolean enabled(Class<?> buffer) {
         if (!OrderedExecutionFeatures.crafting() || !BUFFER.equals(buffer.getName())
@@ -42,12 +55,50 @@ public final class GtInputAdmission {
                 var rows = UnorderedCraftingCandidates.unorderedRecords(group);
                 if (!OrderedItemExtraction.stockClass(rows)
                         || !CraftingMaterialFlowOwnership.directCandidateReadConfirmed()) return false;
-                for (var key : ((Object2LongOpenHashMap<?>) rows).keySet()) {
+                var records = (Object2LongOpenHashMap<?>) rows;
+                if (records.size() == 1 && rows instanceof SingletonRow singleton
+                        && NativeStockCounterAccess.hasPinnedOpenHashTable()) {
+                    if (!confirmsKey(singleton.aco$soleAdmissionKey())) return false;
+                    continue;
+                }
+                for (var key : records.keySet()) {
                     if (!confirmsKey(key)) return false;
                 }
             }
         }
         return true;
+    }
+
+    public static boolean canBypassDuplicateLookup(IPatternDetails pattern) {
+        return pattern != null && pattern.getClass() == AEProcessingPattern.class
+                && Items.VERIFIED && OrdinaryRoute.VERIFIED;
+    }
+
+    private static final class OrdinaryRoute {
+        private static final boolean VERIFIED = verify();
+
+        private static boolean verify() {
+            var pattern = AEProcessingPattern.class.getName();
+            if (!OptionalAddonMixinContracts.matchesClass("ae2", pattern.replace('.', '/') + ".class",
+                    "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794")) return false;
+            var allowed = new HashSet<>(Set.of(ACO + "SparseProviderInputCopyMixin",
+                    ACO + "NativeProcessingPatternCountedMemoMixin"));
+            if (OptionalAddonMixinContracts.matchesClass("extendedae_plus",
+                    "com/extendedae_plus/mixin/ae2/AEProcessingPatternMixin.class",
+                    "56a24b0836436dad809037d549a41b90bfee9f73d384b394d5b8042249dc8d11")) {
+                allowed.add("extendedae_plus.mixins.json:ae2.AEProcessingPatternMixin");
+            }
+            if (!ScopedTransformOwners.matchesPhysical(pattern, Set.of(), allowed)
+                    || !ScopedTransformOwners.matchesPhysical(HashBiMap.class.getName(), Set.of(), Set.of())) return false;
+            // Both HashBiMap methods hash the requested key and use the same collision lookup.
+            // The installed AEProcessingPattern hashes and compares its immutable definition.
+            try (var input = HashBiMap.class.getResourceAsStream("HashBiMap.class")) {
+                return input != null && "b8e93392cd5024966bfe6b1366d09342cb71c3158544d96ce89d0e859ce001cc"
+                        .equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(input.readAllBytes())));
+            } catch (IOException | NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
+                return false;
+            }
+        }
     }
 
     static boolean confirmsKey(Object key) {

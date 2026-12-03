@@ -6,6 +6,7 @@ import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.InputTemplate;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
+import com.syaru.ae2craftingoptimizer.optimization.GtInputAdmission;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
@@ -26,7 +27,7 @@ import org.spongepowered.asm.mixin.Unique;
 public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHashMap<AEKey>
         implements UnorderedCraftingCandidates.Access, CraftingExecutionTemplates.PhysicalRows, NativeStockCounterAccess.Records,
         FilteredStockMerge.Records, SparseProviderInputCopy.Records, ProviderPayloadProgram.Singleton,
-        KeyCounterEntryIterator.AdmissionRows {
+        KeyCounterEntryIterator.AdmissionRows, GtInputAdmission.SingletonRow {
     @Unique private UnorderedCraftingCandidates aco$craftingCandidates;
     @Unique private int aco$solePhysicalSlot;
     @Unique private InputTemplate aco$solePhysicalTemplate;
@@ -68,6 +69,14 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
         while (--slot >= 0 && table[slot] == null) {}
         if (slot >= 0) aco$solePhysicalSlot = slot;
         return slot;
+    }
+
+    @Override
+    public Object aco$soleAdmissionKey() {
+        if (size != 1 || containsNullKey) return null;
+        int slot = aco$findSoleSlot();
+        Object[] table = key;
+        return slot < 0 ? null : table[slot];
     }
 
     @Override public boolean aco$isOnlyPayloadEntry(AEKey expected, long amount) {

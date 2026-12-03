@@ -7,6 +7,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.gregtechceu.gtceu.integration.ae2.machine.MEPatternBufferPartMachine;
 import com.google.common.collect.BiMap;
+import com.google.common.collect.HashBiMap;
 import com.syaru.ae2craftingoptimizer.access.CountedPatternBufferSlot;
 import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
 import com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge;
@@ -34,7 +35,27 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
     @Shadow private boolean checkInput(KeyCounter[] inputs) { throw new AssertionError(); }
     @Unique private Object aco$batchView;
     @Unique private GtReceiverProgram aco$receiverProgram;
+    @Unique private boolean aco$pushingValidatedSlot;
     @Unique private static final boolean aco$oldSingleBatch = Boolean.getBoolean("aco.measure.thunderboltGtBufferBatch");
+
+    @Inject(method = "pushPattern", at = @At(value = "FIELD", ordinal = 0, target =
+            "Lcom/gregtechceu/gtceu/integration/ae2/machine/MEPatternBufferPartMachine;detailsSlotMap:Lcom/google/common/collect/BiMap;"),
+            cancellable = true, require = 1, allow = 1)
+    private void aco$pushToValidatedSlot(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
+        // Formation and grid activity have already been evaluated by GT.
+        if (aco$pushingValidatedSlot || !GtInputAdmission.enabled(getClass())
+                || detailsSlotMap.getClass() != HashBiMap.class || !GtInputAdmission.canBypassDuplicateLookup(pattern)) return;
+        if (!(detailsSlotMap.get(pattern) instanceof MEPatternBufferPartMachine.InternalSlot slot)
+                || slot.getClass() != MEPatternBufferPartMachine.InternalSlot.class
+                || !GtInputAdmission.confirms(inputs)) return;
+        aco$pushingValidatedSlot = true;
+        try {
+            slot.pushPattern(pattern, inputs);
+            cir.setReturnValue(true);
+        } finally {
+            aco$pushingValidatedSlot = false;
+        }
+    }
 
     @Inject(method = "checkInput", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)
     private void aco$admitNativeItemAndFluidRows(KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
