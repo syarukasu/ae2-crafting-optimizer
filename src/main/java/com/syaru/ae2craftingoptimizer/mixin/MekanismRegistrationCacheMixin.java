@@ -20,7 +20,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
 @Mixin(targets = "mekanism.common.capabilities.CapabilityCache", remap = false)
@@ -79,14 +78,9 @@ public abstract class MekanismRegistrationCacheMixin implements MekanismRegistra
         return aco$currentRegistrations();
     }
 
-    @Inject(method = "isCapabilityDisabled", at = @At(value = "INVOKE",
-            target = "Ljava/util/Set;contains(Ljava/lang/Object;)Z"), cancellable = true, require = 1, allow = 1)
-    private void aco$unguardedRegistration(Capability<?> cap, Direction face, CallbackInfoReturnable<Boolean> cir) {
-        // The original virtual cap.isRegistered() already returned true. Registrations with
-        // any guard execute the original loop, including its reentrant BooleanSuppliers.
-        var routes = aco$currentRegistrations();
-        if (routes != null && !routes.isGuarded(cap)) {
-            cir.setReturnValue(config != null && com.syaru.ae2craftingoptimizer.mekanism.DeclaredTransmissionTypes.isDisabled(config, cap, face));
-        }
+    @Override
+    public boolean aco$disabledByCurrentConfig(Capability<?> cap, Direction face) {
+        var current = config;
+        return current != null && com.syaru.ae2craftingoptimizer.mekanism.DeclaredTransmissionTypes.isDisabled(current, cap, face);
     }
 }

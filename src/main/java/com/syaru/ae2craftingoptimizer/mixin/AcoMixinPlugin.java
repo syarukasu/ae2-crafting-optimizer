@@ -196,7 +196,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "aa4780c5d9c90de414970a5178f8af62a916b7d311862dd9d30feec8a6aaba05");
         }
         if (simpleName.equals("MekanismRegistrationCacheMixin") || simpleName.equals("MekanismRegisteredTileRouteMixin")) {
-            return Boolean.getBoolean("aco.measure.mekanismRegisteredRoute") && isPinnedForge()
+            return (Boolean.getBoolean("aco.measure.mekanismRegisteredRoute")
+                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
+                    && isPinnedForge()
                     && matchesClass("mekanism", "mekanism/common/capabilities/CapabilityCache.class",
                             "a0ec206e5b64b5b89bee7400e2322f1708d0d217ec1600dcde02779413f08776")
                     && matchesClass("mekanism", "mekanism/common/tile/base/CapabilityTileEntity.class",

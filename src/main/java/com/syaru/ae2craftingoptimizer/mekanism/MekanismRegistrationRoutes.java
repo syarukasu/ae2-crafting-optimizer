@@ -1,9 +1,12 @@
 package com.syaru.ae2craftingoptimizer.mekanism;
 
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import mekanism.common.capabilities.resolver.ICapabilityResolver;
+import net.minecraft.core.Direction;
 import net.minecraftforge.common.capabilities.Capability;
 import org.spongepowered.asm.mixin.Mixins;
 
@@ -12,17 +15,16 @@ public final class MekanismRegistrationRoutes {
     public interface Access {
         MekanismRegistrationRoutes aco$currentRegistrations();
         MekanismRegistrationRoutes aco$publishRegistrations();
+        boolean aco$disabledByCurrentConfig(Capability<?> capability, Direction face);
     }
 
     public record Route(boolean guarded, ICapabilityResolver resolver) {}
     private static final Route ABSENT = new Route(false, null);
     private final Thread owner = Thread.currentThread();
-    private final boolean hasRegisteredGuards;
     private final IdentityHashMap<Capability<?>, Route> entries = new IdentityHashMap<>();
 
     public MekanismRegistrationRoutes(Map<Capability<?>, ICapabilityResolver> resolvers,
             Set<Capability<?>> disabled, Set<Capability<?>> conditional) {
-        hasRegisteredGuards = !disabled.isEmpty() || !conditional.isEmpty();
         resolvers.forEach((cap, resolver) -> entries.put(cap, new Route(false, resolver)));
         disabled.forEach(this::markGuarded);
         conditional.forEach(this::markGuarded);
@@ -34,10 +36,6 @@ public final class MekanismRegistrationRoutes {
 
     public boolean onOwnerThread() {
         return owner == Thread.currentThread();
-    }
-
-    public boolean isGuarded(Capability<?> cap) {
-        return hasRegisteredGuards && route(cap).guarded();
     }
 
     public Route route(Capability<?> cap) {
@@ -53,7 +51,11 @@ public final class MekanismRegistrationRoutes {
 
         private static boolean verify() {
             try {
-                return owns("mekanism.common.capabilities.CapabilityCache", "MekanismRegistrationCacheMixin")
+                return OptionalAddonMixinContracts.matchesClass("forge",
+                        "net/minecraftforge/common/capabilities/Capability.class",
+                        "0dc5c3df4c942ae9fb00668a2336cbf93de31d8e3ae182b1cfea44da1f534c37")
+                        && ScopedTransformOwners.matchesPhysical(Capability.class.getName(), Set.of(), Set.of())
+                        && owns("mekanism.common.capabilities.CapabilityCache", "MekanismRegistrationCacheMixin")
                         && owns("mekanism.common.tile.base.CapabilityTileEntity", "MekanismRegisteredTileRouteMixin");
             } catch (RuntimeException | LinkageError unavailable) {
                 return false;
