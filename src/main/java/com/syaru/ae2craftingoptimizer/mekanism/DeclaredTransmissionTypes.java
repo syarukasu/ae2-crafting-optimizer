@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mekanism;
 
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
@@ -19,6 +20,15 @@ import mekanism.common.tile.component.TileComponentConfig;
 import net.minecraft.core.Direction;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
+
+import static org.objectweb.asm.Opcodes.*;
 
 /** Declares the sources of an exact Mekanism side-configuration predicate. No side or inventory result is retained. */
 public final class DeclaredTransmissionTypes {
@@ -29,6 +39,8 @@ public final class DeclaredTransmissionTypes {
     private static final String FLUX = PACKAGE + "fluxnetworks.FNEnergyCompat";
     private static final String FORGE = PACKAGE + "forgeenergy.ForgeEnergyCompat";
     private static final String CONFIG = "mekanism.common.tile.component.TileComponentConfig";
+    private static final String SLOT_CONFIG = "mekanism.common.tile.component.config.ConfigInfo";
+    private static volatile boolean nativeSlotLayout;
 
     private record Domain(Capability<?> storage, Capability<?> machine, VarHandle currentList, List<?> declarations) {
         boolean excludes(Capability<?> capability) {
@@ -36,6 +48,52 @@ public final class DeclaredTransmissionTypes {
         }
     }
     private DeclaredTransmissionTypes() {}
+
+    public static void observeProviderSlotLayout(ClassNode target) {
+        try {
+            nativeSlotLayout = SLOT_CONFIG.equals(target.name.replace('/', '.'))
+                    && "9a36aa9be2ecd33dd7556e14a9ed7994f3680240bf4d7e3724e78d118fd73479"
+                    .equals(ProviderLookupWitness.digest(target));
+        } catch (RuntimeException | LinkageError unrecognized) {
+            nativeSlotLayout = false;
+        }
+    }
+
+    public static boolean ownsProviderSlotRoutes() {
+        return nativeSlotLayout && ProviderSlotOwner.VERIFIED;
+    }
+
+    public static void installProviderSlotRoutes(ClassNode target) {
+        if (!nativeSlotLayout || !SLOT_CONFIG.equals(target.name.replace('/', '.'))) return;
+        String side = "mekanism/api/RelativeSide";
+        String slot = "Lmekanism/common/tile/component/config/slot/ISlotInfo;";
+        String parameter = "(L" + side + ";)";
+        var getter = target.methods.stream()
+                .filter(method -> method.name.equals("getSlotInfo") && method.desc.equals(parameter + slot))
+                .findFirst().orElse(null);
+        if (getter == null || target.methods.stream().noneMatch(method -> method.name.equals("aco$providerSlotRoutes")
+                && method.desc.equals(parameter + "[" + slot))) return;
+        // A null route table executes the original method body. Slot predicates stay in the original caller.
+        var fallback = new LabelNode();
+        var route = new InsnList();
+        route.add(new VarInsnNode(ALOAD, 0));
+        route.add(new VarInsnNode(ALOAD, 1));
+        route.add(new MethodInsnNode(INVOKEVIRTUAL, target.name, "aco$providerSlotRoutes", parameter + "[" + slot));
+        route.add(new InsnNode(DUP));
+        route.add(new JumpInsnNode(IFNULL, fallback));
+        route.add(new VarInsnNode(ALOAD, 1));
+        route.add(new MethodInsnNode(INVOKEVIRTUAL, side, "ordinal", "()I"));
+        route.add(new InsnNode(AALOAD));
+        route.add(new InsnNode(ARETURN));
+        route.add(fallback);
+        route.add(new InsnNode(POP));
+        getter.instructions.insert(route);
+    }
+
+    private static final class ProviderSlotOwner {
+        private static final boolean VERIFIED = ScopedTransformOwners.matchesSingleWovenMixin(SLOT_CONFIG,
+                "ae2_crafting_optimizer.mixins.json:MekanismProviderSlotRoutesMixin");
+    }
 
     static Map<Capability<?>, MekanismRegistrationRoutes.Route> fixedRoutes() {
         try {

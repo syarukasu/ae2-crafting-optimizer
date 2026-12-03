@@ -38,6 +38,16 @@ public final class ScopedTransformOwners {
 
     /** A caller must already have pinned the complete post-Mixin class shape. */
     static boolean matchesWovenDefinition(String target, Set<String> allowed) {
+        return matchesWovenDefinition(target, Set.of(), allowed);
+    }
+
+    /** Requires the already pinned native class and exactly the named Mixin. */
+    public static boolean matchesSingleWovenMixin(String target, String mixin) {
+        var exact = Set.of(mixin);
+        return matchesWovenDefinition(target, exact, exact);
+    }
+
+    private static boolean matchesWovenDefinition(String target, Set<String> required, Set<String> allowed) {
         try {
             var trail = Launcher.INSTANCE.environment().getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
             var env = MixinEnvironment.getCurrentEnvironment();
@@ -55,7 +65,7 @@ public final class ScopedTransformOwners {
             if (hasDotted && a == null || hasSlash && b == null || a != null && b != null && !a.equals(b)) return false;
             var result = a == null ? b : a;
             return result != null && result.loaded() && result.modified() && !result.stockNoop()
-                    && allowed.containsAll(result.applied());
+                    && allowed.containsAll(result.applied()) && result.applied().containsAll(required);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return false;
         }
