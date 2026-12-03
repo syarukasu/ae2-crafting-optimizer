@@ -89,11 +89,13 @@ public final class InfinityStorageReadSet {
             }
             MEStorage leaf = leaves.get(i);
             if (leaf.getClass() == appeng.me.storage.CompositeStorage.class && (Object) leaf instanceof CompositeStoragePublicationAccess a) {
-              // Assumption: a null source means unpinned.
-              var source = a.aco$subscribeToStoragePublication();
-              if (source == null || !OrderedStockOwners.nativeRead(leaf.getClass()) || !a.aco$orderedcompletelyEmpty()) return null;
-              if (!result.addNativeExact(source, key -> BigInteger.ZERO, a::aco$orderedcompletelyEmpty)) return null;
-              continue;
+                if (!OrderedStockOwners.nativeRead(leaf.getClass())) return null;
+                var source = a.aco$subscribeToStoragePublication();
+                if (a.aco$orderedcompletelyEmpty()) {
+                    if (source == null || !result.addNativeExact(source, key -> BigInteger.ZERO,
+                            a::aco$orderedcompletelyEmpty)) return null;
+                } else if (!a.aco$appendOrderedStock(result)) return null;
+                continue;
             }
             if (isSmall(leaf)) {
                 if (!appendSmall(result, leaf)) return null;
@@ -217,7 +219,9 @@ public final class InfinityStorageReadSet {
             return !filtered || (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage()
                     ? EMPTY_NATIVE_SINK.get(type) : FILTERED_READ_OWNERS.get(type));
         }
-        if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() && (isSmall(storage) || type == appeng.me.storage.CompositeStorage.class && storage instanceof CompositeStoragePublicationAccess access && access.aco$orderedcompletelyEmpty())) {
+        if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage()
+                && (isSmall(storage) || type == appeng.me.storage.CompositeStorage.class
+                        && storage instanceof CompositeStoragePublicationAccess)) {
             leaves.add(storage);
             return true;
         }

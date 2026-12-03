@@ -54,7 +54,7 @@ public final class CompositeStoragePublication<K> {
         pending.add(new Change<>(key, before, after));
     }
 
-    void recordLayoutChange() {
+    public void recordLayoutChange() {
         if (updating && !interrupted) pendingLayoutChange = true;
     }
 

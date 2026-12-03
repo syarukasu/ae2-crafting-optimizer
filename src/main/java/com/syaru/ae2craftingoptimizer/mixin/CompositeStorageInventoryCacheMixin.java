@@ -2,9 +2,15 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.MEStorage;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStockLayout;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublication;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublicationAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusRowTransfer;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import java.util.function.BooleanSupplier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -19,6 +25,9 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
 
     @Unique private CompositeStoragePublication<AEKey> aco$publication;
     @Unique private long aco$oldAmount;
+    @Unique private volatile boolean aco$unownedListing;
+    @Unique private CompositeStockLayout aco$publishedRows;
+    @Unique private Thread aco$publishingThread;
 
     @Override
     public boolean aco$orderedemptyTable() {
@@ -37,19 +46,51 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     }
 
     @Override
+    public boolean aco$appendOrderedStock(StorageBusReadSet<AEKey> target, BooleanSupplier stillMounted) {
+        var rows = aco$publishedRows;
+        return !aco$unownedListing && aco$publishingThread == Thread.currentThread() && rows != null
+                && aco$publication != null && target.addNativeExact(aco$publication, rows::amount,
+                () -> !aco$unownedListing && aco$publishedRows == rows && stillMounted.getAsBoolean());
+    }
+
+    @Override
     public boolean aco$updateStoragePublication() {
+        if (aco$publishingThread != null && aco$publishingThread != Thread.currentThread()) aco$unownedListing = true;
         var publication = aco$publication;
         if (publication == null || !publication.beginUpdate()) {
+            aco$publishedRows = null;
             return update();
         }
         boolean success = false;
+        var previousRows = aco$publishedRows;
+        aco$publishedRows = null;
         try {
             boolean changed = update();
+            if (!aco$unownedListing && OrderedExecutionFeatures.storage() && StorageBusRowTransfer.onServerThread()
+                    && CompositeStockLayout.ownsRead()) {
+                aco$publishedRows = CompositeStockLayout.capture(frontBuffer);
+                aco$publishingThread = Thread.currentThread();
+            }
+            if (aco$publishedRows == null ? previousRows != null : !aco$publishedRows.retains(previousRows)) {
+                publication.recordLayoutChange();
+            }
             success = true;
             return changed;
         } finally {
+            if (!success) aco$publishedRows = null;
             publication.finishUpdate(success);
         }
+    }
+
+    @Redirect(method = "update", at = @At(value = "INVOKE", target =
+            "Lappeng/api/storage/MEStorage;getAvailableStacks(Lappeng/api/stacks/KeyCounter;)V"), require = 1, allow = 1)
+    private void aco$observeChildListing(MEStorage storage, KeyCounter target) {
+        if (OrderedExecutionFeatures.storageRequested() && !aco$unownedListing
+                && !CompositeStockLayout.ownsChild(storage.getClass())) {
+            // Either buffer may still be retained by this child after a later mount change.
+            aco$unownedListing = true;
+        }
+        storage.getAvailableStacks(target);
     }
 
     @Redirect(method = "update", at = @At(value = "INVOKE",

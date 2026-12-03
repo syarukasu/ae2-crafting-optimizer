@@ -106,6 +106,14 @@ public final class StableVariantRanks {
     }
 
     private static final Field CAPACITY = resolve("n"), LOAD_FACTOR = resolve("f");
+    static int openCapacity(Object2LongOpenHashMap<?> records) {
+        try {
+            return CAPACITY == null ? -1 : CAPACITY.getInt(records);
+        } catch (IllegalAccessException | RuntimeException unavailable) {
+            return -1;
+        }
+    }
+
 
     private static Field field(String name) { return name.equals("n") ? CAPACITY : LOAD_FACTOR; }
 

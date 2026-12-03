@@ -4,6 +4,7 @@ import appeng.api.stacks.AEKey;
 import appeng.me.storage.CompositeStorage;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublication;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublicationAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -21,6 +22,16 @@ public abstract class CompositeStoragePublicationMixin implements CompositeStora
         if (((Object) this).getClass() != CompositeStorage.class || forceCacheRebuild) return false;
         Object current = aco$cache;
         return current instanceof CompositeStoragePublicationAccess.Cache listing && listing.aco$orderedemptyTable();
+    }
+
+    @Override
+    public boolean aco$appendOrderedStock(StorageBusReadSet<AEKey> target) {
+        var cache = aco$cache;
+        // Subscribe without triggering a rebuild. A required rebuild remains at the native read site.
+        if (cache == null || ((Object) this).getClass() != CompositeStorage.class) return false;
+        cache.aco$subscribeToStoragePublication();
+        return !forceCacheRebuild && cache.aco$appendOrderedStock(target,
+                () -> !forceCacheRebuild && aco$cache == cache);
     }
 
     @Override
