@@ -22,10 +22,12 @@ public abstract class FactorySingleMaterialMixin {
             at = @At(value = "INVOKE", target = "Lmekanism/common/recipe/lookup/cache/type/IInputCache;contains(Ljava/lang/Object;)Z"),
             require = 1, allow = 1)
     private boolean aco$registeredFactoryInput(IInputCache cache, Object value) {
-        if (((Object) this).getClass() == InputRecipeCache.SingleItem.class
-                && cache.getClass() == ItemInputCache.class && value instanceof ItemStack stack
-                && OrderedExecutionFeatures.crafting() && OrderedRecipeOwners.ready() && FactoryMaterialOwners.ready()
-                && cache instanceof FactoryMaterialProgram.Source source && source.aco$factoryProgram().available()) {
+        if (cache.getClass() == ItemInputCache.class && value instanceof ItemStack stack
+                && OrderedExecutionFeatures.crafting() && OrderedRecipeOwners.ready()
+                && (((Object) this).getClass() == InputRecipeCache.SingleItem.class && FactoryMaterialOwners.ready()
+                        || FactoryMaterialOwners.itemChemicalReady(this))
+                && cache instanceof FactoryMaterialProgram.Source source && source.aco$factoryProgram() != null
+                && source.aco$factoryProgram().available()) {
             return source.aco$containsFactoryStack(stack);
         }
         return cache.contains(value);

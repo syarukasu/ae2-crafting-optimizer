@@ -111,6 +111,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/InputRecipeCache$SingleItem.class",
                             "9da71d56d59cc412b810afe5f56f17631cbe0cf4596ce67d0fb74826a961d4cf");
         }
+        if (simpleName.equals("FactoryItemChemicalRecipeMixin")) {
+            return shouldApplyMixin(targetClassName, "FactorySingleRecipeMixin")
+                    && com.syaru.ae2craftingoptimizer.integration.FactoryMaterialOwners.hasItemChemicalOwners();
+        }
         if (simpleName.equals("OrderedMekTransmissionMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedForge() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()

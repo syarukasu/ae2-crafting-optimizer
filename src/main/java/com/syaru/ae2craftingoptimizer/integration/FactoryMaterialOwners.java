@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import mekanism.common.recipe.lookup.cache.InputRecipeCache;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
@@ -15,6 +16,7 @@ public final class FactoryMaterialOwners {
     private static final String CACHE = "mekanism/common/recipe/lookup/cache/";
     private static final String BASE = CACHE+"type/BaseInputCache", ABSTRACT = CACHE+"AbstractInputRecipeCache",
             SINGLE = CACHE+"SingleInputRecipeCache", LEAF = CACHE+"InputRecipeCache$SingleItem";
+    private static final String DOUBLE = CACHE+"DoubleInputRecipeCache", ITEM_CHEMICAL = CACHE+"InputRecipeCache$ItemChemical";
     private static final String MIXIN = "com/syaru/ae2craftingoptimizer/mixin/";
     private static final String RECIPE = "Lmekanism/api/recipes/MekanismRecipe;", O = "Ljava/lang/Object;",
             LEVEL = "Lnet/minecraft/world/level/Level;", PRED = "Ljava/util/function/Predicate;",
@@ -53,6 +55,23 @@ public final class FactoryMaterialOwners {
         if (nextRetry != 0 && now - nextRetry < 0) return false;
         return check(now);
     }
+
+    public static boolean hasItemChemicalOwners() {
+        return OptionalAddonMixinContracts.matchesClass("mekanism", DOUBLE + ".class",
+                    "a91e5d9cb734e70086ab496263cd0e559ab5d216f531a5d9fce03b7f4a8138cc")
+                && OptionalAddonMixinContracts.matchesClass("mekanism", ITEM_CHEMICAL + ".class",
+                    "cf241b7f7581e156815a98d4706f5b35033799360ba4a018079e5745b4546d62");
+    }
+
+    public static boolean itemChemicalReady(Object receiver) {
+        return receiver.getClass() == InputRecipeCache.ItemChemical.class && ready() && ItemChemical.VERIFIED;
+    }
+
+    private static final class ItemChemical {
+        private static final boolean VERIFIED = hasItemChemicalOwners() && only(DOUBLE, "FactoryItemChemicalRecipeMixin")
+                && ScopedTransformOwners.matchesPhysical(ITEM_CHEMICAL, Set.of(), Set.of());
+    }
+
     private static synchronized boolean check(long now) {
         if (observed != 7 || confirmed) return observed == 7 && confirmed;
         if (nextRetry != 0 && now - nextRetry < 0) return false;

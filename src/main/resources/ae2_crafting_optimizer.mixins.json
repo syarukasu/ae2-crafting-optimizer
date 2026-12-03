@@ -33,6 +33,7 @@
     "FactoryRegularMaterialWriteMixin",
     "FactorySingleMaterialMixin",
     "FactorySingleRecipeMixin",
+    "FactoryItemChemicalRecipeMixin",
     "MekanismRegisteredTileRouteMixin",
     "MekanismRecipeBucketSearchMixin",
     "MekanismFaceSlotsMixin",
