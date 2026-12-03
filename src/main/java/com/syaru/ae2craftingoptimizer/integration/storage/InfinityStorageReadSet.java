@@ -67,16 +67,27 @@ public final class InfinityStorageReadSet {
 
     static StorageBusReadSet<AEKey> observeMixed(MEStorage root) {
         if (!com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() || root == null) return null;
-        OrderedMounts leaves = new OrderedMounts();
         try {
-            if (!collect(root, leaves, new IdentityHashMap<>(), 0, true) || leaves.isEmpty()) return null;
-        } catch (java.util.ConcurrentModificationException changed) {
+            return observeMixed(root, new IdentityHashMap<>(), 0);
+        } catch (RuntimeException | LinkageError unavailable) {
             return null;
         }
+    }
+
+    private static StorageBusReadSet<AEKey> observeMixed(MEStorage root,
+            IdentityHashMap<NetworkStorage, Boolean> path, int depth) {
+        OrderedMounts leaves = new OrderedMounts();
+        if (!collect(root, leaves, path, depth, true) || leaves.isEmpty()) return null;
         StorageBusReadSet<AEKey> result = new StorageBusReadSet<>();
         result.requirePublishedTarget();
         result.guard(leaves::stillValid);
-        for (MEStorage leaf : leaves) {
+        for (int i = 0; i < leaves.size(); i++) {
+            var projected = leaves.projections == null ? null : leaves.projections.get(i);
+            if (projected != null) {
+                if (!projected.read().owner().observePrecise(projected.read(), projected.child(), result)) return null;
+                continue;
+            }
+            MEStorage leaf = leaves.get(i);
             if (leaf.getClass() == appeng.me.storage.CompositeStorage.class && (Object) leaf instanceof CompositeStoragePublicationAccess a) {
               // Assumption: a null source means unpinned.
               var source = a.aco$subscribeToStoragePublication();
@@ -99,6 +110,23 @@ public final class InfinityStorageReadSet {
 
     private static final class OrderedMounts extends ArrayList<MEStorage> {
         private final List<BooleanSupplier> guards = new ArrayList<>();
+        private HashMap<Integer, ProjectedMount> projections;
+
+        boolean includeFilteredBus(MEStorage bus, IdentityHashMap<NetworkStorage, Boolean> path, int depth) {
+            if (!StorageBusRowTransfer.ownsFilter(bus.getClass())
+                    || !(bus instanceof StorageBusListing.PreciseProjection filter)) return false;
+            if (filter.aco$hasEmptyFilteredPublication()) {
+                guards.add(filter::aco$hasEmptyFilteredPublication);
+                return true;
+            }
+            var read = filter.aco$openPrecisePublication();
+            if (read == null || !read.owner().canObserve(read.delegate())) return false;
+            var child = observeMixed(read.delegate(), path, depth + 1);
+            if (child == null) return false;
+            if (projections == null) projections = new HashMap<>();
+            projections.put(size(), new ProjectedMount(read, child));
+            return add(bus);
+        }
 
         boolean observeLayout(NetworkStorageMountsAccess owner, NavigableMap<Integer, List<MEStorage>> priorities) {
             var layout = OrderedMountLayout.capture(priorities);
@@ -131,6 +159,8 @@ public final class InfinityStorageReadSet {
                     && bus.aco$stillReadsOwnGrid(parent);
         }
     }
+
+    private record ProjectedMount(StorageBusListing.PreciseRead read, StorageBusReadSet<AEKey> child) {}
 
     private static CompositeStoragePublication<AEKey> emptyPublication() {
         var empty = new CompositeStoragePublication<AEKey>();
@@ -228,6 +258,9 @@ public final class InfinityStorageReadSet {
             if (filtered && (!FILTERED_READ_OWNERS.get(type) || !WrapperReads.PINNED)) return false;
             var delegate = wrapper.aco$unfilteredPublicationDelegate();
             if (leaves instanceof OrderedMounts ordered) {
+                if (delegate == null && type.getName().equals(STORAGE_BUS)) {
+                    return ordered.includeFilteredBus(storage, path, depth);
+                }
                 ordered.guards.add(() -> wrapper.aco$unfilteredPublicationDelegate() == delegate);
             }
             return collect(delegate, leaves, path, depth + 1, filtered);

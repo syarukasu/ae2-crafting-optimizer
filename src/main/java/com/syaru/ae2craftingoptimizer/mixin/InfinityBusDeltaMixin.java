@@ -31,6 +31,26 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
     @Unique private NetworkStorage aco$lastEmptyRoot;
     @Unique private StorageBusListing aco$orderedFilteredListing;
 
+    @Override public boolean aco$hasEmptyFilteredPublication() {
+        return filterAvailableContents && !allowExtraction && !gettingAvailableContent
+                && !InfinityFilteredStock.enabled() && StorageBusRowTransfer.onServerThread();
+    }
+
+    @Override public StorageBusListing.PreciseRead aco$openPrecisePublication() {
+        if (InfinityFilteredStock.enabled() || !StorageBusRowTransfer.onServerThread()
+                || aco$orderedFilteredListing == null || !filterAvailableContents || !allowExtraction
+                || gettingAvailableContent || partitionListMode != IncludeExclude.WHITELIST
+                || partitionList == null || partitionList.getClass() != PrecisePriorityList.class
+                || !(this instanceof DelegatingMEInventoryAccess wrapper)) return null;
+        var delegate = wrapper.aco$getDelegateStorage();
+        if (delegate == null) return null;
+        var filter = (PrecisePriorityList) partitionList;
+        return new StorageBusListing.PreciseRead(aco$orderedFilteredListing, delegate, filter,
+                () -> filterAvailableContents && allowExtraction && !gettingAvailableContent
+                        && partitionListMode == IncludeExclude.WHITELIST && partitionList == filter
+                        && wrapper.aco$getDelegateStorage() == delegate);
+    }
+
     @Override public boolean aco$stillReadsOwnGrid(NetworkStorage root) {
         if (!OrderedExecutionFeatures.storage() || InfinityFilteredStock.enabled() || !StorageBusRowTransfer.onServerThread()
                 || !filterAvailableContents || !allowExtraction || gettingAvailableContent

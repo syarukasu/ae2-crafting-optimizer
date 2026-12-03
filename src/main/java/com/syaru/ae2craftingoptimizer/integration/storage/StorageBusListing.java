@@ -6,12 +6,16 @@ import appeng.api.storage.MEStorage;
 import appeng.util.prioritylist.PrecisePriorityList;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * Keeps an owned subtree's private listing at the filtered bus. An unknown
@@ -20,7 +24,13 @@ import java.util.Set;
 public final class StorageBusListing {
     public interface PreciseProjection {
         boolean aco$tryPreciseBusListing(KeyCounter source, KeyCounter destination);
+
+        default PreciseRead aco$openPrecisePublication() { return null; }
+        default boolean aco$hasEmptyFilteredPublication() { return false; }
     }
+
+    public record PreciseRead(StorageBusListing owner, MEStorage delegate, PrecisePriorityList filter,
+            BooleanSupplier isStillConfigured) {}
 
     private static final class NativeFilter {
         private static final Field STOCK = stockField();
@@ -41,7 +51,83 @@ public final class StorageBusListing {
     private MEStorage delegate;
     private KeyCounter listing;
     private StorageBusNetworkTotals totals;
+    private ProjectedStock projectedStock;
     private int retry;
+
+    private static final class ProjectedStock {
+        private List<SmallStock.Row> rows = List.of();
+        private final SmallStock source = new SmallStock(this, () -> rows);
+    }
+
+    boolean observePrecise(PreciseRead read, StorageBusReadSet<AEKey> child, StorageBusReadSet<AEKey> destination) {
+        if (read.owner() != this || !read.isStillConfigured().getAsBoolean()
+                || !canObserve(read.delegate()) || !child.stayedPublished()) return false;
+        var filter = projectedKeys(read.filter());
+        if (filter == null || !totals.advanceBusListing(child, listing)) return false;
+
+        var projected = new ArrayList<StorageBusNetworkTotals.Amount>(filter.size());
+        for (var key : filter) {
+            if (!totals.canProjectBusFilter(key)) return false;
+            var row = totals.preciseRow(listing, key);
+            if (row != null) projected.add(row);
+        }
+        projected.sort(Comparator.comparingInt(StorageBusNetworkTotals.Amount::index));
+        var rows = new ArrayList<SmallStock.Row>(projected.size());
+        for (var entry : projected) {
+            var row = SmallStock.row(entry.key(), entry.amount());
+            if (row == null) return false;
+            rows.add(row);
+        }
+        if (!child.stayedPublished() || !read.isStillConfigured().getAsBoolean()
+                || !sameProjectedKeys(read.filter(), filter)) return false;
+
+        if (projectedStock == null) projectedStock = new ProjectedStock();
+        var stock = projectedStock;
+        stock.rows = List.copyOf(rows);
+        var captured = stock.source.capture(owner -> owner == stock);
+        return captured != null && destination.addNativeExact(stock.source.journal(), captured::amount,
+                () -> projectedStock == stock && read.isStillConfigured().getAsBoolean()
+                        && sameProjectedKeys(read.filter(), filter) && child.stayedPublished() && captured.validate());
+    }
+
+    boolean canObserve(MEStorage current) {
+        return current == delegate && listing != null && totals != null;
+    }
+
+    private static List<AEKey> projectedKeys(PrecisePriorityList partition) {
+        var groups = filterGroups(partition);
+        if (groups == null || groups.isEmpty() || groups.size() > 32) return null;
+        var keys = new ArrayList<AEKey>(groups.size());
+        for (var group : groups.values()) {
+            var key = singlePositiveFilterKey(group, true);
+            if (key == null || groups.get(key.getPrimaryKey()) != group) return null;
+            keys.add(key);
+        }
+        return keys;
+    }
+
+    private static boolean sameProjectedKeys(PrecisePriorityList partition, List<AEKey> keys) {
+        var groups = filterGroups(partition);
+        if (groups == null || groups.size() != keys.size()) return false;
+        for (var key : keys) {
+            if (singlePositiveFilterKey(groups.get(key.getPrimaryKey()), true) != key) return false;
+        }
+        return true;
+    }
+
+    private static Map<Object, ?> filterGroups(PrecisePriorityList partition) {
+        var field = NativeFilter.STOCK;
+        if (field == null || partition == null || partition.getClass() != PrecisePriorityList.class) return null;
+        try {
+            var counter = (KeyCounter) field.get(partition);
+            if (counter == null || counter.getClass() != KeyCounter.class
+                    || !((Object) counter instanceof FilteredStockMerge.Counter access)) return null;
+            var groups = access.aco$storageGroups();
+            return groups != null && groups.getClass() == Reference2ObjectOpenHashMap.class ? groups : null;
+        } catch (IllegalAccessException | RuntimeException unavailable) {
+            return null;
+        }
+    }
 
     public boolean tryPrecise(KeyCounter source, KeyCounter destination, PrecisePriorityList partition) {
         if (source == destination || source != listing || totals == null || !totals.hasPreciseOrder(source)) {
@@ -84,6 +170,10 @@ public final class StorageBusListing {
     }
 
     private static AEKey singlePositiveFilterKey(Object candidate) {
+        return singlePositiveFilterKey(candidate, false);
+    }
+
+    private static AEKey singlePositiveFilterKey(Object candidate, boolean allowChemical) {
         if (!(candidate instanceof FilteredStockMerge.Group group)
                 || !(group.aco$plainListingRecords() instanceof Object2LongOpenHashMap<?> records)
                 || !records.getClass().getName().equals("appeng.api.stacks.AEKey2LongMap$OpenHashMap")
@@ -91,7 +181,8 @@ public final class StorageBusListing {
                 || records.defaultReturnValue() != 0 || records.size() != 1) return null;
         var entry = records.object2LongEntrySet().iterator().next();
         return entry.getLongValue() > 0 && entry.getKey() instanceof AEKey key
-                && StorageBusNetworkTotals.plainPreciseKey(key) ? key : null;
+                && (StorageBusNetworkTotals.plainPreciseKey(key) || allowChemical && VerifiedChemicalKey.matches(key))
+                ? key : null;
     }
 
     public KeyCounter read(MEStorage current) {
@@ -103,6 +194,7 @@ public final class StorageBusListing {
             delegate = current;
             listing = null;
             totals = null;
+            projectedStock = null;
             retry = 0;
         }
         if (retry > 0) {
@@ -116,6 +208,7 @@ public final class StorageBusListing {
         }
         listing = null;
         totals = null;
+        projectedStock = null;
         var nativeListing = current.getAvailableStacks();
         if (observed != null && observed.stayedPublished() && nativeListing.getClass() == KeyCounter.class) {
             var ranks = StableVariantRanks.capture(nativeListing);

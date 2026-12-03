@@ -142,6 +142,11 @@ public final class StorageBusNetworkTotals {
                 && (frozenSorted == null || !frozenSorted.contains(wanted.getPrimaryKey()));
     }
 
+    boolean canProjectBusFilter(AEKey wanted) {
+        return canProjectPrecise(wanted) || VerifiedChemicalKey.matches(wanted)
+                && (frozenSorted == null || !frozenSorted.contains(wanted.getPrimaryKey()));
+    }
+
     /** Resolves a whitelist key to the representative AE2 would deliver in the native loop. */
     AEKey preciseRepresentative(AEKey wanted) {
         var slot = publishedOrder.get(wanted);
