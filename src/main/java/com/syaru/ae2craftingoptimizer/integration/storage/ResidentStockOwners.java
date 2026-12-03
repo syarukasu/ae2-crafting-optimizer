@@ -21,7 +21,8 @@ final class ResidentStockOwners {
             "appeng.api.stacks.VariantCounter", "b4284a2f46dd3f88ca2ed97ef6da1ccd14562c014aea3188733ddfa80ad99dbe",
             "appeng.api.stacks.VariantCounter$UnorderedVariantMap", "ba9f9da3e2a8f66295f67cc525544a98145526d2937a97d7aaeadbb712d3866e",
             "appeng.api.stacks.AEKey2LongMap$OpenHashMap", "84f4990858340b8bb4e93ad656e075cbf09e23b7a853c7effd07187078c0644a",
-            CELL, "95f71c0423eeb2d721a1560fb0276068f74114c765e3e69bd4469b2a505d10d4"));
+            CELL, "95f71c0423eeb2d721a1560fb0276068f74114c765e3e69bd4469b2a505d10d4",
+            "it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap", "7c27b2384364ef62063bdedf3f3848def52f871e8001485c719a87898af0ed12"));
     private static final ClassValue<Boolean> KEY = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> key) {
             if (key == AEItemKey.class) {
@@ -45,6 +46,7 @@ final class ResidentStockOwners {
                 && physical("appeng.api.stacks.AEKey2LongMap$OpenHashMap", Set.of(ACO + "UnorderedCraftingCandidatesMixin"), Set.of(ACO + "UnorderedCraftingCandidatesMixin"))
                 && physical("it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap", Set.of(), Set.of())
                 && physical("it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap", Set.of(), Set.of())
+                && physical("it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap", Set.of(), Set.of())
                 && physical(CELL, Set.of(ACO + "ExtendedAePlusBigIntegerCellListingMixin"), CELL_OWNERS)
                 && OrderedStockOwners.nativeRead(cell);
         // A first listing may predate the first unordered target record class load. Only cache success.

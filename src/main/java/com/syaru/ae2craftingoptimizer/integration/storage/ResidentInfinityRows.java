@@ -139,12 +139,12 @@ public final class ResidentInfinityRows {
             if (keys[slot] == null) continue;
             if (!(keys[slot] instanceof AEKey key) || values[slot] == null || values[slot].getClass() != BigInteger.class
                     || index == count) return null;
-            PublishedAmounts.Amount amount = amounts.add(key, (BigInteger) values[slot]);
-            if (amount == null) return null;
             // AppMek's wrapped chemical stack may change its primary outside the owner map. Let its
             // original row run at its exact position. Known neighbours can resume after the callback.
             boolean plain = (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class)
                     && ResidentStockOwners.plainKey(key.getClass());
+            PublishedAmounts.Amount amount = plain ? amounts.add(key, (BigInteger) values[slot]) : null;
+            if (plain && amount == null) return null;
             rows[index++] = new CellRow(key, plain ? key.getPrimaryKey() : null,
                     plain ? HashCommon.mix(key.hashCode()) : 0, slot, amount);
         }
@@ -160,9 +160,16 @@ public final class ResidentInfinityRows {
         List<PublishedAmounts.Change<AEKey>> journal = List.of();
         if (!changes.isEmpty()) {
             journal = new ArrayList<>(changes.size());
-            for (var change : changes) journal.add(new PublishedAmounts.Change<>(change.key(), change.before(), change.after()));
+            for (var change : changes) {
+                // Only the ordinary rows consume the mirrored quantity. Chemical rows
+                // continue to read the native value at their original iterator position.
+                if (!ResidentStockOwners.plainKey(change.key().getClass())) continue;
+                var key = source.residentRepresentative(change.key(), change.after());
+                if (key == null) return false;
+                journal.add(new PublishedAmounts.Change<>(key, change.before(), change.after()));
+            }
         }
-        if (!amounts.update(version, current, journal)) return false;
+        if (!source.residentStillPublished(current) || !amounts.update(version, current, journal)) return false;
         version = current;
         return true;
     }

@@ -6,6 +6,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
+import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.objects.AbstractObject2ObjectMap;
 import it.unimi.dsi.fastutil.objects.AbstractObjectSet;
 import it.unimi.dsi.fastutil.objects.Object2ObjectFunction;
@@ -15,6 +16,7 @@ import it.unimi.dsi.fastutil.objects.ObjectCollection;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import it.unimi.dsi.fastutil.objects.ObjectSet;
 import java.math.BigInteger;
+import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -30,6 +32,7 @@ import java.util.function.Function;
 public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<K, V> {
     private static final long serialVersionUID = 1L;
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
+    private static final int MAX_RETAINED_EXACT_CHANGES = 256;
     private final transient Thread owner = Thread.currentThread();
     private transient volatile boolean unavailable;
     private transient volatile State state;
@@ -159,14 +162,21 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
 
     private void finishWrite(State current, AEKey key, BigInteger before, BigInteger after) {
         if (unavailable || before == after) return;
-        if ((before == null || after == null) && key.getClass() != AEItemKey.class
-                && key.getClass() != AEFluidKey.class) {
+        if (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class) {
             var primary = key.getPrimaryKey();
-            if (after != null) {
+            if (before == null && after != null) {
                 if (chemicalRows == null) chemicalRows = new IdentityHashMap<>();
                 if (chemicalRows.put(primary, key) != null) revokePublication();
-            } else if (chemicalRows == null || chemicalRows.remove(primary) == null) {
-                revokePublication();
+            } else if (before != null) {
+                var resident = chemicalRows == null ? null : chemicalRows.get(primary);
+                if (resident == null || resident.getPrimaryKey() != primary || !key.equals(resident)) {
+                    revokePublication();
+                    return;
+                }
+                if (after == null) chemicalRows.remove(primary);
+                // Retained journals must reference the key tracked by observe(), rather than
+                // an independent caller's mutable chemical stack that the map never stored.
+                key = resident;
             }
         }
         if (current == null || unavailable) return;
@@ -375,6 +385,24 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
 
     Object residentValueAt(int slot) { return value[slot]; }
 
+    AEKey residentRepresentative(AEKey supplied, BigInteger expected) {
+        // The caller has pinned this native map layout and the supplied key's equality.
+        // Fastutil updates the value on an equal put and keeps the map's existing key.
+        if (owner != Thread.currentThread() || writing || unavailable) return null;
+        Object[] residents = key;
+        Object[] quantities = value;
+        int currentMask = mask;
+        if (residents.length != quantities.length || residents.length != currentMask + 2) return null;
+        int slot = HashCommon.mix(supplied.hashCode()) & currentMask;
+        for (Object stored; (stored = residents[slot]) != null; slot = (slot + 1) & currentMask) {
+            if (supplied.equals(stored)) {
+                return stored.getClass() == supplied.getClass() && expected.equals(quantities[slot])
+                        ? (AEKey) stored : null;
+            }
+        }
+        return null;
+    }
+
     boolean residentRevoked() {
         // A foreign writer or escaped mutable view sets this before it touches the native map.
         return unavailable;
@@ -400,25 +428,45 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
 
     public record ExactChange(AEKey key, BigInteger before, BigInteger after) {}
 
-    public record Observation(CompositeStoragePublication.Delta<AEKey> longDelta, List<ExactChange> exactChanges) {
+    public static final class Observation {
+        private final State state;
+        private final CompositeStoragePublication.Delta<AEKey> longDelta;
+        private final List<ExactChange> exactChanges;
+
+        private Observation(State state, CompositeStoragePublication.Delta<AEKey> longDelta, List<ExactChange> exactChanges) {
+            this.state = state;
+            this.longDelta = longDelta;
+            this.exactChanges = exactChanges;
+        }
+
+        public CompositeStoragePublication.Delta<AEKey> longDelta() { return longDelta; }
+        public List<ExactChange> exactChanges() { return exactChanges; }
+
         public boolean retainsLayout(Observation previous) {
             return previous != null && longDelta.retainsLayout(previous.longDelta);
         }
 
         /** Null means a new authoritative seed is needed. */
         public List<ExactChange> exactChangesSince(Observation previous) {
-            if (previous == null || longDelta.source() != previous.longDelta.source()
+            if (previous == null || state.owner != Thread.currentThread() || longDelta.source() != previous.longDelta.source()
                     || longDelta.source().latest() != longDelta) return null;
             if (previous == this) return List.of();
-            return longDelta.previousGeneration() == previous.longDelta.generation() ? exactChanges : null;
+            if (longDelta.previousGeneration() == previous.longDelta.generation()) return exactChanges;
+            return retainsLayout(previous) ? state.exactChangesAfter(previous.longDelta.generation()) : null;
         }
     }
 
+    private record ExactBatch(long generation, List<ExactChange> changes) {}
+
     private static final class State {
+        private final Thread owner = Thread.currentThread();
         private final CompositeStoragePublication<AEKey> longSource = new CompositeStoragePublication<>();
         private final Map<AEKey, ExactChange> dirty = new LinkedHashMap<>();
         private Observation latest;
         private boolean pending;
+        private ArrayDeque<ExactBatch> history;
+        private long retainedFrom;
+        private int retained;
 
         private void beginWrite() {
             if (!pending) {
@@ -450,11 +498,49 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
                 longSource.finishUpdate(true);
                 var token = longSource.latest();
                 if (token == null) return null;
-                latest = new Observation(token, List.copyOf(dirty.values()));
+                var previous = latest;
+                latest = new Observation(this, token, List.copyOf(dirty.values()));
+                retainExactChanges(previous);
                 dirty.clear();
                 pending = false;
             }
             return longSource.latest() == latest.longDelta() ? latest : null;
+        }
+
+        private void retainExactChanges(Observation previous) {
+            int count = latest.exactChanges.size();
+            if (!latest.retainsLayout(previous) || count > MAX_RETAINED_EXACT_CHANGES) {
+                if (history != null) history.clear();
+                retained = 0;
+                retainedFrom = latest.longDelta.generation();
+                return;
+            }
+            if (count == 0) return;
+            if (history == null) history = new ArrayDeque<>();
+            while (retained + count > MAX_RETAINED_EXACT_CHANGES) {
+                var expired = history.removeFirst();
+                retainedFrom = expired.generation();
+                retained -= expired.changes().size();
+            }
+            history.addLast(new ExactBatch(latest.longDelta.generation(), latest.exactChanges));
+            retained += count;
+        }
+
+        private List<ExactChange> exactChangesAfter(long generation) {
+            if (generation < retainedFrom) return null;
+            if (history == null || history.isEmpty()) return List.of();
+            var combined = new LinkedHashMap<AEKey, ExactChange>();
+            for (var batch : history) {
+                if (batch.generation() <= generation) continue;
+                for (var change : batch.changes()) {
+                    var preceding = combined.get(change.key());
+                    if (preceding == null) combined.put(change.key(), change);
+                    else if (!preceding.after().equals(change.before())) return null;
+                    else combined.put(change.key(), new ExactChange(preceding.key(), preceding.before(), change.after()));
+                }
+            }
+            combined.values().removeIf(change -> change.before().equals(change.after()));
+            return List.copyOf(combined.values());
         }
 
         private static long clamp(BigInteger amount) {
