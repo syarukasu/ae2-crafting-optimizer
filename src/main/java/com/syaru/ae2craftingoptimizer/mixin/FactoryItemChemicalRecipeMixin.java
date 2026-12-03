@@ -22,8 +22,9 @@ public abstract class FactoryItemChemicalRecipeMixin {
     @Redirect(method = {
             "findTypeBasedRecipe(Lnet/minecraft/world/level/Level;Ljava/lang/Object;Ljava/lang/Object;Ljava/util/function/Predicate;)Lmekanism/api/recipes/MekanismRecipe;",
             "findFirstRecipe(Lnet/minecraft/world/level/Level;Ljava/lang/Object;Ljava/lang/Object;Z)Lmekanism/api/recipes/MekanismRecipe;"},
-            at = @At(value = "INVOKE", target = "Lmekanism/common/recipe/lookup/cache/type/IInputCache;findFirstRecipe(Ljava/lang/Object;Ljava/util/function/Predicate;)Lmekanism/api/recipes/MekanismRecipe;"),
-            require = 3, allow = 3)
+            at = @At(value = "INVOKE", ordinal = 0, target =
+                    "Lmekanism/common/recipe/lookup/cache/type/IInputCache;findFirstRecipe(Ljava/lang/Object;Ljava/util/function/Predicate;)Lmekanism/api/recipes/MekanismRecipe;"),
+            require = 2, allow = 2)
     private MekanismRecipe aco$findRegisteredItemRecipe(IInputCache cache, Object value, Predicate<MekanismRecipe> accept) {
         // The native caller already combined this attempt's chemical input with its output check.
         if (cache.getClass() == ItemInputCache.class && value instanceof ItemStack stack
