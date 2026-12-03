@@ -38,6 +38,11 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
             && pattern != null
             && pattern.getClass() == AEProcessingPattern.class
             && OrderedExecutionFeatures.crafting();
+        return aco$findWithBalmScope(side, authorized);
+    }
+
+    @Unique
+    private PatternProviderTarget aco$findWithBalmScope(Direction side, boolean authorized) {
         var scope = OrderedBalmDispatch.currentScope();
         boolean prev = scope.enter(authorized);
         if (!authorized && !prev) {
@@ -90,6 +95,18 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
             try (var scope = GTCountedInputPush.openTargetQuery(provider, pattern, inputs, patternInputs)) {
                 return aco$orderedFind(provider, pattern, side);
             }
+        }
+    }
+
+    @Redirect(method = "sendStacksOut", at = @At(value = "INVOKE", target =
+            "Lappeng/helpers/patternprovider/PatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"), require = 0, allow = 1)
+    private PatternProviderTarget aco$resolveResidualTarget(PatternProviderLogic provider, Direction side) {
+        if (!OrderedExecutionFeatures.craftingRequested()) return findAdapter(side);
+        boolean authorized = provider.getClass() == PatternProviderLogic.class && OrderedExecutionFeatures.crafting();
+        // Start after the real insert and its callbacks. Never carry a receiver or capability into this lookup.
+        try (var observation = authorized && ProviderBlockObservation.hasConnectedLookup()
+                ? ProviderBlockObservation.open() : null) {
+            return aco$findWithBalmScope(side, authorized);
         }
     }
 }

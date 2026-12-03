@@ -9,6 +9,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.InputTemplate;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedItemExtraction;
@@ -50,6 +51,21 @@ public abstract class KeyCounterEntryIterationMixin
         if (lists.isEmpty()) return Collections.emptyIterator();
         if (lists.size() == 1) return lists.values().iterator().next().iterator();
         return KeyCounterEntryIterator.trySmallGroups(lists);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Iterator<Object2LongMap.Entry<AEKey>> aco$iterateProviderAdmission() {
+        if (!OrderedExecutionFeatures.crafting() || ((Object) this).getClass() != KeyCounter.class
+                || lists.getClass() != Reference2ObjectOpenHashMap.class || lists.size() != 1
+                || !NativeStockCounterAccess.hasPinnedOpenHashTable()
+                || !CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()) return null;
+        Object records = UnorderedCraftingCandidates.unorderedRecords(lists.values().iterator().next());
+        if (!OrderedItemExtraction.stockClass(records)
+                || records.getClass().getClassLoader() != KeyCounter.class.getClassLoader()) return null;
+        // Both fastutil iterators advance the same live cursor. The SIMULATE call receives only key and count.
+        var table = (Object2LongOpenHashMap<AEKey>) records;
+        return table.object2LongEntrySet().fastIterator();
     }
 
     @Override

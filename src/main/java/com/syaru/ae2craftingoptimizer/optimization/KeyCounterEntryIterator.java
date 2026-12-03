@@ -12,11 +12,26 @@ import java.util.NoSuchElementException;
 public final class KeyCounterEntryIterator implements Iterator<Object2LongMap.Entry<AEKey>> {
     public interface SmallCounterAccess {
         Iterator<Object2LongMap.Entry<AEKey>> aco$iterateSmallEntryGroups();
+
+        default Iterator<Object2LongMap.Entry<AEKey>> aco$iterateProviderAdmission() {
+            return null;
+        }
     }
 
     public static Iterator<Object2LongMap.Entry<AEKey>> forCrafting(KeyCounter counter) {
         if (ACOConfig.enableKeyCounterEntryIteration() && (Object) counter instanceof SmallCounterAccess access) {
             var entries = access.aco$iterateSmallEntryGroups();
+            if (entries != null) return entries;
+        }
+        return counter.iterator();
+    }
+
+    /** Only for a consumer that reads the key and amount immediately and never retains the entry. */
+    public static Iterator<Object2LongMap.Entry<AEKey>> forProviderAdmission(KeyCounter counter) {
+        if (ACOConfig.enableKeyCounterEntryIteration() && (Object) counter instanceof SmallCounterAccess access) {
+            var entries = access.aco$iterateProviderAdmission();
+            if (entries != null) return entries;
+            entries = access.aco$iterateSmallEntryGroups();
             if (entries != null) return entries;
         }
         return counter.iterator();
