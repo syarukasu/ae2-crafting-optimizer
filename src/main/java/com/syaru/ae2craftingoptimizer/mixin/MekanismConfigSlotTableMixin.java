@@ -31,10 +31,12 @@ public abstract class MekanismConfigSlotTableMixin {
 
     @Unique
     private ISlotInfo[] aco$providerSlotRoutes(RelativeSide side) {
-        if (side == null || !OrderedExecutionFeatures.crafting()
-                || ((Object) this).getClass() != ConfigInfo.class) return null;
+        if (side == null || !OrderedExecutionFeatures.crafting()) return null;
         var slots = aco$faceSlots;
-        if (slots == null && aco$verifiedConfigOwner()) slots = aco$publishFaceSlots();
+        // Only an unpublished table needs the exact-class check; publication already proved it for this instance.
+        if (slots == null && ((Object) this).getClass() == ConfigInfo.class && aco$verifiedConfigOwner()) {
+            slots = aco$publishFaceSlots();
+        }
         return slots;
     }
 
