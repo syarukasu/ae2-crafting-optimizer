@@ -12,6 +12,7 @@ import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
 import com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedPatternBatchTarget;
 import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
+import com.syaru.ae2craftingoptimizer.optimization.GtReceiverProgram;
 import java.math.BigInteger;
 import java.util.Map;
 import net.minecraft.server.level.ServerLevel;
@@ -28,6 +29,12 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
     @Shadow @Final private BiMap<IPatternDetails, ?> detailsSlotMap;
     @Shadow private boolean checkInput(KeyCounter[] inputs) { throw new AssertionError(); }
     @Unique private Object aco$batchView;
+    @Unique private GtReceiverProgram aco$receiverProgram;
+    @Unique private static final boolean aco$oldSingleBatch = Boolean.getBoolean("aco.measure.thunderboltGtBufferBatch");
+
+    @Unique private GtReceiverProgram aco$compileReceiver(IPatternDetails pattern) {
+        return aco$receiverProgram = GtReceiverProgram.compile(pattern, aco$receiverProgram);
+    }
 
     @Unique
     private static AEItemKey aco$batchMaterial(IPatternDetails pattern) {
@@ -56,7 +63,13 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
     }
 
     @Override public long aco$batchCapacity(IPatternDetails pattern) {
-        var key = aco$batchMaterial(pattern);
+        var key = aco$oldSingleBatch ? aco$batchMaterial(pattern) : null;
+        var program = key == null ? aco$compileReceiver(pattern) : null;
+        if (program != null) {
+            var slot = aco$liveBatchSlot(pattern);
+            if (slot == null || !slot.aco$canUseReceiverProgram()) return 0;
+            return slot.aco$receiverProgramCapacity(program);
+        }
         if (key == null) return 0;
         var material = key.toStack();
         var slot = aco$liveBatchSlot(pattern);
@@ -67,7 +80,16 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
 
     /** Thunderbolt supplies exactly one extracted copy and expects unaccepted copies back. */
     @Override public long aco$pushBatch(IPatternDetails pattern, KeyCounter[] single, long offered) {
-        var key = aco$batchMaterial(pattern);
+        var key = aco$oldSingleBatch ? aco$batchMaterial(pattern) : null;
+        var program = key == null ? aco$compileReceiver(pattern) : null;
+        if (program != null) {
+            if (offered <= 0 || !program.matchesExtracted(single) || !checkInput(single)) return offered;
+            var slot = aco$liveBatchSlot(pattern);
+            if (slot == null || !slot.aco$canUseReceiverProgram()) return offered;
+            var prepared = program.prepare();
+            if (!program.matches(pattern) || !program.matchesExtracted(single) || aco$liveBatchSlot(pattern) != slot) return offered;
+            return offered - slot.aco$acceptReceiverProgram(prepared, offered);
+        }
         if (offered <= 0 || key == null || single == null || single.length != 1 || single[0] == null
                 || single[0].getClass() != KeyCounter.class) return offered;
         long units = pattern.getInputs()[0].getMultiplier();

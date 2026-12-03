@@ -59,7 +59,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
         if (simpleName.equals("ThunderboltGtReceiverMixin")) {
-            return Boolean.getBoolean("aco.measure.thunderboltGtBufferBatch")
+            return (Boolean.getBoolean("aco.measure.thunderboltGtBufferBatch")
+                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
                     && isPinnedForge() && isPinnedAe2() && hasAdvancedCpuContract()
                     && !isUelmLoadedDuringBootstrap()
                     && matchesClass("thunderbolt", "com/moakiee/thunderbolt/api/crafting/batch/IBatchCraftingProvider.class",
