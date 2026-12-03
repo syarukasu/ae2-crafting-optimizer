@@ -70,7 +70,7 @@ public abstract class MekanismNativeSlotProxyMixin
     @Redirect(method = "insertItem", at = @At(value = "INVOKE", target =
             "Lmekanism/api/inventory/ISidedItemHandler;insertItem("
                     + "ILnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Direction;"
-                    + "Lmekanism/api/Action;)Lnet/minecraft/world/item/ItemStack;"), require = 1, allow = 1)
+                    + "Lmekanism/api/Action;)Lnet/minecraft/world/item/ItemStack;"), require = 0, allow = 1)
     private ItemStack aco$insertAfterNativePermission(ISidedItemHandler inventory, int slot, ItemStack stack,
             Direction side, Action action) {
         // The original supplier has already allowed this slot operation. Resolve its live
