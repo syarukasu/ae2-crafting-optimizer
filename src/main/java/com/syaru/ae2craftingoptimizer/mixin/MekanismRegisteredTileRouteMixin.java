@@ -40,6 +40,12 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
                 && MekanismChemicalCapabilityProof.isAbsent(this, index, cap);
     }
 
+    @Override
+    public boolean aco$hasNoProviderCapability(Capability<?> cap) {
+        return capabilityCache instanceof MekanismRegistrationRoutes.Access index
+                && MekanismChemicalCapabilityProof.isProviderCapabilityAbsent(this, index, cap);
+    }
+
     @Inject(method = "getCapability", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)
     private <T> void aco$resolveRegisteredCapability(Capability<T> cap, Direction face,
             CallbackInfoReturnable<LazyOptional<T>> cir) {

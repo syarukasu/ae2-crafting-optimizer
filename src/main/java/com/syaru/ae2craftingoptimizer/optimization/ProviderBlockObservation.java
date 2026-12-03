@@ -30,6 +30,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
     public interface ChemicalReceiver {
         boolean aco$hasNoChemicalCapability(Capability<?> capability);
+        default boolean aco$hasNoProviderCapability(Capability<?> capability) { return false; }
     }
     public interface EnergyStrategy {}
 
@@ -316,6 +317,13 @@ public final class ProviderBlockObservation implements AutoCloseable {
         return attempt != null && attempt.liveWrapperRead && attempt.chemicalStrategy instanceof ChemicalStrategy
                 && attempt.external && attempt.expected == cache && attempt.expectedRead && !attempt.readInterrupted
                 && cache.getClass() == BlockApiCache.class && AbsentWrapper.Chemical.VERIFIED;
+    }
+
+    public static boolean isProviderStorageProbe(BlockApiCache<?> cache) {
+        var attempt = ProviderLookupFrames.current().block;
+        return attempt != null && attempt.expected == cache && !attempt.external && !attempt.readInterrupted
+                && OrderedExecutionFeatures.crafting()
+                && cache.getClass() == BlockApiCache.class && AbsentWrapper.NATIVE_CACHE;
     }
 
     public static BlockEntity locate(BlockApiCache<?> cache, ServerLevel level, BlockPos pos, Direction side,

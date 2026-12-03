@@ -55,6 +55,19 @@ public final class MekanismChemicalCapabilityProof {
                 && ForgeProvider.excludes(receiver, capability);
     }
 
+    public static boolean isProviderCapabilityAbsent(TileEntityUpdateable receiver, MekanismRegistrationRoutes.Access index,
+            Capability<?> capability) {
+        var routes = index.aco$currentRegistrations();
+        if (routes == null || capability == null || capability.getClass() != Capability.class
+                || capability != appeng.capabilities.Capabilities.STORAGE
+                    && capability != appeng.capabilities.Capabilities.CRAFTING_MACHINE
+                || !NATIVE_DISPATCH.get(receiver.getClass())) return false;
+        var route = routes.route(capability);
+        if (!capability.isRegistered() || route.disabled()) return true;
+        return !route.guarded() && route.resolver() == null && index.aco$hasNoProviderConfig(capability)
+                && ForgeProvider.excludes(receiver, capability);
+    }
+
     private record ProviderFields(VarHandle lazy, VarHandle initialized, VarHandle valid, VarHandle dispatcher) {}
     private record DispatcherFields(VarHandle providers, VarHandle compiled) {}
 

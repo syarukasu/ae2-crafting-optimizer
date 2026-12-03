@@ -2,6 +2,11 @@ package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.capabilities.Capabilities;
+import appeng.helpers.patternprovider.PatternProviderLogic;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -70,7 +75,18 @@ public final class CraftingMachineAdmission {
                 return admission.nativeObservation.machine();
             }
         }
+        if (provider != null && provider.getClass() == PatternProviderLogic.class
+                && target instanceof ProviderBlockObservation.ChemicalReceiver receiver
+                && OrderedBalmDispatch.currentScope().isMachineLookup() && FactoryOwner.VERIFIED
+                && receiver.aco$hasNoProviderCapability(Capabilities.CRAFTING_MACHINE)) return null;
         return ICraftingMachine.of(level, pos, side, target);
+    }
+
+    private static final class FactoryOwner {
+        private static final String TYPE = "appeng.api.implementations.blockentities.ICraftingMachine";
+        private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("ae2", TYPE.replace('.', '/') + ".class",
+                "145343d8cb604eb8c3faad0aca4feec28ea8a6059970aea357f7554aa6f7cab5")
+                && ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of());
     }
 
     public static boolean nativeAcceptsPlans(ICraftingProvider provider, ICraftingMachine machine) {

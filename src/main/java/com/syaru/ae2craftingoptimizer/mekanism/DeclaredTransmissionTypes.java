@@ -30,7 +30,11 @@ public final class DeclaredTransmissionTypes {
     private static final String FORGE = PACKAGE + "forgeenergy.ForgeEnergyCompat";
     private static final String CONFIG = "mekanism.common.tile.component.TileComponentConfig";
 
-    private record Domain(Capability<?> storage, VarHandle currentList, List<?> declarations) {}
+    private record Domain(Capability<?> storage, Capability<?> machine, VarHandle currentList, List<?> declarations) {
+        boolean excludes(Capability<?> capability) {
+            return (capability == storage || capability == machine) && currentList.get() == declarations;
+        }
+    }
     private DeclaredTransmissionTypes() {}
 
     static Map<Capability<?>, MekanismRegistrationRoutes.Route> fixedRoutes() {
@@ -80,6 +84,11 @@ public final class DeclaredTransmissionTypes {
                 && ConfigOwner.VERIFIED && config.getConfig(type) == null;
     }
 
+    public static boolean hasNoProviderConfig(TileComponentConfig config, Capability<?> cap) {
+        var d = domain;
+        return config == null || d != null && config.getClass() == TileComponentConfig.class && d.excludes(cap);
+    }
+
     private static final class ConfigOwner {
         private static final boolean VERIFIED = configIsOwned();
     }
@@ -87,33 +96,35 @@ public final class DeclaredTransmissionTypes {
     public static boolean isDisabled(TileComponentConfig config, Capability<?> cap, Direction face) {
         var d = domain;
         // After the one native certification, unrelated item/chemical/energy calls do not enter any ACO scope.
-        if (d != null && cap != d.storage || d == null && inspected) {
+        if (cap == null || inspected && (d == null || cap != d.storage && cap != d.machine)) {
             return config.isCapabilityDisabled(cap, face);
         }
-        if (!OrderedExecutionFeatures.crafting() || !OrderedBalmDispatch.currentScope().isActive()
-                || config.getClass() != TileComponentConfig.class || cap != appeng.capabilities.Capabilities.STORAGE) {
+        if (!OrderedExecutionFeatures.crafting() || config.getClass() != TileComponentConfig.class) {
             return config.isCapabilityDisabled(cap, face);
         }
-        if (d != null && cap == d.storage && d.currentList.get() == d.declarations) {
+        var scope = OrderedBalmDispatch.currentScope();
+        if (!(scope.isActive() && cap == appeng.capabilities.Capabilities.STORAGE
+                || scope.isMachineLookup() && cap == appeng.capabilities.Capabilities.CRAFTING_MACHINE)) {
+            return config.isCapabilityDisabled(cap, face);
+        }
+        if (d != null && d.excludes(cap)) {
             // Original EnergyCompatUtils registry read. The outer cache has already run all of its guards.
             cap.isRegistered();
             return false;
         }
         boolean result = config.isCapabilityDisabled(cap, face);
-        if (!inspected) observeAfterNative(cap);
+        if (!inspected) observeAfterNative();
         return result;
     }
 
-    private static void observeAfterNative(Capability<?> storage) {
-        if (storage == null || storage.getClass() != Capability.class) return;
+    private static void observeAfterNative() {
         synchronized (DeclaredTransmissionTypes.class) {
             if (inspected) return;
             try {
                 if (!ownedClasses()) return;
-                // Preserve the original branch order and avoid initializing any remaining owner if an alias matches.
-                if (storage == ForgeCapabilities.ITEM_HANDLER || storage == Capabilities.GAS_HANDLER || storage == Capabilities.INFUSION_HANDLER
-                        || storage == Capabilities.PIGMENT_HANDLER || storage == Capabilities.SLURRY_HANDLER
-                        || storage == Capabilities.HEAT_HANDLER || storage == ForgeCapabilities.FLUID_HANDLER) return;
+                var storage = untypedProviderCapability(appeng.capabilities.Capabilities.STORAGE);
+                var machine = untypedProviderCapability(appeng.capabilities.Capabilities.CRAFTING_MACHINE);
+                if (storage == null && machine == null) return;
                 var types = MethodHandles.privateLookupIn(EnergyCompatUtils.class, MethodHandles.lookup())
                         .findStaticVarHandle(EnergyCompatUtils.class, "energyCompats", List.class);
                 var list = (List<?>) types.get();
@@ -122,15 +133,21 @@ public final class DeclaredTransmissionTypes {
                 for (Object entry : list) {
                     // All three physically checked getCapability bodies read one final field. FN uses that same field
                     // in its override of isMatchingCapability. None of these calls invokes an energy config or isUsable.
-                    if (((IEnergyCompat) entry).getCapability() == storage) return;
+                    var cap = ((IEnergyCompat) entry).getCapability();
+                    if (cap == storage) storage = null;
+                    if (cap == machine) machine = null;
                 }
-                domain = new Domain(storage, types, list);
+                if (storage != null || machine != null) domain = new Domain(storage, machine, types, list);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
                 // The already completed native query supplies its original result.
             } finally {
                 inspected = true;
             }
         }
+    }
+
+    private static Capability<?> untypedProviderCapability(Capability<?> cap) {
+        return cap != null && cap.getClass() == Capability.class && !FixedForms.ROUTES.containsKey(cap) ? cap : null;
     }
 
     private static boolean exact(Object value, String type) {

@@ -64,9 +64,14 @@ public abstract class ProviderBlockApiLookupMixin implements ProviderBlockObserv
             target = "Lnet/minecraft/world/level/block/entity/BlockEntity;getCapability(Lnet/minecraftforge/common/capabilities/Capability;Lnet/minecraft/core/Direction;)Lnet/minecraftforge/common/util/LazyOptional;"),
             require = 1, allow = 1)
     private <T> LazyOptional<T> aco$probeChemicalReceiver(BlockEntity target, Capability<T> cap, Direction side) {
-        if (target instanceof ProviderBlockObservation.ChemicalReceiver receiver
-                && ProviderBlockObservation.isChemicalWrapperProbe((BlockApiCache<?>) (Object) this)
-                && receiver.aco$hasNoChemicalCapability(cap)) return LazyOptional.empty();
+        if (target instanceof ProviderBlockObservation.ChemicalReceiver receiver) {
+            var cache = (BlockApiCache<?>) (Object) this;
+            if (cap == Capabilities.STORAGE) {
+                if (ProviderBlockObservation.isProviderStorageProbe(cache)
+                        && receiver.aco$hasNoProviderCapability(cap)) return LazyOptional.empty();
+            } else if (ProviderBlockObservation.isChemicalWrapperProbe(cache)
+                    && receiver.aco$hasNoChemicalCapability(cap)) return LazyOptional.empty();
+        }
         return target.getCapability(cap, side);
     }
 }

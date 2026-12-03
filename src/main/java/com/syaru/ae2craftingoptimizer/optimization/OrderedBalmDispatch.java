@@ -42,6 +42,10 @@ public final class OrderedBalmDispatch {
             return lookup == Lookup.TARGET;
         }
 
+        public boolean isMachineLookup() {
+            return lookup == Lookup.MACHINE;
+        }
+
         public Lookup enter(Lookup next) {
             var previous = lookup;
             lookup = next;

@@ -90,4 +90,9 @@ public abstract class MekanismRegistrationCacheMixin implements MekanismRegistra
     public boolean aco$hasNoChemicalConfig(TransmissionType type) {
         return DeclaredTransmissionTypes.hasNoChemicalConfig(config, type);
     }
+
+    @Override
+    public boolean aco$hasNoProviderConfig(Capability<?> cap) {
+        return DeclaredTransmissionTypes.hasNoProviderConfig(config, cap);
+    }
 }
