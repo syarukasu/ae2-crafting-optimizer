@@ -90,6 +90,46 @@ public final class OpenTablePort {
         return ((long[]) VALUE.get(map))[slot];
     }
 
+    /**
+     * Publishes a prepared clone of an empty native map. The owner has proved the native
+     * table layout and exclusive server-thread access, and staged all allocations first.
+     */
+    public static boolean seedEmpty(Object2LongOpenHashMap<?> target, Object2LongOpenHashMap<?> staged) {
+        var state = EmptyTable.FIELDS;
+        if (state == null || !supports(target) || !supports(staged) || !target.isEmpty()
+                || staged.isEmpty() || target.defaultReturnValue() != staged.defaultReturnValue()
+                || (boolean) state.nullKey.get(target) || (boolean) state.nullKey.get(staged)
+                || (int) state.minimum.get(target) != (int) state.minimum.get(staged)
+                || (float) state.loadFactor.get(target) != (float) state.loadFactor.get(staged)
+                || keys(target) == null || keys(staged) == null) return false;
+        // Keep the native object and its existing entry/key/value views. Nothing runs a
+        // callback between the assignments, and the clone has exactly the native insert order.
+        KEY.set(target, (Object[]) KEY.get(staged));
+        VALUE.set(target, (long[]) VALUE.get(staged));
+        SIZE_N.set(target, (int) SIZE_N.get(staged));
+        MASK.set(target, (int) MASK.get(staged));
+        state.maximum.set(target, (int) state.maximum.get(staged));
+        state.size.set(target, staged.size());
+        return true;
+    }
+
+    private record EmptyTable(VarHandle nullKey, VarHandle minimum, VarHandle loadFactor,
+                              VarHandle maximum, VarHandle size) {
+        private static final EmptyTable FIELDS = read();
+
+        private static EmptyTable read() {
+            try {
+                var map = Object2LongOpenHashMap.class;
+                var access = MethodHandles.privateLookupIn(map, MethodHandles.lookup());
+                return new EmptyTable(field(access, map, "containsNullKey", boolean.class),
+                        field(access, map, "minN", int.class), field(access, map, "f", float.class),
+                        field(access, map, "maxFill", int.class), field(access, map, "size", int.class));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
+    }
+
     /** Checks the iterator class only; the caller must ensure its owner is an exact map. */
     public static boolean isNativeIterator(ObjectIterator<?> it) {
         return AVAILABLE && it != null && it.getClass() == KEY_ITERATOR;

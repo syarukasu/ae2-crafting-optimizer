@@ -5,6 +5,7 @@ import appeng.api.stacks.AEItemKey;
 import com.gregtechceu.gtceu.utils.ItemStackHashStrategy;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import com.syaru.ae2craftingoptimizer.integration.storage.OpenTablePort;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -19,7 +20,9 @@ import java.util.function.IntToLongFunction;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.registries.ForgeRegistries;
 import org.spongepowered.asm.mixin.Mixins;
 
 /** Stages an offered group against live resident rows. A native entry setter only writes its long slot. */
@@ -38,6 +41,14 @@ public final class GtReceiverRows {
 
     public static long capacity(GtReceiverProgram offer, Object2LongOpenCustomHashMap<ItemStack> items,
             Object2LongOpenHashMap<FluidStack> fluids) {
+        if (items.isEmpty() && fluids.isEmpty() && ColdFluids.ENABLED) {
+            long available = Long.MAX_VALUE;
+            for (int i = 0; i < offer.size(); i++) {
+                if (!(offer.key(i) instanceof AEFluidKey fluid) || !coldFluid(fluid)) return 0;
+                available = Math.min(available, Long.MAX_VALUE / offer.units(i));
+            }
+            return available >= 2 ? available : 0;
+        }
         long accepted = Long.MAX_VALUE;
         for (int i = 0; i < offer.size(); i++) {
             var key = offer.key(i);
@@ -51,6 +62,22 @@ public final class GtReceiverRows {
 
     public static long commit(GtReceiverProgram.Prepared offer, Object2LongOpenCustomHashMap<ItemStack> items,
             Object2LongOpenHashMap<FluidStack> fluids, long offered) {
+        if (offered >= 2 && items.isEmpty() && fluids.isEmpty() && ColdFluids.ENABLED) {
+            long accepted = offered;
+            for (int i = 0; i < offer.size(); i++) {
+                if (!(offer.key(i) instanceof AEFluidKey key) || !coldFluid(key)
+                        || !(offer.material(i) instanceof FluidStack stack) || stack.getClass() != FluidStack.class
+                        || stack.isEmpty() || stack.getFluid() != key.getFluid() || stack.getTag() != null) return 0;
+                accepted = Math.min(accepted, Long.MAX_VALUE / offer.units(i));
+            }
+            if (accepted < 2) return 0;
+            var staged = fluids.clone();
+            for (int i = 0; i < offer.size(); i++) {
+                staged.addTo((FluidStack) offer.material(i), accepted * offer.units(i));
+            }
+            return staged.size() == offer.size() && items.isEmpty() && OpenTablePort.seedEmpty(fluids, staged)
+                    ? accepted : 0;
+        }
         return commitRows(offer.size(), offered, i -> {
             Object material = offer.material(i);
             if (material instanceof ItemStack item) {
@@ -59,6 +86,42 @@ public final class GtReceiverRows {
             var fluid = (FluidStack) material;
             return fluid.isEmpty() || fluid.getTag() != null ? null : fluidRow(fluids, fluid.getFluid());
         }, offer::units);
+    }
+
+    private static boolean coldFluid(AEFluidKey key) {
+        var fluid = key.getFluid();
+        return key.getClass() == AEFluidKey.class && !key.hasTag() && fluid != Fluids.EMPTY
+                && ColdFluids.PURE.get(fluid.getClass());
+    }
+
+    private static final class ColdFluids {
+        private static final ClassValue<Boolean> PURE = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                try {
+                    return type.getMethod("hashCode").getDeclaringClass() == Object.class
+                            && type.getMethod("equals", Object.class).getDeclaringClass() == Object.class;
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                    return false;
+                }
+            }
+        };
+        private static final boolean ENABLED = OpenTablePort.available()
+                && pinned(FluidStack.class, "7de30f2c2923e8d5070161d188a7951e0c9bc2f4b943d013f11226b82f40102c")
+                && pinned(ForgeRegistries.FLUIDS.getClass(), "1c31fe2c8c6359155ae7ad18d9e478df62b20ea7993d216987896965fb38240c")
+                && OptionalAddonMixinContracts.matchesClass("ae2", "appeng/api/stacks/AEFluidKey.class",
+                        "6e95b71a6758f0bd7af54f7623611f66b554bbba2b464352f35fed256d67613b")
+                && ScopedTransformOwners.matchesPhysical(AEFluidKey.class.getName(), Set.of(), Set.of());
+
+        private static boolean pinned(Class<?> type, String expected) {
+            var name = type.getName();
+            try (var in = type.getClassLoader().getResourceAsStream(name.replace('.', '/') + ".class")) {
+                return in != null && expected.equals(HexFormat.of().formatHex(
+                        MessageDigest.getInstance("SHA-256").digest(in.readAllBytes())))
+                        && ScopedTransformOwners.matchesPhysical(name, Set.of(), Set.of());
+            } catch (IOException | NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
+                return false;
+            }
+        }
     }
 
     static long commitRows(int rowCount, long offered, IntFunction<Object2LongMap.Entry<?>> resolve, IntToLongFunction required) {
