@@ -21,7 +21,7 @@ public abstract class PatternProviderEmptyLaneExitMixin {
             target = "Ljava/util/Map;entrySet()Ljava/util/Set;"), cancellable = true, require = 0, allow = 1)
     private void aco$finishEmptyLaneQuery(CallbackInfoReturnable<PatternProviderTarget> cir) {
         if (PatternTargetQueryScope.allRequestedLanesAbsent(this, strategies)) {
-            if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.emptyLaneExit();
+            if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.emptyLaneResult("empty_lane_exit");
             cir.setReturnValue(null);
         }
     }

@@ -95,10 +95,10 @@ public final class ProviderTransferTrace {
         attempt.emit(endpoint, face, target == null ? "no_adapter" : "resolved", null, 0, 0);
     }
 
-    public static void emptyLaneExit() {
+    public static void emptyLaneResult(String stage) {
         var attempt = ACTIVE.get();
         if (attempt != null && attempt.depth == 1 && !attempt.reentered) {
-            attempt.emit(null, null, "empty_lane_exit", null, 0, 0);
+            attempt.emit(null, null, stage, null, 0, 0);
         }
     }
 

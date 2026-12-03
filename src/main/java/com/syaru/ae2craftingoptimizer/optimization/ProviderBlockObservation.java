@@ -200,13 +200,23 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     boolean provesAbsentLanes(Object cacheOwner, ExternalStorageStrategy first, ExternalStorageStrategy second) {
-        return owner == cacheOwner && expected == null && readingLevel == null && absentLevel != null
-                && !readInterrupted && provesAbsentLane(first)
-                && (second == null || second == first || provesAbsentLane(second));
+        if (owner != cacheOwner || expected != null || readingLevel != null || readInterrupted) {
+            return PatternTargetQueryScope.emptyLaneDecline("empty_lane_observation_owner");
+        }
+        if (absentLevel == null) return PatternTargetQueryScope.emptyLaneDecline("empty_lane_no_absence");
+        return provesAbsentLane(first) && (second == null || second == first || provesAbsentLane(second));
     }
 
     private boolean provesAbsentLane(ExternalStorageStrategy strategy) {
-        return provesAbsentForge(strategy) || provesAbsentChemical(strategy);
+        if (strategy.getClass() == ForgeExternalStorageStrategy.class) {
+            if (!AbsentWrapper.Forge.VERIFIED) return PatternTargetQueryScope.emptyLaneDecline("empty_lane_forge_owner");
+            return provesAbsentForge(strategy) || PatternTargetQueryScope.emptyLaneDecline("empty_lane_forge_endpoint");
+        }
+        if (APPMEK_STRATEGY.equals(strategy.getClass().getName())) {
+            if (!AbsentWrapper.Chemical.VERIFIED) return PatternTargetQueryScope.emptyLaneDecline("empty_lane_chemical_owner");
+            return provesAbsentChemical(strategy) || PatternTargetQueryScope.emptyLaneDecline("empty_lane_chemical_endpoint");
+        }
+        return PatternTargetQueryScope.emptyLaneDecline("empty_lane_foreign_strategy");
     }
 
     private boolean provesAbsentForge(ExternalStorageStrategy strategy) {

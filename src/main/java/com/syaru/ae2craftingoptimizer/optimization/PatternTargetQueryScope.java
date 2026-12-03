@@ -7,6 +7,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
+import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -146,17 +147,23 @@ public final class PatternTargetQueryScope implements AutoCloseable {
 
     public static boolean allRequestedLanesAbsent(Object cache, Map<AEKeyType, ExternalStorageStrategy> strategies) {
         if (!EMPTY_LANE_EXIT || !OrderedExecutionFeatures.crafting()
-                || strategies.getClass() != IdentityHashMap.class) return false;
+                || strategies.getClass() != IdentityHashMap.class) return emptyLaneDecline("empty_lane_not_enabled");
         var frames = ProviderLookupFrames.current();
         var scope = frames.query;
         var observation = frames.block;
-        if (scope == null || scope.owner != cache || scope.firstType == null || scope.additionalTypes != null
-                || observation == null) return false;
+        if (scope == null || scope.owner != cache) return emptyLaneDecline("empty_lane_unbound_types");
+        if (scope.firstType == null || scope.additionalTypes != null) return emptyLaneDecline("empty_lane_type_count");
+        if (observation == null) return emptyLaneDecline("empty_lane_no_observation");
         var first = strategies.get(scope.firstType);
         var second = scope.secondType == null ? null : strategies.get(scope.secondType);
         // A null value or a foreign strategy still uses the original loop and its callbacks.
-        return first != null && (scope.secondType == null || second != null)
-                && observation.provesAbsentLanes(cache, first, second);
+        if (first == null || scope.secondType != null && second == null) return emptyLaneDecline("empty_lane_no_strategy");
+        return observation.provesAbsentLanes(cache, first, second);
+    }
+
+    static boolean emptyLaneDecline(String stage) {
+        if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.emptyLaneResult(stage);
+        return false;
     }
 
     private boolean needs(Map<AEKeyType, ExternalStorageStrategy> strategies, ExternalStorageStrategy candidate) {
