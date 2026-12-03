@@ -232,6 +232,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.startsWith("MekanismNativeSlot")) return useMekanismNativeSlotDispatch();
         if (simpleName.startsWith("Receipt")) {
+            if (simpleName.equals("ReceiptTargetMixin")
+                    && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
+                // Used as a passive AE2 target/source marker for mixed admission independently of direct ingress.
+                return isPinnedAe2() && !isUelmLoadedDuringBootstrap()
+                        && matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderTargetCache$1.class",
+                            "a6035bbf68b220cb585fa243026155aeaee005b9641ea0a98951f0dbfe37bf17");
+            }
             boolean legacy = Boolean.getBoolean("aco.measure.mekanismPatternReceipt")
                     || Boolean.getBoolean("aco.measure.ownedCraftingFlow");
             if (simpleName.equals("ReceiptProviderMixin") && !legacy) return false;
