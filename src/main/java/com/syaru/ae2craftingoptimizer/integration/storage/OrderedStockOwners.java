@@ -3,6 +3,8 @@ package com.syaru.ae2craftingoptimizer.integration.storage;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Proxy;
 import java.util.Map;
 import java.util.Set;
 
@@ -56,8 +58,8 @@ public final class OrderedStockOwners {
             for (java.lang.reflect.Method method : type.getDeclaredMethods()) {
                 for (java.lang.annotation.Annotation annotation : method.getDeclaredAnnotations()) {
                     if (!annotation.annotationType().getName().equals(provenanceAnnotation)) continue;
-                    Object owner = annotation.annotationType().getMethod("mixin").invoke(annotation);
-                    if (!(owner instanceof String name)) return false;
+                    String name = mixinOwner(annotation);
+                    if (name == null) return false;
                     String id = name.startsWith(ACO_MIXIN_PACKAGE) ? "aco:" + name.substring(ACO_MIXIN_PACKAGE.length()) : name;
                     if (!allowed.contains(id)) return false;
                     if (required != null && required.equals(id)) seen = true;
@@ -66,6 +68,27 @@ public final class OrderedStockOwners {
             return required == null || seen;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             return false;
+        }
+    }
+
+    private static String mixinOwner(Annotation annotation) throws ReflectiveOperationException {
+        var annotationType = annotation.annotationType();
+        if (annotationType.getClassLoader() != org.spongepowered.asm.mixin.Mixins.class.getClassLoader()
+                || !Proxy.isProxyClass(annotation.getClass())) return null;
+        var handler = Proxy.getInvocationHandler(annotation);
+        var handlerType = handler.getClass();
+        if (handlerType.getClassLoader() != null
+                || !handlerType.getName().equals("sun.reflect.annotation.AnnotationInvocationHandler")) return null;
+        var member = annotationType.getMethod("mixin");
+        if (member.getReturnType() != String.class) return null;
+        // The Java annotation parser already resolved the member. Accessing its value through
+        // the JDK proxy works when the Mixin module does not export its annotation package.
+        try {
+            return (String) handler.invoke(annotation, member, null);
+        } catch (Error failure) {
+            throw failure;
+        } catch (Throwable unavailable) {
+            return null;
         }
     }
     private static final ClassValue<Boolean> NATIVE_READS = new ClassValue<>() {

@@ -80,8 +80,8 @@ public final class NativePositiveLookup {
                     && OrderedStockOwners.knownMethodOwners(Class.forName("appeng.api.stacks.VariantCounter", false, loader), Set.of("aco:NativeVariantCounterStockMixin"), null, MERGED)
                     && OrderedStockOwners.knownMethodOwners(Class.forName(GROUP, false, loader), Set.of("aco:SparseProviderRecordCopyMixin"), null, MERGED)
                     && OrderedStockOwners.knownMethodOwners(Class.forName(TABLE, false, loader), Set.of("aco:UnorderedCraftingCandidatesMixin"), null, MERGED)
-                    && OrderedStockOwners.knownMethodOwners(AEItemKey.class, Set.of(), null, MERGED)
-                    && OrderedStockOwners.knownMethodOwners(AEFluidKey.class, Set.of(), null, MERGED);
+                    && ResidentStockOwners.plainKey(AEItemKey.class)
+                    && ResidentStockOwners.plainKey(AEFluidKey.class);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) { return false; }
     }
 }
