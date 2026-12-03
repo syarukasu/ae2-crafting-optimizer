@@ -132,7 +132,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "d21d83d0e9695d59b0937fa8056731293e963bd3d6f6578f56fd8fc2a1f3fd52");
         }
         if (simpleName.equals("CrazyCraftingResultCpuOrderMixin")) {
-            return (Boolean.getBoolean("aco.measure.craftingResultCpuOrder") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
+            return (Boolean.getBoolean("aco.measure.craftingResultCpuOrder")
+                    || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
+                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
                     && isPinnedForge() && isPinnedAe2()
                     && !isUelmLoadedDuringBootstrap()
                     && matchesClass("crazyae2addons",
@@ -699,7 +701,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean hasPinnedInsaneProviderScan() {
-        return Boolean.getBoolean("aco.measure.bulkProviderMembership") && matchesPinnedInsaneBulkCrafting();
+        return (Boolean.getBoolean("aco.measure.bulkProviderMembership")
+                || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
+                && matchesPinnedInsaneBulkCrafting();
     }
 
     private static boolean matchesPinnedInsaneBulkCrafting() {
