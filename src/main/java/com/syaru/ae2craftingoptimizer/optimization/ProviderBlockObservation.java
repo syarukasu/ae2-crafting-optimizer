@@ -34,15 +34,14 @@ public final class ProviderBlockObservation implements AutoCloseable {
         LevelChunk aco$firstFullProviderChunk(ServerLevel level, BlockPos pos);
     }
 
-    private static final ThreadLocal<ProviderBlockObservation> ACTIVE = new ThreadLocal<>();
-    static final boolean RETAIN_EMPTY_QUERY_SLOT = Boolean.getBoolean("aco.measure.providerQueryContext");
     private static final boolean USE_FIRST_FULL_CHUNK = Boolean.getBoolean("aco.measure.providerFirstFullChunk");
     private static final boolean USE_APPMEK_LOOKUP = Boolean.getBoolean("aco.measure.appMekProviderLookup");
     private static final String APPMEK_STRATEGY = "me.ramidzkh.mekae2.ae2.stack.MekanismExternalStorageStrategy";
 
     private static final String ENERGY_STRATEGY = "com.glodblock.github.appflux.common.me.strategy.FEExternalStorageStrategy";
 
-    private final ProviderBlockObservation previous;
+    private final ProviderLookupFrames frames;
+    private ProviderBlockObservation previous;
     private Object owner;
     private BlockApiCache<?> expected;
     private boolean external;
@@ -63,14 +62,19 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private BlockPos chunkPos;
     private Direction chunkSide;
 
-    private ProviderBlockObservation() {
-        previous = ACTIVE.get();
-        if (previous != null) previous.invalidate();
-        ACTIVE.set(this);
+    private ProviderBlockObservation(ProviderLookupFrames frames) {
+        this.frames = frames;
     }
 
     public static ProviderBlockObservation open() {
-        return new ProviderBlockObservation();
+        var frames = ProviderLookupFrames.current();
+        var frame = frames.idleBlock;
+        frames.idleBlock = null;
+        if (frame == null) frame = new ProviderBlockObservation(frames);
+        frame.previous = frames.block;
+        if (frame.previous != null) frame.previous.invalidate();
+        frames.block = frame;
+        return frame;
     }
 
     public static boolean isAvailable() {
@@ -103,7 +107,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     public static <C> C findDirect(Object owner, BlockApiCache<C> cache, Direction side) {
-        var attempt = ACTIVE.get();
+        var attempt = ProviderLookupFrames.current().block;
         if (attempt == null) return cache.find(side);
         if (attempt.expected != null) {
             attempt.invalidate();
@@ -123,9 +127,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
     }
 
-    public static MEStorage createWrapper(Object owner, ExternalStorageStrategy strategy,
-            boolean extractableOnly, Runnable invalidationListener) {
-        var attempt = ACTIVE.get();
+    static MEStorage createWrapper(ProviderBlockObservation attempt, Object owner,
+            ExternalStorageStrategy strategy, boolean extractableOnly, Runnable invalidationListener) {
         if (attempt != null && (strategy instanceof ChemicalStrategy || strategy instanceof EnergyStrategy)
                 && attempt.owner == owner && attempt.expected == null && attempt.chemicalStrategy == null
                 && attempt.readingLevel == null && OrderedExecutionFeatures.crafting()
@@ -191,7 +194,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     public static <C> C findChemical(ExternalStorageStrategy strategy, BlockApiCache<C> cache, Direction side) {
-        var attempt = ACTIVE.get();
+        var attempt = ProviderLookupFrames.current().block;
         if (attempt == null || attempt.chemicalStrategy != strategy || attempt.expected != null) {
             if (attempt != null) attempt.invalidate();
             return cache.find(side);
@@ -216,7 +219,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     public static BlockEntity locate(BlockApiCache<?> cache, ServerLevel level, BlockPos pos, Direction side,
             boolean nativeExternalCapability) {
-        var attempt = ACTIVE.get();
+        var attempt = ProviderLookupFrames.current().block;
         if (attempt == null) return level.getBlockEntity(pos);
         // The additional owner hooks must not invoke user-defined BlockPos accessors or equality.
         if (attempt.expected != cache || attempt.readingLevel != null
@@ -251,7 +254,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     public static LevelChunk lookupChunk(Level level, BlockPos pos) {
-        var attempt = ACTIVE.get();
+        var attempt = ProviderLookupFrames.current().block;
         if (attempt == null || level.getClass() != ServerLevel.class
                 || attempt.readingLevel != level
                 || (attempt.liveWrapperRead ? pos != attempt.readingPos : !pos.equals(attempt.readingPos))
@@ -296,7 +299,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     public static void observedNonEntityBlock(LevelChunk chunk, BlockPos pos) {
-        var attempt = ACTIVE.get();
+        var attempt = ProviderLookupFrames.current().block;
         if (attempt != null) attempt.observeBlockType(chunk.getLevel(), pos);
     }
 
@@ -353,9 +356,20 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     @Override
     public void close() {
-        if (ACTIVE.get() != this) throw new IllegalStateException("Unbalanced provider block observation");
-        // Retain the empty ThreadLocal entry through repeated callbacks on this thread.
-        if (previous == null && !RETAIN_EMPTY_QUERY_SLOT) ACTIVE.remove();
-        else ACTIVE.set(previous);
+        if (frames.owner != Thread.currentThread() || frames.block != this)
+            throw new IllegalStateException("Unbalanced provider block observation");
+        frames.block = previous;
+        previous = null;
+        owner = null;
+        expected = null;
+        external = false;
+        expectedRead = false;
+        chemicalStrategy = null;
+        liveWrapperRead = false;
+        readInterrupted = false;
+        clearAbsence();
+        clearChunk();
+        endRead();
+        frames.idleBlock = this;
     }
 }

@@ -35,7 +35,6 @@ public abstract class PatternProviderTargetQueryCacheMixin {
             "Lappeng/api/behaviors/ExternalStorageStrategy;createWrapper(ZLjava/lang/Runnable;)Lappeng/api/storage/MEStorage;"), require = 1)
     private MEStorage aco$skipUnrequestedType(ExternalStorageStrategy strategy,
             boolean extractableOnly, Runnable invalidationListener) {
-        return PatternTargetQueryScope.needs(this, strategies, strategy)
-                ? ProviderBlockObservation.createWrapper(this, strategy, extractableOnly, invalidationListener) : null;
+        return PatternTargetQueryScope.createWrapper(this, strategies, strategy, extractableOnly, invalidationListener);
     }
 }

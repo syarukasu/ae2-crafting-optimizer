@@ -6,6 +6,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.MEStorage;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -13,16 +14,19 @@ import java.util.Set;
 
 /** #245: query-local key types only, never wrappers, stock or acceptance results. */
 public final class PatternTargetQueryScope implements AutoCloseable {
-    private static final ThreadLocal<PatternTargetQueryScope> ACTIVE = new ThreadLocal<>();
-    private final PatternTargetQueryScope previous;
+    private final ProviderLookupFrames frames;
+    private PatternTargetQueryScope previous;
     private AEKeyType firstType;
     private AEKeyType secondType;
     private Set<AEKeyType> additionalTypes;
     private boolean nativeKeysOnly;
     private Object owner;
 
-    private PatternTargetQueryScope(KeyCounter[] inputs, Set<AEKey> patternInputs, boolean shareable) {
-        previous = ACTIVE.get();
+    private PatternTargetQueryScope(ProviderLookupFrames frames) {
+        this.frames = frames;
+    }
+
+    private void readTypes(KeyCounter[] inputs, Set<AEKey> patternInputs, boolean shareable) {
         nativeKeysOnly = shareable;
         for (var slot : inputs) {
             var entries = KeyCounterEntryIterator.forCrafting(slot);
@@ -41,14 +45,19 @@ public final class PatternTargetQueryScope implements AutoCloseable {
             if ((kinds & NativeProviderInputSet.FLUIDS) != 0) addRequiredType(AEKeyType.fluids());
             addRequiredType(nativeInputs.chemicalType());
         }
-        ACTIVE.set(this);
     }
 
-    private PatternTargetQueryScope(AEKeyType first, AEKeyType second) {
-        previous = ACTIVE.get();
-        firstType = first;
-        secondType = second;
-        ACTIVE.set(this);
+    private static PatternTargetQueryScope prepare() {
+        var frames = ProviderLookupFrames.current();
+        var frame = frames.idleQuery;
+        frames.idleQuery = null;
+        return frame == null ? new PatternTargetQueryScope(frames) : frame;
+    }
+
+    private PatternTargetQueryScope publish() {
+        previous = frames.query;
+        frames.query = this;
+        return this;
     }
 
     private void addRequired(AEKey key) {
@@ -79,15 +88,30 @@ public final class PatternTargetQueryScope implements AutoCloseable {
     }
 
     public static PatternTargetQueryScope open(KeyCounter[] inputs, Set<AEKey> patternInputs) {
-        return new PatternTargetQueryScope(inputs, patternInputs, false);
+        return open(inputs, patternInputs, false);
     }
 
     static PatternTargetQueryScope openForSharing(KeyCounter[] inputs, Set<AEKey> patternInputs) {
-        return new PatternTargetQueryScope(inputs, patternInputs, true);
+        return open(inputs, patternInputs, true);
+    }
+
+    private static PatternTargetQueryScope open(KeyCounter[] inputs, Set<AEKey> patternInputs, boolean shareable) {
+        var frame = prepare();
+        try {
+            // Inventory/key-type callbacks may reenter before this scope is published.
+            frame.readTypes(inputs, patternInputs, shareable);
+        } catch (RuntimeException | Error failure) {
+            frame.release();
+            throw failure;
+        }
+        return frame.publish();
     }
 
     static PatternTargetQueryScope open(AEKeyType first, AEKeyType second) {
-        return new PatternTargetQueryScope(first, second);
+        var frame = prepare();
+        frame.firstType = first;
+        frame.secondType = second;
+        return frame.publish();
     }
 
     boolean hasOnlyNativeTypes() {
@@ -103,28 +127,47 @@ public final class PatternTargetQueryScope implements AutoCloseable {
     }
 
     public static void bind(Object cache) {
-        var scope = ACTIVE.get();
+        var scope = ProviderLookupFrames.current().query;
         if (scope != null && scope.owner == null) scope.owner = cache;
     }
 
-    public static boolean needs(Object cache, Map<AEKeyType, ExternalStorageStrategy> strategies,
-            ExternalStorageStrategy candidate) {
-        var scope = ACTIVE.get();
-        if (scope == null || scope.owner != cache || scope.firstType == null) return true;
-        if (candidate != null && scope.additionalTypes == null && strategies.getClass() == IdentityHashMap.class) {
+    public static MEStorage createWrapper(Object cache, Map<AEKeyType, ExternalStorageStrategy> strategies,
+            ExternalStorageStrategy candidate, boolean extractableOnly, Runnable invalidationListener) {
+        var frames = ProviderLookupFrames.current();
+        var scope = frames.query;
+        if (scope != null && scope.owner == cache && scope.firstType != null && !scope.needs(strategies, candidate)) {
+            return null;
+        }
+        return ProviderBlockObservation.createWrapper(frames.block, cache, candidate,
+                extractableOnly, invalidationListener);
+    }
+
+    private boolean needs(Map<AEKeyType, ExternalStorageStrategy> strategies, ExternalStorageStrategy candidate) {
+        if (candidate != null && additionalTypes == null && strategies.getClass() == IdentityHashMap.class) {
             // AE2 builds this map by identity. A strategy may be shared by several types, so compare
             // the live values for the required types and keep the surrounding wrapper loop intact.
-            return strategies.get(scope.firstType) == candidate
-                    || (scope.secondType != null && strategies.get(scope.secondType) == candidate);
+            return strategies.get(firstType) == candidate
+                    || (secondType != null && strategies.get(secondType) == candidate);
         }
         for (var entry : strategies.entrySet())
-            if (entry.getValue() == candidate && scope.isRequired(entry.getKey())) return true;
+            if (entry.getValue() == candidate && isRequired(entry.getKey())) return true;
         return false;
     }
 
     @Override public void close() {
-        if (ACTIVE.get() != this) throw new IllegalStateException("Unbalanced pattern target query scope");
-        if (previous == null && !ProviderBlockObservation.RETAIN_EMPTY_QUERY_SLOT) ACTIVE.remove();
-        else ACTIVE.set(previous);
+        if (frames.owner != Thread.currentThread() || frames.query != this)
+            throw new IllegalStateException("Unbalanced pattern target query scope");
+        frames.query = previous;
+        release();
+    }
+
+    private void release() {
+        previous = null;
+        firstType = null;
+        secondType = null;
+        additionalTypes = null;
+        nativeKeysOnly = false;
+        owner = null;
+        frames.idleQuery = this;
     }
 }
