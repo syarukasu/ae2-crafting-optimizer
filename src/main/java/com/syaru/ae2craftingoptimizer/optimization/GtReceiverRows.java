@@ -105,7 +105,9 @@ public final class GtReceiverRows {
                 }
             }
         };
-        private static final boolean ENABLED = OpenTablePort.available()
+        // Opening a previously ineligible buffer can change Thunderbolt's choice among
+        // ordinary and batch tasks. Keep that change out of the combined route until compared.
+        private static final boolean ENABLED = Boolean.getBoolean("aco.measure.gtColdFluidBatch") && OpenTablePort.available()
                 && pinned(FluidStack.class, "7de30f2c2923e8d5070161d188a7951e0c9bc2f4b943d013f11226b82f40102c")
                 && pinned(ForgeRegistries.FLUIDS.getClass(), "1c31fe2c8c6359155ae7ad18d9e478df62b20ea7993d216987896965fb38240c")
                 && OptionalAddonMixinContracts.matchesClass("ae2", "appeng/api/stacks/AEFluidKey.class",
