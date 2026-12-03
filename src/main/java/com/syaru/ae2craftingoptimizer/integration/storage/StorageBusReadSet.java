@@ -103,7 +103,7 @@ public final class StorageBusReadSet<K> {
     }
 
     public boolean followsUnchanged(StorageBusReadSet<K> previous) {
-        if (previous == null || mounts.size() != previous.mounts.size()) {
+        if (!sameFold(previous)) {
             return false;
         }
         for (int i = 0; i < mounts.size(); i++) {
@@ -116,7 +116,7 @@ public final class StorageBusReadSet<K> {
 
     public boolean collectChangesSince(StorageBusReadSet<K> previous,
             Predicate<CompositeStoragePublication.Change<K>> collect) {
-        if (previous == null || mounts.size() != previous.mounts.size()) {
+        if (!sameFold(previous)) {
             return false;
         }
         // Validate every mount first, including repeated instances, before exposing any delta.
@@ -152,6 +152,12 @@ public final class StorageBusReadSet<K> {
             }
         }
         return true;
+    }
+
+    private boolean sameFold(StorageBusReadSet<K> previous) {
+        return previous != null && mounts.size() == previous.mounts.size()
+                && orderedMixed == previous.orderedMixed && hasExactAmounts() == previous.hasExactAmounts()
+                && java.util.Objects.equals(ordinaryLeaves, previous.ordinaryLeaves);
     }
 
     private record BridgedChange<K>(int mountIndex, List<CompositeStoragePublication.Change<K>> changes) {}

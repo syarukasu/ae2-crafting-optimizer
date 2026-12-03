@@ -52,6 +52,7 @@ public final class StorageBusListing {
     private KeyCounter listing;
     private StorageBusNetworkTotals totals;
     private ProjectedStock projectedStock;
+    private FilteredBusProjection projectedView;
     private int retry;
 
     private static final class ProjectedStock {
@@ -62,22 +63,18 @@ public final class StorageBusListing {
     boolean observePrecise(PreciseRead read, StorageBusReadSet<AEKey> child, StorageBusReadSet<AEKey> destination) {
         if (read.owner() != this || !read.isStillConfigured().getAsBoolean()
                 || !canObserve(read.delegate()) || !child.stayedPublished()) return false;
-        var filter = projectedKeys(read.filter());
-        if (filter == null || !totals.advanceBusListing(child, listing)) return false;
+        var view = projectedView != null && sameProjectedKeys(read.filter(), projectedView.filter())
+                ? projectedView.advance(child) : null;
+        if (view == null) view = projectNativeRows(read.filter(), child);
+        if (view == null) return false;
 
-        var projected = new ArrayList<StorageBusNetworkTotals.Amount>(filter.size());
-        for (var key : filter) {
-            if (!totals.canProjectBusFilter(key)) return false;
-            var row = totals.preciseRow(listing, key);
-            if (row != null) projected.add(row);
-        }
-        projected.sort(Comparator.comparingInt(StorageBusNetworkTotals.Amount::index));
-        var rows = new ArrayList<SmallStock.Row>(projected.size());
-        for (var entry : projected) {
+        var rows = new ArrayList<SmallStock.Row>(view.rows().size());
+        for (var entry : view.rows()) {
             var row = SmallStock.row(entry.key(), entry.amount());
             if (row == null) return false;
             rows.add(row);
         }
+        List<AEKey> filter = view.filter();
         if (!child.stayedPublished() || !read.isStillConfigured().getAsBoolean()
                 || !sameProjectedKeys(read.filter(), filter)) return false;
 
@@ -85,9 +82,24 @@ public final class StorageBusListing {
         var stock = projectedStock;
         stock.rows = List.copyOf(rows);
         var captured = stock.source.capture(owner -> owner == stock);
-        return captured != null && destination.addNativeExact(stock.source.journal(), captured::amount,
+        if (captured == null) return false;
+        projectedView = view;
+        return destination.addNativeExact(stock.source.journal(), captured::amount,
                 () -> projectedStock == stock && read.isStillConfigured().getAsBoolean()
                         && sameProjectedKeys(read.filter(), filter) && child.stayedPublished() && captured.validate());
+    }
+
+    private FilteredBusProjection projectNativeRows(PrecisePriorityList partition, StorageBusReadSet<AEKey> child) {
+        var filter = projectedKeys(partition);
+        if (filter == null || !totals.advanceBusListing(child, listing)) return null;
+        var projected = new ArrayList<StorageBusNetworkTotals.Amount>(filter.size());
+        for (var key : filter) {
+            if (!totals.canProjectBusFilter(key)) return null;
+            var row = totals.preciseRow(listing, key);
+            if (row != null) projected.add(row);
+        }
+        projected.sort(Comparator.comparingInt(StorageBusNetworkTotals.Amount::index));
+        return new FilteredBusProjection(child, List.copyOf(filter), List.copyOf(projected));
     }
 
     boolean canObserve(MEStorage current) {
@@ -195,6 +207,7 @@ public final class StorageBusListing {
             listing = null;
             totals = null;
             projectedStock = null;
+            projectedView = null;
             retry = 0;
         }
         if (retry > 0) {
@@ -209,6 +222,7 @@ public final class StorageBusListing {
         listing = null;
         totals = null;
         projectedStock = null;
+        projectedView = null;
         var nativeListing = current.getAvailableStacks();
         if (observed != null && observed.stayedPublished() && nativeListing.getClass() == KeyCounter.class) {
             var ranks = StableVariantRanks.capture(nativeListing);
