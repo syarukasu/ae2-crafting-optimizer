@@ -20,6 +20,8 @@ public final class CountedItemCapacity {
         int[] storedCounts = new int[slots];
         long[] roomBySlot = new long[slots];
         Arrays.fill(roomBySlot, -1L);
+        boolean[] alreadyCandidate = new boolean[slots];
+        boolean sharedSlots = false;
         for (int slot = 0; slot < slots; slot++) {
             ItemStack stored = handler.getStackInSlot(slot);
             original[slot] = AEItemKey.of(stored);
@@ -38,8 +40,7 @@ public final class CountedItemCapacity {
             amounts[k] = perExecution;
             long keyTotalSpace = 0L;
             long[] candidates = new long[slots];
-            int occupiedEnd = 0;
-            int emptyStart = slots;
+            int candidateCount = 0;
             for (int slot = 0; slot < slots; slot++) {
                 if (original[slot] != null && !original[slot].equals(key)) continue;
                 long room = roomBySlot[slot];
@@ -54,14 +55,14 @@ public final class CountedItemCapacity {
                 long accepted = (long) request - remainder.getCount();
                 if (accepted < 0 || accepted > request) return -1;
                 if (accepted == 0) continue;
-                // A slot index and its validated int-bounded acceptance fit in one long.
-                long candidate = ((long) slot << 32) | accepted;
-                if (original[slot] == null) candidates[--emptyStart] = candidate;
-                else candidates[occupiedEnd++] = candidate;
+                // AE2's external item facade always visits slots in increasing index order.
+                candidates[candidateCount++] = ((long) slot << 32) | accepted;
+                sharedSlots |= alreadyCandidate[slot];
+                alreadyCandidate[slot] = true;
                 // Both slot count and each simulated acceptance are bounded by int.
                 keyTotalSpace += accepted;
             }
-            orders[k] = new SlotOrder(candidates, occupiedEnd, emptyStart);
+            orders[k] = new SlotOrder(candidates, candidateCount);
             if (perExecution <= 0L) {
                 high = 0L;
             } else {
@@ -69,7 +70,8 @@ public final class CountedItemCapacity {
             }
             k++;
         }
-        if (high <= 0L) return 0L;
+        // With disjoint accepting slots, no material can consume another's measured room.
+        if (high <= 0L || !sharedSlots) return high;
         AEItemKey[] reserved = new AEItemKey[slots];
         long[] used = new long[slots];
         int[] reservationEpochs = new int[slots];
@@ -92,7 +94,7 @@ public final class CountedItemCapacity {
         for (int k = 0; k < keys.length; k++) {
             // The search bound is no greater than total slot space divided by this amount.
             long wanted = amounts[k] * count;
-            // Match the original occupied-then-empty order; visit only observed accepting slots.
+            // Use the same order as real dispatch, including earlier empty slots.
             var order = orders[k];
             for (int i = 0; i < order.size() && wanted > 0; i++) {
                 long candidate = order.candidate(i);
@@ -114,13 +116,9 @@ public final class CountedItemCapacity {
         return true;
     }
 
-    private record SlotOrder(long[] slots, int occupiedEnd, int emptyStart) {
-        int size() {
-            return occupiedEnd + (slots.length - emptyStart);
-        }
-
+    private record SlotOrder(long[] slots, int size) {
         long candidate(int position) {
-            return slots[position < occupiedEnd ? position : slots.length - 1 - (position - occupiedEnd)];
+            return slots[position];
         }
     }
 }

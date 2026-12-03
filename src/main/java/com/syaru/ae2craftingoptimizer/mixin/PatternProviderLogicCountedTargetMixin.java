@@ -88,8 +88,9 @@ public abstract class PatternProviderLogicCountedTargetMixin implements CountedP
                 room = CountedItemCapacity.limit(handler, inputs, offered);
                 if (room < 0) return -1;
             }
-            // Any face selected by native round-robin must fit the whole payload.
-            if (room == 0) return 0;
+            // Native admission accepts a positive prefix of each input and may queue the rest.
+            // No complete copy fitting is not proof that ordinary delivery is blocked.
+            if (room == 0) return -1;
             safe = Math.min(safe, room);
             found = true;
         }
