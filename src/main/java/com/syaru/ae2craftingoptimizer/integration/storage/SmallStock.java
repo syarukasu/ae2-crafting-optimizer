@@ -11,16 +11,43 @@ import java.util.function.Supplier;
 public final class SmallStock {
     private final Object owner;
     private final Supplier<List<Row>> reader;
+    private final boolean trackedWrites;
     private final Thread thread = Thread.currentThread();
     private final CompositeStoragePublication<AEKey> journal = new CompositeStoragePublication<>();
     private List<Row> previous; // null: no continuity, so the next success reseeds
     private long epoch;
     private boolean busy;
     private volatile boolean tainted;
+    private volatile boolean revokedWrites;
+    private int writers;
+    private long revision;
+    private long capturedRevision;
 
     public SmallStock(Object owner, Supplier<List<Row>> reader) {
+        this(owner, reader, false);
+    }
+
+    public SmallStock(Object owner, Supplier<List<Row>> reader, boolean trackedWrites) {
         this.owner = Objects.requireNonNull(owner);
         this.reader = Objects.requireNonNull(reader);
+        this.trackedWrites = trackedWrites;
+    }
+
+    /** Only native mutations of storage that owns every write may use this path. */
+    public boolean beginWrite() {
+        if (!trackedWrites || revokedWrites) return false;
+        if (Thread.currentThread() != thread) {
+            revokedWrites = true;
+            journal.revoke();
+            return false;
+        }
+        writers++;
+        return true;
+    }
+
+    public void endWrite() {
+        revision++;
+        writers--;
     }
     public record Row(AEKey key, Object primary, long amount) {
         public BigInteger exact() { return BigInteger.valueOf(amount); }
@@ -36,6 +63,7 @@ public final class SmallStock {
     }
     public Snapshot capture(Predicate<Object> verified) {
         if (Thread.currentThread() != thread || busy) reject();
+        if (revokedWrites || writers != 0) return null;
         busy = true;
         boolean accepted = false;
         try {
@@ -46,13 +74,20 @@ public final class SmallStock {
             }
             check();
             if (!verified.test(owner)) return null;
+            long observedRevision = revision;
+            if (trackedWrites && previous != null && capturedRevision == observedRevision) {
+                accepted = true;
+                return new Snapshot(this, verified, previous, epoch);
+            }
             var input = reader.get();
             if (input == null) return null;
             List<Row> now = List.copyOf(input);
             check();
+            if (revokedWrites || writers != 0 || observedRevision != revision) return null;
             publish(now);
             check();
             previous = now;
+            capturedRevision = observedRevision;
             accepted = true;
             return new Snapshot(this, verified, now, epoch);
         } finally {
@@ -119,8 +154,18 @@ public final class SmallStock {
             return BigInteger.ZERO;
         }
         public boolean validate() {
-            try { var current = source.capture(verified); return current != null && current.epoch == epoch; }
-            catch (RuntimeException failure) { return false; }
+            try {
+                if (source.trackedWrites) {
+                    return Thread.currentThread() == source.thread && !Thread.currentThread().isInterrupted()
+                            && !source.busy && !source.tainted && !source.revokedWrites && source.writers == 0
+                            && source.epoch == epoch && source.capturedRevision == source.revision
+                            && OrderedExecutionFeatures.storage() && verified.test(source.owner);
+                }
+                var current = source.capture(verified);
+                return current != null && current.epoch == epoch;
+            } catch (RuntimeException failure) {
+                return false;
+            }
         }
     }
 }
