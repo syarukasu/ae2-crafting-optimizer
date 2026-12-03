@@ -3,6 +3,8 @@ package com.syaru.ae2craftingoptimizer.optimization;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import it.unimi.dsi.fastutil.objects.AbstractObject2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import java.util.Iterator;
@@ -18,6 +20,28 @@ public final class KeyCounterEntryIterator implements Iterator<Object2LongMap.En
         }
     }
 
+    public interface AdmissionRows {
+        Iterator<Object2LongMap.Entry<AEKey>> aco$singleAdmissionEntry();
+    }
+
+    /** Sole row of a slot whose consumer reads both fields before calling any receiver code. */
+    public static final class SingleAdmissionEntry extends AbstractObject2LongMap.BasicEntry<AEKey>
+            implements Iterator<Object2LongMap.Entry<AEKey>> {
+        private boolean available = true;
+
+        public SingleAdmissionEntry(AEKey key, long amount) {
+            super(key, amount);
+        }
+
+        @Override public boolean hasNext() { return available; }
+
+        @Override public Object2LongMap.Entry<AEKey> next() {
+            if (!available) throw new NoSuchElementException();
+            available = false;
+            return this;
+        }
+    }
+
     public static Iterator<Object2LongMap.Entry<AEKey>> forCrafting(KeyCounter counter) {
         if (ACOConfig.enableKeyCounterEntryIteration() && (Object) counter instanceof SmallCounterAccess access) {
             var entries = access.aco$iterateSmallEntryGroups();
@@ -28,13 +52,18 @@ public final class KeyCounterEntryIterator implements Iterator<Object2LongMap.En
 
     /** Only for a consumer that reads the key and amount immediately and never retains the entry. */
     public static Iterator<Object2LongMap.Entry<AEKey>> forProviderAdmission(KeyCounter counter) {
-        if (ACOConfig.enableKeyCounterEntryIteration() && (Object) counter instanceof SmallCounterAccess access) {
+        if (ACOConfig.enableKeyCounterEntryIteration() && ProviderAdmissionContract.MATCHES
+                && (Object) counter instanceof SmallCounterAccess access) {
             var entries = access.aco$iterateProviderAdmission();
             if (entries != null) return entries;
-            entries = access.aco$iterateSmallEntryGroups();
-            if (entries != null) return entries;
         }
-        return counter.iterator();
+        return forCrafting(counter);
+    }
+
+    private static final class ProviderAdmissionContract {
+        private static final boolean MATCHES = OptionalAddonMixinContracts.matchesClass(
+                "ae2", "appeng/helpers/patternprovider/PatternProviderLogic.class",
+                "77132116b776d1ac237759986878758f5083d6ddfaec6cd163b71c7886c3fff6");
     }
 
     public static KeyCounterEntryIterator trySmallGroups(

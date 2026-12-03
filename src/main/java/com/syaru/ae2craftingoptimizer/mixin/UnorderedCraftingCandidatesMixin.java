@@ -11,10 +11,12 @@ import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import com.syaru.ae2craftingoptimizer.optimization.SparseProviderInputCopy;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderPayloadProgram;
+import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.List;
+import java.util.Iterator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
@@ -22,7 +24,8 @@ import org.spongepowered.asm.mixin.Unique;
 @Mixin(targets = "appeng.api.stacks.AEKey2LongMap$OpenHashMap", remap = false)
 public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHashMap<AEKey>
         implements UnorderedCraftingCandidates.Access, CraftingExecutionTemplates.PhysicalRows, NativeStockCounterAccess.Records,
-        FilteredStockMerge.Records, SparseProviderInputCopy.Records, ProviderPayloadProgram.Singleton {
+        FilteredStockMerge.Records, SparseProviderInputCopy.Records, ProviderPayloadProgram.Singleton,
+        KeyCounterEntryIterator.AdmissionRows {
     @Unique private UnorderedCraftingCandidates aco$craftingCandidates;
     @Unique private int aco$solePhysicalSlot;
     @Unique private InputTemplate aco$solePhysicalTemplate;
@@ -30,14 +33,9 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
     @Override
     public InputTemplate aco$solePhysicalTemplate(long amount) {
         if (containsNullKey || size != 1 || !NativeStockCounterAccess.hasPinnedOpenHashTable()) return null;
+        int slot = aco$findSoleSlot();
+        if (slot < 0) return null;
         Object[] table = key;
-        int slot = aco$solePhysicalSlot;
-        if (slot >= n || table[slot] == null) {
-            slot = n;
-            while (--slot >= 0 && table[slot] == null) {}
-            if (slot < 0) return null;
-            aco$solePhysicalSlot = slot;
-        }
         var live = (AEKey) table[slot];
         var previous = aco$solePhysicalTemplate;
         if (previous == null || previous.key() != live || previous.amount() != amount) {
@@ -45,6 +43,27 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
             aco$solePhysicalTemplate = previous;
         }
         return previous;
+    }
+
+    @Override
+    public Iterator<Object2LongMap.Entry<AEKey>> aco$singleAdmissionEntry() {
+        if (containsNullKey || size != 1) return null;
+        int slot = aco$findSoleSlot();
+        // A zero can be removed by VariantCounter's ordinary iterator if dropZeros is set.
+        if (slot < 0 || value[slot] == 0) return null;
+        Object[] table = key;
+        return new KeyCounterEntryIterator.SingleAdmissionEntry((AEKey) table[slot], value[slot]);
+    }
+
+    @Unique
+    private int aco$findSoleSlot() {
+        Object[] table = key;
+        int slot = aco$solePhysicalSlot;
+        if (slot < n && table[slot] != null) return slot;
+        slot = n;
+        while (--slot >= 0 && table[slot] == null) {}
+        if (slot >= 0) aco$solePhysicalSlot = slot;
+        return slot;
     }
 
     @Override public boolean aco$isOnlyPayloadEntry(AEKey expected, long amount) {

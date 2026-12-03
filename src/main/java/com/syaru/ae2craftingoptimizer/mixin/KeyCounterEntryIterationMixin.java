@@ -54,7 +54,6 @@ public abstract class KeyCounterEntryIterationMixin
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public Iterator<Object2LongMap.Entry<AEKey>> aco$iterateProviderAdmission() {
         if (!OrderedExecutionFeatures.crafting() || ((Object) this).getClass() != KeyCounter.class
                 || lists.getClass() != Reference2ObjectOpenHashMap.class || lists.size() != 1
@@ -63,9 +62,7 @@ public abstract class KeyCounterEntryIterationMixin
         Object records = UnorderedCraftingCandidates.unorderedRecords(lists.values().iterator().next());
         if (!OrderedItemExtraction.stockClass(records)
                 || records.getClass().getClassLoader() != KeyCounter.class.getClassLoader()) return null;
-        // Both fastutil iterators advance the same live cursor. The SIMULATE call receives only key and count.
-        var table = (Object2LongOpenHashMap<AEKey>) records;
-        return table.object2LongEntrySet().fastIterator();
+        return records instanceof KeyCounterEntryIterator.AdmissionRows rows ? rows.aco$singleAdmissionEntry() : null;
     }
 
     @Override
