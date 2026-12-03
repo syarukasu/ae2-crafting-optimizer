@@ -70,6 +70,9 @@ public final class OrderedItemExtraction {
         Object group = groups.get(key.getPrimaryKey());
         if (group == null) return 0;
         Object records = UnorderedCraftingCandidates.unorderedRecords(group);
+        if (records == null) {
+            return takeFromCount(stock, key, unit, maximum, NativeSortedCraftingRows.quantity(group, key));
+        }
         if (!stockClass(records) || !CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()) {
             return NativeCraftingExtractionAccess.NOT_HANDLED;
         }

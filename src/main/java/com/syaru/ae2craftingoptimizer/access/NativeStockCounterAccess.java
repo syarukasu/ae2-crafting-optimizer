@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.access;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import it.unimi.dsi.fastutil.objects.Object2LongAVLTreeMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.io.IOException;
@@ -53,20 +54,30 @@ public interface NativeStockCounterAccess {
         return OpenHashTable.MATCHES;
     }
 
+    static boolean hasPinnedSortedTable() {
+        return SortedTable.MATCHES;
+    }
+
     final class OpenHashTable {
-        private static final String AUDITED_BYTES =
-                "fea2d1d6ee52178554c7bcbd2085b24459fc05c63d055afd753383bfe5d1d388";
-        private static final boolean MATCHES = matchesAuditedBytes();
+        private static final boolean MATCHES = matchesAuditedBytes(Object2LongOpenHashMap.class,
+                "fea2d1d6ee52178554c7bcbd2085b24459fc05c63d055afd753383bfe5d1d388");
 
         private OpenHashTable() {}
+    }
 
-        private static boolean matchesAuditedBytes() {
-            try (var bytes = Object2LongOpenHashMap.class.getResourceAsStream("Object2LongOpenHashMap.class")) {
-                return bytes != null && AUDITED_BYTES.equals(HexFormat.of().formatHex(
-                        MessageDigest.getInstance("SHA-256").digest(bytes.readAllBytes())));
-            } catch (IOException | NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
-                return false;
-            }
+    final class SortedTable {
+        private static final boolean MATCHES = matchesAuditedBytes(Object2LongAVLTreeMap.class,
+                "84989cfa310125faafad3eff90bc8fdea24c960bd0004e9d8d913e57584ca220");
+
+        private SortedTable() {}
+    }
+
+    private static boolean matchesAuditedBytes(Class<?> type, String digest) {
+        try (var bytes = type.getResourceAsStream(type.getSimpleName() + ".class")) {
+            return bytes != null && digest.equals(HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(bytes.readAllBytes())));
+        } catch (IOException | NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
+            return false;
         }
     }
 }
