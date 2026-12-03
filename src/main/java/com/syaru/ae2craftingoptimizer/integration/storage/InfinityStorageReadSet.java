@@ -69,7 +69,7 @@ public final class InfinityStorageReadSet {
         if (!collect(root, leaves, new java.util.IdentityHashMap<NetworkStorage, Boolean>(), 0, true) || leaves.isEmpty()) return null;
         StorageBusReadSet<AEKey> result = new StorageBusReadSet<>();
         result.requirePublishedTarget();
-        for (var probe : leaves.emptyPrefix) result.guard(probe);
+        if (!leaves.certifyEmptyPrefix(result)) return null;
         for (MEStorage leaf : leaves) {
             if (leaf.getClass() == appeng.me.storage.CompositeStorage.class && (Object) leaf instanceof CompositeStoragePublicationAccess a) {
               // Assumption: a null source means unpinned.
@@ -93,22 +93,42 @@ public final class InfinityStorageReadSet {
 
     private static final class OrderedMounts extends ArrayList<MEStorage> {
         private final MEStorage root;
-        private final List<java.util.function.BooleanSupplier> emptyPrefix = new ArrayList<>();
+        private EmptyPrefix lastEmptyBus;
+        private boolean closedPrefix;
+
+        private record EmptyPrefix(NetworkStorageMountsAccess owner, List<MEStorage> group, int index, MEStorage bus) {}
 
         private OrderedMounts(MEStorage root) { this.root = root; }
 
         private boolean includeEmptyPrefix(NetworkStorage parent, NetworkStorageMountsAccess mountOwner,
                 List<MEStorage> group, int index, MEStorage child) {
-            if (parent != root || child == null || !child.getClass().getName().equals(STORAGE_BUS)
-                    || child.getClass().getClassLoader() != NetworkStorage.class.getClassLoader()
-                    || !StorageBusRowTransfer.ownsFilter(child.getClass()) || !(child instanceof ObservedSelfBus bus)
-                    || !bus.aco$stillReadsOwnGrid(parent)) return false;
-            var proof = FirstObservedEdge.capture(mountOwner::aco$getPriorityInventory, child, group, index,
-                    InfinityStorageReadSet::emptyNativeSink, same -> same == child && !mountOwner.aco$areMountsInUse()
-                            && bus.aco$stillReadsOwnGrid(parent));
-            if (proof == null) return false;
-            emptyPrefix.add(proof);
+            if (parent != root || closedPrefix || emptyNativeSink(child)) return false;
+            if (!readsOwnGrid(parent, child)) {
+                // A real contribution can execute a callback before a subsequent bus is read.
+                closedPrefix = true;
+                return false;
+            }
+            lastEmptyBus = new EmptyPrefix(mountOwner, group, index, child);
             return true;
+        }
+
+        private boolean certifyEmptyPrefix(StorageBusReadSet<AEKey> result) {
+            var last = lastEmptyBus;
+            if (last == null) return true;
+            var parent = (NetworkStorage) root;
+            var proof = FirstObservedEdge.capture(last.owner()::aco$getPriorityInventory, last.bus(), last.group(), last.index(),
+                    storage -> emptyNativeSink(storage) || readsOwnGrid(parent, storage),
+                    storage -> storage == last.bus() && !last.owner().aco$areMountsInUse() && readsOwnGrid(parent, storage));
+            if (proof == null) return false;
+            result.guard(proof);
+            return true;
+        }
+
+        private static boolean readsOwnGrid(NetworkStorage parent, MEStorage child) {
+            return child != null && child.getClass().getName().equals(STORAGE_BUS)
+                    && child.getClass().getClassLoader() == NetworkStorage.class.getClassLoader()
+                    && StorageBusRowTransfer.ownsFilter(child.getClass()) && child instanceof ObservedSelfBus bus
+                    && bus.aco$stillReadsOwnGrid(parent);
         }
     }
 
