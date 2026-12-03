@@ -92,6 +92,8 @@ public final class MixinFeatureCatalog {
             entry("AdvancedAePatternProviderIntentCaptureMixin", OptimizationFeature.RECIPE_INTENT_BRIDGE),
             entry("AdvancedAeCraftingCpuExecutionMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("AdvancedAeCraftingOutputTraceMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("AdvancedAeProviderTransferHandoffMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("ProviderTransferTraceMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("ProviderBulkMembershipMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("FactorySessionProviderScanMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("InsaneAeBulkProviderScanMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
