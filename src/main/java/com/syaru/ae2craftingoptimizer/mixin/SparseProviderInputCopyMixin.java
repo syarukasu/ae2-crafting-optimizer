@@ -72,7 +72,7 @@ public abstract class SparseProviderInputCopyMixin implements NativeCraftingProv
                 }
             }
             if (selected != null) {
-                selected.emit(sparseInputs, sink);
+                selected.emit(sparseInputs, payload, sink);
                 ci.cancel();
                 return;
             }
@@ -86,7 +86,7 @@ public abstract class SparseProviderInputCopyMixin implements NativeCraftingProv
         }
         var program = aco$providerProgram;
         if (program != null && program.matches(payload)) {
-            program.emit(sparseInputs, sink);
+            program.emit(sparseInputs, payload, sink);
             ci.cancel();
         }
     }

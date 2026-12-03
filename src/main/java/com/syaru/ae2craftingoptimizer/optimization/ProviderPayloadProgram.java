@@ -11,6 +11,8 @@ import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.AppliedMixinOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Set;
 import java.util.concurrent.atomic.LongAdder;
@@ -25,12 +27,17 @@ public final class ProviderPayloadProgram {
     private static final LongAdder continuation = new LongAdder();
     private final GenericStack[] slots;
     private final GenericStack[] inputs;
-    private final KeyCounter original;
+    private final BitSet chemicalRows;
+    private final BitSet chemicalInputs;
+    private final KeyCounter fixedOriginal;
 
-    private ProviderPayloadProgram(GenericStack[] slots, GenericStack[] inputs, KeyCounter original) {
+    private ProviderPayloadProgram(GenericStack[] slots, GenericStack[] inputs, BitSet chemicalRows,
+            BitSet chemicalInputs, KeyCounter fixedOriginal) {
         this.slots = slots;
         this.inputs = inputs;
-        this.original = original;
+        this.chemicalRows = chemicalRows;
+        this.chemicalInputs = chemicalInputs;
+        this.fixedOriginal = fixedOriginal;
     }
 
     public static void offered() { if (TRACE) record(offers); }
@@ -65,16 +72,23 @@ public final class ProviderPayloadProgram {
         if (payload == null || sparse == null || payload.length == 0 || (!Owners.VERIFIED && !PhysicalOwners.VERIFIED)
                 || !ACOConfig.enableCountedProcessingTransfers()) return null;
         var totals = new HashMap<AEKey, Long>();
-        for (var slot : sparse) {
+        BitSet chemicalRows = null;
+        for (int i = 0; i < sparse.length; i++) {
+            var slot = sparse[i];
             if (slot == null) continue;
             var key = slot.what();
-            if (!(key instanceof AEItemKey) && !(key instanceof AEFluidKey fluid && !fluid.hasTag())) return null;
+            if (!fixedKey(key)) {
+                if (!VerifiedChemicalKey.matchesPayload(key)) return null;
+                if (chemicalRows == null) chemicalRows = new BitSet(sparse.length);
+                chemicalRows.set(i);
+            }
             long previous = totals.getOrDefault(key, 0L);
             if (slot.amount() <= 0 || slot.amount() > Long.MAX_VALUE - previous) return null;
             totals.put(key, previous + slot.amount());
         }
         if (totals.size() != payload.length) return null;
         var bindings = new GenericStack[payload.length];
+        var chemicalInputs = chemicalRows == null ? null : new BitSet(payload.length);
         for (int i = 0; i < payload.length; ++i) {
             if (payload[i] == null || payload[i].getClass() != KeyCounter.class
                     || !((Object) payload[i] instanceof FilteredStockMerge.ExecutionIndex)
@@ -87,17 +101,27 @@ public final class ProviderPayloadProgram {
                     || !(records instanceof Object2LongMap<?> map) || map.size() != 1) return null;
             var entry = map.object2LongEntrySet().iterator().next();
             if (!(entry.getKey() instanceof AEKey key)) return null;
-            if (!(key instanceof AEItemKey) && !(key instanceof AEFluidKey fluid && !fluid.hasTag())) return null;
+            if (!fixedKey(key)) {
+                if (chemicalInputs == null || !VerifiedChemicalKey.matchesPayload(key)) return null;
+                chemicalInputs.set(i);
+            }
             var required = totals.remove(key);
             if (required == null || entry.getLongValue() != required.longValue()
                     || !groups.containsKey(key.getPrimaryKey())) return null;
             bindings[i] = new GenericStack(key, required);
         }
-        // A native snapshot preserves per-primary storage, representatives and all signed quantities
-        // for the exception/reentry continuation without retaining anyone's live payload counters.
+        if (chemicalInputs != null && chemicalInputs.cardinality() == payload.length) return null;
+        // Only the immutable rows can use this prepared starting balance. Chemical keys expose a
+        // mutable stack, so their starting balance must be copied from each actual payload.
         var original = new KeyCounter();
-        for (var source : payload) original.addAll(source);
-        return new ProviderPayloadProgram(sparse.clone(), bindings, original);
+        for (int i = 0; i < payload.length; i++) {
+            if (chemicalInputs == null || !chemicalInputs.get(i)) original.addAll(payload[i]);
+        }
+        return new ProviderPayloadProgram(sparse.clone(), bindings, chemicalRows, chemicalInputs, original);
+    }
+
+    private static boolean fixedKey(AEKey key) {
+        return key instanceof AEItemKey || key instanceof AEFluidKey fluid && !fluid.hasTag();
     }
 
     public static ProviderPayloadProgram physicalSingle(GenericStack[] rows, KeyCounter[] payload) {
@@ -108,17 +132,26 @@ public final class ProviderPayloadProgram {
         if (inputs.length != payload.length || !ACOConfig.enableCountedProcessingTransfers()) return false;
         for (int i = 0; i < inputs.length; ++i) {
             var expected = inputs[i];
+            boolean chemical = chemicalInputs != null && chemicalInputs.get(i);
+            if (chemical && !VerifiedChemicalKey.matchesPayload(expected.what())) return false;
             if (payload[i] == null || payload[i].getClass() != KeyCounter.class
                     || !((Object) payload[i] instanceof FilteredStockMerge.Counter access)) return false;
             var groups = access.aco$storageGroups();
             if (groups.size() != 1) return false;
             var group = groups.get(expected.what().getPrimaryKey());
             var records = group == null ? null : UnorderedCraftingCandidates.unorderedRecords(group);
-            if (!(records instanceof Singleton row)
-                    || records.getClass().getSuperclass() != it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap.class
-                    || !row.aco$isOnlyPayloadEntry(expected.what(), expected.amount())) return false;
+            if (!(records instanceof Singleton row) || !OrderedItemExtraction.stockClass(records)) return false;
+            if (!row.aco$isOnlyPayloadEntry(expected.what(), expected.amount())
+                    && (!chemical || !matchesChemicalRow((Object2LongOpenHashMap<?>) records, expected))) return false;
         }
         return true;
+    }
+
+    private static boolean matchesChemicalRow(Object2LongOpenHashMap<?> records, GenericStack expected) {
+        if (records.size() != 1) return false;
+        var entry = records.object2LongEntrySet().fastIterator().next();
+        return entry.getLongValue() == expected.amount() && entry.getKey() instanceof AEKey live
+                && VerifiedChemicalKey.matchesPayload(live) && live.getPrimaryKey() == expected.what().getPrimaryKey();
     }
 
     public interface Singleton {
@@ -191,35 +224,46 @@ public final class ProviderPayloadProgram {
         }
     }
 
-    public void emit(GenericStack[] sparse, IPatternDetails.PatternInputSink sink) {
+    public void emit(GenericStack[] sparse, KeyCounter[] payload, IPatternDetails.PatternInputSink sink) {
         if (TRACE) record(applied);
+        KeyCounter chemicalStock = null;
+        if (chemicalInputs != null) {
+            chemicalStock = new KeyCounter();
+            for (int i = chemicalInputs.nextSetBit(0); i >= 0; i = chemicalInputs.nextSetBit(i + 1)) {
+                chemicalStock.addAll(payload[i]);
+            }
+        }
         for (int i = 0; i < sparse.length; ++i) {
             var row = sparse[i];
             if (row != slots[i]) {
-                resume(sparse, i, false, sink);
+                resume(sparse, i, false, chemicalStock, sink);
                 return;
             }
             if (row == null) continue;
-            sink.pushInput(row.what(), row.amount());
+            boolean chemical = chemicalRows != null && chemicalRows.get(i);
+            if (chemical) emitNativeRow(chemicalStock, row, sink);
+            else sink.pushInput(row.what(), row.amount());
             // A sink can reload configuration, change the sparse slots or reenter another provider.
             // The native counter consults its execution index after, not before, the sink.
             if (!ACOConfig.enableCountedProcessingTransfers()) {
-                resume(sparse, i, true, sink);
+                // A chemical row has already been debited by the native operation.
+                resume(sparse, chemical ? i + 1 : i, !chemical, chemicalStock, sink);
                 return;
             }
         }
     }
 
-    private void resume(GenericStack[] sparse, int at, boolean sentCurrent, IPatternDetails.PatternInputSink sink) {
+    private void resume(GenericStack[] sparse, int at, boolean sentCurrent, KeyCounter chemicalStock,
+            IPatternDetails.PatternInputSink sink) {
         if (TRACE) record(continuation);
-        var remaining = new KeyCounter();
-        remaining.addAll(original);
+        var remaining = chemicalStock == null ? new KeyCounter() : chemicalStock;
+        remaining.addAll(fixedOriginal);
         // Prefix debits already occurred with the native execution index active. Reconstruct
         // them directly in the private unordered groups without repeating getFuzzySearchMaxValue.
         var groups = ((FilteredStockMerge.Counter) (Object) remaining).aco$storageGroups();
         for (int i = 0; i < at; ++i) {
             var prior = slots[i];
-            if (prior == null) continue;
+            if (prior == null || chemicalRows != null && chemicalRows.get(i)) continue;
             @SuppressWarnings("unchecked")
             var map = (Object2LongMap<AEKey>) UnorderedCraftingCandidates.unorderedRecords(
                     groups.get(prior.what().getPrimaryKey()));
@@ -231,13 +275,17 @@ public final class ProviderPayloadProgram {
         }
         for (int i = at; i < sparse.length; ++i) {
             var live = sparse[i];
-            if (live == null) continue;
-            long available = remaining.get(live.what());
-            if (available < live.amount()) throw new RuntimeException(
-                    "Expected at least %d of %s when pushing pattern, but only %d available"
-                            .formatted(live.amount(), live.what(), available));
-            sink.pushInput(live.what(), live.amount());
-            remaining.remove(live.what(), live.amount());
+            if (live != null) emitNativeRow(remaining, live, sink);
         }
+    }
+
+    private static void emitNativeRow(KeyCounter remaining, GenericStack row, IPatternDetails.PatternInputSink sink) {
+        var key = row.what();
+        long amount = row.amount();
+        long available = remaining.get(key);
+        if (available < amount) throw new RuntimeException("Expected at least %d of %s when pushing pattern, but only %d available"
+                .formatted(amount, key, available));
+        sink.pushInput(key, amount);
+        remaining.remove(key, amount);
     }
 }

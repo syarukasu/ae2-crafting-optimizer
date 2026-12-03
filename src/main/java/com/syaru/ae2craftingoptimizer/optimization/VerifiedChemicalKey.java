@@ -1,6 +1,11 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import mekanism.api.chemical.ChemicalStack;
 import org.spongepowered.asm.mixin.Mixins;
 
 /** Applied Mekanistics keys with the native fixed chemical identity contract. */
@@ -16,6 +21,62 @@ public final class VerifiedChemicalKey {
         if (!pinned || key == null || !NAME.equals(key.getClass().getName()) || !Applied.UNCHANGED) return false;
         Object identity = key.getPrimaryKey();
         return identity != null && NATIVE_IDENTITIES.get(identity.getClass());
+    }
+
+    static boolean matchesPayload(AEKey key) {
+        return pinned && key != null && NAME.equals(key.getClass().getName()) && Applied.UNCHANGED
+                && Payload.matches(key);
+    }
+
+    private static final class Payload {
+        private static final Class<?> TYPE = findType();
+        private static final MethodHandle STACK = findStackAccessor();
+        private static final ClassValue<Boolean> STACKS = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                String hash = switch (type.getName()) {
+                    case "mekanism.api.chemical.gas.GasStack" -> "e253f27b84ebfa67e90571277e34379eafedfbb756dd88bce86b7e62f911b6de";
+                    case "mekanism.api.chemical.infuse.InfusionStack" -> "d264fdf4472d9ffdb63e9f9b4bdcf7226581bb017e00213ca67f886049feae5e";
+                    case "mekanism.api.chemical.pigment.PigmentStack" -> "184abbbdbf71eff757610e4569e5f022c4b21793e74873c9e2416959d715891a";
+                    case "mekanism.api.chemical.slurry.SlurryStack" -> "18d4110f05bb2b955c7ae028748362b95418e8ecaf2403ddde8fa53e45c05b99";
+                    default -> null;
+                };
+                return hash != null && type.getClassLoader() == ChemicalStack.class.getClassLoader()
+                        && OptionalAddonMixinContracts.matchesClass("mekanism", type.getName().replace('.', '/') + ".class", hash)
+                        && Applied.unchanged(type.getName());
+            }
+        };
+
+        static boolean matches(AEKey key) {
+            if (key.getClass() != TYPE || STACK == null) return false;
+            try {
+                var stack = (ChemicalStack<?>) STACK.invokeExact(key);
+                return stack != null && STACKS.get(stack.getClass()) && !stack.isEmpty() && VerifiedChemicalKey.matches(key);
+            } catch (RuntimeException | LinkageError unavailable) {
+                return false;
+            } catch (Error failure) {
+                throw failure;
+            } catch (Throwable unavailable) {
+                return false;
+            }
+        }
+
+        private static Class<?> findType() {
+            try {
+                return Class.forName(NAME, false, VerifiedChemicalKey.class.getClassLoader());
+            } catch (ClassNotFoundException | LinkageError unavailable) {
+                return null;
+            }
+        }
+
+        private static MethodHandle findStackAccessor() {
+            if (TYPE == null) return null;
+            try {
+                return MethodHandles.publicLookup().findVirtual(TYPE, "getStack", MethodType.methodType(ChemicalStack.class))
+                        .asType(MethodType.methodType(ChemicalStack.class, AEKey.class));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
     }
 
     private static final ClassValue<Boolean> NATIVE_IDENTITIES = new ClassValue<>() {
