@@ -406,6 +406,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         "com/glodblock/github/extendedae/common/tileentities/matrix/TileAssemblerMatrixCrafter.class",
                         "b1eac2a88c9f20cc18af3b63de20e2e2aadf2694033f6374450e3b6afce3a7e0");
         }
+        if (simpleName.equals("ExtendedAePlusMatrixWakeMaskMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && matchesClass("extendedae_plus",
+                    "com/extendedae_plus/content/matrix/CrafterCorePlusBlockEntity.class",
+                    "f08c13408274dd915bd58a55225964cbdc6d18db5ba886f395beb9c7cf192b08");
+        }
         if (simpleName.equals("FactorySessionProviderScanMixin")) {
             return hasPinnedProviderMembership() && hasPinnedFactoryProviderScan();
         }

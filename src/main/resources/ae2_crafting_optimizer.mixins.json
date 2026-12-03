@@ -125,6 +125,7 @@
     "ExtendedAeAssemblerMatrixClusterCacheMixin",
     "ExtendedAeAssemblerMatrixCrafterCacheMixin",
     "ExtendedAeMatrixAwakeThreadsMixin",
+    "ExtendedAePlusMatrixWakeMaskMixin",
     "ExtendedAeCircuitCutterRecipeCacheMixin",
     "ExtendedAePlusAssemblerMatrixBusyCaptureMixin",
     "ExecutingCraftingJobTransactionAccessMixin",

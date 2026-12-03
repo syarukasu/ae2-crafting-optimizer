@@ -132,6 +132,7 @@ public final class MixinFeatureCatalog {
             entry("ExtendedAeAssemblerMatrixClusterCacheMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
             entry("ExtendedAeAssemblerMatrixCrafterCacheMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
             entry("ExtendedAeMatrixAwakeThreadsMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
+            entry("ExtendedAePlusMatrixWakeMaskMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
             entry("ExtendedAeCircuitCutterRecipeCacheMixin", OptimizationFeature.CIRCUIT_CUTTER_RECIPE_CACHE),
             entry("ExtendedAePlusAssemblerMatrixBusyCaptureMixin", OptimizationFeature.ADDON_MACHINE_CACHE),
             entry("ExecutingCraftingJobTransactionAccessMixin", OptimizationFeature.TRANSACTIONAL_BATCHING),

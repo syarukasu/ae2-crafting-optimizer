@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import com.syaru.ae2craftingoptimizer.access.MatrixPlusWakeMaskAccess;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
@@ -18,22 +19,37 @@ public abstract class ExtendedAeMatrixAwakeThreadsMixin {
 
     @Unique private static final String ACO$CRAFTER =
             "com.glodblock.github.extendedae.common.tileentities.matrix.TileAssemblerMatrixCrafter";
+    @Unique private static final String ACO$PLUS_CRAFTER =
+            "com.extendedae_plus.content.matrix.CrafterCorePlusBlockEntity";
 
     @ModifyVariable(
             method = "tickingRequest(Lappeng/api/networking/IGridNode;I)Lappeng/api/networking/ticking/TickRateModulation;",
             at = @At(value = "LOAD", ordinal = 0), index = 6, require = 1, allow = 1)
     private int aco$skipSleepingLanes(int index) {
-        if (index >= 8 || !OrderedExecutionFeatures.crafting() || !ACO$CRAFTER.equals(getClass().getName())
-                || !MatrixOwner.VERIFIED) return index;
         // The first load of the loop index is its bounds test. Read the native wake bits
         // at each visit so a callback can still wake a later lane in the current tick.
-        return Math.min(8, Integer.numberOfTrailingZeros((states & 0xff) >>> index) + index);
+        if (!OrderedExecutionFeatures.crafting() || !MatrixOwner.VERIFIED) return index;
+        String type = getClass().getName();
+        if (ACO$CRAFTER.equals(type)) return aco$nextAwakeLane(index, states & 0xff, 8);
+        if (ACO$PLUS_CRAFTER.equals(type) && this instanceof MatrixPlusWakeMaskAccess plus
+                && PlusOwner.VERIFIED) {
+            return aco$nextAwakeLane(index, plus.aco$matrixPlusWakeMask(), 32);
+        }
+        return index;
+    }
+
+    @Unique
+    private static int aco$nextAwakeLane(int index, int mask, int laneCount) {
+        if (index >= laneCount) return index;
+        return Math.min(laneCount, Integer.numberOfTrailingZeros(mask >>> index) + index);
     }
 
     private static final class MatrixOwner {
         private static final String BASE_THREAD = "com.glodblock.github.extendedae.common.me.CraftingThread";
         private static final String MATRIX_THREAD = "com.glodblock.github.extendedae.common.me.CraftingMatrixThread";
         private static final String INSANE_POWER = "insaneae.compat.mixins.json:compat.ExCraftingThreadMixin";
+        private static final String PLUS_ACCESSOR =
+                "extendedae_plus.mixins.json:extendedae.accessor.TileAssemblerMatrixCrafterAccessor";
         private static final Set<String> ACO_OWNERS = Set.of(
                 "ae2_crafting_optimizer.mixins.json:ExtendedAeAssemblerMatrixCrafterCacheMixin",
                 "ae2_crafting_optimizer.mixins.json:ExtendedAeMatrixAwakeThreadsMixin");
@@ -44,7 +60,7 @@ public abstract class ExtendedAeMatrixAwakeThreadsMixin {
                     "440624d1074affa5ecd1b0c4ee6e01a91d2d656284b9e03eec364a4891896136")
                     || !OptionalAddonMixinContracts.matchesClass("expatternprovider", MATRIX_THREAD.replace('.', '/') + ".class",
                             "d54969c9b2f15fe2f91fc69234be77c1c4442e5d8e838a824e93660dc838c9dd")) return false;
-            if (!ScopedTransformOwners.matchesPhysical(ACO$CRAFTER, ACO_OWNERS, ACO_OWNERS)
+            if (!verifyCrafter()
                     || !ScopedTransformOwners.matchesPhysical(MATRIX_THREAD, Set.of(), Set.of())) return false;
             if (ScopedTransformOwners.matchesPhysical(BASE_THREAD, Set.of(), Set.of())) return true;
             // The pinned InsaneAE hook only changes the argument to userPower.
@@ -54,5 +70,22 @@ public abstract class ExtendedAeMatrixAwakeThreadsMixin {
                             "1d243aacdc1c4e0f1f1d3576ccacb7851e811689208c8455fe2adce35909e48e")
                     && ScopedTransformOwners.matchesPhysical(BASE_THREAD, power, power);
         }
+
+        private static boolean verifyCrafter() {
+            if (ScopedTransformOwners.matchesPhysical(ACO$CRAFTER, ACO_OWNERS, ACO_OWNERS)) return true;
+            return OptionalAddonMixinContracts.matchesClass("extendedae_plus",
+                    "com/extendedae_plus/mixin/extendedae/accessor/TileAssemblerMatrixCrafterAccessor.class",
+                    "931d6255eb4c01b3fac51bbc6a644e23164b36e7531cfbeb62c334975aebeb19")
+                    && ScopedTransformOwners.matchesPhysical(ACO$CRAFTER, ACO_OWNERS, Set.of(
+                    PLUS_ACCESSOR, "ae2_crafting_optimizer.mixins.json:ExtendedAeAssemblerMatrixCrafterCacheMixin",
+                    "ae2_crafting_optimizer.mixins.json:ExtendedAeMatrixAwakeThreadsMixin"));
+        }
+    }
+
+    private static final class PlusOwner {
+        private static final Set<String> ACCESSOR = Set.of(
+                "ae2_crafting_optimizer.mixins.json:ExtendedAePlusMatrixWakeMaskMixin");
+        private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(
+                ACO$PLUS_CRAFTER, ACCESSOR, ACCESSOR);
     }
 }
