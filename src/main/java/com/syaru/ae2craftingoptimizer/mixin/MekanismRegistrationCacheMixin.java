@@ -85,4 +85,9 @@ public abstract class MekanismRegistrationCacheMixin implements MekanismRegistra
         var current = config;
         return current != null && DeclaredTransmissionTypes.isDisabled(current, cap, face, type);
     }
+
+    @Override
+    public boolean aco$hasNoChemicalConfig(TransmissionType type) {
+        return DeclaredTransmissionTypes.hasNoChemicalConfig(config, type);
+    }
 }

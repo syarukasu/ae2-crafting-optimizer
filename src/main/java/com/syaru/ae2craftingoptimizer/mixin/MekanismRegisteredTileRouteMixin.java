@@ -2,6 +2,8 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismRegistrationRoutes;
+import com.syaru.ae2craftingoptimizer.mekanism.MekanismChemicalCapabilityProof;
+import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import mekanism.common.capabilities.CapabilityCache;
 import mekanism.common.registration.impl.TileEntityTypeRegistryObject;
 import mekanism.common.tile.base.TileEntityUpdateable;
@@ -22,13 +24,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
 @Mixin(targets = "mekanism.common.tile.base.CapabilityTileEntity", remap = false)
-public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdateable {
+public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdateable
+        implements ProviderBlockObservation.ChemicalReceiver {
     @Shadow @Final private CapabilityCache capabilityCache;
     @Unique private static final boolean ACO$REGISTERED_ROUTE_EXPERIMENT =
             Boolean.getBoolean("aco.measure.mekanismRegisteredRoute");
 
     protected MekanismRegisteredTileRouteMixin(TileEntityTypeRegistryObject<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+    }
+
+    @Override
+    public boolean aco$hasNoChemicalCapability(Capability<?> cap) {
+        return capabilityCache instanceof MekanismRegistrationRoutes.Access index
+                && MekanismChemicalCapabilityProof.isAbsent(this, index, cap);
     }
 
     @Inject(method = "getCapability", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)

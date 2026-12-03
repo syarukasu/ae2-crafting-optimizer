@@ -59,7 +59,7 @@ public final class DeclaredTransmissionTypes {
         }
 
         private static MekanismRegistrationRoutes.Route absent(TransmissionType type) {
-            return new MekanismRegistrationRoutes.Route(false, null, type);
+            return new MekanismRegistrationRoutes.Route(false, false, null, type);
         }
     }
 
@@ -73,6 +73,11 @@ public final class DeclaredTransmissionTypes {
         if (settings == null || face == null) return false;
         var slot = settings.getSlotInfo(RelativeSide.fromDirections(config.tile.getDirection(), face));
         return slot == null || !slot.isEnabled();
+    }
+
+    public static boolean hasNoChemicalConfig(TileComponentConfig config, TransmissionType type) {
+        return config == null || config.getClass() == TileComponentConfig.class
+                && ConfigOwner.VERIFIED && config.getConfig(type) == null;
     }
 
     private static final class ConfigOwner {

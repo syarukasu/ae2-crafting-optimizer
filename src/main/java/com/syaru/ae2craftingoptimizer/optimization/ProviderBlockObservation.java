@@ -28,6 +28,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
     public interface ChemicalStrategy {
         boolean aco$allChemicalFacesAbsent(Object level, BlockPos pos, Direction side);
     }
+    public interface ChemicalReceiver {
+        boolean aco$hasNoChemicalCapability(Capability<?> capability);
+    }
     public interface EnergyStrategy {}
 
     public interface InitialTarget {
@@ -306,6 +309,13 @@ public final class ProviderBlockObservation implements AutoCloseable {
             attempt.expected = null;
             attempt.external = false;
         }
+    }
+
+    public static boolean isChemicalWrapperProbe(BlockApiCache<?> cache) {
+        var attempt = ProviderLookupFrames.current().block;
+        return attempt != null && attempt.liveWrapperRead && attempt.chemicalStrategy instanceof ChemicalStrategy
+                && attempt.external && attempt.expected == cache && attempt.expectedRead && !attempt.readInterrupted
+                && cache.getClass() == BlockApiCache.class && AbsentWrapper.Chemical.VERIFIED;
     }
 
     public static BlockEntity locate(BlockApiCache<?> cache, ServerLevel level, BlockPos pos, Direction side,

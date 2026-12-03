@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -57,5 +58,15 @@ public abstract class ProviderBlockApiLookupMixin implements ProviderBlockObserv
     private BlockEntity aco$locate(ServerLevel level, BlockPos pos, Direction side) {
         return ProviderBlockObservation.locate((BlockApiCache<?>) (Object) this, level, pos, side,
                 capability == ForgeCapabilities.ITEM_HANDLER || capability == ForgeCapabilities.FLUID_HANDLER);
+    }
+
+    @Redirect(method = "find", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/block/entity/BlockEntity;getCapability(Lnet/minecraftforge/common/capabilities/Capability;Lnet/minecraft/core/Direction;)Lnet/minecraftforge/common/util/LazyOptional;"),
+            require = 1, allow = 1)
+    private <T> LazyOptional<T> aco$probeChemicalReceiver(BlockEntity target, Capability<T> cap, Direction side) {
+        if (target instanceof ProviderBlockObservation.ChemicalReceiver receiver
+                && ProviderBlockObservation.isChemicalWrapperProbe((BlockApiCache<?>) (Object) this)
+                && receiver.aco$hasNoChemicalCapability(cap)) return LazyOptional.empty();
+        return target.getCapability(cap, side);
     }
 }

@@ -21,6 +21,13 @@ public final class OrderedBalmDispatch {
         return SCOPED.get();
     }
 
+    /** An already generated dispatcher may prove absence without invoking or building a provider. */
+    public static boolean excludesFromExistingDispatcher(ICapabilityProvider dispatcher, Capability<?> cap) {
+        if (dispatcher instanceof ScopedDispatcher scoped) return scoped.declaration().excludes(cap);
+        var declaration = CompiledCapabilityRoutes.forDispatcher(dispatcher);
+        return declaration != null && declaration.excludes(cap);
+    }
+
     public enum Lookup {
         NONE, TARGET, MACHINE
     }

@@ -17,24 +17,25 @@ public final class MekanismRegistrationRoutes {
         MekanismRegistrationRoutes aco$currentRegistrations();
         MekanismRegistrationRoutes aco$publishRegistrations();
         boolean aco$disabledByCurrentConfig(Capability<?> capability, Direction face, TransmissionType type);
+        default boolean aco$hasNoChemicalConfig(TransmissionType type) { return false; }
     }
 
-    public record Route(boolean guarded, ICapabilityResolver resolver, TransmissionType type) {}
-    private static final Route ABSENT = new Route(false, null, null);
+    public record Route(boolean guarded, boolean disabled, ICapabilityResolver resolver, TransmissionType type) {}
+    private static final Route ABSENT = new Route(false, false, null, null);
     private final Thread owner = Thread.currentThread();
     private final IdentityHashMap<Capability<?>, Route> entries = new IdentityHashMap<>();
 
     public MekanismRegistrationRoutes(Map<Capability<?>, ICapabilityResolver> resolvers,
             Set<Capability<?>> disabled, Set<Capability<?>> conditional) {
         entries.putAll(DeclaredTransmissionTypes.fixedRoutes());
-        resolvers.forEach((cap, resolver) -> entries.put(cap, new Route(false, resolver, route(cap).type())));
-        disabled.forEach(this::markGuarded);
-        conditional.forEach(this::markGuarded);
+        resolvers.forEach((cap, resolver) -> entries.put(cap, new Route(false, false, resolver, route(cap).type())));
+        disabled.forEach(cap -> markGuarded(cap, true));
+        conditional.forEach(cap -> markGuarded(cap, false));
     }
 
-    private void markGuarded(Capability<?> cap) {
+    private void markGuarded(Capability<?> cap, boolean disabled) {
         var previous = route(cap);
-        entries.put(cap, new Route(true, previous.resolver(), previous.type()));
+        entries.put(cap, new Route(true, disabled || previous.disabled(), previous.resolver(), previous.type()));
     }
 
     public boolean onOwnerThread() {
