@@ -1,7 +1,9 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
+import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
@@ -13,6 +15,10 @@ public final class OrderedItemExtraction {
 
     public interface Source {
         long aco$liveUnorderedItemCount(AEItemKey key);
+
+        default long aco$takePartialUnorderedItem(AEItemKey key, long unit, long maximum) {
+            return NativeCraftingExtractionAccess.NOT_HANDLED;
+        }
     }
 
     public static long read(Reference2ObjectMap<Object, ?> groups, AEItemKey key) {
@@ -36,5 +42,24 @@ public final class OrderedItemExtraction {
             return NativeCraftingExtractionAccess.NOT_HANDLED;
         }
         return FixedItemHashPositions.read((Object2LongOpenHashMap<?>) records, key, hint);
+    }
+
+    public static long takePartial(Reference2ObjectMap<Object, ?> groups, AEItemKey key, long unit, long maximum) {
+        // With the existing-group redirect enabled, native remove(amount) also bypasses
+        // the item durability hook and adds a negative amount to the same existing row.
+        if (groups.getClass() != Reference2ObjectOpenHashMap.class || key.hasTag()
+                || !ACOConfig.enableCountedProcessingTransfers()
+                || !CraftingMaterialFlowOwnership.orderedItemMutationConfirmed()
+                || !CraftingMaterialFlowOwnership.orderedItemKeyConfirmed()) {
+            return NativeCraftingExtractionAccess.NOT_HANDLED;
+        }
+        Object group = groups.get(key.getPrimaryKey());
+        if (group == null) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        Object records = UnorderedCraftingCandidates.unorderedRecords(group);
+        if (!stockClass(records) || records.getClass().getClassLoader() != KeyCounter.class.getClassLoader()
+                || !CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()) {
+            return NativeCraftingExtractionAccess.NOT_HANDLED;
+        }
+        return FixedItemHashPositions.takePartial((Object2LongOpenHashMap<?>) records, key, unit, maximum);
     }
 }

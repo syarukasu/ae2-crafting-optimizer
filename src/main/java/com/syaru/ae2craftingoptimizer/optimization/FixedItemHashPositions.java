@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.stacks.AEItemKey;
+import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -52,5 +53,26 @@ final class FixedItemHashPositions {
             }
         }
         return table.getOrDefault(actual, 0L);
+    }
+
+    /** No structural write or foreign equality callback. Exhaustion goes to native remove. */
+    static long takePartial(Object2LongOpenHashMap<?> table, Object actual, long unit, long maximum) {
+        if (unit <= 0 || maximum <= 0 || table.defaultReturnValue() != 0)
+            return NativeCraftingExtractionAccess.NOT_HANDLED;
+        Object[] keys = keys(table);
+        if (keys == null) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        int mask = (int) FIELDS.mask.get(table);
+        if (mask < 0 || (long) mask + 2 != keys.length) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        int slot = HashCommon.mix(actual.hashCode()) & mask;
+        if (keys[slot] != actual) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        long[] values = (long[]) FIELDS.values.get(table);
+        if (values.length != keys.length) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        long stored = values[slot];
+        if (stored <= 0) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        long copies = Math.min(maximum, stored / unit);
+        long extracted = copies * unit;
+        if (copies == 0 || extracted == stored) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        values[slot] = stored - extracted;
+        return copies;
     }
 }

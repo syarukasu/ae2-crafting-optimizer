@@ -66,6 +66,11 @@ public abstract class ListCraftingInventoryExactCountsMixin
                 || list.getClass() != KeyCounter.class || !((Object) list instanceof OrderedItemExtraction.Source source)) {
             return NOT_HANDLED;
         }
+        long taken = source.aco$takePartialUnorderedItem(item, unit, maximumTemplates);
+        if (taken != NOT_HANDLED) {
+            listener.onChange(key);
+            return taken;
+        }
         return aco$takeWholeTemplates(key, unit, maximumTemplates, source.aco$liveUnorderedItemCount(item));
     }
 

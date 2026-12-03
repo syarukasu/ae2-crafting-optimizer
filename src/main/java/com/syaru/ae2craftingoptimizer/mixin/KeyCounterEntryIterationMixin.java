@@ -37,6 +37,11 @@ public abstract class KeyCounterEntryIterationMixin
     }
 
     @Override
+    public long aco$takePartialUnorderedItem(AEItemKey key, long unit, long maximum) {
+        return OrderedItemExtraction.takePartial(lists, key, unit, maximum);
+    }
+
+    @Override
     public Iterator<Object2LongMap.Entry<AEKey>> aco$iterateSmallEntryGroups() {
         if (lists.isEmpty()) return Collections.emptyIterator();
         if (lists.size() == 1) return lists.values().iterator().next().iterator();

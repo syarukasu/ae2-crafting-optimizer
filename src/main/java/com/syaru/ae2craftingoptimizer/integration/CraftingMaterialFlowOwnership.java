@@ -58,6 +58,15 @@ public final class CraftingMaterialFlowOwnership {
         return RecordRead.CONFIRMED;
     }
 
+    public static boolean orderedItemMutationConfirmed() {
+        return orderedItemSlotConfirmed() && ItemMutation.CONFIRMED;
+    }
+
+    private static final class ItemMutation {
+        static final boolean CONFIRMED = ScopedTransformOwners.matchesPhysical("appeng.api.stacks.KeyCounter",
+                Set.of(ACO_CONFIG + "KeyCounterExecutionIndexMixin"), acoOwners(COUNTER_MIXINS));
+    }
+
     /** Reusing a template also needs known consumers. Failure only requests a fresh value for each delivery. */
     public static boolean orderedTemplateConsumersConfirmed() { return TemplateConsumers.CONFIRMED; }
 
