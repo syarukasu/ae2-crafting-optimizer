@@ -6,11 +6,15 @@ import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import mekanism.api.RelativeSide;
 import mekanism.common.capabilities.Capabilities;
 import mekanism.common.integration.energy.EnergyCompatUtils;
 import mekanism.common.integration.energy.IEnergyCompat;
+import mekanism.common.lib.transmitter.TransmissionType;
 import mekanism.common.tile.component.TileComponentConfig;
 import net.minecraft.core.Direction;
 import net.minecraftforge.common.capabilities.Capability;
@@ -28,6 +32,52 @@ public final class DeclaredTransmissionTypes {
 
     private record Domain(Capability<?> storage, VarHandle currentList, List<?> declarations) {}
     private DeclaredTransmissionTypes() {}
+
+    static Map<Capability<?>, MekanismRegistrationRoutes.Route> fixedRoutes() {
+        try {
+            return FixedForms.ROUTES;
+        } catch (LinkageError unavailable) {
+            // Keep the original capability-to-config dispatch on other Forge layouts.
+            return Map.of();
+        }
+    }
+
+    private static final class FixedForms {
+        private static final Map<Capability<?>, MekanismRegistrationRoutes.Route> ROUTES = build();
+
+        private static Map<Capability<?>, MekanismRegistrationRoutes.Route> build() {
+            var types = new IdentityHashMap<Capability<?>, MekanismRegistrationRoutes.Route>();
+            // Keep the first matching branch if Forge supplies an aliased capability.
+            types.putIfAbsent(ForgeCapabilities.ITEM_HANDLER, absent(TransmissionType.ITEM));
+            types.putIfAbsent(Capabilities.GAS_HANDLER, absent(TransmissionType.GAS));
+            types.putIfAbsent(Capabilities.INFUSION_HANDLER, absent(TransmissionType.INFUSION));
+            types.putIfAbsent(Capabilities.PIGMENT_HANDLER, absent(TransmissionType.PIGMENT));
+            types.putIfAbsent(Capabilities.SLURRY_HANDLER, absent(TransmissionType.SLURRY));
+            types.putIfAbsent(Capabilities.HEAT_HANDLER, absent(TransmissionType.HEAT));
+            types.putIfAbsent(ForgeCapabilities.FLUID_HANDLER, absent(TransmissionType.FLUID));
+            return java.util.Collections.unmodifiableMap(types);
+        }
+
+        private static MekanismRegistrationRoutes.Route absent(TransmissionType type) {
+            return new MekanismRegistrationRoutes.Route(false, null, type);
+        }
+    }
+
+    public static boolean isDisabled(TileComponentConfig config, Capability<?> cap, Direction face,
+            TransmissionType type) {
+        if (type == null || config.getClass() != TileComponentConfig.class || !ConfigOwner.VERIFIED) {
+            return isDisabled(config, cap, face);
+        }
+        // Keep the live config and side callback at their original points. Only capability-to-type dispatch was prepared.
+        var settings = config.getConfig(type);
+        if (settings == null || face == null) return false;
+        var slot = settings.getSlotInfo(RelativeSide.fromDirections(config.tile.getDirection(), face));
+        return slot == null || !slot.isEnabled();
+    }
+
+    private static final class ConfigOwner {
+        private static final boolean VERIFIED = configIsOwned();
+    }
 
     public static boolean isDisabled(TileComponentConfig config, Capability<?> cap, Direction face) {
         var d = domain;
@@ -84,9 +134,7 @@ public final class DeclaredTransmissionTypes {
     }
 
     private static boolean ownedClasses() {
-        return pure(CONFIG, "af6192b8f345e32303ced3752052fd0be1a336506238e152dd451151a948e898", Set.of(),
-                       "ae2machines.mixins.json:MekBatchRouteConfigMixin", "ae2machines",
-                       "com/syaru/ae2machines/mixin/MekBatchRouteConfigMixin.class", "4f13e41c51d98a0644f8c11da835b0126cb603e637271f2ee06fd299c13c99f3")
+        return configIsOwned()
                 && pure(PACKAGE + "EnergyCompatUtils", "7bb9cb35225ae9bae866764a7fa6c0e9ba1b28b390832f9110e53e7af0f6e40b")
                 && pure(PACKAGE + "IEnergyCompat", "d9d831193f58527faa4263b2b174fd8218f5354ae25b9c41c64afec24b46835f")
                 && pure(STRICT, "9edcec9f492b673a3678df1a403a9d02a24bd50c168e210650f5ef11dc7f5131")
@@ -98,6 +146,12 @@ public final class DeclaredTransmissionTypes {
                 && OptionalAddonMixinContracts.matchesClass("forge", "net/minecraftforge/common/capabilities/Capability.class",
                         "0dc5c3df4c942ae9fb00668a2336cbf93de31d8e3ae182b1cfea44da1f534c37")
                 && ScopedTransformOwners.matchesPhysical(Capability.class.getName(), Set.of(), Set.of());
+    }
+
+    private static boolean configIsOwned() {
+        return pure(CONFIG, "af6192b8f345e32303ced3752052fd0be1a336506238e152dd451151a948e898", Set.of(),
+                "ae2machines.mixins.json:MekBatchRouteConfigMixin", "ae2machines",
+                "com/syaru/ae2machines/mixin/MekBatchRouteConfigMixin.class", "4f13e41c51d98a0644f8c11da835b0126cb603e637271f2ee06fd299c13c99f3");
     }
 
     private static boolean pure(String name, String sha) {

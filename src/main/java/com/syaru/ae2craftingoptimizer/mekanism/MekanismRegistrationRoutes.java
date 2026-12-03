@@ -6,6 +6,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import mekanism.common.capabilities.resolver.ICapabilityResolver;
+import mekanism.common.lib.transmitter.TransmissionType;
 import net.minecraft.core.Direction;
 import net.minecraftforge.common.capabilities.Capability;
 import org.spongepowered.asm.mixin.Mixins;
@@ -15,23 +16,25 @@ public final class MekanismRegistrationRoutes {
     public interface Access {
         MekanismRegistrationRoutes aco$currentRegistrations();
         MekanismRegistrationRoutes aco$publishRegistrations();
-        boolean aco$disabledByCurrentConfig(Capability<?> capability, Direction face);
+        boolean aco$disabledByCurrentConfig(Capability<?> capability, Direction face, TransmissionType type);
     }
 
-    public record Route(boolean guarded, ICapabilityResolver resolver) {}
-    private static final Route ABSENT = new Route(false, null);
+    public record Route(boolean guarded, ICapabilityResolver resolver, TransmissionType type) {}
+    private static final Route ABSENT = new Route(false, null, null);
     private final Thread owner = Thread.currentThread();
     private final IdentityHashMap<Capability<?>, Route> entries = new IdentityHashMap<>();
 
     public MekanismRegistrationRoutes(Map<Capability<?>, ICapabilityResolver> resolvers,
             Set<Capability<?>> disabled, Set<Capability<?>> conditional) {
-        resolvers.forEach((cap, resolver) -> entries.put(cap, new Route(false, resolver)));
+        entries.putAll(DeclaredTransmissionTypes.fixedRoutes());
+        resolvers.forEach((cap, resolver) -> entries.put(cap, new Route(false, resolver, route(cap).type())));
         disabled.forEach(this::markGuarded);
         conditional.forEach(this::markGuarded);
     }
 
     private void markGuarded(Capability<?> cap) {
-        entries.put(cap, new Route(true, route(cap).resolver()));
+        var previous = route(cap);
+        entries.put(cap, new Route(true, previous.resolver(), previous.type()));
     }
 
     public boolean onOwnerThread() {

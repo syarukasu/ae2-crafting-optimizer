@@ -46,7 +46,7 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
         var route = routes.route(cap);
         // Guarded capabilities still own their supplier order, mutations and exceptions.
         if (route.guarded()) return;
-        if (!cap.isRegistered() || index.aco$disabledByCurrentConfig(cap, face)) {
+        if (!cap.isRegistered() || index.aco$disabledByCurrentConfig(cap, face, route.type())) {
             cir.setReturnValue(LazyOptional.empty());
             return;
         }

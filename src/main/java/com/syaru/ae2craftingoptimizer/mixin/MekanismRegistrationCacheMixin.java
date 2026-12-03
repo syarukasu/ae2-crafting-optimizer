@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismRegistrationRoutes;
+import com.syaru.ae2craftingoptimizer.mekanism.DeclaredTransmissionTypes;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import mekanism.common.capabilities.CapabilityCache;
 import mekanism.common.capabilities.resolver.ICapabilityResolver;
+import mekanism.common.lib.transmitter.TransmissionType;
 import mekanism.common.tile.component.TileComponentConfig;
 import net.minecraft.core.Direction;
 import net.minecraftforge.common.capabilities.Capability;
@@ -79,8 +81,8 @@ public abstract class MekanismRegistrationCacheMixin implements MekanismRegistra
     }
 
     @Override
-    public boolean aco$disabledByCurrentConfig(Capability<?> cap, Direction face) {
+    public boolean aco$disabledByCurrentConfig(Capability<?> cap, Direction face, TransmissionType type) {
         var current = config;
-        return current != null && com.syaru.ae2craftingoptimizer.mekanism.DeclaredTransmissionTypes.isDisabled(current, cap, face);
+        return current != null && DeclaredTransmissionTypes.isDisabled(current, cap, face, type);
     }
 }
