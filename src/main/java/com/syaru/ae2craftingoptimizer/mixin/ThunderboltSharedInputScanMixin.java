@@ -32,7 +32,10 @@ public abstract class ThunderboltSharedInputScanMixin {
     @Inject(method = "hasSharedInputs(Lappeng/api/crafting/IPatternDetails;)Z",
             at = @At("HEAD"), cancellable = true, require = 0, allow = 1)
     private static void aco$reuseNativeInputs(IPatternDetails pattern, CallbackInfoReturnable<Boolean> cir) {
-        if (ACOConfig.enableNativeExecutionQueries() && ThunderboltSharedInputScan.supports(pattern)) {
+        if (!ACOConfig.enableNativeExecutionQueries()) return;
+        if (ThunderboltSharedInputScan.supportsProcessingScan(pattern)) {
+            cir.setReturnValue(ThunderboltSharedInputScan.scan(pattern.getInputs(), true));
+        } else if (ThunderboltSharedInputScan.supports(pattern)) {
             cir.setReturnValue(ThunderboltSharedInputScan.scan(pattern.getInputs()));
         }
     }
