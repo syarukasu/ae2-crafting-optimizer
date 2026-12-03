@@ -1,8 +1,8 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
-import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -26,8 +26,7 @@ record FilteredBusProjection(
         var dirty = new BitSet(rows.size());
         if (!current.collectChangesSince(observed, change -> {
             AEKey key = change.key();
-            if (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class
-                    && !VerifiedChemicalKey.matches(key)) return false;
+            if (!knownKey(key)) return false;
             var index = retained.get(key.getPrimaryKey());
             if (index == null) return true;
             // A new visible row, another variant in this group, or a changed mount's
@@ -48,5 +47,9 @@ record FilteredBusProjection(
             updated.set(index, new StorageBusNetworkTotals.Amount(row.key(), amount.min(MAX).longValueExact(), row.index()));
         }
         return current.stayedPublished() ? new FilteredBusProjection(current, filter, List.copyOf(updated)) : null;
+    }
+
+    static boolean knownKey(AEKey key) {
+        return key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class || VerifiedChemicalKey.matches(key);
     }
 }

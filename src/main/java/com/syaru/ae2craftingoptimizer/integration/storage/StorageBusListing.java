@@ -91,7 +91,7 @@ public final class StorageBusListing {
 
     private FilteredBusProjection projectNativeRows(PrecisePriorityList partition, StorageBusReadSet<AEKey> child) {
         var filter = projectedKeys(partition);
-        if (filter == null || !totals.advanceBusListing(child, listing)) return null;
+        if (filter == null || totals == null || !totals.advanceBusListing(child, listing)) return null;
         var projected = new ArrayList<StorageBusNetworkTotals.Amount>(filter.size());
         for (var key : filter) {
             if (!totals.canProjectBusFilter(key)) return null;
@@ -103,7 +103,38 @@ public final class StorageBusListing {
     }
 
     boolean canObserve(MEStorage current) {
-        return current == delegate && listing != null && totals != null;
+        return current == delegate && (projectedView != null || listing != null && totals != null);
+    }
+
+    private static FilteredBusProjection seedVisibleRows(PrecisePriorityList partition,
+            StorageBusReadSet<AEKey> observed, KeyCounter nativeListing) {
+        var filter = projectedKeys(partition);
+        if (filter == null || !observed.hasExactAmounts()
+                || !((Object) nativeListing instanceof FilteredStockMerge.Counter access)) return null;
+        var groups = access.aco$storageGroups();
+        if (groups == null || groups.getClass() != Reference2ObjectOpenHashMap.class) return null;
+        var wanted = new java.util.IdentityHashMap<Object, AEKey>();
+        for (var key : filter) {
+            Object primary = key.getPrimaryKey();
+            Object group = groups.get(primary);
+            if (group != null && !FilteredStockMerge.isNativeRecord(group instanceof FilteredStockMerge.Group nativeGroup
+                    ? nativeGroup.aco$plainListingRecords() : null)) return null;
+            wanted.put(primary, key);
+        }
+        var rows = new ArrayList<StorageBusNetworkTotals.Amount>(wanted.size());
+        int index = 0;
+        for (var entry : nativeListing) {
+            var key = entry.getKey();
+            if (!FilteredBusProjection.knownKey(key)) return null;
+            var match = wanted.get(key.getPrimaryKey());
+            if (match != null && match.getClass() == key.getClass() && match.equals(key)) {
+                if (entry.getLongValue() <= 0) return null;
+                rows.add(new StorageBusNetworkTotals.Amount(key, entry.getLongValue(), index));
+            }
+            index++;
+        }
+        return observed.stayedPublished() && sameProjectedKeys(partition, filter)
+                ? new FilteredBusProjection(observed, List.copyOf(filter), List.copyOf(rows)) : null;
     }
 
     private static List<AEKey> projectedKeys(PrecisePriorityList partition) {
@@ -197,7 +228,7 @@ public final class StorageBusListing {
                 ? key : null;
     }
 
-    public KeyCounter read(MEStorage current) {
+    public KeyCounter read(MEStorage current, PrecisePriorityList seedFilter) {
         if (!NativeStockCounterAccess.hasPinnedOpenHashTable() || !FilteredStockMerge.nativeOwners()
                 || !FreshListing.OWNERS.get(current.getClass())) {
             return current.getAvailableStacks();
@@ -225,6 +256,7 @@ public final class StorageBusListing {
         projectedView = null;
         var nativeListing = current.getAvailableStacks();
         if (observed != null && observed.stayedPublished() && nativeListing.getClass() == KeyCounter.class) {
+            if (seedFilter != null) projectedView = seedVisibleRows(seedFilter, observed, nativeListing);
             var ranks = StableVariantRanks.capture(nativeListing);
             if (ranks.isValid()) {
                 var prepared = StorageBusNetworkTotals.captureBusListing(nativeListing, observed, ranks);
