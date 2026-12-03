@@ -55,6 +55,7 @@ public final class InfinityStorageReadSet {
     static boolean appendSmall(StorageBusReadSet<AEKey> set, Object v) {
       try {
         if (!com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() || !(v instanceof SmallStockEndpoint e) || !OrderedStockOwners.knownSmallOwner(v.getClass())) return false;
+        if (e.aco$appendTrackedStock(set)) return true;
         SmallStock tracker = e.aco$orderedstock();
         if (tracker == null) return false;
         SmallStock.Snapshot s = tracker.capture(o -> o == v && OrderedStockOwners.knownSmallOwner(o.getClass()));

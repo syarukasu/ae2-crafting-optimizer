@@ -6,6 +6,7 @@ import java.util.function.Predicate;
 
 public interface SmallStockEndpoint {
     SmallStock aco$orderedstock();
+    default boolean aco$appendTrackedStock(StorageBusReadSet<AEKey> target) { return false; }
     default SmallStock.Snapshot aco$orderedcapture(Predicate<Object> verified) {
         return aco$orderedstock().capture(verified);
     }
