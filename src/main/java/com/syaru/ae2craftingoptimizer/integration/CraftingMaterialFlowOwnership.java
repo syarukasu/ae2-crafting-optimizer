@@ -54,6 +54,10 @@ public final class CraftingMaterialFlowOwnership {
         return ItemRead.CONFIRMED;
     }
 
+    public static boolean orderedFluidKeyConfirmed() {
+        return FluidRead.CONFIRMED;
+    }
+
     public static boolean orderedItemRecordsConfirmed() {
         return RecordRead.CONFIRMED;
     }
@@ -99,6 +103,11 @@ public final class CraftingMaterialFlowOwnership {
     // First use of an empty inventory, a fluid, or a fuzzy group must not permanently disable ordinary item slots.
     private static final class ItemRead {
         static final boolean CONFIRMED = stock("appeng.api.stacks.AEItemKey", "ThunderboltReturnItemKeyInvoker")
+                && stock("it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap");
+    }
+
+    private static final class FluidRead {
+        static final boolean CONFIRMED = stock("appeng.api.stacks.AEFluidKey")
                 && stock("it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap");
     }
 

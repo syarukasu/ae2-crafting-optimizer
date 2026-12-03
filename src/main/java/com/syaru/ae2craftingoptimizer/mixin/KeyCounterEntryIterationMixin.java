@@ -7,6 +7,8 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.InputTemplate;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedItemExtraction;
@@ -15,6 +17,7 @@ import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
@@ -37,8 +40,9 @@ public abstract class KeyCounterEntryIterationMixin
     }
 
     @Override
-    public long aco$takePartialUnorderedItem(AEItemKey key, long unit, long maximum) {
-        return OrderedItemExtraction.takePartial(lists, key, unit, maximum);
+    public long aco$takeOrderedItem(KeyCounter stock, AEItemKey key, long unit, long maximum) {
+        int hint = this instanceof OrderedProcessingSlots.Lookup lookup ? lookup.aco$itemPosition() : -1;
+        return OrderedItemExtraction.take(lists, stock, key, hint, unit, maximum);
     }
 
     @Override
@@ -75,5 +79,22 @@ public abstract class KeyCounterEntryIterationMixin
                 || (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class)) return null;
         var group = lists.get(key.getPrimaryKey());
         return group == null ? null : UnorderedCraftingCandidates.find(group, entries);
+    }
+
+    @Override
+    public List<AEKey> aco$findProvenUnorderedKeys(AEKey key, Collection<Object2LongMap.Entry<AEKey>> entries) {
+        if (((Object) this).getClass() != KeyCounter.class || lists.getClass() != Reference2ObjectOpenHashMap.class
+                || !NativeStockCounterAccess.hasPinnedOpenHashTable())
+            return null;
+        boolean nativeKey = key.getClass() == AEItemKey.class ? CraftingMaterialFlowOwnership.orderedItemKeyConfirmed()
+                : key.getClass() == AEFluidKey.class && CraftingMaterialFlowOwnership.orderedFluidKeyConfirmed();
+        if (!nativeKey) return null;
+        Object group = lists.get(key.getPrimaryKey());
+        if (group == null || !CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()) return null;
+        Object records = UnorderedCraftingCandidates.unorderedRecords(group);
+        if (!OrderedItemExtraction.stockClass(records) || records.getClass().getClassLoader() != KeyCounter.class.getClassLoader()
+                || !(records instanceof UnorderedCraftingCandidates.Access owner)
+                || ((Object2LongOpenHashMap<?>) records).object2LongEntrySet() != entries) return null;
+        return owner.aco$unorderedCraftingKeys();
     }
 }

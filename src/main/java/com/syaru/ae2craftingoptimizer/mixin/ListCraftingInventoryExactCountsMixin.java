@@ -56,7 +56,9 @@ public abstract class ListCraftingInventoryExactCountsMixin
                 || unit <= 0 || maximumTemplates <= 0 || maximumTemplates > Long.MAX_VALUE / unit) {
             return NOT_HANDLED;
         }
-        return aco$takeWholeTemplates(key, unit, maximumTemplates, list.get(key));
+        long taken = OrderedItemExtraction.takeFromCount(list, key, unit, maximumTemplates, list.get(key));
+        if (taken > 0) listener.onChange(key);
+        return taken;
     }
 
     @Override
@@ -66,30 +68,9 @@ public abstract class ListCraftingInventoryExactCountsMixin
                 || list.getClass() != KeyCounter.class || !((Object) list instanceof OrderedItemExtraction.Source source)) {
             return NOT_HANDLED;
         }
-        long taken = source.aco$takePartialUnorderedItem(item, unit, maximumTemplates);
-        if (taken != NOT_HANDLED) {
-            listener.onChange(key);
-            return taken;
-        }
-        return aco$takeWholeTemplates(key, unit, maximumTemplates, source.aco$liveUnorderedItemCount(item));
-    }
-
-    @Unique
-    private long aco$takeWholeTemplates(AEKey key, long unit, long maximumTemplates, long stored) {
-        if (stored < 0) return NOT_HANDLED;
-        long fullTemplates = Math.min(maximumTemplates, stored / unit);
-        if (fullTemplates == 0) return 0;
-
-        // With exact counts off, the extract injection passes through and the
-        // native simulation reads the same counter without a listener call.
-        long extracted = fullTemplates * unit;
-        if (extracted < stored) {
-            list.remove(key, extracted);
-        } else {
-            list.remove(key);
-        }
-        listener.onChange(key);
-        return fullTemplates;
+        long taken = source.aco$takeOrderedItem(list, item, unit, maximumTemplates);
+        if (taken > 0) listener.onChange(key);
+        return taken;
     }
 
     @Override
