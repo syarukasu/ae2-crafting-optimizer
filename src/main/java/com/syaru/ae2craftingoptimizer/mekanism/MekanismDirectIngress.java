@@ -10,6 +10,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.integration.MekanismIngressProfile;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 
@@ -58,62 +59,61 @@ public final class MekanismDirectIngress {
                 || !MekanismIngressProfile.verified(lanes.getClass())) return ORIGINAL;
 
         var sparse = ((AEProcessingPattern) pattern).getSparseInputs();
-        if (inputs.length < 1 || inputs.length > 2 || sparse.length < inputs.length) return ORIGINAL;
-        var itemRow = sparse[0];
+        if (inputs.length != 1) return ORIGINAL;
+        var itemRow = singleRow(sparse);
         if (itemRow == null || !(itemRow.what() instanceof AEItemKey item)
                 || !matches(inputs[0], itemRow)) return ORIGINAL;
-        GenericStack chemical = null;
-        if (inputs.length == 2) {
-            chemical = sparse[1];
-            if (!MekanismIngressProfile.enabled("mixed")
-                    || chemical == null || !verifiedInfusion(chemical.what())
-                    || !matches(inputs[1], chemical)) return ORIGINAL;
-            var chemicalFacade = storageLanes.get(chemical.what().getType());
-            if (chemicalFacade == null || !MekanismIngressProfile.verified(chemicalFacade.getClass())
-                    || !chemicalFacade.getClass().getName().equals("me.ramidzkh.mekae2.ae2.stack.ChemicalHandlerFacade")) {
-                return ORIGINAL;
-            }
-        }
-        for (int i = inputs.length; i < sparse.length; i++) {
-            if (sparse[i] != null) return ORIGINAL;
-        }
         if (!receiver.aco$directInput(item, itemRow.amount())) return ORIGINAL;
-        if (chemical == null && itemRow.amount() == 1 && receiver.aco$stillFullThisTick(item)) {
+        if (itemRow.amount() == 1 && receiver.aco$stillFullThisTick(item)) {
             if (TRACE) Trace.FULL_SKIPS.incrementAndGet();
             return REJECTED;
         }
 
-        // For the audited mixed profile only, keep the native chemical simulation before any write.
-        // It must be pure even when the subsequent real item insert fails.
-        if (chemical != null && target.insert(chemical.what(), chemical.amount(), Actionable.SIMULATE) == 0) {
-            return REJECTED;
-        }
         var sink = new FirstRealInsert(target, remainder);
         try {
             pattern.pushInputsToExternalInventory(inputs, sink);
             return SENT;
         } catch (FirstRejected refused) {
             if (refused != FirstRejected.INSTANCE) throw refused;
-            if (chemical == null && itemRow.amount() == 1) receiver.aco$recordFullRejection(item);
+            if (itemRow.amount() == 1) receiver.aco$recordFullRejection(item);
             return REJECTED;
         }
     }
 
+    static GenericStack singleRow(GenericStack[] sparse) {
+        GenericStack only = null;
+        for (var row : sparse) {
+            if (row == null) continue;
+            if (only != null) return null;
+            only = row;
+        }
+        return only;
+    }
+
     private static boolean matches(KeyCounter counter, GenericStack row) {
-        if (row.amount() <= 0 || counter == null) return false;
+        if (row.amount() <= 0 || counter == null || counter.getClass() != KeyCounter.class) return false;
         var iterator = counter.iterator();
         if (!iterator.hasNext()) return false;
         var entry = iterator.next();
-        // The sparse emitter uses the declared key. The native probe sees the actual key.
-        return entry.getKey() == row.what() && entry.getLongValue() == row.amount() && !iterator.hasNext();
+        if (entry.getLongValue() != row.amount() || iterator.hasNext()) return false;
+        return sameInputKey(entry.getKey(), row.what());
     }
 
-    private static boolean verifiedInfusion(AEKey key) {
-        if (!key.getClass().getName().equals("me.ramidzkh.mekae2.ae2.MekanismKey")
-                || !MekanismIngressProfile.verified(key.getClass())) return false;
-        var type = key.getPrimaryKey();
-        return type != null && type.getClass().getName().equals("mekanism.api.chemical.infuse.InfuseType")
-                && MekanismIngressProfile.verified(type.getClass());
+    static boolean sameInputKey(AEKey actual, AEKey declared) {
+        if (actual == declared) return true;
+        if (actual == null || declared == null
+                || actual.getClass() != AEItemKey.class || declared.getClass() != AEItemKey.class
+                || !MekanismIngressProfile.verified(AEItemKey.class) || !ItemKeyEquality.VERIFIED) return false;
+        // Native AEItemKey equality compares the item and both interned tags by identity.
+        // The direct path keeps the native emitter, including its choice of representative.
+        return actual.equals(declared);
+    }
+
+    private static final class ItemKeyEquality {
+        private static final boolean VERIFIED =
+                OptionalAddonMixinContracts.matchesClass("ae2",
+                        "appeng/api/stacks/AEItemKey.class",
+                        "63e61c0a9bf6b820e2b2706c1f0625a65a9ba76d2034bb09e13d30b7385f29c1");
     }
 
     private static final class FirstRealInsert implements IPatternDetails.PatternInputSink {

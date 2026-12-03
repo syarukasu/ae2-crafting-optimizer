@@ -853,7 +853,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
 
     private static boolean useMekanismNativeSlotDispatch() {
         return (Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch")
-                || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || useMekanismDirectIngress())
+                || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || useMekanismDirectIngress()
+                || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
                 && isPinnedForge()
                 && OptionalAddonMixinContracts.mekanismSlotClassesMatch();
     }

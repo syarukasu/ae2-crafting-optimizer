@@ -18,7 +18,6 @@ public abstract class MekanismNativeSlotFaceMixin implements MekanismNativeSlotA
         if (!canInsert(side)) return null;
         // The permission callback can change the facing or invalidate this face.
         // Keep the live native slot selection after that callback.
-        var available = ((ConfigInventorySlotHolder) (Object) this).getInventorySlots(side);
-        return index >= 0 && index < available.size() ? available.get(index) : null;
+        return MekanismNativeSlotAccess.inputSlot((ConfigInventorySlotHolder) (Object) this, side, index);
     }
 }

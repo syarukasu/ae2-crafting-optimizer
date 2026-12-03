@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEItemKey;
 import com.syaru.ae2craftingoptimizer.integration.MekanismIngressProfile;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectIngress;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
@@ -22,6 +23,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -63,6 +65,24 @@ public abstract class MekanismNativeSlotProxyMixin
             return;
         }
         cir.setReturnValue(target.insertItem(stack, Action.get(!simulate), AutomationType.EXTERNAL));
+    }
+
+    @Redirect(method = "insertItem", at = @At(value = "INVOKE", target =
+            "Lmekanism/api/inventory/ISidedItemHandler;insertItem("
+                    + "ILnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Direction;"
+                    + "Lmekanism/api/Action;)Lnet/minecraft/world/item/ItemStack;"), require = 1, allow = 1)
+    private ItemStack aco$insertAfterNativePermission(ISidedItemHandler inventory, int slot, ItemStack stack,
+            Direction side, Action action) {
+        // The original supplier has already allowed this slot operation. Resolve its live
+        // face now, even if a callback changed the configuration while testing permission.
+        if (!ACO_LEGACY_SLOT_DISPATCH && aco$slotHolder != null && OrderedExecutionFeatures.crafting()
+                && inventory == aco$slotInventory && side == aco$slotFace
+                && (aco$slotThread != null || aco$verifySlotOwner())
+                && aco$slotThread == Thread.currentThread()) {
+            var target = MekanismNativeSlotAccess.inputSlot((ConfigInventorySlotHolder) aco$slotHolder, side, slot);
+            return target == null ? stack : target.insertItem(stack, action, AutomationType.EXTERNAL);
+        }
+        return inventory.insertItem(slot, stack, side, action);
     }
 
     @Override public boolean aco$ownsPatternReceipt() {
