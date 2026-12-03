@@ -13,6 +13,7 @@ import com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedPatternBatchTarget;
 import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
 import com.syaru.ae2craftingoptimizer.optimization.GtReceiverProgram;
+import com.syaru.ae2craftingoptimizer.optimization.GtInputAdmission;
 import java.math.BigInteger;
 import java.util.Map;
 import net.minecraft.server.level.ServerLevel;
@@ -22,6 +23,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
 @Mixin(targets = "com.gregtechceu.gtceu.integration.ae2.machine.MEPatternBufferPartMachine", remap = false)
@@ -31,6 +35,13 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
     @Unique private Object aco$batchView;
     @Unique private GtReceiverProgram aco$receiverProgram;
     @Unique private static final boolean aco$oldSingleBatch = Boolean.getBoolean("aco.measure.thunderboltGtBufferBatch");
+
+    @Inject(method = "checkInput", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)
+    private void aco$admitNativeItemAndFluidRows(KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
+        if (GtInputAdmission.enabled(getClass()) && GtInputAdmission.confirms(inputs)) {
+            cir.setReturnValue(true);
+        }
+    }
 
     @Unique private GtReceiverProgram aco$compileReceiver(IPatternDetails pattern) {
         return aco$receiverProgram = GtReceiverProgram.compile(pattern, aco$receiverProgram);
@@ -83,7 +94,8 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
         var key = aco$oldSingleBatch ? aco$batchMaterial(pattern) : null;
         var program = key == null ? aco$compileReceiver(pattern) : null;
         if (program != null) {
-            if (offered <= 0 || !program.matchesExtracted(single) || !checkInput(single)) return offered;
+            if (offered <= 0 || !program.matchesExtracted(single)
+                    || !GtInputAdmission.confirmsProgramTypes(getClass(), program) && !checkInput(single)) return offered;
             var slot = aco$liveBatchSlot(pattern);
             if (slot == null || !slot.aco$canUseReceiverProgram()) return offered;
             var prepared = program.prepare();

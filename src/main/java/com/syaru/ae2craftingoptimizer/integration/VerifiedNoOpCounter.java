@@ -41,18 +41,27 @@ public final class VerifiedNoOpCounter {
                     "com/syaru/ae2craftingoptimizer/optimization/UnorderedCraftingCandidates$Access",
                     "com/syaru/ae2craftingoptimizer/optimization/ProviderPayloadProgram$Singleton",
                     "com/syaru/ae2craftingoptimizer/access/NativeStockCounterAccess$Records",
-                    "com/syaru/ae2craftingoptimizer/optimization/SparseProviderInputCopy$Records"),
+                    "com/syaru/ae2craftingoptimizer/optimization/SparseProviderInputCopy$Records",
+                    "com/syaru/ae2craftingoptimizer/optimization/KeyCounterEntryIterator$AdmissionRows"),
             Set.of("aco$solePhysicalTemplate(J)Lappeng/crafting/execution/InputTemplate;",
                     "aco$isOnlyPayloadEntry(Lappeng/api/stacks/AEKey;J)Z",
                     "aco$addSoleListedKey(Ljava/lang/Object;Lcom/syaru/ae2craftingoptimizer/integration/storage/FilteredStockMerge$Records;I)I",
                     "aco$addIntoExistingPrimary(Lappeng/api/stacks/AEKey;J)Z",
+                    "aco$planExistingPrimaryAdd(Lappeng/api/stacks/AEKey;)I",
+                    "aco$commitExistingPrimaryAdd(ILappeng/api/stacks/AEKey;J)V",
                     "aco$copySingletonInputTo(Lit/unimi/dsi/fastutil/objects/Object2LongMap;)Z",
+                    "aco$singleAdmissionEntry()Ljava/util/Iterator;",
+                    "aco$findSoleSlot()I",
                     "aco$unorderedCraftingKeys()Ljava/util/List;",
                     "aco$findStoredProcessingKey(Lappeng/api/stacks/AEKey;)Lcom/syaru/ae2craftingoptimizer/optimization/UnorderedCraftingCandidates$ExactMatch;",
+                    "aco$projectResidentRow(Lappeng/api/stacks/AEKey;IJZ)Z",
                     "aco$mergePositiveStoredAmount(Lappeng/api/stacks/AEKey;JZ)Z"),
             Set.of("aco$craftingCandidates:Lcom/syaru/ae2craftingoptimizer/optimization/UnorderedCraftingCandidates;",
                     "aco$solePhysicalSlot:I",
-                    "aco$solePhysicalTemplate:Lappeng/crafting/execution/InputTemplate;")
+                    "aco$solePhysicalTemplate:Lappeng/crafting/execution/InputTemplate;",
+                    "aco$exactDeclaration:Lappeng/api/stacks/AEKey;",
+                    "aco$exactPosition:I",
+                    "aco$exactHit:Lcom/syaru/ae2craftingoptimizer/optimization/UnorderedCraftingCandidates$ExactMatch;")
     );
 
     private static final StockTransformCompatibility.ServicePin SERVICE_PIN = new StockTransformCompatibility.ServicePin(

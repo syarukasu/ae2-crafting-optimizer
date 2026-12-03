@@ -177,7 +177,7 @@ public final class CraftingExecutionTemplates {
 
     /** Select the one valid row of a fixed processing input without enumerating its fuzzy group. */
     public static Iterable<InputTemplate> fixedQuantumTemplates(ICraftingInventory inventory,
-            IPatternDetails.IInput input, Level level) {
+            IPatternDetails.IInput input, Level level, boolean includeDeclared) {
         if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()
                 || input.getClass() != NativeProcessingInput.TYPE
                 || !(nativeEntries(inventory) instanceof ExactProcessingInputs exact)
@@ -192,6 +192,18 @@ public final class CraftingExecutionTemplates {
         var definition = options[0];
         var match = exact.aco$findExactProcessingInput(definition.what());
         if (match == null) return null;
+        if (includeDeclared) {
+            // Quantum eagerly collects the live row first, then adds the declaration
+            // only if it was absent. The pinned input has one fixed key and a pure matcher.
+            var resident = match.key();
+            boolean residentValid = resident != null && input.isValid(resident, level);
+            boolean declaredValid = input.isValid(definition.what(), level);
+            if (residentValid) {
+                if (declaredValid && !resident.equals(definition.what())) return null;
+                return List.of(new InputTemplate(resident, definition.amount()));
+            }
+            return declaredValid ? List.of(new InputTemplate(definition.what(), definition.amount())) : List.of();
+        }
         return match.key() == null ? List.of() : new SingleCandidate(
                 input, level, match.key(), definition.amount(), null);
     }
