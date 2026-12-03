@@ -4,8 +4,9 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.me.storage.CompositeStorage;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
-import com.syaru.ae2craftingoptimizer.optimization.OrderedItemExtraction;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -13,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** The ordinary long contribution of an already rebuilt CompositeStorage buffer. */
+/** The order and representative keys of an already rebuilt CompositeStorage buffer. */
 public final class CompositeStockLayout {
     private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
     private static final String CACHE = "appeng.me.storage.CompositeStorage$InventoryCache";
@@ -59,53 +60,75 @@ public final class CompositeStockLayout {
 
     private record Group(Object primary, int capacity, List<AEKey> keys) {}
     private final List<Group> groups;
-    private final Object2LongOpenHashMap<AEKey> amounts;
 
-    private CompositeStockLayout(List<Group> groups, Object2LongOpenHashMap<AEKey> amounts) {
+    private CompositeStockLayout(List<Group> groups) {
         this.groups = groups;
-        this.amounts = amounts;
     }
 
-    public static CompositeStockLayout capture(KeyCounter current) {
+    public static CompositeStockLayout capture(KeyCounter current, CompositeStockLayout previous) {
         if (current.getClass() != KeyCounter.class || !((Object) current instanceof FilteredStockMerge.Counter counter)
-                || !(counter.aco$storageGroups() instanceof Reference2ObjectOpenHashMap<?, ?>)) return null;
-        var groups = new ArrayList<Group>();
-        var amounts = new Object2LongOpenHashMap<AEKey>();
-        for (var entry : counter.aco$storageGroups().entrySet()) {
+                || !(counter.aco$storageGroups() instanceof Reference2ObjectOpenHashMap<?, ?> nativeGroups)) return null;
+        if (previous != null && previous.matches(nativeGroups)) return previous;
+        var groups = new ArrayList<Group>(nativeGroups.size());
+        var entries = Reference2ObjectMaps.fastIterator(nativeGroups);
+        while (entries.hasNext()) {
+            var entry = entries.next();
             Object primary = entry.getKey();
-            if (primary == null || !(entry.getValue() instanceof FilteredStockMerge.Group group)) return null;
-            Object nativeRecords = group.aco$plainListingRecords();
-            if (!OrderedItemExtraction.stockClass(nativeRecords)) return null;
-            var records = (Object2LongOpenHashMap<?>) nativeRecords;
+            var records = records(entry.getValue());
+            if (primary == null || records == null) return null;
             int capacity = StableVariantRanks.openCapacity(records);
-            if (capacity < 0 || records.defaultReturnValue() != 0 || records.isEmpty()) return null;
+            if (capacity < 0) return null;
             var keys = new ArrayList<AEKey>(records.size());
-            for (var row : records.object2LongEntrySet()) {
-                if (!(row.getKey() instanceof AEKey key) || !StorageBusNetworkTotals.plainPreciseKey(key)
-                        || !ResidentStockOwners.plainKey(key.getClass()) || key.getPrimaryKey() != primary
-                        || row.getLongValue() <= 0 || amounts.put(key, row.getLongValue()) != 0) return null;
+            var rows = records.object2LongEntrySet().fastIterator();
+            while (rows.hasNext()) {
+                var key = rowKey(rows.next(), primary);
+                if (key == null) return null;
                 keys.add(key);
             }
             groups.add(new Group(primary, capacity, keys));
         }
-        return new CompositeStockLayout(groups, amounts);
+        return new CompositeStockLayout(groups);
     }
 
-    public boolean retains(CompositeStockLayout previous) {
-        if (previous == null || previous.groups.size() != groups.size()) return false;
-        for (int index = 0; index < groups.size(); index++) {
-            var current = groups.get(index);
-            var prior = previous.groups.get(index);
-            if (current.primary() != prior.primary() || current.capacity() != prior.capacity()
-                    || current.keys().size() != prior.keys().size()) return false;
-            for (int row = 0; row < current.keys().size(); row++) {
-                if (current.keys().get(row) != prior.keys().get(row)) return false;
+    private boolean matches(Reference2ObjectOpenHashMap<?, ?> nativeGroups) {
+        if (nativeGroups.size() != groups.size()) return false;
+        int index = 0;
+        var entries = Reference2ObjectMaps.fastIterator(nativeGroups);
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            var prior = groups.get(index++);
+            if (entry.getKey() != prior.primary()) return false;
+            var records = records(entry.getValue());
+            if (records == null || records.size() != prior.keys().size()
+                    || StableVariantRanks.openCapacity(records) != prior.capacity()) return false;
+            int rowIndex = 0;
+            var rows = records.object2LongEntrySet().fastIterator();
+            while (rows.hasNext()) {
+                var row = rows.next();
+                if (row.getKey() != prior.keys().get(rowIndex++) || row.getLongValue() <= 0) return false;
             }
         }
         return true;
     }
 
-    public BigInteger amount(AEKey key) {
-        return BigInteger.valueOf(amounts.getLong(key));
+    public static BigInteger readAmount(KeyCounter published, AEKey key) {
+        // Only untagged native item and fluid rows can be present in this publication.
+        return StorageBusNetworkTotals.plainPreciseKey(key)
+                ? BigInteger.valueOf(published.get(key)) : BigInteger.ZERO;
+    }
+
+    private static Object2LongOpenHashMap<?> records(Object value) {
+        if (!(value instanceof FilteredStockMerge.Group group)) return null;
+        var records = group.aco$plainListingRecords();
+        if (!FilteredStockMerge.isNativeRecord(records)) return null;
+        var table = (Object2LongOpenHashMap<?>) records;
+        return table.defaultReturnValue() == 0 && !table.isEmpty() ? table : null;
+    }
+
+    private static AEKey rowKey(Object2LongMap.Entry<?> row, Object primary) {
+        if (!(row.getKey() instanceof AEKey key) || !StorageBusNetworkTotals.plainPreciseKey(key)
+                || !ResidentStockOwners.plainKey(key.getClass()) || key.getPrimaryKey() != primary
+                || row.getLongValue() <= 0) return null;
+        return key;
     }
 }

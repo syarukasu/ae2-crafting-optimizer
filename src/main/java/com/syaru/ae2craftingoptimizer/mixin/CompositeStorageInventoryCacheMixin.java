@@ -10,6 +10,7 @@ import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublic
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusRowTransfer;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import java.math.BigInteger;
 import java.util.function.BooleanSupplier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -48,9 +49,17 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     @Override
     public boolean aco$appendOrderedStock(StorageBusReadSet<AEKey> target, BooleanSupplier stillMounted) {
         var rows = aco$publishedRows;
-        return !aco$unownedListing && aco$publishingThread == Thread.currentThread() && rows != null
-                && aco$publication != null && target.addNativeExact(aco$publication, rows::amount,
-                () -> !aco$unownedListing && aco$publishedRows == rows && stillMounted.getAsBoolean());
+        var publication = aco$publication;
+        if (aco$unownedListing || aco$publishingThread != Thread.currentThread()
+                || rows == null || publication == null) return false;
+        var snapshot = publication.latest();
+        if (snapshot == null) return false;
+        var front = frontBuffer;
+        BooleanSupplier canRead = () -> aco$publishingThread == Thread.currentThread() && !aco$unownedListing
+                && aco$publishedRows == rows && frontBuffer == front && publication.latest() == snapshot
+                && stillMounted.getAsBoolean();
+        return target.addNativeExact(publication, key -> canRead.getAsBoolean()
+                ? CompositeStockLayout.readAmount(front, key) : BigInteger.valueOf(-1L), canRead);
     }
 
     @Override
@@ -68,10 +77,10 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
             boolean changed = update();
             if (!aco$unownedListing && OrderedExecutionFeatures.storage() && StorageBusRowTransfer.onServerThread()
                     && CompositeStockLayout.ownsRead()) {
-                aco$publishedRows = CompositeStockLayout.capture(frontBuffer);
+                aco$publishedRows = CompositeStockLayout.capture(frontBuffer, previousRows);
                 aco$publishingThread = Thread.currentThread();
             }
-            if (aco$publishedRows == null ? previousRows != null : !aco$publishedRows.retains(previousRows)) {
+            if (aco$publishedRows != previousRows) {
                 publication.recordLayoutChange();
             }
             success = true;
