@@ -68,6 +68,7 @@ public final class MixinFeatureCatalog {
             entry("StackTransferContextFilterTypesMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("InterfacePlanStackReuseMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("PatternProviderLogicCountedTargetMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
+            entry("PatternProviderInitialBlockLookupMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("PatternProviderTargetQueryMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("PatternProviderTargetQueryCacheMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("PatternProviderLazyTargetMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),

@@ -98,21 +98,6 @@ public abstract class PatternProviderLogicCountedTargetMixin implements CountedP
     }
 
     @Redirect(method = "pushPattern", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/Level;m_7702_(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;"),
-            require = 0, allow = 1)
-    private BlockEntity aco$firstMachineBlock(Level level, BlockPos pos) {
-        return ((Object) this).getClass() == PatternProviderLogic.class ? ProviderBlockObservation.initialProviderBlock(level, pos)
-                : level.getBlockEntity(pos);
-    }
-
-    @Redirect(method = "pushPattern", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/Level;getBlockEntity(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;"),
-            require = 0, allow = 1)
-    private BlockEntity aco$firstMappedMachineBlock(Level level, BlockPos pos) {
-        return aco$firstMachineBlock(level, pos);
-    }
-
-    @Redirect(method = "pushPattern", at = @At(value = "INVOKE",
             target = "Lappeng/api/implementations/blockentities/ICraftingMachine;of("
                     + "Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;"
                     + "Lnet/minecraft/world/level/block/entity/BlockEntity;)"

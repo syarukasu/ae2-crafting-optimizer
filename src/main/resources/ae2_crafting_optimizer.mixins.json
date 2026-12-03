@@ -62,6 +62,7 @@
     "StackTransferContextFilterTypesMixin",
     "InterfacePlanStackReuseMixin",
     "PatternProviderLogicCountedTargetMixin",
+    "PatternProviderInitialBlockLookupMixin",
     "PatternProviderTargetQueryMixin",
     "PatternProviderTargetQueryCacheMixin",
     "PatternProviderLazyTargetMixin",
