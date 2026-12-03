@@ -26,7 +26,7 @@ public final class StorageBusNetworkTotals {
     private final KeyCounter totals = new KeyCounter();
     private final Set<Object> primaryKeys;
     private boolean publishedOnly;
-    private boolean plainPreciseRows;
+    private boolean privateBusListing;
     private Set<Object> frozenSorted;
     private final KeyCounter publishedCounter;
     private final Map<AEKey, Slot> publishedOrder;
@@ -58,7 +58,7 @@ public final class StorageBusNetworkTotals {
     }
 
     private static StorageBusNetworkTotals capture(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
-            boolean retainPublishedOrder, StableVariantRanks ranks, boolean plainPreciseRows) {
+            boolean retainPublishedOrder, StableVariantRanks ranks, boolean privateBusListing) {
         if (!retainPublishedOrder && !appliedMounts.hasMultipleMounts()) return null;
         if (appliedMounts.requiresPublishedTarget() && (!retainPublishedOrder || ranks == null)) return null;
         boolean publishedOnly = appliedMounts.requiresPublishedTarget();
@@ -75,9 +75,6 @@ public final class StorageBusNetworkTotals {
             }
             Object primary = key.getPrimaryKey();
             boolean repeat = !groups.add(primary);
-            if (plainPreciseRows && (!plainPreciseKey(key) || repeat || ranks.containsFuzzy(seed, primary))) {
-                plainPreciseRows = false;
-            }
             if (appliedMounts.requiresPublishedTarget() && ranks.containsFuzzy(seed, primary)
                     && (key.getClass() != AEItemKey.class || !ranks.isSorted(seed, primary))) return null;
             if (ranks != null && key.getClass() == AEItemKey.class && ranks.isSorted(seed, primary)) {
@@ -87,7 +84,10 @@ public final class StorageBusNetworkTotals {
                 frozenSorted.add(primary);
                 publishedOnly = true;
             } else if (repeat) {
-                if (!retainPublishedOrder || ranks == null || !appliedMounts.hasExactAmounts() || !ranks.permits(seed, primary)) return null;
+                // A private bus listing is built from a fresh counter each time. With identical
+                // positive source membership and traversal order, its hash layout cannot change.
+                if (!retainPublishedOrder || ranks == null || !appliedMounts.hasExactAmounts()
+                        || !privateBusListing && !ranks.permits(seed, primary)) return null;
                 publishedOnly = true;
             }
             if (order != null) order.put(key, new Slot(key, order.size()));
@@ -95,7 +95,7 @@ public final class StorageBusNetworkTotals {
         var result = new StorageBusNetworkTotals(seed, appliedMounts, groups, order);
         result.publishedOnly = publishedOnly;
         result.frozenSorted = frozenSorted;
-        result.plainPreciseRows = plainPreciseRows;
+        result.privateBusListing = privateBusListing;
         return result;
     }
 
@@ -133,8 +133,13 @@ public final class StorageBusNetworkTotals {
         return publishedOrder == null ? -1 : publishedOrder.size();
     }
 
-    boolean hasPlainPreciseRows(KeyCounter listing) {
-        return plainPreciseRows && listing == publishedCounter;
+    boolean hasPreciseOrder(KeyCounter listing) {
+        return privateBusListing && listing == publishedCounter;
+    }
+
+    boolean canProjectPrecise(AEKey wanted) {
+        return plainPreciseKey(wanted)
+                && (frozenSorted == null || !frozenSorted.contains(wanted.getPrimaryKey()));
     }
 
     /** Resolves a whitelist key to the representative AE2 would deliver in the native loop. */

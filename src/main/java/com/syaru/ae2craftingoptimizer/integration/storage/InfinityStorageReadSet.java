@@ -13,11 +13,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import org.spongepowered.asm.mixin.Mixins;
 
-/** Read proof for networks containing only inspected, positive Infinity storage contributions. */
+/** Read proof for networks whose mounted stock and recursive empty reads have known owners. */
 public final class InfinityStorageReadSet {
     private static final boolean ENABLED = Boolean.getBoolean("aco.measure.infinityStockOwner");
     private static final String CELL = "com.extendedae_plus.api.storage.InfinityBigIntegerCellInventory";
@@ -65,11 +67,15 @@ public final class InfinityStorageReadSet {
 
     static StorageBusReadSet<AEKey> observeMixed(MEStorage root) {
         if (!com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() || root == null) return null;
-        OrderedMounts leaves = new OrderedMounts(root);
-        if (!collect(root, leaves, new java.util.IdentityHashMap<NetworkStorage, Boolean>(), 0, true) || leaves.isEmpty()) return null;
+        OrderedMounts leaves = new OrderedMounts();
+        try {
+            if (!collect(root, leaves, new IdentityHashMap<>(), 0, true) || leaves.isEmpty()) return null;
+        } catch (java.util.ConcurrentModificationException changed) {
+            return null;
+        }
         StorageBusReadSet<AEKey> result = new StorageBusReadSet<>();
         result.requirePublishedTarget();
-        if (!leaves.certifyEmptyPrefix(result)) return null;
+        result.guard(leaves::stillValid);
         for (MEStorage leaf : leaves) {
             if (leaf.getClass() == appeng.me.storage.CompositeStorage.class && (Object) leaf instanceof CompositeStoragePublicationAccess a) {
               // Assumption: a null source means unpinned.
@@ -92,36 +98,30 @@ public final class InfinityStorageReadSet {
     }
 
     private static final class OrderedMounts extends ArrayList<MEStorage> {
-        private final MEStorage root;
-        private EmptyPrefix lastEmptyBus;
-        private boolean closedPrefix;
+        private final List<BooleanSupplier> guards = new ArrayList<>();
 
-        private record EmptyPrefix(NetworkStorageMountsAccess owner, List<MEStorage> group, int index, MEStorage bus) {}
-
-        private OrderedMounts(MEStorage root) { this.root = root; }
-
-        private boolean includeEmptyPrefix(NetworkStorage parent, NetworkStorageMountsAccess mountOwner,
-                List<MEStorage> group, int index, MEStorage child) {
-            if (parent != root || closedPrefix || emptyNativeSink(child)) return false;
-            if (!readsOwnGrid(parent, child)) {
-                // A real contribution can execute a callback before a subsequent bus is read.
-                closedPrefix = true;
-                return false;
-            }
-            lastEmptyBus = new EmptyPrefix(mountOwner, group, index, child);
+        boolean observeLayout(NetworkStorageMountsAccess owner, NavigableMap<Integer, List<MEStorage>> priorities) {
+            var layout = OrderedMountLayout.capture(priorities);
+            if (layout == null) return false;
+            guards.add(() -> !owner.aco$areMountsInUse() && layout.matches(owner.aco$getPriorityInventory()));
             return true;
         }
 
-        private boolean certifyEmptyPrefix(StorageBusReadSet<AEKey> result) {
-            var last = lastEmptyBus;
-            if (last == null) return true;
-            var parent = (NetworkStorage) root;
-            var proof = FirstObservedEdge.capture(last.owner()::aco$getPriorityInventory, last.bus(), last.group(), last.index(),
-                    storage -> emptyNativeSink(storage) || readsOwnGrid(parent, storage),
-                    storage -> storage == last.bus() && !last.owner().aco$areMountsInUse() && readsOwnGrid(parent, storage));
-            if (proof == null) return false;
-            result.guard(proof);
+        boolean includeEmptySelfBus(NetworkStorage parent, MEStorage child) {
+            if (!readsOwnGrid(parent, child)) return false;
+            // The native parent sets mountsInUse for the entire loop. This plan is accepted
+            // only after every other contribution has also passed the owned-read checks.
+            guards.add(() -> readsOwnGrid(parent, child));
             return true;
+        }
+
+        boolean stillValid() {
+            try {
+                for (var guard : guards) if (!guard.getAsBoolean()) return false;
+                return true;
+            } catch (RuntimeException | LinkageError unavailable) {
+                return false;
+            }
         }
 
         private static boolean readsOwnGrid(NetworkStorage parent, MEStorage child) {
@@ -130,12 +130,6 @@ public final class InfinityStorageReadSet {
                     && StorageBusRowTransfer.ownsFilter(child.getClass()) && child instanceof ObservedSelfBus bus
                     && bus.aco$stillReadsOwnGrid(parent);
         }
-    }
-
-    private static boolean emptyNativeSink(MEStorage storage) {
-        return storage != null && storage.getClass().getName().equals(CRAFTING_SINK)
-                && storage.getClass().getClassLoader() == NetworkStorage.class.getClassLoader()
-                && EMPTY_NATIVE_SINK.get(storage.getClass());
     }
 
     private static CompositeStoragePublication<AEKey> emptyPublication() {
@@ -206,12 +200,12 @@ public final class InfinityStorageReadSet {
             if (filtered && !FILTERED_READ_OWNERS.get(type)) return false;
             if (access.aco$areMountsInUse() || path.put(network, Boolean.TRUE) != null) return false;
             try {
-                for (var group : access.aco$getPriorityInventory().values()) {
-                    int index = 0;
+                var priorities = access.aco$getPriorityInventory();
+                var ordered = leaves instanceof OrderedMounts result ? result : null;
+                if (ordered != null && !ordered.observeLayout(access, priorities)) return false;
+                for (var group : priorities.values()) {
                     for (var mounted : group) {
-                        int currentIndex = index++;
-                        if (depth == 0 && leaves instanceof OrderedMounts ordered
-                                && ordered.includeEmptyPrefix(network, access, group, currentIndex, mounted)) continue;
+                        if (ordered != null && ordered.includeEmptySelfBus(network, mounted)) continue;
                         if (!collect(mounted, leaves, path, depth + 1, filtered)) return false;
                     }
                 }
@@ -222,13 +216,21 @@ public final class InfinityStorageReadSet {
         }
         if (type.getName().equals(TRACKING) && storage instanceof TrackingStockDelegateAccess tracking) {
             if (filtered && !FILTERED_READ_OWNERS.get(type)) return false;
-            return collect(tracking.aco$getReadDelegate(), leaves, path, depth + 1, filtered);
+            var delegate = tracking.aco$getReadDelegate();
+            if (leaves instanceof OrderedMounts ordered) {
+                ordered.guards.add(() -> tracking.aco$getReadDelegate() == delegate);
+            }
+            return collect(delegate, leaves, path, depth + 1, filtered);
         }
         if ((type == DriveWatcher.class || type.getName().equals(STORAGE_BUS)
                 && type.getClassLoader() == NetworkStorage.class.getClassLoader())
                 && storage instanceof StorageBusPublicationAccess wrapper) {
             if (filtered && (!FILTERED_READ_OWNERS.get(type) || !WrapperReads.PINNED)) return false;
-            return collect(wrapper.aco$unfilteredPublicationDelegate(), leaves, path, depth + 1, filtered);
+            var delegate = wrapper.aco$unfilteredPublicationDelegate();
+            if (leaves instanceof OrderedMounts ordered) {
+                ordered.guards.add(() -> wrapper.aco$unfilteredPublicationDelegate() == delegate);
+            }
+            return collect(delegate, leaves, path, depth + 1, filtered);
         }
         return false;
     }

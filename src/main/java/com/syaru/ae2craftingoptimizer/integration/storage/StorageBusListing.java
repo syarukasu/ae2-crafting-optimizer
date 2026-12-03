@@ -44,7 +44,7 @@ public final class StorageBusListing {
     private int retry;
 
     public boolean tryPrecise(KeyCounter source, KeyCounter destination, PrecisePriorityList partition) {
-        if (source == destination || source != listing || totals == null || !totals.hasPlainPreciseRows(source)) {
+        if (source == destination || source != listing || totals == null || !totals.hasPreciseOrder(source)) {
             return false;
         }
         var field = NativeFilter.STOCK;
@@ -64,7 +64,7 @@ public final class StorageBusListing {
         var rows = new ArrayList<StorageBusNetworkTotals.Amount>(groups.size());
         for (var group : groups.values()) {
             var key = singlePositiveFilterKey(group);
-            if (key == null) return false;
+            if (key == null || !totals.canProjectPrecise(key)) return false;
             var row = totals.preciseRow(source, key);
             if (row != null) rows.add(row);
         }
@@ -76,7 +76,7 @@ public final class StorageBusListing {
 
     private boolean trySoleGroup(KeyCounter source, KeyCounter destination, Object group) {
         AEKey filterKey = singlePositiveFilterKey(group);
-        if (filterKey == null) return false;
+        if (filterKey == null || !totals.canProjectPrecise(filterKey)) return false;
         var stored = totals.preciseRepresentative(filterKey);
         if (stored == null) return true;
         var transfer = StorageBusRowTransfer.forTarget(destination);
@@ -95,7 +95,8 @@ public final class StorageBusListing {
     }
 
     public KeyCounter read(MEStorage current) {
-        if (!NativeStockCounterAccess.hasPinnedOpenHashTable() || !FilteredStockMerge.nativeOwners()) {
+        if (!NativeStockCounterAccess.hasPinnedOpenHashTable() || !FilteredStockMerge.nativeOwners()
+                || !FreshListing.OWNERS.get(current.getClass())) {
             return current.getAvailableStacks();
         }
         if (current != delegate) {
@@ -129,5 +130,18 @@ public final class StorageBusListing {
         // Unrecognized subtrees still execute their full reads at the original call site.
         if (totals == null) retry = 15;
         return nativeListing;
+    }
+
+    private static final class FreshListing {
+        private static final String API = MEStorage.class.getName();
+        private static final boolean PINNED = StorageWatcherSparseProof.matches(MEStorage.class.getClassLoader(),
+                Map.of(API, "b9ae84633bb714f9a224ed073555b0826670c13e2ed58bf8ea6dec91838d9fd5"))
+                && ScopedTransformOwners.matchesPhysical(API, Set.of(), Set.of());
+        private static final ClassValue<Boolean> OWNERS = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                return PINNED && type.getClassLoader() == MEStorage.class.getClassLoader()
+                        && InheritedListing.usesExactDefaultResult(type, MEStorage.class, "getAvailableStacks", KeyCounter.class);
+            }
+        };
     }
 }
