@@ -16,7 +16,9 @@ import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 
 /** Pins the complete woven bodies used to certify native provider absence. */
 public final class ProviderLookupWitness {
@@ -27,8 +29,11 @@ public final class ProviderLookupWitness {
     public static final String ENERGY = "com.glodblock.github.appflux.common.me.strategy.FEExternalStorageStrategy";
     private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
     private static final String PARALLEL = "ae2machines.mixins.json:NativeParallelStorageMixin";
+    private static final String PARALLEL_TARGET = "ae2machines.mixins.json:NativeParallelProviderTargetMixin";
+    private static final String PARALLEL_TARGET_CLASS = "com.syaru.ae2machines.mixin.NativeParallelProviderTargetMixin";
     private static final String MERGED = "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;";
-    private static final Set<String> GENERATED = Set.of("machines$nativeStorage", "aco$reuseProvenAbsentTarget",
+    private static final Set<String> GENERATED = Set.of("machines$nativeStorage", "machines$locate", "machines$nativeLanes",
+            "aco$reuseProvenAbsentTarget",
             "aco$reuseMappedAbsentTarget", "aco$probeChemicalReceiver", "aco$findLiveChemicalForm", "aco$findLiveEnergy",
             "aco$bindQuery", "aco$observeDirectBlock", "aco$skipUnrequestedType", "aco$finishEmptyLaneQuery",
             "aco$deferExternalInventoryBuffers");
@@ -36,6 +41,9 @@ public final class ProviderLookupWitness {
     private record Pin(String mixin, String digest, String alternateDigest) {}
 
     // Captured inside Mixin postApply. The later class writer normalizes some instruction forms.
+    private static final Set<String> PARALLEL_TARGET_DIGESTS = Set.of(
+            "2b0af3ff362ba676aa95f7aecb3c8d2032dc5e80257d32293f226330c766930d",
+            "636ae1ffc6a09ea5a83ee01aa44d8533fdc02c603f6f69212d84c5d83a69e990");
     private static final Map<String, Pin> PINS = Map.of(
             CACHE, new Pin("ProviderBlockApiLookupMixin", "d7346f9a950b764fa58aaa172a91471836e7ff80e6e630756d33d7aaba5db49d",
                     "3bd6f781fa9c96e901a4e97cdaf6126612712b2dcc391f20ae310ff8bbdde61c"),
@@ -68,14 +76,19 @@ public final class ProviderLookupWitness {
         var pin = PINS.get(name);
         String observed = OBSERVED.get(name);
         if (pin == null || observed == null || observed.isEmpty()) return false;
-        boolean parallel = name.equals(CACHE) && observed.equals(pin.alternateDigest());
-        if (!observed.equals(pin.digest()) && !observed.equals(pin.alternateDigest())) return false;
-        if (parallel && !OptionalAddonMixinContracts.matchesClass("ae2machines",
+        boolean parallelCache = name.equals(CACHE) && observed.equals(pin.alternateDigest());
+        boolean parallelTarget = name.equals(TARGET) && PARALLEL_TARGET_DIGESTS.contains(observed);
+        if (!parallelTarget && !observed.equals(pin.digest()) && !observed.equals(pin.alternateDigest())) return false;
+        if (parallelCache && !OptionalAddonMixinContracts.matchesClass("ae2machines",
                 "com/syaru/ae2machines/mixin/NativeParallelStorageMixin.class",
                 "95957df871f567fb8a55fed985f68d127053272b65e97732a63a2b0971b4e213")) return false;
+        if (parallelTarget && !matchesParallelTarget()) return false;
+        String lazyTarget = ACO + "PatternProviderLazyTargetMixin";
+        String emptyLane = ACO + "PatternProviderEmptyLaneExitMixin";
         var owners = switch (name) {
-            case TARGET -> Set.of(ACO + pin.mixin(), ACO + "PatternProviderEmptyLaneExitMixin", ACO + "PatternProviderLazyTargetMixin");
-            case CACHE -> parallel ? Set.of(ACO + pin.mixin(), PARALLEL) : Set.of(ACO + pin.mixin());
+            case TARGET -> parallelTarget ? Set.of(ACO + pin.mixin(), emptyLane, lazyTarget, PARALLEL_TARGET)
+                    : Set.of(ACO + pin.mixin(), emptyLane, lazyTarget);
+            case CACHE -> parallelCache ? Set.of(ACO + pin.mixin(), PARALLEL) : Set.of(ACO + pin.mixin());
             default -> Set.of(ACO + pin.mixin());
         };
         boolean proven = ScopedTransformOwners.matchesWovenDefinition(name, owners);
@@ -85,10 +98,20 @@ public final class ProviderLookupWitness {
         return proven;
     }
 
+    private static boolean matchesParallelTarget() {
+        return OptionalAddonMixinContracts.matchesClass("ae2machines",
+                PARALLEL_TARGET_CLASS.replace('.', '/') + ".class",
+                "011e33b10c17793f4da70c14a81646c65dca170dd9f069039a8c88231af40108")
+                && OptionalAddonMixinContracts.matchesClass("ae2machines",
+                        PARALLEL_TARGET_CLASS.replace('.', '/') + "$1.class",
+                        "7c9cd75f8f4cc286628029631b4ad004a7a2683c741830284aa785dcea3c601d");
+    }
+
     public static String digest(ClassNode target) {
         var copy = new ClassNode();
         target.accept(copy);
         var aliases = new HashMap<String, String>();
+        String parallelAnonymous = null;
         for (var method : copy.methods) {
             var merged = merged(method);
             if (merged == null) continue;
@@ -100,7 +123,12 @@ public final class ProviderLookupWitness {
             if (second < 0 || !GENERATED.contains(method.name.substring(second + 1))) continue;
             String kind = method.name.substring(0, first);
             if (!kind.equals("handler") && !kind.equals("redirect")) continue;
-            String stable = kind + "$witness$" + method.name.substring(second + 1);
+            String suffix = method.name.substring(second + 1);
+            if (suffix.equals("machines$nativeLanes") || suffix.equals("machines$locate")) {
+                if (!TARGET.equals(copy.name.replace('/', '.')) || !mergedBy(merged, PARALLEL_TARGET_CLASS)) continue;
+                if (suffix.equals("machines$nativeLanes")) parallelAnonymous = parallelAnonymous(copy.name, method);
+            }
+            String stable = kind + "$witness$" + suffix;
             if (aliases.containsValue(stable)) return "";
             aliases.put(method.name + method.desc, stable);
         }
@@ -120,7 +148,12 @@ public final class ProviderLookupWitness {
                 };
             }
         };
+        String generatedTarget = parallelAnonymous;
         copy.accept(new ClassRemapper(stableWriter, new Remapper() {
+            @Override public String map(String name) {
+                return name.equals(generatedTarget) ? copy.name + "$Anonymous$witness" : name;
+            }
+
             @Override public String mapMethodName(String owner, String name, String descriptor) {
                 return owner.equals(copy.name) ? aliases.getOrDefault(name + descriptor, name) : name;
             }
@@ -130,6 +163,32 @@ public final class ProviderLookupWitness {
         } catch (NoSuchAlgorithmException unavailable) {
             return "";
         }
+    }
+
+    // The handler builds this object only on the positive branch, which returns before the empty-lane hook.
+    // Pin the source helper separately and keep the constructor linkage and all branch instructions in the digest.
+    private static String parallelAnonymous(String owner, MethodNode method) {
+        String prefix = owner + "$Anonymous$";
+        String type = null;
+        int constructors = 0;
+        for (var instruction : method.instructions) {
+            if (instruction instanceof TypeInsnNode allocation && allocation.getOpcode() == Opcodes.NEW
+                    && allocation.desc.startsWith(prefix)
+                    && allocation.desc.substring(prefix.length()).matches("[0-9a-f]{32}")) {
+                if (type != null) return null;
+                type = allocation.desc;
+            }
+            if (instruction instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKESPECIAL
+                    && call.name.equals("<init>") && call.owner.equals(type)) constructors++;
+        }
+        return constructors == 1 ? type : null;
+    }
+
+    private static boolean mergedBy(AnnotationNode merged, String owner) {
+        for (int i = 0; i < merged.values.size(); i += 2) {
+            if ("mixin".equals(merged.values.get(i))) return owner.equals(merged.values.get(i + 1));
+        }
+        return false;
     }
 
     private static AnnotationNode merged(MethodNode method) {
