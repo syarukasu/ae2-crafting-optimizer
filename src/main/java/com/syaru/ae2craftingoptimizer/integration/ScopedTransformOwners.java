@@ -41,10 +41,17 @@ public final class ScopedTransformOwners {
             return false;
         }
         try {
-            List<Map<?, ?>> maps = snapshotTargetMaps();
             ITransformerAuditTrail trail = Launcher.INSTANCE.environment()
                     .getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
-            if (maps == null || trail == null) return false;
+            if (trail == null) return false;
+            if (physical && allowed.isEmpty()) {
+                // On the named Forge module path the Mixin configuration internals are closed.
+                // A pure class can be proven from its completed native definition instead.
+                // Any applied mixin, non-Mixin transformer or inconsistent audit still declines.
+                return unchangedTargets(targets, trail);
+            }
+            List<Map<?, ?>> maps = snapshotTargetMaps();
+            if (maps == null) return false;
             for (String target : targets) {
                 if (!verifyTarget(target, maps, trail, required, allowed, physical)) return false;
             }
@@ -52,6 +59,34 @@ public final class ScopedTransformOwners {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return false;
         }
+    }
+
+    static boolean unchangedTargets(List<String> targets, ITransformerAuditTrail trail) throws ClassNotFoundException {
+        MixinEnvironment env = MixinEnvironment.getCurrentEnvironment();
+        if (!"0.8.5".equals(env.getVersion()) || env.getPhase() != MixinEnvironment.Phase.DEFAULT) return false;
+        for (String target : targets) {
+            if (target == null || target.isEmpty()) return false;
+            String dot = target.replace('/', '.');
+            String slash = dot.replace('.', '/');
+            if (!hasClassLoadReason(trail.getActivityFor(dot)) && !hasClassLoadReason(trail.getActivityFor(slash))) {
+                return false;
+            }
+            // Synchronize with the definition already observed in the audit. This does not initialize it.
+            Class.forName(dot, false, ScopedTransformOwners.class.getClassLoader());
+            List<ITransformerActivity> dotted = trail.getActivityFor(dot);
+            List<ITransformerActivity> internal = dot.equals(slash) ? List.of() : trail.getActivityFor(slash);
+            boolean hasDotted = dotted != null && !dotted.isEmpty();
+            boolean hasInternal = internal != null && !internal.isEmpty();
+            if (!(hasDotted || hasInternal)
+                    || hasDotted && !unchangedActivities(dotted, dot)
+                    || hasInternal && !unchangedActivities(internal, dot)) return false;
+        }
+        return true;
+    }
+
+    private static boolean unchangedActivities(List<ITransformerActivity> activities, String dot) {
+        var state = parseActivities(activities, true, dot);
+        return state != null && state.loaded() && !state.modified() && state.applied().isEmpty() && !state.stockNoop();
     }
 
     private static List<Map<?, ?>> snapshotTargetMaps() throws ReflectiveOperationException {

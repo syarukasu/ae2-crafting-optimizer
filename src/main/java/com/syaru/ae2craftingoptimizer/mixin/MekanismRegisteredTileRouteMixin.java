@@ -54,7 +54,8 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
                 || !(capabilityCache instanceof MekanismRegistrationRoutes.Access index)) return;
         var routes = index.aco$currentRegistrations();
         if (routes == null) {
-            if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()) return;
+            if (MekanismRegistrationRoutes.lookupVetoed()
+                    || !(level instanceof ServerLevel server) || !server.getServer().isSameThread()) return;
             routes = index.aco$publishRegistrations();
             if (routes == null) return;
         }

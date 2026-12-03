@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.Mixins;
 
 /** Only receiver-owned registrations. Capability/configuration decisions are made on every call. */
 public final class MekanismRegistrationRoutes {
+    private static volatile boolean lookupVetoed;
     public interface Access {
         MekanismRegistrationRoutes aco$currentRegistrations();
         MekanismRegistrationRoutes aco$publishRegistrations();
@@ -48,7 +49,13 @@ public final class MekanismRegistrationRoutes {
     }
 
     public static boolean ownsLookup() {
-        return Owners.VERIFIED;
+        if (Owners.VERIFIED) return true;
+        lookupVetoed = true;
+        return false;
+    }
+
+    public static boolean lookupVetoed() {
+        return lookupVetoed;
     }
 
     private static final class Owners {
