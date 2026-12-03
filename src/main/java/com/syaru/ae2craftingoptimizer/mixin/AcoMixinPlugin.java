@@ -830,6 +830,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         String name = simpleMixinName(mixinClassName);
+        if (Boolean.getBoolean("aco.measure.providerEmptyLaneExit")) {
+            com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness.observe(targetClass, name);
+        }
         if (name.equals("AdvancedAeProviderTransferHandoffMixin")) {
             if (com.syaru.ae2craftingoptimizer.integration.AdvancedAeProviderTraceRewrite.apply(targetClass)) {
                 LogManager.getLogger("ACO").info("Observing ordinary AdvancedAE provider handoff for JFR");

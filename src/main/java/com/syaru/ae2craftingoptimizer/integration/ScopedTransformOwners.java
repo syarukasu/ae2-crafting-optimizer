@@ -36,6 +36,31 @@ public final class ScopedTransformOwners {
         return target != null && checkAll(List.of(target), required, allowed, true);
     }
 
+    /** A caller must already have pinned the complete post-Mixin class shape. */
+    static boolean matchesWovenDefinition(String target, Set<String> allowed) {
+        try {
+            var trail = Launcher.INSTANCE.environment().getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
+            var env = MixinEnvironment.getCurrentEnvironment();
+            if (trail == null || env == null || !"0.8.5".equals(env.getVersion())
+                    || env.getPhase() != MixinEnvironment.Phase.DEFAULT) return false;
+            String internal = target.replace('.', '/');
+            if (!hasClassLoadReason(trail.getActivityFor(target)) && !hasClassLoadReason(trail.getActivityFor(internal))) return false;
+            Class.forName(target, false, ScopedTransformOwners.class.getClassLoader());
+            var dotted = trail.getActivityFor(target);
+            var slash = trail.getActivityFor(internal);
+            boolean hasDotted = dotted != null && !dotted.isEmpty();
+            boolean hasSlash = slash != null && !slash.isEmpty();
+            var a = hasDotted ? parseActivities(dotted, true, target) : null;
+            var b = hasSlash ? parseActivities(slash, true, target) : null;
+            if (hasDotted && a == null || hasSlash && b == null || a != null && b != null && !a.equals(b)) return false;
+            var result = a == null ? b : a;
+            return result != null && result.loaded() && result.modified() && !result.stockNoop()
+                    && allowed.containsAll(result.applied());
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
     private static boolean checkAll(List<String> targets, Set<String> required, Set<String> allowed, boolean physical) {
         if (targets == null || targets.isEmpty() || required == null || allowed == null || !allowed.containsAll(required)) {
             return false;

@@ -6,6 +6,7 @@ import appeng.parts.automation.ForgeExternalStorageStrategy;
 import appeng.util.BlockApiCache;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -162,11 +163,15 @@ public final class ProviderBlockObservation implements AutoCloseable {
             private static final String TILE = ROOT + "util.TileCache";
             private static final boolean VERIFIED = NATIVE_CACHE && owns("appflux", ENERGY_STRATEGY,
                     "AppliedFluxProviderLookupMixin", "22cb78ab294409d4cab0c09c2fa1b59af6059b631d7dd78b5eda0800f3aad8d2")
-                    && unchanged(FACTORY, "b78f51ca78b6c7723a203d63d42033c00bab68163ae38298f2e68f0b700a4a77")
-                    && (ModList.get().isLoaded("mekanism")
-                    ? unchanged(PORT, "655bc62e6142a1163837c6a2bcbaff3ff574ea8fedca3ff398cb11276479182a")
-                        && unchanged(TILE, "87a650445dea394a3e4829c7a23ff49b5e240f90869e65d09211a998b8585621")
-                    : unchanged(NULL_PORT, "d656d0c12d7942b678506952514419266c46fc372ef4513a977549907b7e374e"));
+                    && unchangedDependencies();
+
+            private static boolean unchangedDependencies() {
+                return unchanged(FACTORY, "b78f51ca78b6c7723a203d63d42033c00bab68163ae38298f2e68f0b700a4a77")
+                        && (ModList.get().isLoaded("mekanism")
+                        ? unchanged(PORT, "655bc62e6142a1163837c6a2bcbaff3ff574ea8fedca3ff398cb11276479182a")
+                            && unchanged(TILE, "87a650445dea394a3e4829c7a23ff49b5e240f90869e65d09211a998b8585621")
+                        : unchanged(NULL_PORT, "d656d0c12d7942b678506952514419266c46fc372ef4513a977549907b7e374e"));
+            }
 
             private static boolean unchanged(String type, String hash) {
                 return OptionalAddonMixinContracts.matchesClass("appflux", type.replace('.', '/') + ".class", hash)
@@ -179,6 +184,14 @@ public final class ProviderBlockObservation implements AutoCloseable {
             return OptionalAddonMixinContracts.matchesClass(mod, type.replace('.', '/') + ".class", hash)
                     && ScopedTransformOwners.matchesPhysical(type, owners, owners);
         }
+    }
+
+    private static final class WovenAbsence {
+        private static final boolean CACHE = ProviderLookupWitness.verified(ProviderLookupWitness.CACHE);
+        private static final boolean FORGE = CACHE && ProviderLookupWitness.verified(ProviderLookupWitness.FORGE);
+        private static final boolean CHEMICAL = CACHE && ProviderLookupWitness.verified(ProviderLookupWitness.CHEMICAL);
+        private static final boolean ENERGY = CACHE && ProviderLookupWitness.verified(ProviderLookupWitness.ENERGY)
+                && AbsentWrapper.Energy.unchangedDependencies();
     }
 
     public static boolean isChemicalCapability(Capability<?> capability) {
@@ -244,15 +257,21 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     private boolean provesAbsentLane(ExternalStorageStrategy strategy) {
         if (strategy.getClass() == ForgeExternalStorageStrategy.class) {
-            if (!AbsentWrapper.Forge.VERIFIED) return PatternTargetQueryScope.emptyLaneDecline("empty_lane_forge_owner");
+            if (!AbsentWrapper.Forge.VERIFIED && !WovenAbsence.FORGE) {
+                return PatternTargetQueryScope.emptyLaneDecline("empty_lane_forge_owner");
+            }
             return provesAbsentForge(strategy) || PatternTargetQueryScope.emptyLaneDecline("empty_lane_forge_endpoint");
         }
         if (APPMEK_STRATEGY.equals(strategy.getClass().getName())) {
-            if (!AbsentWrapper.Chemical.VERIFIED) return PatternTargetQueryScope.emptyLaneDecline("empty_lane_chemical_owner");
+            if (!AbsentWrapper.Chemical.VERIFIED && !WovenAbsence.CHEMICAL) {
+                return PatternTargetQueryScope.emptyLaneDecline("empty_lane_chemical_owner");
+            }
             return provesAbsentChemical(strategy) || PatternTargetQueryScope.emptyLaneDecline("empty_lane_chemical_endpoint");
         }
         if (strategy instanceof EnergyStrategy energy && ENERGY_STRATEGY.equals(strategy.getClass().getName())) {
-            if (!AbsentWrapper.Energy.VERIFIED) return PatternTargetQueryScope.emptyLaneDecline("empty_lane_energy_owner");
+            if (!AbsentWrapper.Energy.VERIFIED && !WovenAbsence.ENERGY) {
+                return PatternTargetQueryScope.emptyLaneDecline("empty_lane_energy_owner");
+            }
             return energy.aco$matchesAbsentEnergyFace(absentLevel, absentPos, absentSide)
                     || PatternTargetQueryScope.emptyLaneDecline("empty_lane_energy_endpoint");
         }
@@ -261,7 +280,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     private boolean provesAbsentForge(ExternalStorageStrategy strategy) {
         if (!(strategy instanceof StrategyCache access) || strategy.getClass() != ForgeExternalStorageStrategy.class
-                || !AbsentWrapper.Forge.VERIFIED || absentSide != access.aco$fromSide()) return false;
+                || absentSide != access.aco$fromSide()) return false;
         var cache = access.aco$blockApiCache();
         return cache != null && cache.getClass() == BlockApiCache.class && cache instanceof NativeLookup endpoint
                 && endpoint.aco$matchesAbsentFace(absentLevel, absentPos);
@@ -269,7 +288,6 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     private boolean provesAbsentChemical(ExternalStorageStrategy strategy) {
         return strategy instanceof ChemicalStrategy chemical && APPMEK_STRATEGY.equals(strategy.getClass().getName())
-                && AbsentWrapper.Chemical.VERIFIED
                 && chemical.aco$allChemicalFacesAbsent(absentLevel, absentPos, absentSide);
     }
 
