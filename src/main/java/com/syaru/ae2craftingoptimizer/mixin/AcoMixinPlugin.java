@@ -147,6 +147,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/cluster/AdvCraftingCPUCluster.class",
                             "a7a0d700ac11fc08a576a0c8e5ad0caa7a7d2f786c4f47e091258c1e3fd07787");
         }
+        if (simpleName.equals("GtCapabilityTraitsMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("gtceu", "com/gregtechceu/gtceu/api/machine/MetaMachine.class",
+                            "d2849fb247b95c8b1b28151671c4ec9bff3e905156f31918e438d38ef6873ab6");
+        }
         if (simpleName.equals("ProviderTransferTraceMixin")) {
             return Boolean.getBoolean("aco.measure.providerTransferTrace") && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap();
@@ -811,6 +817,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         String name = simpleMixinName(mixinClassName);
+        if (name.equals("GtCapabilityTraitsMixin")
+                && !com.syaru.ae2craftingoptimizer.integration.GtCapabilityTraitsRewrite.apply(targetClass)) {
+            LogManager.getLogger("ACO").debug("GTm capabilities retain the installed trait collection");
+        }
         if (name.equals("ThunderboltGtReceiverMixin")
                 && com.syaru.ae2craftingoptimizer.integration.OnlyTargetMarker.isOnlyMixinOnTarget(
                         targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json")) {

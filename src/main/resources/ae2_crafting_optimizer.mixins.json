@@ -81,6 +81,7 @@
     "CraftingCpuLogicCountedTransferMixin",
     "CountedProviderListMixin",
     "GTBufferCountedTargetMixin",
+    "GtCapabilityTraitsMixin",
     "GTBufferCountedSlotMixin",
     "AbstractMonitorPartDisplaySaturationMixin",
     "AdvancedAePatternProviderIntentCaptureMixin",
