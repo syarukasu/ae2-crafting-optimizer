@@ -202,7 +202,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
                 && attempt.readingLevel == null && OrderedExecutionFeatures.crafting()
                 && (strategy instanceof ChemicalStrategy ? APPMEK_STRATEGY : ENERGY_STRATEGY)
                         .equals(strategy.getClass().getName())
-                && hasConnectedLookup()) {
+                && (strategy instanceof ChemicalStrategy && attempt.absentLevel != null || hasConnectedLookup())) {
             // With no block entity, the native loop would return null for every form before
             // consulting Forge capabilities or wiring the wrapper's invalidation callback.
             if (strategy instanceof ChemicalStrategy chemical && attempt.absentLevel != null
@@ -266,6 +266,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private MEStorage chemicalWrapper(ExternalStorageStrategy strategy, boolean extractableOnly,
             Runnable invalidationListener) {
         chemicalStrategy = strategy;
+        // Carry an empty result only inside this wrapper's native loop. The earlier
+        // complete absence proof can decline the wrapper before entering this method.
+        clearAbsence();
         try {
             return strategy.createWrapper(extractableOnly, invalidationListener);
         } finally {
@@ -280,6 +283,13 @@ public final class ProviderBlockObservation implements AutoCloseable {
             if (attempt != null) attempt.invalidate();
             return cache.find(side);
         }
+        // A previous native form located a block type with no entity and returned null
+        // before touching a Capability. The pinned strategy has no callbacks between forms.
+        if (attempt.liveWrapperRead
+                && strategy.getClass().getName().equals(APPMEK_STRATEGY)
+                && cache.getClass() == BlockApiCache.class && cache instanceof NativeLookup lookup
+                && AbsentWrapper.Chemical.VERIFIED
+                && attempt.reusesChemicalAbsence(lookup, side)) return null;
         attempt.expected = cache;
         attempt.external = true;
         attempt.expectedRead = false;
@@ -336,6 +346,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
             attempt.endRead();
         }
     }
+
 
     public static BlockEntity initialProviderBlock(Level level, BlockPos pos) {
         if (!USE_FIRST_FULL_CHUNK || !OrderedExecutionFeatures.crafting() || !hasConnectedLookup()
@@ -417,6 +428,11 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     boolean reusesAbsence(Object level, BlockPos pos, Direction side) {
         return absentLevel == level && absentSide == side && pos.equals(absentPos);
+    }
+
+    boolean reusesChemicalAbsence(NativeLookup lookup, Direction side) {
+        return readingLevel == null && !readInterrupted && absentLevel != null && absentSide == side
+                && lookup.aco$matchesAbsentChemicalFace(absentLevel, absentPos);
     }
 
     void beginRead(Object level, BlockPos pos) {
