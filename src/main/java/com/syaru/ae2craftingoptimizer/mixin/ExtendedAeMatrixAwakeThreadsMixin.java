@@ -1,10 +1,15 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.inventories.InternalInventory;
 import com.syaru.ae2craftingoptimizer.access.MatrixPlusWakeMaskAccess;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import com.syaru.ae2craftingoptimizer.optimization.AssemblerMatrixInventoryRoutes;
+import java.lang.invoke.MethodHandles;
 import java.util.Set;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
@@ -21,6 +26,21 @@ public abstract class ExtendedAeMatrixAwakeThreadsMixin {
             "com.glodblock.github.extendedae.common.tileentities.matrix.TileAssemblerMatrixCrafter";
     @Unique private static final String ACO$PLUS_CRAFTER =
             "com.extendedae_plus.content.matrix.CrafterCorePlusBlockEntity";
+    @Unique private AssemblerMatrixInventoryRoutes aco$inventoryRoutes;
+
+    @ModifyVariable(method = "onChangeInventory", at = @At(value = "LOAD", ordinal = 0),
+            index = 5, require = 1, allow = 1)
+    private int aco$routeInventoryChange(int index, InternalInventory inventory, int slot) {
+        if (!OrderedExecutionFeatures.crafting() || !MatrixOwner.VERIFIED
+                || !((Object) this instanceof BlockEntity host)
+                || !(host.getLevel() instanceof ServerLevel server) || !server.getServer().isSameThread()) return index;
+        String type = getClass().getName();
+        if (!ACO$CRAFTER.equals(type) && !(ACO$PLUS_CRAFTER.equals(type) && PlusOwner.VERIFIED)) return index;
+        if (aco$inventoryRoutes == null) {
+            aco$inventoryRoutes = AssemblerMatrixInventoryRoutes.create(MethodHandles.lookup());
+        }
+        return aco$inventoryRoutes.firstLane(this, inventory, index);
+    }
 
     @ModifyVariable(
             method = "tickingRequest(Lappeng/api/networking/IGridNode;I)Lappeng/api/networking/ticking/TickRateModulation;",
