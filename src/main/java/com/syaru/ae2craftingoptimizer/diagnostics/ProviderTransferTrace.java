@@ -5,6 +5,8 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.crafting.CraftingLink;
+import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.optimization.ServerTickClock;
 import java.util.EnumMap;
@@ -115,7 +117,9 @@ public final class ProviderTransferTrace {
         private final long id = NEXT_ATTEMPT.incrementAndGet();
         private final int cpu;
         private final int job;
+        private final String jobUuid;
         private final int pattern;
+        private final String patternOutput;
         private final ICraftingProvider provider;
         private final EnumMap<Direction, Endpoint> faces = new EnumMap<>(Direction.class);
         private final IdentityHashMap<PatternProviderTarget, Binding> targets = new IdentityHashMap<>();
@@ -128,8 +132,11 @@ public final class ProviderTransferTrace {
             this.previous = previous;
             this.cpu = System.identityHashCode(cpu);
             this.job = System.identityHashCode(job);
+            this.jobUuid = job instanceof CraftingLink link && job.getClass() == CraftingLink.class
+                    ? link.getCraftingID().toString() : UNKNOWN;
             this.provider = provider;
             this.pattern = System.identityHashCode(pattern);
+            this.patternOutput = patternOutput(pattern);
         }
 
         public boolean finish(boolean accepted) {
@@ -143,7 +150,9 @@ public final class ProviderTransferTrace {
             event.attempt = id;
             event.cpu = cpu;
             event.job = job;
+            event.jobUuid = jobUuid;
             event.pattern = pattern;
+            event.patternOutput = patternOutput;
             event.provider = System.identityHashCode(provider);
             event.providerClass = provider.getClass().getName();
             event.stage = stage;
@@ -169,6 +178,16 @@ public final class ProviderTransferTrace {
         }
     }
 
+    private static String patternOutput(IPatternDetails pattern) {
+        if (pattern == null || pattern.getClass() != AEProcessingPattern.class) return UNKNOWN;
+        try {
+            var outputs = pattern.getOutputs();
+            return outputs.length == 0 || outputs[0] == null ? UNKNOWN : keyId(outputs[0].what());
+        } catch (RuntimeException | LinkageError unavailable) {
+            return UNKNOWN;
+        }
+    }
+
     private static String keyId(AEKey key) {
         if (key == null || key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class) return UNKNOWN;
         try {
@@ -187,7 +206,9 @@ public final class ProviderTransferTrace {
         public long attempt;
         public int cpu;
         public int job;
+        public String jobUuid;
         public int pattern;
+        public String patternOutput;
         public int provider;
         public String providerClass;
         public String stage;

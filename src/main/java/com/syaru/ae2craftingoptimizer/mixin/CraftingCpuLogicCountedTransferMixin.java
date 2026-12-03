@@ -141,8 +141,8 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
                     + "pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),
             require = 0)
     private boolean aco$pushOrdinaryPattern(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
-        var trace = ProviderTransferTrace.REQUESTED && this instanceof CraftingLogicTransactionAccess access
-                ? ProviderTransferTrace.open(this, access.aco$getExecutingJob(), provider, pattern) : null;
+        var trace = ProviderTransferTrace.REQUESTED
+                ? ProviderTransferTrace.open(this, ((CraftingCpuLogic) (Object) this).getLastLink(), provider, pattern) : null;
         try (trace) {
             boolean accepted = aco$continueOrdinaryPush(provider, pattern, inputs);
             return trace == null ? accepted : trace.finish(accepted);

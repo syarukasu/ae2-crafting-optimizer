@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.KeyCounter;
@@ -27,6 +28,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraftingExecutionOwner {
     @Shadow private ExecutingCraftingJob job;
     @Shadow @Final private ListCraftingInventory inventory;
+    @Shadow public abstract ICraftingLink getLastLink();
 
     @Override
     public Object aco$getExecutingJob() {
@@ -53,7 +55,8 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
                     + "pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),
             require = 0)
     private boolean aco$pushOrdinaryPattern(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
-        try (var trace = ProviderTransferTrace.REQUESTED ? ProviderTransferTrace.open(this, job, provider, pattern) : null) {
+        try (var trace = ProviderTransferTrace.REQUESTED
+                ? ProviderTransferTrace.open(this, getLastLink(), provider, pattern) : null) {
             boolean accepted = SingleCraftingProviderExecution.push(provider, pattern, inputs);
             return trace == null ? accepted : trace.finish(accepted);
         }
