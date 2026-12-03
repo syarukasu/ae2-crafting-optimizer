@@ -11,6 +11,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
+import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
@@ -75,10 +76,45 @@ public final class CraftingExecutionTemplates {
     /** The private loop immediately consumes these templates and exposes only their key and amount. */
     public static Iterable<InputTemplate> forExecutionLoop(ICraftingInventory inventory, IPatternDetails.IInput input,
             Level level, CraftingInputObservations.Extraction extraction) {
-        if (!OrderedExecutionFeatures.crafting() || !(level instanceof ServerLevel server)
-                || !server.getServer().isSameThread()) return get(inventory, input, level, extraction);
+        if (!orderedCpu(level)) return get(inventory, input, level, extraction);
         var possible = extraction == null ? input.getPossibleInputs() : extraction.possibleInputs(input);
         return candidates(inventory, input, level, extraction, possible, nativeEntries(inventory), true);
+    }
+
+    /** Return a selected template or exhaustion, or the original iterable for other input shapes. */
+    public static Object selectForCpu(ICraftingInventory inventory, IPatternDetails.IInput input, Level level,
+            IPatternDetails pattern, ICraftingInventory source, Level world, KeyCounter expected, KeyCounter containers) {
+        var extraction = CraftingInputObservations.current(pattern, source, expected);
+        if (extraction == null && !ACOConfig.enableNativeExecutionQueries()) {
+            return CraftingCpuHelper.getValidItemTemplates(inventory, input, level);
+        }
+        if (extraction != null) return forExecutionLoop(inventory, input, level, extraction);
+        if (!orderedCpu(level)) return get(inventory, input, level, null);
+        return orderedCandidates(inventory, input, level, input.getPossibleInputs(), nativeEntries(inventory));
+    }
+
+    static Object orderedCandidates(ICraftingInventory inventory, IPatternDetails.IInput input, Level level,
+            GenericStack[] possible, NativeFuzzyEntries entries) {
+        if (possible.length == 1) {
+            var definition = possible[0];
+            var exact = exactInput(entries, input, definition.what());
+            if (exact != null) {
+                var key = exact.key();
+                if (key == null) return OrderedProcessingSlots.EXHAUSTED;
+                long amount = definition.amount();
+                if (!input.isValid(key, level)) return OrderedProcessingSlots.EXHAUSTED;
+                var template = new InputTemplate(key, amount);
+                OrderedProcessingSlots.observeNativeTemplate(template);
+                return template;
+            }
+            return singleDefinitionCandidates(inventory, input, level, null, definition, entries, true);
+        }
+        return candidates(inventory, input, level, null, possible, entries, true);
+    }
+
+    private static boolean orderedCpu(Level level) {
+        return OrderedExecutionFeatures.crafting() && level instanceof ServerLevel server
+                && server.getServer().isSameThread();
     }
 
     private static Iterable<InputTemplate> candidates(ICraftingInventory inventory, IPatternDetails.IInput input,
@@ -97,24 +133,7 @@ public final class CraftingExecutionTemplates {
                 return exact.key() == null ? List.of()
                         : new SingleCandidate(input, level, exact.key(), definition.amount(), null);
             }
-            var entries = nativeEntries == null ? null : nativeEntries.aco$findFuzzyEntries(definition.what());
-            // The native fuzzy query selects the view. A complete single-row native view can
-            // expose its own representative without building a map iterator on every CPU visit.
-            if (preparePhysicalRow && nativeEntries instanceof PhysicalTemplates physical && entries != null
-                    && UnorderedCraftingCandidates.isUnorderedEntrySet(entries) && entries.size() == 1) {
-                var prepared = physical.aco$solePhysicalTemplate(definition, entries);
-                if (prepared != null)
-                    return new SingleCandidate(input, level, prepared.key(), prepared.amount(), extraction, prepared);
-            }
-            var physicalKeys = provenKeys(preparePhysicalRow, nativeEntries, definition.what(), entries);
-            if (physicalKeys != null) return candidatesFromKeys(input, level, extraction, definition, physicalKeys);
-            var candidates = find(inventory, entries, definition.what());
-            if (!candidates.hasNext()) return List.of();
-            AEKey firstKey = nextKey(candidates, entries != null);
-            if (!candidates.hasNext()) {
-                return new SingleCandidate(input, level, firstKey, definition.amount(), extraction);
-            }
-            return multipleCandidates(input, level, extraction, definition, nativeEntries, entries, candidates, firstKey);
+            return singleDefinitionCandidates(inventory, input, level, extraction, definition, nativeEntries, preparePhysicalRow);
         }
         List<Group> groups = null;
         for (var definition : possible) {
@@ -131,6 +150,29 @@ public final class CraftingExecutionTemplates {
             groups.add(new Group(keys, definition.amount()));
         }
         return groups == null ? List.of() : new GroupedCandidates(input, level, groups, extraction);
+    }
+
+    private static Iterable<InputTemplate> singleDefinitionCandidates(ICraftingInventory inventory, IPatternDetails.IInput input,
+            Level level, CraftingInputObservations.Extraction extraction, GenericStack definition,
+            NativeFuzzyEntries nativeEntries, boolean preparePhysicalRow) {
+        var entries = nativeEntries == null ? null : nativeEntries.aco$findFuzzyEntries(definition.what());
+        // The native fuzzy query selects the view. A complete single-row native view can
+        // expose its own representative without building a map iterator on every CPU visit.
+        if (preparePhysicalRow && nativeEntries instanceof PhysicalTemplates physical && entries != null
+                && UnorderedCraftingCandidates.isUnorderedEntrySet(entries) && entries.size() == 1) {
+            var prepared = physical.aco$solePhysicalTemplate(definition, entries);
+            if (prepared != null)
+                return new SingleCandidate(input, level, prepared.key(), prepared.amount(), extraction, prepared);
+        }
+        var physicalKeys = provenKeys(preparePhysicalRow, nativeEntries, definition.what(), entries);
+        if (physicalKeys != null) return candidatesFromKeys(input, level, extraction, definition, physicalKeys);
+        var candidates = find(inventory, entries, definition.what());
+        if (!candidates.hasNext()) return List.of();
+        AEKey firstKey = nextKey(candidates, entries != null);
+        if (!candidates.hasNext()) {
+            return new SingleCandidate(input, level, firstKey, definition.amount(), extraction);
+        }
+        return multipleCandidates(input, level, extraction, definition, nativeEntries, entries, candidates, firstKey);
     }
 
     private static List<AEKey> readUnorderedCandidates(boolean execution, NativeFuzzyEntries nativeEntries, AEKey filter) {

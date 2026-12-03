@@ -13,19 +13,22 @@ public final class OrderedSlotLoopRewrite {
     private static final String HELPER = "appeng/crafting/execution/CraftingCpuHelper";
     private static final String TEMPLATE = "appeng/crafting/execution/InputTemplate";
     private static final String ROWS = "com/syaru/ae2craftingoptimizer/optimization/OrderedProcessingSlots";
+    private static final String SELECTION = "com/syaru/ae2craftingoptimizer/optimization/CraftingExecutionTemplates";
     private static final String PATTERN = "Lappeng/api/crafting/IPatternDetails;";
     private static final String INPUT = "Lappeng/api/crafting/IPatternDetails$IInput;";
     private static final String INV = "Lappeng/crafting/inv/ICraftingInventory;";
     private static final String LEVEL = "Lnet/minecraft/world/level/Level;";
     private static final String KEYS = "Lappeng/api/stacks/KeyCounter;";
     private static final String CPU_DESC = "(" + PATTERN + INV + LEVEL + KEYS + KEYS + ")[" + KEYS;
-    private static final String QUERY_DESC = "(" + INV + INPUT + LEVEL + PATTERN + INV + LEVEL + KEYS + KEYS + ")Ljava/lang/Iterable;";
+    private static final String QUERY_ARGS = "(" + INV + INPUT + LEVEL + PATTERN + INV + LEVEL + KEYS + KEYS + ")";
+    private static final String QUERY_DESC = QUERY_ARGS + "Ljava/lang/Iterable;";
     private static final String SELECT_DESC = "(" + PATTERN + INV + LEVEL + KEYS + "[" + INPUT + "I)Ljava/lang/Object;";
     private static final String OWNER = "com/syaru/ae2craftingoptimizer/mixin/CraftingCpuHelperExecutionMixin";
     private static final MethodNode EXPECTED_QUERY = originalQuery();
     private OrderedSlotLoopRewrite() {}
 
-    private record Loop(AbstractInsnNode start, VarInsnNode loopHead, AbstractInsnNode commit, LabelNode exhausted) {}
+    private record Loop(AbstractInsnNode start, MethodInsnNode query, VarInsnNode loopHead,
+                        AbstractInsnNode commit, LabelNode exhausted) {}
 
     public static boolean apply(ClassNode target) {
         if (!HELPER.equals(target.name)) return false;
@@ -49,7 +52,8 @@ public final class OrderedSlotLoopRewrite {
                 || locals.local.stream().anyMatch(LabelNode.class::isInstance)) return false;
         if (originalFrame.type != F_NEW && !normalizeFrames(method, copy)) return false;
 
-        LabelNode nativeSelection = new LabelNode(), empty = new LabelNode(), commit = new LabelNode();
+        LabelNode narrowSelection = new LabelNode(), selected = new LabelNode(), iterable = new LabelNode();
+        LabelNode empty = new LabelNode(), commit = new LabelNode();
         var bridge = new InsnList();
         bridge.add(new InsnNode(ACONST_NULL));
         bridge.add(new VarInsnNode(ASTORE, 12));
@@ -57,24 +61,41 @@ public final class OrderedSlotLoopRewrite {
         bridge.add(new VarInsnNode(ILOAD, 8));
         bridge.add(new MethodInsnNode(INVOKESTATIC, ROWS, "select", SELECT_DESC, false));
         bridge.add(new InsnNode(DUP));
-        bridge.add(new JumpInsnNode(IFNULL, nativeSelection));
-        bridge.add(new InsnNode(DUP));
-        bridge.add(new FieldInsnNode(GETSTATIC, ROWS, "EXHAUSTED", "Ljava/lang/Object;"));
-        bridge.add(new JumpInsnNode(IF_ACMPEQ, empty));
-        bridge.add(new TypeInsnNode(CHECKCAST, TEMPLATE));
-        bridge.add(new MethodInsnNode(INVOKESTATIC, "java/util/Collections", "emptyIterator", "()Ljava/util/Iterator;", false));
-        bridge.add(new VarInsnNode(ASTORE, 12));
-        bridge.add(new JumpInsnNode(GOTO, commit));
-        bridge.add(empty);
-        bridge.add(frame(locals, originalFrame, "java/lang/Object"));
-        bridge.add(new InsnNode(POP));
-        bridge.add(new JumpInsnNode(GOTO, site.exhausted));
-        bridge.add(nativeSelection);
+        bridge.add(new JumpInsnNode(IFNONNULL, selected));
+        bridge.add(narrowSelection);
         bridge.add(frame(locals, originalFrame, "java/lang/Object"));
         bridge.add(new InsnNode(POP));
         method.instructions.insertBefore(site.start, bridge);
+
+        // The verified redirect either yields the same iterable or consumes an exact result
+        // without allocating a SingleCandidate and its iterator.
+        var query = new MethodInsnNode(INVOKESTATIC, SELECTION, "selectForCpu",
+                QUERY_ARGS + "Ljava/lang/Object;", false);
+        method.instructions.set(site.query, query);
+        var consume = new InsnList();
+        consume.add(new InsnNode(DUP));
+        consume.add(new TypeInsnNode(INSTANCEOF, "java/lang/Iterable"));
+        consume.add(new JumpInsnNode(IFNE, iterable));
+        consume.add(selected);
+        consume.add(frame(locals, originalFrame, "java/lang/Object"));
+        consume.add(new InsnNode(DUP));
+        consume.add(new FieldInsnNode(GETSTATIC, ROWS, "EXHAUSTED", "Ljava/lang/Object;"));
+        consume.add(new JumpInsnNode(IF_ACMPEQ, empty));
+        consume.add(new TypeInsnNode(CHECKCAST, TEMPLATE));
+        consume.add(new MethodInsnNode(INVOKESTATIC, "java/util/Collections", "emptyIterator", "()Ljava/util/Iterator;", false));
+        consume.add(new VarInsnNode(ASTORE, 12));
+        consume.add(new JumpInsnNode(GOTO, commit));
+        consume.add(empty);
+        consume.add(frame(locals, originalFrame, "java/lang/Object"));
+        consume.add(new InsnNode(POP));
+        consume.add(new JumpInsnNode(GOTO, site.exhausted));
+        consume.add(iterable);
+        consume.add(frame(locals, originalFrame, "java/lang/Object"));
+        consume.add(new TypeInsnNode(CHECKCAST, "java/lang/Iterable"));
+        method.instructions.insert(query, consume);
+
         var join = new InsnList();
-        // Only the original path proves that a real template has already been produced.
+        // A native candidate has already been produced when the iterable reaches this point.
         join.add(new InsnNode(DUP));
         join.add(new MethodInsnNode(INVOKESTATIC, ROWS, "observeNativeTemplate", "(L" + TEMPLATE + ";)V", false));
         join.add(commit);
@@ -132,7 +153,7 @@ public final class OrderedSlotLoopRewrite {
                     || !(ops.get(i+8) instanceof TypeInsnNode cast) || cast.getOpcode()!=CHECKCAST || !cast.desc.equals(TEMPLATE)
                     || !var(ops.get(i+9),ASTORE,13) || !var(next(exhausted.label),LLOAD,10)) return null;
             if (result != null) return null;
-            result = new Loop(ops.get(p), (VarInsnNode) ops.get(i+3), ops.get(i+9), exhausted.label);
+            result = new Loop(ops.get(p), call, (VarInsnNode) ops.get(i+3), ops.get(i+9), exhausted.label);
         }
         return result;
     }
