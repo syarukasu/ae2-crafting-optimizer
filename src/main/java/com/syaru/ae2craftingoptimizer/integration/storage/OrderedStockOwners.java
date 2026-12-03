@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.integration.storage;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import java.util.Map;
 import java.util.Set;
 
 public final class OrderedStockOwners {
@@ -97,12 +98,20 @@ public final class OrderedStockOwners {
         private static boolean inspect() {
             try {
                 var loader = MEStorage.class.getClassLoader();
-                for (String type : new String[]{"appeng.api.stacks.FuzzySearch", "appeng.api.stacks.FuzzySearch$KeyComparator",
-                        "appeng.api.stacks.VariantCounter$FuzzyVariantMap", "appeng.api.stacks.AEItemKey", "appeng.api.stacks.AEKey2LongMap$AVLTreeMap"}) {
-                    Class<?> owner = Class.forName(type, false, loader);
-                    if (owner.getClassLoader() != loader || !knownMethodOwners(owner, java.util.Set.of(), null, MERGED)) return false;
+                var nativeSort = Map.of(
+                        "appeng.api.stacks.FuzzySearch", "ed0192ef1fa32e823fcac791744f63eec4cfc82047a73111c5178c9e459ff08b",
+                        "appeng.api.stacks.FuzzySearch$KeyComparator", "ab735592b0fa98bed65e3c4cab6ea16a25ae46046e6a1679115a081376bc5eac",
+                        "appeng.api.stacks.VariantCounter$FuzzyVariantMap", "1ee879353f147e3b344cd949010d1f8f1f920fc9dec56b1d677ef9ee58aed7dd",
+                        "appeng.api.stacks.AEKey2LongMap$AVLTreeMap", "5eb4485575c56f6ef8fc6c8efcfd986fd96899e262e0a3626401828399264300");
+                if (!StorageWatcherSparseProof.matches(loader, nativeSort)) return false;
+                for (String type : nativeSort.keySet()) {
+                    var owner = Class.forName(type, false, loader);
+                    if (owner.getClassLoader() != loader
+                            || !ScopedTransformOwners.matchesPhysical(type, Set.of(), Set.of())) return false;
                 }
-                return true;
+                // The only allowed AEItemKey addition is the two static return-key invokers.
+                // They are not part of fuzzy comparisons, ordering or key identity.
+                return ResidentStockOwners.plainKey(appeng.api.stacks.AEItemKey.class);
             } catch (ClassNotFoundException | RuntimeException | LinkageError unsupported) { return false; }
         }
     }

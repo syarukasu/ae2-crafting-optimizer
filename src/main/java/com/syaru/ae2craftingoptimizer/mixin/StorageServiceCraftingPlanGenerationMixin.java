@@ -44,6 +44,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
 
     @Unique private StorageBusReadSet<AEKey> aco$watcherBaseline;
     @Unique private StorageBusReadSet<AEKey> aco$collectedPublications;
+    @Unique private StorageBusReadSet<AEKey> aco$preparedMixedRead;
     @Unique private StorageBusNetworkTotals aco$networkTotals;
     @Unique private com.syaru.ae2craftingoptimizer.integration.storage.ResidentInfinityRows.Cache aco$residentCells;
     @Unique private StorageBusNetworkTotals aco$publishedHistoryTotals;
@@ -149,6 +150,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         aco$skipUnchangedWatcherScan = false;
         aco$publishedAmountsPrepared = false;
         aco$collectedPublications = null;
+        aco$preparedMixedRead = null;
         boolean success = false;
         try {
             updateCachedStacks();
@@ -168,6 +170,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             aco$copyingPublishedHistory = null;
             aco$capturingWatcherHistory = null;
             aco$collectedPublications = null;
+            aco$preparedMixedRead = null;
             aco$stagedNativeHistory = null;
             aco$stagedNativeCount = 0;
             aco$nativeRankWitness = null;
@@ -204,7 +207,10 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         }
         var previous = aco$watcherBaseline;
         aco$watcherBaseline = null;
-        var fromInfinity = aco$observeInfinityPublications(network);
+        var prepared = aco$preparedMixedRead;
+        aco$preparedMixedRead = null;
+        var fromInfinity = prepared != null && network == storage && !aco$refreshInvalidated && prepared.stayedPublished()
+                ? prepared : aco$observeInfinityPublications(network);
         aco$lastOwnedMounts = com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() && fromInfinity != null && fromInfinity.hasExactAmounts();
         var before = fromInfinity == null ? aco$observeStoragePublications(network) : fromInfinity;
         boolean usedTotals = before != null && aco$networkTotals != null
@@ -278,7 +284,12 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         if (observed == null) observed = aco$observeStoragePublications(storage);
         if (observed == null) return false;
         var published = totals.advancePublished(observed, current, previous, key -> true);
-        if (published == null) return false;
+        if (published == null) {
+            // Before the usual collection, the current publications can still be the ones just
+            // inspected for the delta. Withdraw them on reentry, invalidation or mount changes.
+            if (observed.requiresPublishedTarget()) aco$preparedMixedRead = observed;
+            return false;
+        }
 
         aco$collectedPublications = observed;
         boolean historyReady = totals == aco$publishedHistoryTotals
@@ -505,6 +516,7 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     private void aco$invalidatePublication() {
         aco$watcherBaseline = null;
         aco$collectedPublications = null;
+        aco$preparedMixedRead = null;
         aco$skipUnchangedWatcherScan = false;
         aco$refreshInvalidated = true;
     }

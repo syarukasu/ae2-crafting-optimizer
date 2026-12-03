@@ -226,13 +226,23 @@ public final class StorageBusNetworkTotals {
                 if (!isStockKey(change.key(), readExact)
                         // A mount can change the representative or order when its membership changes.
                         || change.before() <= 0 || change.after() <= 0) return false;
+                AEKey key = change.key();
+                if (publishedOrder != null) {
+                    // Different mounts can hold distinct, equal keys. The mount journals guarantee that
+                    // their membership and representatives remain in place, so update the existing
+                    // network representative instead of treating a source alias as a new row.
+                    var slot = publishedOrder.get(key);
+                    if (slot == null || slot.key().getClass() != key.getClass()
+                            || slot.key().getPrimaryKey() != key.getPrimaryKey()) return false;
+                    key = slot.key();
+                }
                 if (readExact) {
                     long delta = isPositiveBounded(change.before()) && isPositiveBounded(change.after())
                             ? change.after() - change.before() : Long.MIN_VALUE;
-                    changes.merge(change.key(), delta, StorageBusNetworkTotals::combineExactDelta);
+                    changes.merge(key, delta, StorageBusNetworkTotals::combineExactDelta);
                 } else {
                     if (!isPositiveBounded(change.before()) || !isPositiveBounded(change.after())) return false;
-                    changes.merge(change.key(), Math.subtractExact(change.after(), change.before()), Math::addExact);
+                    changes.merge(key, Math.subtractExact(change.after(), change.before()), Math::addExact);
                 }
                 return true;
             })) {
