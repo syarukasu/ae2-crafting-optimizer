@@ -204,6 +204,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("mekanism", "mekanism/common/tile/base/CapabilityTileEntity.class",
                             "03dacce64e76aca1b761c963674da8f163185a62046fd0b770d274f0fcd45fd7");
         }
+        if (simpleName.equals("MekanismConfigSlotTableMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge()
+                    && matchesClass("mekanism", "mekanism/common/tile/component/config/ConfigInfo.class",
+                            "a886f9571777569aa97820a50a9fbbbe3a953d20d7f267275ded6ddda57e96bc");
+        }
         if (simpleName.equals("MekanismRecipeBucketSearchMixin")) {
             return Boolean.getBoolean("aco.measure.mekanismRecipeBucketSearch") && isPinnedForge()
                     && matchesClass("mekanism", "mekanism/common/recipe/lookup/cache/type/BaseInputCache.class",

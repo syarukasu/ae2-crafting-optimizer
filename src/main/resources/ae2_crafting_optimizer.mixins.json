@@ -35,6 +35,7 @@
     "FactorySingleRecipeMixin",
     "FactoryItemChemicalRecipeMixin",
     "MekanismRegisteredTileRouteMixin",
+    "MekanismConfigSlotTableMixin",
     "MekanismRecipeBucketSearchMixin",
     "MekanismFaceSlotsMixin",
     "MekanismNativeSlotFaceMixin",

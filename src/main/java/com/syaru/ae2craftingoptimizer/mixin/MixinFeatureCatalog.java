@@ -41,6 +41,7 @@ public final class MixinFeatureCatalog {
             entry("FactorySingleMaterialMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("FactorySingleRecipeMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismRegisteredTileRouteMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("MekanismConfigSlotTableMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismRecipeBucketSearchMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismFaceSlotsMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismNativeSlotFaceMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
