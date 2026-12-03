@@ -20,13 +20,19 @@ public final class AdvancedAeDirectionalTargetStorage implements MEStorage, Meka
     private boolean resolvedType;
     private AEKeyType lastType;
     private MEStorage lastStorage;
+    private boolean previousResolved;
+    private AEKeyType previousType;
+    private MEStorage previousStorage;
+    private boolean lanesExposed;
 
     public AdvancedAeDirectionalTargetStorage(IdentityHashMap<AEKeyType, MEStorage> storages) {
         this.storages = storages;
     }
 
     @Override public Map<AEKeyType, MEStorage> aco$receiptLanes() {
-        return aggregate == null ? storages : null;
+        if (aggregate != null) return null;
+        lanesExposed = true;
+        return storages;
     }
 
     @Override
@@ -34,13 +40,7 @@ public final class AdvancedAeDirectionalTargetStorage implements MEStorage, Meka
         var current = aggregate;
         if (current != null) return current.insert(what, amount, mode, source);
 
-        var type = what.getType();
-        if (!resolvedType || type != lastType) {
-            lastStorage = storages.get(type);
-            lastType = type;
-            resolvedType = true;
-        }
-        var storage = lastStorage;
+        var storage = lane(what.getType());
         long inserted = storage == null ? 0 : storage.insert(what, amount, mode, source);
         // An insertion callback can trigger a read before it reports its result.
         if (inserted > 0 && mode == Actionable.MODULATE && aggregate != null
@@ -49,6 +49,27 @@ public final class AdvancedAeDirectionalTargetStorage implements MEStorage, Meka
             aggregate = null;
         }
         return inserted;
+    }
+
+    public long simulateAdmission(AEKey what, long amount, IActionSource source) {
+        var current = aggregate;
+        if (current != null) return current.insert(what, amount, Actionable.SIMULATE, source);
+        var storage = lane(what.getType());
+        return storage == null ? 0 : storage.insert(what, amount, Actionable.SIMULATE, source);
+    }
+
+    private MEStorage lane(AEKeyType type) {
+        if (lanesExposed) return storages.get(type);
+        if (resolvedType && type == lastType) return lastStorage;
+        // Item and chemical rows can alternate. Resolve both channels without evicting either.
+        if (previousResolved && type == previousType) return previousStorage;
+        previousResolved = resolvedType;
+        previousType = lastType;
+        previousStorage = lastStorage;
+        lastType = type;
+        lastStorage = storages.get(type);
+        resolvedType = true;
+        return lastStorage;
     }
 
     @Override

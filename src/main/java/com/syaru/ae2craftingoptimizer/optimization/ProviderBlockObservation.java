@@ -4,7 +4,10 @@ import appeng.api.behaviors.ExternalStorageStrategy;
 import appeng.api.storage.MEStorage;
 import appeng.parts.automation.ForgeExternalStorageStrategy;
 import appeng.util.BlockApiCache;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerChunkCache;
@@ -17,6 +20,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 public final class ProviderBlockObservation implements AutoCloseable {
     public interface StrategyCache {
         BlockApiCache<?> aco$blockApiCache();
+        Direction aco$fromSide();
     }
 
     public interface ChemicalStrategy {}
@@ -26,7 +30,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
         void aco$observeAdapterCandidate(boolean empty);
     }
 
-    public interface NativeLookup {}
+    public interface NativeLookup {
+        boolean aco$matchesAbsentFace(Object level, BlockPos pos);
+    }
     public interface WorldChunkLookup {}
 
     public interface FullChunkCache {
@@ -106,6 +112,19 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
     }
 
+    private static final class AbsentWrapper {
+        private static final boolean VERIFIED = owns("appeng.parts.automation.ForgeExternalStorageStrategy",
+                "ForgeExternalStrategyCacheAccessor", "fd9f6e8dbe6b2502033337db55060f86c432462a82910ccced5c4b929e1eb717")
+                && owns("appeng.util.BlockApiCache", "ProviderBlockApiLookupMixin",
+                        "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b");
+
+        private static boolean owns(String type, String mixin, String hash) {
+            var owners = Set.of("ae2_crafting_optimizer.mixins.json:" + mixin);
+            return OptionalAddonMixinContracts.matchesClass("ae2", type.replace('.', '/') + ".class", hash)
+                    && ScopedTransformOwners.matchesPhysical(type, owners, owners);
+        }
+    }
+
     public static <C> C findDirect(Object owner, BlockApiCache<C> cache, Direction side) {
         var attempt = ProviderLookupFrames.current().block;
         if (attempt == null) return cache.find(side);
@@ -165,7 +184,14 @@ public final class ProviderBlockObservation implements AutoCloseable {
                 attempt.invalidate();
             }
         }
-        attempt.expected = access.aco$blockApiCache();
+        var cache = access.aco$blockApiCache();
+        // The direct ME probe proved this position cannot host a block entity. The exact Forge
+        // strategy would make one native item/fluid lookup and return null before touching conversion.
+        if (attempt.absentLevel != null && !attempt.readInterrupted && OrderedExecutionFeatures.crafting()
+                && attempt.absentSide == access.aco$fromSide() && cache.getClass() == BlockApiCache.class
+                && cache instanceof NativeLookup endpoint && AbsentWrapper.VERIFIED
+                && endpoint.aco$matchesAbsentFace(attempt.absentLevel, attempt.absentPos)) return null;
+        attempt.expected = cache;
         attempt.external = true;
         attempt.expectedRead = false;
         boolean completed = false;

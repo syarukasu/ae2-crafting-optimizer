@@ -1,9 +1,12 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogic;
+import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
+import com.syaru.ae2craftingoptimizer.optimization.ProviderAdmission;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.Iterator;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,5 +27,15 @@ public abstract class PatternProviderInputIterationMixin {
             return KeyCounterEntryIterator.forProviderAdmission(counter);
         }
         return KeyCounterEntryIterator.forCrafting(counter);
+    }
+
+    @Redirect(method = "adapterAcceptsAll",
+            at = @At(value = "INVOKE", target = "Lappeng/helpers/patternprovider/PatternProviderTarget;"
+                    + "insert(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;)J"), require = 0, allow = 1)
+    private long aco$simulateProviderAdmission(PatternProviderTarget target, AEKey key, long amount, Actionable mode) {
+        if (mode == Actionable.SIMULATE && (Object) this instanceof PatternProviderLogic) {
+            return ProviderAdmission.simulate(target, key, amount, mode);
+        }
+        return target.insert(key, amount, mode);
     }
 }

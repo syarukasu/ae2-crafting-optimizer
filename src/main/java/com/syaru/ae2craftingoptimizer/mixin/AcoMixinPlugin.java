@@ -772,6 +772,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json"));
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
+            if (name.equals("PatternProviderTargetQueryCacheMixin")
+                    && matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderTargetCache.class",
+                        "a74e9c4e6888aac85dfb297caf746f4ca2cc70264d194c5b7dd559b633cee6b6")
+                    && !com.syaru.ae2craftingoptimizer.integration.DeferredProviderTargets.install(targetClass)) {
+                LogManager.getLogger("ACO").debug("The provider target retains its installed lane table allocation");
+            }
             if (name.equals("NativeCraftingSlotExtractionMixin")
                     && !com.syaru.ae2craftingoptimizer.integration.OrderedSlotLoopRewrite.apply(targetClass)) {
                 LogManager.getLogger("ACO").debug("The native CPU retains its installed input selection loop");

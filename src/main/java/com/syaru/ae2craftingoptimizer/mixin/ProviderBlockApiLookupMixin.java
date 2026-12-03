@@ -17,7 +17,16 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = BlockApiCache.class, remap = false)
 public abstract class ProviderBlockApiLookupMixin implements ProviderBlockObservation.NativeLookup {
+    @Shadow @Final private ServerLevel level;
+    @Shadow @Final private BlockPos fromPos;
     @Shadow @Final private Capability<?> capability;
+
+    @Override
+    public boolean aco$matchesAbsentFace(Object observedLevel, BlockPos observedPos) {
+        return level == observedLevel && fromPos != null && fromPos.getClass() == BlockPos.class
+                && fromPos.equals(observedPos)
+                && (capability == ForgeCapabilities.ITEM_HANDLER || capability == ForgeCapabilities.FLUID_HANDLER);
+    }
 
     // The Forge distribution has no refmap. AE2's packaged call uses the SRG member.
     @Redirect(method = "find", at = @At(value = "INVOKE",
