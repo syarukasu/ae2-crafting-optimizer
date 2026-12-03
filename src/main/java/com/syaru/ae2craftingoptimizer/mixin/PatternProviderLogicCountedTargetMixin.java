@@ -13,9 +13,11 @@ import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedPatternBatchTarget;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.CountedItemCapacity;
 import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingMachineAdmission;
+import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import java.math.BigInteger;
 import java.util.List;
@@ -100,7 +102,19 @@ public abstract class PatternProviderLogicCountedTargetMixin implements CountedP
                     + "Lnet/minecraft/world/level/block/entity/BlockEntity;)"
                     + "Lappeng/api/implementations/blockentities/ICraftingMachine;"), require = 1)
     private ICraftingMachine aco$useObservedMachine(Level level, BlockPos pos, Direction side, BlockEntity target) {
-        var machine = CraftingMachineAdmission.nativeMachine((ICraftingProvider) (Object) this, level, pos, side, target);
+        var provider = (ICraftingProvider) (Object) this;
+        ICraftingMachine machine;
+        if (target != null && provider.getClass() == PatternProviderLogic.class && OrderedExecutionFeatures.crafting()) {
+            var scope = OrderedBalmDispatch.currentScope();
+            var previous = scope.enter(OrderedBalmDispatch.Lookup.MACHINE);
+            try {
+                machine = CraftingMachineAdmission.nativeMachine(provider, level, pos, side, target);
+            } finally {
+                scope.restore(previous);
+            }
+        } else {
+            machine = CraftingMachineAdmission.nativeMachine(provider, level, pos, side, target);
+        }
         if (this instanceof ProviderBlockObservation.InitialTarget observation) {
             observation.aco$observeAdapterCandidate(target == null);
         }

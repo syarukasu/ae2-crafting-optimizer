@@ -44,8 +44,8 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
     @Unique
     private PatternProviderTarget aco$findWithBalmScope(Direction side, boolean authorized) {
         var scope = OrderedBalmDispatch.currentScope();
-        boolean prev = scope.enter(authorized);
-        if (!authorized && !prev) {
+        var prev = scope.enter(authorized ? OrderedBalmDispatch.Lookup.TARGET : OrderedBalmDispatch.Lookup.NONE);
+        if (!authorized && prev == OrderedBalmDispatch.Lookup.NONE) {
             return findAdapter(side);
         }
         try {

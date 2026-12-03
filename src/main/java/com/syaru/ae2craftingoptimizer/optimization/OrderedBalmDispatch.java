@@ -21,24 +21,28 @@ public final class OrderedBalmDispatch {
         return SCOPED.get();
     }
 
+    public enum Lookup {
+        NONE, TARGET, MACHINE
+    }
+
     /** Each synchronous nested query restores the value it observed on this thread. */
     public static final class QueryScope {
-        private boolean active;
+        private Lookup lookup = Lookup.NONE;
 
         private QueryScope() {}
 
         public boolean isActive() {
-            return active;
+            return lookup == Lookup.TARGET;
         }
 
-        public boolean enter(boolean authorized) {
-            boolean previous = active;
-            active = authorized;
+        public Lookup enter(Lookup next) {
+            var previous = lookup;
+            lookup = next;
             return previous;
         }
 
-        public void restore(boolean previous) {
-            active = previous;
+        public void restore(Lookup previous) {
+            lookup = previous;
         }
     }
 
@@ -114,7 +118,9 @@ public final class OrderedBalmDispatch {
     private record ScopedDispatcher(ICapabilityProvider nativeDispatcher, CompiledCapabilityRoutes.Declaration declaration)
             implements ICapabilityProvider {
         @Override public <T> LazyOptional<T> getCapability(Capability<T> cap, Direction side) {
-            if (currentScope().active && OrderedExecutionFeatures.crafting() && declaration.excludesMeStorage(cap)) {
+            var lookup = currentScope().lookup;
+            if ((lookup == Lookup.TARGET || lookup == Lookup.MACHINE && cap == appeng.capabilities.Capabilities.CRAFTING_MACHINE)
+                    && OrderedExecutionFeatures.crafting() && declaration.excludes(cap)) {
                 return LazyOptional.empty();
             }
             return nativeDispatcher.getCapability(cap, side);
@@ -126,6 +132,7 @@ public final class OrderedBalmDispatch {
         private final Function<ICapabilityProvider[], ICapabilityProvider> factory;
         private final Capability<?>[] boundCaps;
         private final ICapabilityProvider[] filteredSnapshot;
+        private final CompiledCapabilityRoutes.Declaration nativeDeclaration;
         private volatile ICapabilityProvider filteredDispatcher;
         private CompiledCapabilityRoutes.Declaration filteredDeclaration;
 
@@ -139,25 +146,36 @@ public final class OrderedBalmDispatch {
             this.factory = factory;
             this.boundCaps = boundCaps;
             this.filteredSnapshot = filteredSnapshot;
+            this.nativeDeclaration = CompiledCapabilityRoutes.forDispatcher(nativeDispatcher);
         }
 
         @Override
         public <T> LazyOptional<T> getCapability(Capability<T> cap, Direction side) {
             QueryScope scope = currentScope();
-            if (!scope.active) {
+            var lookup = scope.lookup;
+            if (lookup == Lookup.NONE) {
                 return nativeDispatcher.getCapability(cap, side);
             }
-            scope.active = false;
+            scope.lookup = Lookup.NONE;
             try {
+                if (lookup == Lookup.MACHINE) {
+                    // The initial machine probe cannot create a filtered dispatcher or acquire a new handler.
+                    if (cap == appeng.capabilities.Capabilities.CRAFTING_MACHINE
+                            && OrderedExecutionFeatures.crafting()
+                            && (nativeDeclaration != null && nativeDeclaration.excludes(cap)
+                                || !isBound(cap) && filteredDispatcher != null && filteredDeclaration != null
+                                    && filteredDeclaration.excludes(cap))) return LazyOptional.empty();
+                    return nativeDispatcher.getCapability(cap, side);
+                }
                 if (cap != null && OrderedExecutionFeatures.crafting() && !isBound(cap)) {
                     ICapabilityProvider target = getOrBuildFiltered();
                     var declaration = filteredDeclaration;
-                    if (declaration != null && declaration.excludesMeStorage(cap)) return LazyOptional.empty();
+                    if (declaration != null && declaration.excludes(cap)) return LazyOptional.empty();
                     return target.getCapability(cap, side);
                 }
                 return nativeDispatcher.getCapability(cap, side);
             } finally {
-                scope.active = true;
+                scope.lookup = lookup;
             }
         }
 

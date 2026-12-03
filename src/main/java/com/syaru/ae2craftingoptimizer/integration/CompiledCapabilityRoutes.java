@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.integration;
 
 import java.lang.invoke.MethodHandles;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import net.minecraftforge.common.capabilities.Capability;
@@ -45,44 +47,42 @@ public final class CompiledCapabilityRoutes {
     public static Declaration forDispatcher(ICapabilityProvider dispatcher) {
         if (!dispatcher.getClass().isHidden()) return null;
         Declaration result = BY_CLASS.get(dispatcher.getClass());
-        return result.capabilities == null || result.vetoed ? null : result;
+        return result.domain == null || result.vetoed ? null : result;
+    }
+
+    private record Domain(Capability<?>[] order, Set<Capability<?>> types) {
+        private Domain(Capability<?>[] order) {
+            this(order, capabilitySet(order));
+        }
+
+        private static Set<Capability<?>> capabilitySet(Capability<?>[] order) {
+            var types = Collections.newSetFromMap(new IdentityHashMap<Capability<?>, Boolean>(order.length));
+            Collections.addAll(types, order);
+            return types;
+        }
     }
 
     public static final class Declaration {
-        private volatile Capability<?>[] capabilities;
+        private volatile Domain domain;
         private volatile boolean vetoed;
-        private volatile int storageState;
 
         private synchronized void publish(Capability<?>[] next) {
             if (vetoed) return;
-            if (capabilities == null) {
-                capabilities = next;
+            if (domain == null) {
+                domain = new Domain(next);
                 return;
             }
+            var capabilities = domain.order();
             if (capabilities.length != next.length) { vetoed = true; return; }
             for (int i = 0; i < next.length; i++) {
                 if (capabilities[i] != next[i]) { vetoed = true; return; }
             }
         }
 
-        public boolean excludesMeStorage(Capability<?> requested) {
-            if (vetoed || requested != appeng.capabilities.Capabilities.STORAGE) return false;
-            int state = storageState;
-            if (state == 0) {
-                boolean excluded = requested != null && requested.getClass() == Capability.class
-                        && GeneratorOwner.VERIFIED;
-                if (excluded) {
-                    for (var bound : capabilities) {
-                        if (bound == requested) {
-                            excluded = false;
-                            break;
-                        }
-                    }
-                }
-                state = excluded ? 1 : -1;
-                storageState = state;
-            }
-            return state == 1 && !vetoed;
+        public boolean excludes(Capability<?> requested) {
+            var declared = domain;
+            return declared != null && !vetoed && requested != null && requested.getClass() == Capability.class
+                    && !declared.types().contains(requested) && GeneratorOwner.VERIFIED && !vetoed;
         }
     }
 
@@ -97,7 +97,8 @@ public final class CompiledCapabilityRoutes {
                 var owners = Set.of("ae2_crafting_optimizer.mixins.json:OrderedModernDispatchMixin");
                 return OptionalAddonMixinContracts.matchesClass("modernfix", GENERATOR.replace('.', '/') + ".class",
                         "d38841457bf134f0799463f06470ee573753426c3a9fa8e020e613424f39e273")
-                        && ScopedTransformOwners.matchesPhysical(GENERATOR, owners, owners);
+                        && ScopedTransformOwners.matchesPhysical(GENERATOR, owners, owners)
+                        && ScopedTransformOwners.matchesPhysical(Capability.class.getName(), Set.of(), Set.of());
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
                 return false;
             }
