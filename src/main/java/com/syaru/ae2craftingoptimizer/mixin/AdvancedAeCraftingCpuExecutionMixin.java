@@ -8,6 +8,7 @@ import appeng.crafting.inv.ICraftingInventory;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExecutionOwner;
+import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecution;
 import net.minecraft.world.level.Level;
 import net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob;
@@ -52,6 +53,9 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
                     + "pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),
             require = 0)
     private boolean aco$pushOrdinaryPattern(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
-        return SingleCraftingProviderExecution.push(provider, pattern, inputs);
+        try (var trace = ProviderTransferTrace.REQUESTED ? ProviderTransferTrace.open(this, job, provider, pattern) : null) {
+            boolean accepted = SingleCraftingProviderExecution.push(provider, pattern, inputs);
+            return trace == null ? accepted : trace.finish(accepted);
+        }
     }
 }

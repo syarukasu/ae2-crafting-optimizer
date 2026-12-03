@@ -4,6 +4,7 @@ import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.capabilities.Capabilities;
 import appeng.helpers.patternprovider.PatternProviderLogic;
+import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.Set;
@@ -67,6 +68,7 @@ public final class CraftingMachineAdmission {
 
     public static ICraftingMachine nativeMachine(ICraftingProvider provider, Level level, BlockPos pos,
             Direction side, BlockEntity target) {
+        if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.observeEndpoint(provider, level, pos, side, target);
         var admission = forProvider(provider);
         if (admission != null) {
             admission.nativeObservation = admission.find(level, pos, side, target);

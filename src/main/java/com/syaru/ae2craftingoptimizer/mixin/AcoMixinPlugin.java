@@ -147,6 +147,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/cluster/AdvCraftingCPUCluster.class",
                             "a7a0d700ac11fc08a576a0c8e5ad0caa7a7d2f786c4f47e091258c1e3fd07787");
         }
+        if (simpleName.equals("ProviderTransferTraceMixin")) {
+            return Boolean.getBoolean("aco.measure.providerTransferTrace") && isPinnedAe2() && isPinnedForge()
+                    && !isUelmLoadedDuringBootstrap();
+        }
         if (simpleName.startsWith("LevelEmitterTrace")) {
             return Boolean.getBoolean("aco.measure.levelEmitterTrace")
                     && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()

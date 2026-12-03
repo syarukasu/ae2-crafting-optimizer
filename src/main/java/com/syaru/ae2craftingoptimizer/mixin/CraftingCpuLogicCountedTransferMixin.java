@@ -12,6 +12,7 @@ import appeng.crafting.inv.ICraftingInventory;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.CraftingLogicTransactionAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.optimization.CountedCraftingDispatch;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingProviderAttempt;
 import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecution;
@@ -140,6 +141,16 @@ public abstract class CraftingCpuLogicCountedTransferMixin {
                     + "pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),
             require = 0)
     private boolean aco$pushOrdinaryPattern(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
+        var trace = ProviderTransferTrace.REQUESTED && this instanceof CraftingLogicTransactionAccess access
+                ? ProviderTransferTrace.open(this, access.aco$getExecutingJob(), provider, pattern) : null;
+        try (trace) {
+            boolean accepted = aco$continueOrdinaryPush(provider, pattern, inputs);
+            return trace == null ? accepted : trace.finish(accepted);
+        }
+    }
+
+    @Unique
+    private boolean aco$continueOrdinaryPush(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs) {
         if (aco$nativeContinuation == null) return SingleCraftingProviderExecution.push(provider, pattern, inputs);
         aco$dispatching = true;
         try {

@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
 import appeng.api.stacks.AEKey;
@@ -62,7 +63,13 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
 
     @Inject(method = "pushPattern", at = @At("HEAD"), require = 1)
     private void aco$enterPush(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
+        if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.enterProvider(this);
         GTCountedInputPush.enterNativePush((PatternProviderLogic) (Object) this, pattern, inputs);
+    }
+
+    @Inject(method = "pushPattern", at = @At("RETURN"), require = 1)
+    private void aco$leaveObservedPush(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
+        if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.leaveProvider(this);
     }
 
     @Inject(method = "updatePatterns", at = @At("HEAD"), require = 1)
@@ -83,6 +90,14 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
             "Lappeng/helpers/patternprovider/PatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"), require = 1)
     private PatternProviderTarget aco$resolveRelevantTypes(PatternProviderLogic provider, Direction side,
             IPatternDetails pattern, KeyCounter[] inputs) {
+        var target = aco$resolveLiveTarget(provider, side, pattern, inputs);
+        if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.resolved(provider, side, target);
+        return target;
+    }
+
+    @Unique
+    private PatternProviderTarget aco$resolveLiveTarget(PatternProviderLogic provider, Direction side,
+            IPatternDetails pattern, KeyCounter[] inputs) {
         int candidate = aco$adapterCandidate;
         aco$adapterCandidate = 0;
         if (!ACOConfig.enableCountedProcessingTransfers()) return aco$orderedFind(provider, pattern, side);
@@ -101,6 +116,13 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
     @Redirect(method = "sendStacksOut", at = @At(value = "INVOKE", target =
             "Lappeng/helpers/patternprovider/PatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"), require = 0, allow = 1)
     private PatternProviderTarget aco$resolveResidualTarget(PatternProviderLogic provider, Direction side) {
+        var target = aco$findLiveResidualTarget(provider, side);
+        if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.residualResolved(provider, side, target);
+        return target;
+    }
+
+    @Unique
+    private PatternProviderTarget aco$findLiveResidualTarget(PatternProviderLogic provider, Direction side) {
         if (!OrderedExecutionFeatures.craftingRequested()) return findAdapter(side);
         boolean authorized = provider.getClass() == PatternProviderLogic.class && OrderedExecutionFeatures.crafting();
         // Start after the real insert and its callbacks. Never carry a receiver or capability into this lookup.

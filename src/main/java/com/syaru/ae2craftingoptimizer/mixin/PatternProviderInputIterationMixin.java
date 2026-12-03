@@ -5,6 +5,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderAdmission;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
@@ -42,7 +43,9 @@ public abstract class PatternProviderInputIterationMixin {
                     + "insert(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;)J"), require = 0, allow = 1)
     private long aco$simulateProviderAdmission(PatternProviderTarget target, AEKey key, long amount, Actionable mode) {
         if (mode == Actionable.SIMULATE && (Object) this instanceof PatternProviderLogic) {
-            return ProviderAdmission.simulate(target, key, amount, mode);
+            long accepted = ProviderAdmission.simulate(target, key, amount, mode);
+            if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.insert(this, target, key, amount, accepted, "simulate");
+            return accepted;
         }
         return target.insert(key, amount, mode);
     }

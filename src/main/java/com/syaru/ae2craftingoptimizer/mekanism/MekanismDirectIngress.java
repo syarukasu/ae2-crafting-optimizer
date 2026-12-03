@@ -11,6 +11,7 @@ import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.integration.MekanismIngressProfile;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 
@@ -128,6 +129,9 @@ public final class MekanismDirectIngress {
 
         @Override public void pushInput(AEKey key, long amount) {
             long inserted = target.insert(key, amount, Actionable.MODULATE);
+            if (ProviderTransferTrace.REQUESTED) {
+                ProviderTransferTrace.insert(provider, target, key, amount, inserted, "direct_insert");
+            }
             if (first && inserted == 0) throw FirstRejected.INSTANCE;
             first = false;
             if (inserted < amount) provider.aco$directRemainder(key, amount - inserted);
