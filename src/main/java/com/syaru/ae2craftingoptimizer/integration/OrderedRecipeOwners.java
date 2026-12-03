@@ -103,7 +103,7 @@ public final class OrderedRecipeOwners {
 
     private static boolean matchesFinishedTransform(String internalName, String marker) {
         Set<String> expected = Set.of("ae2_crafting_optimizer.mixins.json:" + marker);
-        return ScopedTransformOwners.matches(internalName.replace('/', '.'), expected, expected);
+        return ScopedTransformOwners.matchesPhysical(internalName.replace('/', '.'), expected, expected);
     }
 
     private static final class HashTransform {

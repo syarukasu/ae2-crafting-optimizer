@@ -28,8 +28,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Pseudo
 @Mixin(value = NBTSensitiveInputCache.class, remap = false)
 public abstract class OrderedRecipeCacheMixin implements FactoryMaterialProgram.Source {
-    @Unique private final FactoryMaterialProgram aco$factoryProgram =
-            ((Object) this).getClass() == ItemInputCache.class ? new FactoryMaterialProgram() : null;
+    @Unique private FactoryMaterialProgram aco$factoryProgram;
+
+    @Inject(method = "<init>()V", at = @At("RETURN"), require = 1)
+    private void aco$initializeFactoryProgram(CallbackInfo ignored) {
+        // Mixin 0.8.5 cannot merge a field initializer with jumps into the target constructor.
+        if (((Object) this).getClass() == ItemInputCache.class) {
+            aco$factoryProgram = new FactoryMaterialProgram();
+        }
+    }
 
     @Override public FactoryMaterialProgram aco$factoryProgram() { return aco$factoryProgram; }
 
@@ -107,8 +114,9 @@ public abstract class OrderedRecipeCacheMixin implements FactoryMaterialProgram.
             require = 1
     )
     private void aco$onRegister(Object key, MekanismRecipe recipe, CallbackInfo ci) {
-        if (((Object) this).getClass() == ItemInputCache.class) {
-            this.aco$factoryProgram.begin(FactoryMaterialProgram.dedicatedServerThread());
+        var program = this.aco$factoryProgram;
+        if (program != null) {
+            program.begin(FactoryMaterialProgram.dedicatedServerThread());
             this.aco$hashes.recordRegister(key, this.nbtInputCache);
         }
     }
