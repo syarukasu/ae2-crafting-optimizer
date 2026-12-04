@@ -885,6 +885,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 && !name.equals("PatternProviderTargetQueryCacheMixin")) {
             com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness.observe(targetClass, name);
         }
+        if (name.equals("MekanismRegistrationCacheMixin")) {
+            com.syaru.ae2craftingoptimizer.integration.PhysicalMethodBindings.observeMekanismRegistrations(
+                    targetClass, matchesClass("mekanism", targetClass.name + ".class",
+                            "a0ec206e5b64b5b89bee7400e2322f1708d0d217ec1600dcde02779413f08776"));
+        }
         if (name.equals("AdvancedAeProviderTransferHandoffMixin")) {
             if (com.syaru.ae2craftingoptimizer.integration.AdvancedAeProviderTraceRewrite.apply(targetClass)) {
                 LogManager.getLogger("ACO").info("Observing ordinary AdvancedAE provider handoff for JFR");
@@ -897,11 +902,19 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             LogManager.getLogger("ACO").debug("GTm capabilities retain the installed trait collection");
         }
         if (name.equals("ThunderboltGtReceiverMixin")
-                && com.syaru.ae2craftingoptimizer.integration.OnlyTargetMarker.isOnlyMixinOnTarget(
-                        targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json")) {
+                && (OnlyTargetMarker.isOnlyMixinOnTarget(
+                        targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json")
+                    || ScopedTransformOwners.matchesSingleApplyingMixin(targetClassName,
+                        "ae2_crafting_optimizer.mixins.json:ThunderboltGtReceiverMixin"))) {
             if (!com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge.install(targetClass)) {
                 LogManager.getLogger("ACO").debug("Thunderbolt retains its native provider selection");
             }
+        }
+        if (name.equals("CountedProviderListMixin")
+                && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                && hasPinnedProviderMembership()
+                && com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge.hasProviderCycleOwners(targetClassName)) {
+            com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge.installProviderCycle(targetClass);
         }
         if (name.equals("NativeCraftingProviderIndexMixin") || name.equals("SparseProviderInputCopyMixin")
                 || name.equals("CraftingPatternExecutionRemainderMixin") || name.equals("ThunderboltReturnItemKeyInvoker")) {

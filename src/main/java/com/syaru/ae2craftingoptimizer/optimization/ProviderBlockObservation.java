@@ -315,13 +315,14 @@ public final class ProviderBlockObservation implements AutoCloseable {
             var required = Set.of(nativeOwner);
             if (!OptionalAddonMixinContracts.matchesClass("ae2", CACHE.replace('.', '/') + ".class",
                     "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b")) return false;
-            if (ScopedTransformOwners.matchesPhysical(CACHE, required, required)) return true;
+            if (ScopedTransformOwners.matchesSingleWovenMixin(CACHE, nativeOwner)) return true;
             // The pinned HEAD hook returns before consulting the level unless the capability is STORAGE.
             // Neither absence endpoint accepts STORAGE, and the original direct probe is kept.
             return OptionalAddonMixinContracts.matchesClass("ae2machines",
                     "com/syaru/ae2machines/mixin/NativeParallelStorageMixin.class",
                     "95957df871f567fb8a55fed985f68d127053272b65e97732a63a2b0971b4e213")
-                    && ScopedTransformOwners.matchesPhysical(CACHE, required, Set.of(nativeOwner, NATIVE_PARALLEL));
+                    && (ScopedTransformOwners.matchesPhysical(CACHE, required, Set.of(nativeOwner, NATIVE_PARALLEL))
+                        || ProviderLookupWitness.verified(CACHE));
         }
 
         private static final class Forge {
@@ -360,9 +361,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
 
         private static boolean owns(String mod, String type, String mixin, String hash) {
-            var owners = Set.of("ae2_crafting_optimizer.mixins.json:" + mixin);
             return OptionalAddonMixinContracts.matchesClass(mod, type.replace('.', '/') + ".class", hash)
-                    && ScopedTransformOwners.matchesPhysical(type, owners, owners);
+                    && ScopedTransformOwners.matchesSingleWovenMixin(type, "ae2_crafting_optimizer.mixins.json:" + mixin);
         }
     }
 
@@ -385,6 +385,13 @@ public final class ProviderBlockObservation implements AutoCloseable {
                     || capability == mekanism.common.capabilities.Capabilities.INFUSION_HANDLER
                     || capability == mekanism.common.capabilities.Capabilities.PIGMENT_HANDLER
                     || capability == mekanism.common.capabilities.Capabilities.SLURRY_HANDLER;
+        }
+
+        private static boolean allAbsent(ChemicalReceiver receiver) {
+            return receiver.aco$hasNoChemicalCapability(mekanism.common.capabilities.Capabilities.GAS_HANDLER)
+                    && receiver.aco$hasNoChemicalCapability(mekanism.common.capabilities.Capabilities.INFUSION_HANDLER)
+                    && receiver.aco$hasNoChemicalCapability(mekanism.common.capabilities.Capabilities.PIGMENT_HANDLER)
+                    && receiver.aco$hasNoChemicalCapability(mekanism.common.capabilities.Capabilities.SLURRY_HANDLER);
         }
     }
 
@@ -538,6 +545,18 @@ public final class ProviderBlockObservation implements AutoCloseable {
             return null;
         }
         var observed = attempt.firstWrapperReceiver;
+        if (observed != null && attempt.owner == owner && attempt.expected == null && !attempt.readInterrupted
+                && OrderedExecutionFeatures.crafting()
+                && strategy instanceof ChemicalStrategy chemical && strategy.getClass().getName().equals(APPMEK_STRATEGY)
+                && AbsentWrapper.Chemical.VERIFIED && !observed.entity().isRemoved()
+                && chemical.aco$allChemicalFacesAbsent(observed.level(), observed.pos(), observed.face())
+                && observed.entity() instanceof ChemicalReceiver receiver && ChemicalCapabilities.allAbsent(receiver)) {
+            // A live item receiver can have no chemical ports. The reviewed AppMek loop
+            // would return null after four empty lookups without constructing a facade.
+            if (!attempt.closedWrapperLoop) attempt.firstWrapperReceiver = null;
+            if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.emptyLaneResult("empty_chemical_at_live_receiver");
+            return null;
+        }
         if (observed != null && attempt.owner == owner && attempt.expected == null && !attempt.readInterrupted
                 && strategy != null && strategy.getClass() == ForgeExternalStorageStrategy.class
                 && AbsentWrapper.Forge.VERIFIED && strategy instanceof StrategyCache access

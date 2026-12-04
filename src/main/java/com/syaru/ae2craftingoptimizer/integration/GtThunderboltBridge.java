@@ -1,15 +1,22 @@
 package com.syaru.ae2craftingoptimizer.integration;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
+import com.google.common.collect.Iterators;
 import java.lang.invoke.CallSite;
 import java.lang.invoke.ConstantCallSite;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.Iterator;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
@@ -17,7 +24,9 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -38,6 +47,16 @@ public final class GtThunderboltBridge {
             + "Ljava/util/Map;Ljava/lang/Runnable;)Lcom/moakiee/thunderbolt/core/crafting/batch/BatchExecutor$BatchRunResult;";
     private static final String API = "com/moakiee/thunderbolt/api/crafting/batch/IBatchCraftingProvider";
     private static final String BRIDGE = "com/syaru/ae2craftingoptimizer/integration/GtThunderboltBridge";
+    private static final String NATIVE_ROUTE =
+            "appeng/me/service/helpers/NetworkCraftingProviders$CraftingProviderList";
+    private static final String NATIVE_ROUTE_CLASS = NATIVE_ROUTE.replace('/', '.');
+    private static final String COUNTED_OWNER = "ae2_crafting_optimizer.mixins.json:CountedProviderListMixin";
+    private static final Set<String> ROUTE_OWNERS = Set.of(COUNTED_OWNER,
+            "ae2_crafting_optimizer.mixins.json:ProviderBulkMembershipMixin");
+    private static final String ROUTE_ACCESS = BRIDGE + "$ProviderCycleAccess";
+    private static final String FINISH = "aco$finishNonBatchWave";
+    private static final String ITERATOR = "Ljava/util/Iterator;";
+    private static final String CYCLE = "(Ljava/lang/Iterable;)" + ITERATOR;
     private static final StackWalker WAVES = StackWalker.getInstance();
 
     public interface Buffer {
@@ -46,11 +65,16 @@ public final class GtThunderboltBridge {
         Object aco$batchView();
     }
 
+    public interface ProviderCycleAccess {
+        boolean aco$finishNonBatchWave();
+    }
+
     private GtThunderboltBridge() {}
 
     public static boolean install(ClassNode target) {
         if (!EXECUTOR.replace('.', '/').equals(target.name)) return false;
         InsnList body = null;
+        MethodNode executor = null;
         AbstractInsnNode[] matched = null;
         for (var method : target.methods) {
             if (!method.name.equals("runBatchOnly")) continue;
@@ -63,6 +87,7 @@ public final class GtThunderboltBridge {
                         || !(code(load, true) instanceof TypeInsnNode cast) || cast.getOpcode() != Opcodes.CHECKCAST || !API.equals(cast.desc)
                         || !(code(cast, true) instanceof VarInsnNode store) || store.getOpcode() != Opcodes.ASTORE) return false;
                 body = method.instructions;
+                executor = method;
                 matched = new AbstractInsnNode[]{local,test,branch,load,cast,store};
             }
         }
@@ -80,12 +105,156 @@ public final class GtThunderboltBridge {
         replacement.add(new JumpInsnNode(Opcodes.IFNULL, reject.label));
         body.insertBefore(provider, replacement);
         for (var node : matched) body.remove(node);
+        if (OrderedExecutionFeatures.craftingRequested()) finishEmptyBatchRoute(executor);
         try {
             installAdvancedEntry(target);
         } catch (RuntimeException | LinkageError unavailable) {
             // The original provider selection rewrite is already installed and can still identify the caller.
         }
         return true;
+    }
+
+    private static void finishEmptyBatchRoute(MethodNode method) {
+        MethodInsnNode iterator = null;
+        for (var instruction : method.instructions) {
+            if (!(instruction instanceof MethodInsnNode providers) || providers.getOpcode() != Opcodes.INVOKEVIRTUAL
+                    || !providers.owner.equals("appeng/me/service/CraftingService")
+                    || !providers.name.equals("getProviders")
+                    || !providers.desc.equals("(Lappeng/api/crafting/IPatternDetails;)Ljava/lang/Iterable;")) continue;
+            if (!(nextOpcode(providers) instanceof VarInsnNode store) || store.getOpcode() != Opcodes.ASTORE
+                    || !(nextOpcode(store) instanceof VarInsnNode load) || load.getOpcode() != Opcodes.ALOAD
+                    || load.var != store.var || !(nextOpcode(load) instanceof MethodInsnNode call)
+                    || call.getOpcode() != Opcodes.INVOKEINTERFACE || !call.owner.equals("java/lang/Iterable")
+                    || !call.name.equals("iterator") || !call.desc.equals("()" + ITERATOR) || iterator != null) return;
+            iterator = call;
+        }
+        if (iterator != null) method.instructions.set(iterator, new MethodInsnNode(Opcodes.INVOKESTATIC,
+                BRIDGE, "batchIterator", CYCLE, false));
+    }
+
+    /** Connects the exact registry class without changing normal provider selection or its public iterable. */
+    public static boolean installProviderCycle(ClassNode target) {
+        if (!NATIVE_ROUTE.equals(target.name) || target.interfaces.contains(ROUTE_ACCESS)
+                || method(target, FINISH, "()Z") != null || !limitsToProviderCount(target)) return false;
+        var replacements = new ArrayList<MethodInsnNode>(3);
+        for (var name : new String[]{"<init>", "add", "remove"}) {
+            var desc = name.equals("<init>") ? "()V" : "(Lappeng/api/networking/crafting/ICraftingProvider;)V";
+            var method = method(target, name, desc);
+            if (method == null || !method.tryCatchBlocks.isEmpty()) return false;
+            MethodInsnNode factory = null;
+            for (var instruction : method.instructions) {
+                if (!(instruction instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKESTATIC
+                        || !call.owner.equals("com/google/common/collect/Iterators") || !call.name.equals("cycle")
+                        || !call.desc.equals(CYCLE)) continue;
+                if (factory != null || !(code(call, false) instanceof FieldInsnNode list)
+                        || list.getOpcode() != Opcodes.GETFIELD || !list.owner.equals(NATIVE_ROUTE)
+                        || !list.name.equals("providers") || !list.desc.equals("Ljava/util/List;")
+                        || !(nextOpcode(call) instanceof FieldInsnNode cycle) || cycle.getOpcode() != Opcodes.PUTFIELD
+                        || !cycle.owner.equals(NATIVE_ROUTE) || !cycle.name.equals("cycleIterator")
+                        || !cycle.desc.equals(ITERATOR)) return false;
+                factory = call;
+            }
+            if (factory == null) return false;
+            replacements.add(factory);
+        }
+        for (var factory : replacements) {
+            factory.owner = BRIDGE;
+            factory.name = "newProviderCycle";
+        }
+        target.interfaces.add(ROUTE_ACCESS);
+        var finish = new MethodNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SYNTHETIC, FINISH, "()Z", null, null);
+        finish.instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        finish.instructions.add(new FieldInsnNode(Opcodes.GETFIELD, NATIVE_ROUTE, "cycleIterator", ITERATOR));
+        finish.instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC, BRIDGE, "finishProviderCycle",
+                "(" + ITERATOR + ")Z", false));
+        finish.instructions.add(new InsnNode(Opcodes.IRETURN));
+        finish.maxLocals = 1;
+        finish.maxStack = 1;
+        target.methods.add(finish);
+        return true;
+    }
+
+    private static boolean limitsToProviderCount(ClassNode target) {
+        var iterator = method(target, "iterator", "()" + ITERATOR);
+        if (iterator == null || !iterator.tryCatchBlocks.isEmpty()) return false;
+        var instructions = java.util.Arrays.stream(iterator.instructions.toArray())
+                .filter(instruction -> instruction.getOpcode() >= 0).toList();
+        return instructions.size() == 7
+                && loadsThis(instructions.get(0)) && readsRouteField(instructions.get(1), "cycleIterator", ITERATOR)
+                && loadsThis(instructions.get(2)) && readsRouteField(instructions.get(3), "providers", "Ljava/util/List;")
+                && instructions.get(4) instanceof MethodInsnNode size && size.getOpcode() == Opcodes.INVOKEINTERFACE
+                && size.owner.equals("java/util/List") && size.name.equals("size") && size.desc.equals("()I")
+                && instructions.get(5) instanceof MethodInsnNode limit && limit.getOpcode() == Opcodes.INVOKESTATIC
+                && limit.owner.equals("com/google/common/collect/Iterators") && limit.name.equals("limit")
+                && limit.desc.equals("(" + ITERATOR + "I)" + ITERATOR)
+                && instructions.get(6).getOpcode() == Opcodes.ARETURN;
+    }
+
+    private static boolean loadsThis(AbstractInsnNode instruction) {
+        return instruction instanceof VarInsnNode var && var.getOpcode() == Opcodes.ALOAD && var.var == 0;
+    }
+
+    private static boolean readsRouteField(AbstractInsnNode instruction, String name, String descriptor) {
+        return instruction instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETFIELD
+                && field.owner.equals(NATIVE_ROUTE) && field.name.equals(name) && field.desc.equals(descriptor);
+    }
+
+    public static boolean hasProviderCycleOwners(String target) {
+        if (!NATIVE_ROUTE_CLASS.equals(target.replace('/', '.'))) return false;
+        var applied = ScopedTransformOwners.materialOwnersDuringApply(target);
+        return applied.contains(COUNTED_OWNER) && ROUTE_OWNERS.containsAll(applied);
+    }
+
+    private static AbstractInsnNode nextOpcode(AbstractInsnNode node) {
+        do { node = node.getNext(); } while (node != null && node.getOpcode() < 0);
+        return node;
+    }
+
+    public static <T> Iterator<T> newProviderCycle(Iterable<T> source) {
+        if (OrderedExecutionFeatures.crafting() && source != null && source.getClass() == ArrayList.class
+                && ProviderCycleOwner.VERIFIED && CycleSemantics.PINNED) {
+            return new ThunderboltProviderCycle<>((ArrayList<T>) source, GtThunderboltBridge::canProvideBatch);
+        }
+        return Iterators.cycle(source);
+    }
+
+    public static boolean finishProviderCycle(Iterator<?> iterator) {
+        return Api.TYPE != null && iterator instanceof ThunderboltProviderCycle<?> cycle && cycle.finishNonBatchWave();
+    }
+
+    public static Iterator<?> batchIterator(Iterable<?> providers) {
+        if (providers instanceof ProviderCycleAccess route && OrderedExecutionFeatures.crafting()
+                && providers.getClass().getName().equals(NATIVE_ROUTE_CLASS)
+                && providers.getClass().getClassLoader() == IPatternDetails.class.getClassLoader()
+                && ProviderCycleOwner.VERIFIED
+                && route.aco$finishNonBatchWave()) return Collections.emptyIterator();
+        return providers.iterator();
+    }
+
+    private static boolean canProvideBatch(Object provider) {
+        return provider instanceof Buffer || Api.TYPE.isInstance(provider)
+                || provider != null && !(provider instanceof ICraftingProvider);
+    }
+
+    private static final class ProviderCycleOwner {
+        private static final boolean VERIFIED =
+                ScopedTransformOwners.matchesWovenDefinition(NATIVE_ROUTE_CLASS, ROUTE_OWNERS);
+    }
+
+    private static final class CycleSemantics {
+        private static final boolean PINNED = matches("Iterators.class",
+                "c3613bba9207652b3a251fdc3006aad4e541dde253e6b97d9bbe8130a15b13f4")
+                && matches("Iterators$2.class", "4f36d866a7d9096af09fa18fe983ea829b5117412bb0b67ae59a04d687440143")
+                && matches("Iterators$7.class", "cda9ff59365f0cf1353c71ee2faa501bf6abc1871ec5280e4a9c5116584870b3");
+
+        private static boolean matches(String resource, String expected) {
+            try (var bytes = Iterators.class.getResourceAsStream(resource)) {
+                return bytes != null && expected.equals(HexFormat.of().formatHex(
+                        MessageDigest.getInstance("SHA-256").digest(bytes.readAllBytes())));
+            } catch (java.io.IOException | java.security.NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
+                return false;
+            }
+        }
     }
 
     /** Specializes the existing forwarding chain without passing an ambient flag to callback reentry. */

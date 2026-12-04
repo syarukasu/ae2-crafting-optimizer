@@ -96,4 +96,10 @@ public final class PhysicalMethodBindings {
             PhysicalMaterialWitness.observe(node, pinned);
         }
     }
+
+    public static void observeMekanismRegistrations(ClassNode node, boolean pinned) {
+        if ("mekanism/common/capabilities/CapabilityCache".equals(node.name)) {
+            PhysicalMaterialWitness.observe(node, pinned);
+        }
+    }
 }

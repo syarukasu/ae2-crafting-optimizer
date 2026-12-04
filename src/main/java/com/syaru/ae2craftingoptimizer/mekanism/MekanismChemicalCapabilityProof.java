@@ -18,12 +18,11 @@ import net.minecraftforge.common.capabilities.ForgeCapabilities;
 
 /** Proves absence after the live block lookup, before any receiver callback or lazy attachment. */
 public final class MekanismChemicalCapabilityProof {
-    private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
     private static final ClassValue<Boolean> NATIVE_DISPATCH = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
             try {
                 return type.getMethod("getCapability", Capability.class, Direction.class).getDeclaringClass()
-                        == CapabilityTileEntity.class && ReceiverOwner.VERIFIED;
+                        == CapabilityTileEntity.class && MekanismRegistrationRoutes.ownsLookup();
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
                 return false;
             }
@@ -31,15 +30,6 @@ public final class MekanismChemicalCapabilityProof {
     };
 
     private MekanismChemicalCapabilityProof() {}
-
-    private static final class ReceiverOwner {
-        private static final Set<String> TILE = Set.of(ACO + "MekanismRegisteredTileRouteMixin");
-        private static final Set<String> CACHE = Set.of(ACO + "MekanismRegistrationCacheMixin");
-        private static final boolean VERIFIED =
-                ScopedTransformOwners.matchesPhysical(CapabilityTileEntity.class.getName(), TILE, TILE)
-                        && ScopedTransformOwners.matchesPhysical("mekanism.common.capabilities.CapabilityCache",
-                                CACHE, Set.of(ACO + "MekanismRegistrationCacheMixin", ACO + "OrderedMekTransmissionMixin"));
-    }
 
     public static boolean isAbsent(TileEntityUpdateable receiver, MekanismRegistrationRoutes.Access index,
             Capability<?> capability) {
@@ -106,8 +96,7 @@ public final class MekanismChemicalCapabilityProof {
                 // Verify the actual inherited fallback. Other methods woven into BlockEntity are irrelevant here.
                 if (TileEntityUpdateable.class.getMethod("getCapability", Capability.class, Direction.class)
                                 .getDeclaringClass() != owner
-                        || !ownedForge(owner, "91d7ff7fd801cbbd2f2db9da73b522660a9f449aca0a5c6ff7b90155116d483b",
-                                Set.of(), Set.of())) return null;
+                        || !nativeForge(owner, "91d7ff7fd801cbbd2f2db9da73b522660a9f449aca0a5c6ff7b90155116d483b")) return null;
                 var access = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
                 return new ProviderFields(access.findVarHandle(owner, "isLazy", boolean.class),
                         access.findVarHandle(owner, "initialized", boolean.class),
@@ -133,16 +122,17 @@ public final class MekanismChemicalCapabilityProof {
 
         private static DispatcherFields dispatcherFields() {
             var owner = CapabilityDispatcher.class;
-            Set<String> modern = Set.of("modernfix-modernfix.mixins.json:perf.faster_capabilities.CapabilityDispatcherMixin");
+            String modern = "modernfix-modernfix.mixins.json:perf.faster_capabilities.CapabilityDispatcherMixin";
             try {
                 var access = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
-                if (ownedForge(owner, HASH, Set.of(), Set.of())) {
+                if (nativeForge(owner, HASH)) {
                     return new DispatcherFields(access.findVarHandle(owner, "caps", ICapabilityProvider[].class), null);
                 }
                 if (OptionalAddonMixinContracts.matchesClass("modernfix",
                             "org/embeddedt/modernfix/common/mixin/perf/faster_capabilities/CapabilityDispatcherMixin.class",
                             "d21d83d0e9695d59b0937fa8056731293e963bd3d6f6578f56fd8fc2a1f3fd52")
-                        && ownedForge(owner, HASH, modern, modern)) {
+                        && OptionalAddonMixinContracts.matchesClass("forge", owner.getName().replace('.', '/') + ".class", HASH)
+                        && ScopedTransformOwners.matchesSingleWovenMixin(owner.getName(), modern)) {
                     return new DispatcherFields(null, access.findVarHandle(owner, "mfix$turboDispatcher", ICapabilityProvider.class));
                 }
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
@@ -152,8 +142,8 @@ public final class MekanismChemicalCapabilityProof {
         }
     }
 
-    private static boolean ownedForge(Class<?> type, String hash, Set<String> required, Set<String> allowed) {
+    private static boolean nativeForge(Class<?> type, String hash) {
         return OptionalAddonMixinContracts.matchesClass("forge", type.getName().replace('.', '/') + ".class", hash)
-                && ScopedTransformOwners.matchesPhysical(type.getName(), required, allowed);
+                && ScopedTransformOwners.matchesPhysical(type.getName(), Set.of(), Set.of());
     }
 }

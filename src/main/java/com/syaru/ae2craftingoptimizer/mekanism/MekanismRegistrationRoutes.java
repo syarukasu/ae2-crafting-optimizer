@@ -9,7 +9,6 @@ import mekanism.common.capabilities.resolver.ICapabilityResolver;
 import mekanism.common.lib.transmitter.TransmissionType;
 import net.minecraft.core.Direction;
 import net.minecraftforge.common.capabilities.Capability;
-import org.spongepowered.asm.mixin.Mixins;
 
 /** Only receiver-owned registrations. Capability/configuration decisions are made on every call. */
 public final class MekanismRegistrationRoutes {
@@ -59,6 +58,9 @@ public final class MekanismRegistrationRoutes {
     }
 
     private static final class Owners {
+        private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
+        private static final String CACHE = "mekanism.common.capabilities.CapabilityCache";
+        private static final String TILE = "mekanism.common.tile.base.CapabilityTileEntity";
         private static final boolean VERIFIED = verify();
 
         private static boolean verify() {
@@ -67,25 +69,18 @@ public final class MekanismRegistrationRoutes {
                         "net/minecraftforge/common/capabilities/Capability.class",
                         "0dc5c3df4c942ae9fb00668a2336cbf93de31d8e3ae182b1cfea44da1f534c37")
                         && ScopedTransformOwners.matchesPhysical(Capability.class.getName(), Set.of(), Set.of())
-                        && owns("mekanism.common.capabilities.CapabilityCache", "MekanismRegistrationCacheMixin")
-                        && owns("mekanism.common.tile.base.CapabilityTileEntity", "MekanismRegisteredTileRouteMixin");
+                        && OptionalAddonMixinContracts.matchesClass("mekanism", CACHE.replace('.', '/') + ".class",
+                                "a0ec206e5b64b5b89bee7400e2322f1708d0d217ec1600dcde02779413f08776")
+                        && OptionalAddonMixinContracts.matchesClass("mekanism", TILE.replace('.', '/') + ".class",
+                                "03dacce64e76aca1b761c963674da8f163185a62046fd0b770d274f0fcd45fd7")
+                        && ScopedTransformOwners.matchesSingleWovenMixin(TILE, ACO + "MekanismRegisteredTileRouteMixin")
+                        && (ScopedTransformOwners.matchesSingleWovenMixin(CACHE, ACO + "MekanismRegistrationCacheMixin")
+                            || ScopedTransformOwners.matchesPhysical(CACHE, Set.of(ACO + "MekanismRegistrationCacheMixin"),
+                                    Set.of(ACO + "MekanismRegistrationCacheMixin", ACO + "OrderedMekTransmissionMixin")));
             } catch (RuntimeException | LinkageError unavailable) {
                 return false;
             }
         }
 
-        private static boolean owns(String target, String expected) {
-            var mixins = Mixins.getMixinsForClass(target);
-            String prefix = "com.syaru.ae2craftingoptimizer.mixin.";
-            String required = prefix + expected;
-            boolean seen = false;
-            for (var mixin : mixins) {
-                if (!"ae2_crafting_optimizer.mixins.json".equals(mixin.getConfig().getName())) return false;
-                if (required.equals(mixin.getClassName())) seen = true;
-                else if (!"MekanismRegistrationCacheMixin".equals(expected)
-                        || !(prefix + "OrderedMekTransmissionMixin").equals(mixin.getClassName())) return false;
-            }
-            return seen;
-        }
     }
 }
