@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mekanism;
 
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.List;
@@ -59,9 +60,14 @@ public final class MekanismNativeSlotAccess {
 
     private static final class AdmissionOwners {
         private static final String BASE = "mekanism.common.inventory.slot.BasicInventorySlot";
-        private static final Set<String> MIXINS = Set.of(
-                "ae2_crafting_optimizer.mixins.json:MekanismNativeSlotAdmissionMixin");
-        private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(BASE, MIXINS, MIXINS);
+        private static final String MIXIN = "ae2_crafting_optimizer.mixins.json:MekanismNativeSlotAdmissionMixin";
+        private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("mekanism",
+                BASE.replace('.', '/') + ".class",
+                "dd99378675582f46a17ee4cff5b756be4697d5b398cf92f0a208d692b05a8dff")
+                && OptionalAddonMixinContracts.matchesClass("mekanism", "mekanism/api/Action.class",
+                        "8e7be031f865eea414cce3913d512d00489b1750606a5a218d5d8feb2803a248")
+                && ScopedTransformOwners.matchesPhysical(Action.class.getName(), Set.of(), Set.of())
+                && ScopedTransformOwners.matchesSingleWovenMixin(BASE, MIXIN);
         private static final ClassValue<Boolean> OWNED = new ClassValue<>() {
             @Override protected Boolean computeValue(Class<?> type) {
                 if (!VERIFIED) return false;

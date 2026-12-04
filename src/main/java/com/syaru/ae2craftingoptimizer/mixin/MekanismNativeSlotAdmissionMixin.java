@@ -26,6 +26,7 @@ public abstract class MekanismNativeSlotAdmissionMixin implements MekanismNative
         if (stack.isEmpty() || !isItemValid(stack) || !canInsert.test(stack, AutomationType.EXTERNAL)) return stack;
         int room = getLimit(stack) - getCount();
         if (room <= 0 || !isEmpty() && !ItemHandlerHelper.canItemStacksStack(current, stack)) return stack;
-        return stack.copyWithCount(stack.getCount() - Math.min(stack.getCount(), room));
+        int inserted = Math.min(stack.getCount(), room);
+        return stack.copyWithCount(stack.getCount() - inserted);
     }
 }

@@ -180,8 +180,31 @@ public final class MekanismPatternReceipt {
     }
 
     private static final class SlotOwners {
-        private static final boolean VERIFIED =
-                own("mekanism.common.capabilities.proxy.ProxyItemHandler", "MekanismNativeSlotProxyMixin")
+        private static final boolean VERIFIED = nativeOwners() || legacyOwners();
+
+        private static boolean nativeOwners() {
+            return OptionalAddonMixinContracts.mekanismSlotClassesMatch()
+                    && woven("mekanism.common.capabilities.proxy.ProxyItemHandler", "MekanismNativeSlotProxyMixin")
+                    && woven("mekanism.common.capabilities.resolver.manager.CapabilityHandlerManager", "MekanismNativeSlotManagerMixin")
+                    && woven("mekanism.common.capabilities.holder.ConfigHolder", "MekanismNativeSlotFaceMixin")
+                    && nativeClass("mekanism.common.capabilities.resolver.manager.ItemHandlerManager")
+                    && nativeClass("mekanism.common.capabilities.holder.slot.ConfigInventorySlotHolder")
+                    && nativeClass("mekanism.api.inventory.IMekanismInventory")
+                    && nativeClass("mekanism.common.capabilities.proxy.ProxyHandler")
+                    && nativeClass("mekanism.common.tile.component.config.slot.BaseSlotInfo")
+                    && nativeClass("mekanism.common.tile.component.config.slot.InventorySlotInfo");
+        }
+
+        private static boolean woven(String target, String mixin) {
+            return ScopedTransformOwners.matchesSingleWovenMixin(target, ACO + mixin);
+        }
+
+        private static boolean nativeClass(String target) {
+            return ScopedTransformOwners.matchesPhysical(target, Set.of(), Set.of());
+        }
+
+        private static boolean legacyOwners() {
+            return own("mekanism.common.capabilities.proxy.ProxyItemHandler", "MekanismNativeSlotProxyMixin")
                 && own("mekanism.common.capabilities.resolver.manager.CapabilityHandlerManager", "MekanismNativeSlotManagerMixin")
                 && AppliedMixinOwners.matches("mekanism.common.capabilities.holder.ConfigHolder",
                         Set.of(ACO + "MekanismNativeSlotFaceMixin"),
@@ -192,6 +215,7 @@ public final class MekanismPatternReceipt {
                 && unmodified("mekanism.common.capabilities.proxy.ProxyHandler")
                 && unmodified("mekanism.common.tile.component.config.slot.BaseSlotInfo")
                 && unmodified("mekanism.common.tile.component.config.slot.InventorySlotInfo");
+        }
     }
 
     private static boolean own(String target, String name) {
