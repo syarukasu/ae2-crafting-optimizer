@@ -101,6 +101,21 @@ public final class StorageBusListing {
         return transfer.tryTransferPreciseRows(projected);
     }
 
+    /** Replays only the attested visible rows at the native filter site. */
+    public boolean writeCachedFilter(MEStorage current, PrecisePriorityList filter, KeyCounter target) {
+        var cached = projectedView;
+        if (current != delegate || cached == null || !sameProjectedKeys(filter, cached.filter())) return false;
+        var transfer = StorageBusRowTransfer.forTarget(target);
+        if (transfer == null) return false;
+        var observed = InfinityStorageReadSet.observeMixed(current, cached.filter());
+        if (observed == null) return false;
+        var advanced = cached.advance(observed);
+        if (advanced == null || !sameProjectedKeys(filter, cached.filter()) || !observed.stayedPublished()
+                || !transfer.tryTransferPreciseRows(advanced.rows())) return false;
+        projectedView = advanced;
+        return true;
+    }
+
     boolean publishComposite(PreciseRead read, CompositeProjection current, StorageBusReadSet<AEKey> destination) {
         if (read.owner() != this) return false;
         var stock = current.stock();
@@ -210,11 +225,9 @@ public final class StorageBusListing {
         return keys;
     }
 
-    static AEKey onlyProjectedKey(PrecisePriorityList partition) {
-        var groups = filterGroups(partition);
-        if (groups == null || groups.size() != 1) return null;
-        var key = singlePositiveFilterKey(groups.values().iterator().next(), true);
-        return key != null && groups.containsKey(key.getPrimaryKey()) ? key : null;
+    static List<AEKey> projectionKeys(PrecisePriorityList partition) {
+        var keys = projectedKeys(partition);
+        return keys == null ? List.of() : keys;
     }
 
     private static boolean sameProjectedKeys(PrecisePriorityList partition, List<AEKey> keys) {
@@ -307,7 +320,7 @@ public final class StorageBusListing {
             return freshListing(current);
         }
 
-        var observed = InfinityStorageReadSet.observeMixed(current, onlyProjectedKey(seedFilter));
+        var observed = InfinityStorageReadSet.observeMixed(current, projectionKeys(seedFilter));
         if (observed != null && seedFilter != null && projectedView != null
                 && projectedView.filter().size() == 1
                 && sameProjectedKeys(seedFilter, projectedView.filter())) {

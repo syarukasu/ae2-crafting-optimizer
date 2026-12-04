@@ -36,15 +36,20 @@ final class FluxCellListing {
 
     record Read(MethodHandle amount, Class<?> fluxKey) {
         boolean empty(MEStorage cell) {
-            if (amount == null) return false;
+            return Boolean.FALSE.equals(presence(cell));
+        }
+
+        /** A positive listing always contributes the same FE primary group, independent of quantity. */
+        Boolean presence(MEStorage cell) {
+            if (amount == null) return null;
             try {
-                return (long) amount.invokeExact(cell) <= 0;
+                return (long) amount.invokeExact(cell) > 0;
             } catch (RuntimeException | LinkageError unavailable) {
-                return false;
+                return null;
             } catch (Error failure) {
                 throw failure;
             } catch (Throwable unavailable) {
-                return false;
+                return null;
             }
         }
 

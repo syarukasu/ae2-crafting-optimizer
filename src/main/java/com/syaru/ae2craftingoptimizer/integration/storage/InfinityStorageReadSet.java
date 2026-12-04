@@ -68,25 +68,27 @@ public final class InfinityStorageReadSet {
     }
 
     static StorageBusReadSet<AEKey> observeMixed(MEStorage root) {
-        return observeMixed(root, (AEKey) null);
+        return observeMixed(root, List.of());
     }
 
-    static StorageBusReadSet<AEKey> observeMixed(MEStorage root, AEKey projectedKey) {
+    static StorageBusReadSet<AEKey> observeMixed(MEStorage root, List<AEKey> projectedKeys) {
         if (!com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() || root == null) return null;
         try {
-            return observeMixed(root, new IdentityHashMap<>(), 0, projectedKey);
+            return observeMixed(root, new IdentityHashMap<>(), 0, projectedKeys);
         } catch (RuntimeException | LinkageError unavailable) {
             return null;
         }
     }
 
     private static StorageBusReadSet<AEKey> observeMixed(MEStorage root,
-            IdentityHashMap<NetworkStorage, Boolean> path, int depth, AEKey projectedKey) {
-        OrderedMounts leaves = new OrderedMounts(projectedKey);
+            IdentityHashMap<NetworkStorage, Boolean> path, int depth, List<AEKey> projectedKeys) {
+        OrderedMounts leaves = new OrderedMounts(projectedKeys);
         if (!collect(root, leaves, path, depth, true) || leaves.isEmpty()) return null;
         StorageBusReadSet<AEKey> result = new StorageBusReadSet<>();
         result.requirePublishedTarget();
-        if (leaves.excludedKeyType != null) result.restrictTo(projectedKey, leaves.excludedKeyType);
+        if (leaves.excludedKeyType != null) {
+            result.restrictTo(projectedKeys, leaves.excludedKeyType, leaves.excludedMounts);
+        }
         result.guard(leaves::stillValid);
         for (int i = 0; i < leaves.size(); i++) {
             var projected = leaves.projections == null ? null : leaves.projections.get(i);
@@ -126,20 +128,27 @@ public final class InfinityStorageReadSet {
 
     private static final class OrderedMounts extends ArrayList<MEStorage> {
         private final List<BooleanSupplier> guards = new ArrayList<>();
-        private final AEKey projectedKey;
+        private final List<AEKey> projectedKeys;
+        private final List<StorageBusReadSet.ExcludedMount> excludedMounts = new ArrayList<>();
         private HashMap<Integer, ProjectedMount> projections;
         private Class<?> excludedKeyType;
 
-        OrderedMounts(AEKey projectedKey) {
-            this.projectedKey = projectedKey;
+        OrderedMounts(List<AEKey> projectedKeys) {
+            this.projectedKeys = projectedKeys;
         }
 
         boolean includeFlux(MEStorage cell) {
             var proof = FluxCellListing.forCell(cell);
             if (proof == null) return false;
-            if (proof.disjoint(projectedKey)) {
-                // This is a private exact whitelist, so its only visible representative
-                // cannot come from the pure FE row even when the cell charges.
+            if (!projectedKeys.isEmpty() && projectedKeys.stream().allMatch(proof::disjoint)) {
+                if (projectedKeys.size() > 1) {
+                    // Energy cannot become visible, but inserting its primary group can
+                    // change the relative order of the selected rows in the fresh listing.
+                    var present = proof.presence(cell);
+                    if (present == null) return false;
+                    excludedMounts.add(new StorageBusReadSet.ExcludedMount(cell, size(), present));
+                    guards.add(() -> present.equals(proof.presence(cell)));
+                }
                 excludedKeyType = proof.fluxKey();
                 return true;
             }
@@ -161,7 +170,7 @@ public final class InfinityStorageReadSet {
             StorageBusReadSet<AEKey> child = null;
             if (composite == null) {
                 if (!read.owner().canObserve(read.delegate())) return false;
-                child = observeMixed(read.delegate(), path, depth + 1, StorageBusListing.onlyProjectedKey(read.filter()));
+                child = observeMixed(read.delegate(), path, depth + 1, StorageBusListing.projectionKeys(read.filter()));
                 if (child == null) return false;
             }
             if (projections == null) projections = new HashMap<>();

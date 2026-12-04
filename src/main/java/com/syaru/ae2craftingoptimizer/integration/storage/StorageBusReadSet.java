@@ -12,19 +12,25 @@ public final class StorageBusReadSet<K> {
     private List<Function<K, BigInteger>> exactAmounts;
 
     private boolean orderedMixed;
-    private K projectedKey;
+    private List<K> projectedKeys;
     private Class<?> excludedKeyType;
+    private List<ExcludedMount> excludedMounts;
 
     void requirePublishedTarget() { orderedMixed = true; }
     public boolean requiresPublishedTarget() { return orderedMixed; }
 
-    /** This read set proves a filtered row, never an unfiltered counter. */
+    /** This read set proves filtered rows, never an unfiltered counter. */
     void restrictTo(K key, Class<?> excluded) {
-        projectedKey = key;
-        excludedKeyType = excluded;
+        restrictTo(List.of(key), excluded, List.of());
     }
 
-    boolean projectionOnly() { return projectedKey != null; }
+    void restrictTo(List<K> keys, Class<?> excluded, List<ExcludedMount> orderedMounts) {
+        projectedKeys = List.copyOf(keys);
+        excludedKeyType = excluded;
+        excludedMounts = List.copyOf(orderedMounts);
+    }
+
+    boolean projectionOnly() { return projectedKeys != null; }
 
     boolean excludesKey(K key) {
         return excludedKeyType != null && key != null && key.getClass() == excludedKeyType;
@@ -72,7 +78,7 @@ public final class StorageBusReadSet<K> {
 
     public java.math.BigInteger exactAmount(K key) {
         java.math.BigInteger invalid = java.math.BigInteger.valueOf(-1L);
-        if (projectedKey != null && !projectedKey.equals(key)) return invalid;
+        if (!includesProjectedKey(key)) return invalid;
         if (exactAmounts == null) return java.math.BigInteger.ZERO;
         if (ordinaryLeaves == null) {
             java.math.BigInteger sum = java.math.BigInteger.ZERO;
@@ -106,6 +112,14 @@ public final class StorageBusReadSet<K> {
             }
         }
         return java.math.BigInteger.valueOf(total);
+    }
+
+    private boolean includesProjectedKey(K key) {
+        if (projectedKeys == null) return true;
+        for (K selected : projectedKeys) {
+            if (selected.equals(key)) return true;
+        }
+        return false;
     }
 
     public boolean stayedPublished() {
@@ -189,9 +203,28 @@ public final class StorageBusReadSet<K> {
     private boolean sameFold(StorageBusReadSet<K> previous) {
         return previous != null && mounts.size() == previous.mounts.size()
                 && orderedMixed == previous.orderedMixed && hasExactAmounts() == previous.hasExactAmounts()
-                && projectedKey == previous.projectedKey && excludedKeyType == previous.excludedKeyType
+                && excludedKeyType == previous.excludedKeyType && sameProjection(previous)
                 && java.util.Objects.equals(ordinaryLeaves, previous.ordinaryLeaves);
     }
+
+    private boolean sameProjection(StorageBusReadSet<K> previous) {
+        if (projectedKeys == null || previous.projectedKeys == null) return projectedKeys == previous.projectedKeys;
+        if (projectedKeys.size() != previous.projectedKeys.size()
+                || excludedMounts.size() != previous.excludedMounts.size()) return false;
+        for (int i = 0; i < projectedKeys.size(); i++) {
+            if (projectedKeys.get(i) != previous.projectedKeys.get(i)) return false;
+        }
+        for (int i = 0; i < excludedMounts.size(); i++) {
+            var current = excludedMounts.get(i);
+            var prior = previous.excludedMounts.get(i);
+            if (current.mount() != prior.mount() || current.prefixMounts() != prior.prefixMounts()
+                    || current.present() != prior.present()) return false;
+        }
+        return true;
+    }
+
+    /** A hidden mount can still affect the private counter's table order. */
+    record ExcludedMount(Object mount, int prefixMounts, boolean present) {}
 
     private record BridgedChange<K>(int mountIndex, List<CompositeStoragePublication.Change<K>> changes) {}
 }
