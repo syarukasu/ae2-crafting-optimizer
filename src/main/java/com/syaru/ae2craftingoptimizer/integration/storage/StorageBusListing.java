@@ -5,6 +5,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.util.prioritylist.PrecisePriorityList;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -54,6 +55,8 @@ public final class StorageBusListing {
     private ProjectedStock projectedStock;
     private FilteredBusProjection projectedView;
     private int retry;
+    /** Resident cell rows for this bus's fresh listings; dropped with the delegate. */
+    private ResidentInfinityRows.Cache residentRows;
 
     private static final class ProjectedStock {
         private List<SmallStock.Row> rows = List.of();
@@ -240,10 +243,11 @@ public final class StorageBusListing {
             projectedStock = null;
             projectedView = null;
             retry = 0;
+            residentRows = null;
         }
         if (retry > 0) {
             retry--;
-            return current.getAvailableStacks();
+            return freshListing(current);
         }
 
         var observed = InfinityStorageReadSet.observeMixed(current);
@@ -269,7 +273,8 @@ public final class StorageBusListing {
         totals = null;
         projectedStock = null;
         projectedView = null;
-        var nativeListing = current.getAvailableStacks();
+        // FreshListing.OWNERS has certified MEStorage's default no-arg body for this owner.
+        var nativeListing = freshListing(current);
         if (observed != null && observed.stayedPublished() && nativeListing.getClass() == KeyCounter.class) {
             if (seedFilter != null) projectedView = seedVisibleRows(seedFilter, observed, nativeListing);
             var ranks = StableVariantRanks.capture(nativeListing);
@@ -284,6 +289,15 @@ public final class StorageBusListing {
         // Unrecognized subtrees still execute their full reads at the original call site.
         if (totals == null) retry = 15;
         return nativeListing;
+    }
+
+    private KeyCounter freshListing(MEStorage current) {
+        if (!OrderedExecutionFeatures.storage() || InfinitySourceRows.ENABLED) return current.getAvailableStacks();
+        // Same body as the default: one new counter, then the argument delegate once, in order.
+        var fresh = new KeyCounter();
+        if (residentRows == null) residentRows = new ResidentInfinityRows.Cache(false);
+        residentRows.collectFresh(current, fresh);
+        return fresh;
     }
 
     private static final class FreshListing {

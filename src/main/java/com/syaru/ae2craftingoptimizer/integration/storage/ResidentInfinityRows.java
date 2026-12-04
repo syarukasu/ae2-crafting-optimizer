@@ -4,6 +4,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.MEStorage;
 import appeng.me.storage.NetworkStorage;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import it.unimi.dsi.fastutil.HashCommon;
@@ -44,16 +45,34 @@ public final class ResidentInfinityRows {
             && StorageWatcherSparseProof.matches(KeyCounter.class.getClassLoader(), java.util.Map.of(
                     Reference2ObjectOpenHashMap.class.getName(), "e78caa1a40b973fadeced8b78703135d49f993567ef48dcc5e093711003c3fa9"));
 
-    /** Values are scoped to a persistent service counter, never to each temporary bus listing. */
+    /** Source rows survive consecutive listings. Destination hints belong to persistent counters. */
     public static final class Cache {
         private IdentityHashMap<InfinityStockOwnerMap<?, ?>, ResidentInfinityRows> previous = new IdentityHashMap<>();
         private IdentityHashMap<InfinityStockOwnerMap<?, ?>, ResidentInfinityRows> seen = new IdentityHashMap<>();
         private final Thread ownerThread = Thread.currentThread();
+        private final boolean retainDestinationHints;
         private KeyCounter target;
         private int auditRetry;
         private boolean physicalOwners;
 
+        public Cache() {
+            this(true);
+        }
+
+        Cache(boolean retainDestinationHints) {
+            this.retainDestinationHints = retainDestinationHints;
+        }
+
         public void collect(NetworkStorage network, KeyCounter destination) {
+            collectFrom(network, destination);
+        }
+
+        /** Fresh owner listing: the same new counter the certified no-arg default would create. */
+        public void collectFresh(MEStorage storage, KeyCounter destination) {
+            collectFrom(storage, destination);
+        }
+
+        private void collectFrom(MEStorage network, KeyCounter destination) {
             Cache outer = READING.get();
             if (Thread.currentThread() != ownerThread || target != null) {
                 if (outer != null) READING.remove();
@@ -94,31 +113,37 @@ public final class ResidentInfinityRows {
             }
             var observed = source.observe();
             if (observed == null) { previous.remove(source); seen.remove(source); return null; }
+            // Rows and exact values belong to the source; the write table belongs to this listing's counter.
+            var groups = (Object) target instanceof FilteredStockMerge.Counter destination ? destination.aco$storageGroups() : null;
+            if (groups == null || groups.getClass() != Reference2ObjectOpenHashMap.class) {
+                previous.remove(source);
+                seen.remove(source);
+                return null;
+            }
             ResidentInfinityRows saved = seen.get(source);
             if (saved == null) saved = previous.get(source);
-            if (saved == null || !((Object) target instanceof FilteredStockMerge.Counter destination)
-                    || saved.groups != destination.aco$storageGroups() || !saved.advance(observed)) {
+            if (saved == null || !saved.advance(observed)) {
                 // A membership change can move every successor in the physical source iterator.
                 // Recompute at this call site; the native read remains available if it cannot be proved.
                 saved = source.seedResidentRows(target, observed);
                 if (saved == null) { previous.remove(source); seen.remove(source); return null; }
             }
             seen.put(source, saved);
-            return saved.cursor(observed, access);
+            return saved.cursor(observed, access, (Reference2ObjectOpenHashMap<?, ?>) groups, retainDestinationHints);
         }
     }
 
     private final InfinityStockOwnerMap<?, ?> source;
-    private final Reference2ObjectOpenHashMap<?, ?> groups;
+    /** Destination table whose slot/record hints the rows hold; never carried to another counter. */
+    private Reference2ObjectOpenHashMap<?, ?> hintGroups;
     private final int capacity;
     private final CellRow[] rows;
     private final PublishedAmounts<AEKey> amounts;
     private InfinityStockOwnerMap.Observation version;
 
-    private ResidentInfinityRows(InfinityStockOwnerMap<?, ?> source, Reference2ObjectOpenHashMap<?, ?> groups,
+    private ResidentInfinityRows(InfinityStockOwnerMap<?, ?> source,
             InfinityStockOwnerMap.Observation version, int capacity, CellRow[] rows, PublishedAmounts<AEKey> amounts) {
         this.source = source;
-        this.groups = groups;
         this.capacity = capacity;
         this.rows = rows;
         this.amounts = amounts;
@@ -149,7 +174,7 @@ public final class ResidentInfinityRows {
                     plain ? HashCommon.mix(key.hashCode()) : 0, slot, amount);
         }
         return index == count && source.observe() == observed
-                ? new ResidentInfinityRows(source, (Reference2ObjectOpenHashMap<?, ?>) groups, observed, capacity, rows, amounts) : null;
+                ? new ResidentInfinityRows(source, observed, capacity, rows, amounts) : null;
     }
 
     private boolean advance(InfinityStockOwnerMap.Observation current) {
@@ -191,9 +216,16 @@ public final class ResidentInfinityRows {
             this.amount = amount;
         }
 
-        boolean apply(Object[] keys, Object[] groups) {
+        /** Slot and record hints are valid for one destination table only. */
+        void forget() {
+            groupSlot = -1;
+            group = null;
+            physical = null;
+        }
+
+        boolean apply(Object[] keys, Object[] groups, boolean retainHints) {
             if (primary == null) return false;
-            int slot = groupSlot;
+            int slot = retainHints ? groupSlot : -1;
             int mask = keys.length - 2;
             if (slot < 0 || slot > mask || keys[slot] != primary) {
                 slot = HashCommon.mix(System.identityHashCode(primary)) & mask;
@@ -201,25 +233,34 @@ public final class ResidentInfinityRows {
                     if (keys[slot] == null) return false;
                     slot = slot + 1 & mask;
                 }
-                groupSlot = slot;
+                if (retainHints) groupSlot = slot;
             }
             Object live = groups[slot];
-            if (live != group || physical == null) {
-                group = live;
-                physical = null;
+            var destination = retainHints && live == group ? physical : null;
+            if (destination == null) {
+                if (retainHints) {
+                    group = live;
+                    physical = null;
+                }
                 if (!(live instanceof FilteredStockMerge.Group nativeGroup)) return false;
                 var records = nativeGroup.aco$plainListingRecords();
                 if (!(records instanceof Object2LongOpenHashMap<?>) || records.getClass().getSuperclass() != Object2LongOpenHashMap.class
                         || !records.getClass().getName().equals(MAP)
                         || records.getClass().getClassLoader() != KeyCounter.class.getClassLoader()) return false;
-                physical = records;
+                destination = records;
+                if (retainHints) physical = records;
             }
-            return physical.aco$projectResidentRow(key, mixed, amount.projected(), amount.wide());
+            return destination.aco$projectResidentRow(key, mixed, amount.projected(), amount.wide());
         }
     }
 
     private ObjectIterator<Object2ObjectMap.Entry<AEKey, BigInteger>> cursor(InfinityStockOwnerMap.Observation current,
-            NativeStockCounterAccess access) {
+            NativeStockCounterAccess access, Reference2ObjectOpenHashMap<?, ?> groups, boolean retainDestinationHints) {
+        if (retainDestinationHints && hintGroups != groups) {
+            // A different listing counter never inherits slot/record hints.
+            for (CellRow row : rows) row.forget();
+            hintGroups = groups;
+        }
         return new ObjectIterator<>() {
             int index;
             boolean afterNative, ready;
@@ -253,7 +294,7 @@ public final class ResidentInfinityRows {
                     }
                     afterNative = false;
                     CellRow row = rows[index++];
-                    if (row.apply(keys, counters)) continue;
+                    if (row.apply(keys, counters, retainDestinationHints)) continue;
                     // Native delivery may touch either table, replace a chemical identity, or re-enter.
                     // Fetch its value at this position from the original live source slots, just as fastutil does.
                     BigInteger quantity = (BigInteger) source.residentValueAt(row.sourceSlot);
