@@ -273,6 +273,7 @@ public final class CraftingExecutionTemplates {
             var extracted = new KeyCounter();
             payload[slot] = extracted;
             var fixed = program == null ? null : program.liveSlot(slot, inputs[slot]);
+            GenericStack missed = null; // fixed template whose pure exact lookup returned null
             if (fixed != null && inventoryEntries instanceof ExactProcessingInputs lookup) {
                 var definition = fixed.template();
                 long unit = definition.amount();
@@ -302,13 +303,17 @@ public final class CraftingExecutionTemplates {
                     CraftingCpuHelper.reinjectPatternInputs(inventory, payload);
                     return null;
                 }
+                // taken == null (declined before any write) and the exact lookup missed.
+                missed = definition;
             }
             long remaining = inputs[slot].getMultiplier();
             var input = inputs[slot];
             var possible = input.getPossibleInputs();
             Iterable<InputTemplate> choices;
             var definition = possible.length == 1 ? possible[0] : null;
-            var exact = possible.length == 1 ? exactInput(inventoryEntries, input, definition.what()) : null;
+            // Reuse the miss only for the identical fixed template; no write or callback intervened.
+            var exact = possible.length == 1 && (missed == null || definition != missed)
+                    ? exactInput(inventoryEntries, input, definition.what()) : null;
             if (exact != null) {
                 // Preserve 90fe99a's live representative and validation at this slot.
                 if (exact.key() != null && input.isValid(exact.key(), level)) {
