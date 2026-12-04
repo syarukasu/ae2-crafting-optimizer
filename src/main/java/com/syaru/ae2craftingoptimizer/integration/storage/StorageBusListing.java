@@ -68,7 +68,7 @@ public final class StorageBusListing {
                 || !canObserve(read.delegate()) || !child.stayedPublished()) return false;
         var view = projectedView != null && sameProjectedKeys(read.filter(), projectedView.filter())
                 ? projectedView.advance(child) : null;
-        if (view == null) view = projectNativeRows(read.filter(), child);
+        if (view == null && !child.projectionOnly()) view = projectNativeRows(read.filter(), child);
         if (view == null) return false;
 
         var rows = new ArrayList<SmallStock.Row>(view.rows().size());
@@ -128,6 +128,10 @@ public final class StorageBusListing {
         int index = 0;
         for (var entry : nativeListing) {
             var key = entry.getKey();
+            if (observed.excludesKey(key)) {
+                index++;
+                continue;
+            }
             if (!FilteredBusProjection.knownKey(key)) return null;
             var match = wanted.get(key.getPrimaryKey());
             if (match != null && match.getClass() == key.getClass() && match.equals(key)) {
@@ -150,6 +154,13 @@ public final class StorageBusListing {
             keys.add(key);
         }
         return keys;
+    }
+
+    static AEKey onlyProjectedKey(PrecisePriorityList partition) {
+        var groups = filterGroups(partition);
+        if (groups == null || groups.size() != 1) return null;
+        var key = singlePositiveFilterKey(groups.values().iterator().next(), true);
+        return key != null && groups.containsKey(key.getPrimaryKey()) ? key : null;
     }
 
     private static boolean sameProjectedKeys(PrecisePriorityList partition, List<AEKey> keys) {
@@ -250,7 +261,7 @@ public final class StorageBusListing {
             return freshListing(current);
         }
 
-        var observed = InfinityStorageReadSet.observeMixed(current);
+        var observed = InfinityStorageReadSet.observeMixed(current, onlyProjectedKey(seedFilter));
         if (observed != null && seedFilter != null && projectedView != null
                 && projectedView.filter().size() == 1
                 && sameProjectedKeys(seedFilter, projectedView.filter())) {
@@ -265,7 +276,7 @@ public final class StorageBusListing {
             }
         }
 
-        if (observed != null && totals != null && totals.advanceBusListing(observed, listing)) {
+        if (observed != null && !observed.projectionOnly() && totals != null && totals.advanceBusListing(observed, listing)) {
             return listing;
         }
         listing = null;
@@ -276,17 +287,19 @@ public final class StorageBusListing {
         var nativeListing = freshListing(current);
         if (observed != null && observed.stayedPublished() && nativeListing.getClass() == KeyCounter.class) {
             if (seedFilter != null) projectedView = seedVisibleRows(seedFilter, observed, nativeListing);
-            var ranks = StableVariantRanks.capture(nativeListing);
-            if (ranks.isValid()) {
-                var prepared = StorageBusNetworkTotals.captureBusListing(nativeListing, observed, ranks);
-                if (prepared != null && observed.stayedPublished()) {
-                    listing = nativeListing;
-                    totals = prepared;
+            if (!observed.projectionOnly()) {
+                var ranks = StableVariantRanks.capture(nativeListing);
+                if (ranks.isValid()) {
+                    var prepared = StorageBusNetworkTotals.captureBusListing(nativeListing, observed, ranks);
+                    if (prepared != null && observed.stayedPublished()) {
+                        listing = nativeListing;
+                        totals = prepared;
+                    }
                 }
             }
         }
         // Unrecognized subtrees still execute their full reads at the original call site.
-        if (totals == null) retry = 15;
+        if (totals == null && projectedView == null) retry = 15;
         return nativeListing;
     }
 

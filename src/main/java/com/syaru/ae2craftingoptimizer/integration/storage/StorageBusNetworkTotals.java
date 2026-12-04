@@ -59,6 +59,7 @@ public final class StorageBusNetworkTotals {
 
     private static StorageBusNetworkTotals capture(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
             boolean retainPublishedOrder, StableVariantRanks ranks, boolean privateBusListing) {
+        if (appliedMounts.projectionOnly()) return null;
         if (!retainPublishedOrder && !appliedMounts.hasMultipleMounts()) return null;
         if (appliedMounts.requiresPublishedTarget() && (!retainPublishedOrder || ranks == null)) return null;
         boolean publishedOnly = appliedMounts.requiresPublishedTarget();
@@ -100,7 +101,7 @@ public final class StorageBusNetworkTotals {
     }
 
     public boolean write(StorageBusReadSet<AEKey> current, KeyCounter target) {
-        if (publishedOnly || !((Object) target instanceof KeyCounterPrimaryGroupsAccess groups)
+        if (current.projectionOnly() || publishedOnly || !((Object) target instanceof KeyCounterPrimaryGroupsAccess groups)
                 || !target.isEmpty() || !current.stayedPublished()) {
             return false;
         }
@@ -186,7 +187,8 @@ public final class StorageBusNetworkTotals {
 
     private List<Amount> advance(StorageBusReadSet<AEKey> current, KeyCounter target,
             Object2LongMap<AEKey> previous, Predicate<AEKey> hasNoWatcher) {
-        if (publishedOrder == null || target != publishedCounter || !current.stayedPublished()) return null;
+        if (current.projectionOnly() || publishedOrder == null || target != publishedCounter
+                || !current.stayedPublished()) return null;
         if (current.followsUnchanged(appliedMounts)) {
             appliedMounts = current;
             return List.of();

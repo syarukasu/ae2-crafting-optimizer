@@ -12,8 +12,24 @@ public final class StorageBusReadSet<K> {
     private List<Function<K, BigInteger>> exactAmounts;
 
     private boolean orderedMixed;
+    private K projectedKey;
+    private Class<?> excludedKeyType;
+
     void requirePublishedTarget() { orderedMixed = true; }
     public boolean requiresPublishedTarget() { return orderedMixed; }
+
+    /** This read set proves a filtered row, never an unfiltered counter. */
+    void restrictTo(K key, Class<?> excluded) {
+        projectedKey = key;
+        excludedKeyType = excluded;
+    }
+
+    boolean projectionOnly() { return projectedKey != null; }
+
+    boolean excludesKey(K key) {
+        return excludedKeyType != null && key != null && key.getClass() == excludedKeyType;
+    }
+
     void guard(java.util.function.BooleanSupplier validate) {
         if (nativeValidators == null) nativeValidators = new java.util.ArrayList<>();
         nativeValidators.add(validate);
@@ -56,6 +72,7 @@ public final class StorageBusReadSet<K> {
 
     public java.math.BigInteger exactAmount(K key) {
         java.math.BigInteger invalid = java.math.BigInteger.valueOf(-1L);
+        if (projectedKey != null && !projectedKey.equals(key)) return invalid;
         if (exactAmounts == null) return java.math.BigInteger.ZERO;
         if (ordinaryLeaves == null) {
             java.math.BigInteger sum = java.math.BigInteger.ZERO;
@@ -172,6 +189,7 @@ public final class StorageBusReadSet<K> {
     private boolean sameFold(StorageBusReadSet<K> previous) {
         return previous != null && mounts.size() == previous.mounts.size()
                 && orderedMixed == previous.orderedMixed && hasExactAmounts() == previous.hasExactAmounts()
+                && projectedKey == previous.projectedKey && excludedKeyType == previous.excludedKeyType
                 && java.util.Objects.equals(ordinaryLeaves, previous.ordinaryLeaves);
     }
 
