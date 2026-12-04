@@ -12,12 +12,14 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import net.minecraft.world.level.Level;
 
 /** Input observations for one uncommitted CPU task, retained across a batch decline. */
 public final class CraftingInputObservations {
     private static final ThreadLocal<Extraction> ACTIVE = new ThreadLocal<>();
+    private static final AtomicInteger ACTIVE_THREADS = new AtomicInteger();
     private final IPatternDetails pattern;
     private final Level level;
     private final Map<IInput, Slot> slots = new IdentityHashMap<>();
@@ -110,16 +112,25 @@ public final class CraftingInputObservations {
     public KeyCounter[] extract(ICraftingInventory inventory, KeyCounter expected, KeyCounter containers,
             boolean resume) {
         var previous = ACTIVE.get();
-        ACTIVE.set(new Extraction(this, inventory, expected, resume));
+        boolean outermost = previous == null;
+        if (outermost) ACTIVE_THREADS.incrementAndGet();
         try {
+            ACTIVE.set(new Extraction(this, inventory, expected, resume));
             return CraftingCpuHelper.extractPatternInputs(pattern, inventory, level, expected, containers);
         } finally {
-            if (previous == null) ACTIVE.remove();
-            else ACTIVE.set(previous);
+            if (outermost) {
+                ACTIVE.remove();
+                ACTIVE_THREADS.decrementAndGet();
+            } else {
+                ACTIVE.set(previous);
+            }
         }
     }
 
     public static Extraction current(IPatternDetails pattern, ICraftingInventory inventory, KeyCounter expected) {
+        // Every ordinary slot reads this boundary. A transactional scope only pays
+        // for publication on its outermost entry and exit.
+        if (ACTIVE_THREADS.get() == 0) return null;
         var context = ACTIVE.get();
         return context != null && context.observations.pattern == pattern && context.inventory == inventory
                 && context.expected == expected ? context : null;

@@ -1,6 +1,5 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
-import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -30,8 +29,7 @@ public final class OrderedItemExtraction {
                     : NativeCraftingExtractionAccess.NOT_HANDLED;
         }
 
-        default FixedTake aco$takeFixedProcessingInput(KeyCounter stock, IPatternDetails.IInput input,
-                AEKey key, long unit, long maximum, Level level) {
+        default FixedTake aco$takeFixedProcessingInput(KeyCounter stock, ProcessingExecutionProgram.Slot slot, Level level) {
             return null;
         }
     }
@@ -87,7 +85,7 @@ public final class OrderedItemExtraction {
         var table = (Object2LongOpenHashMap<?>) records;
         // With the existing-group redirect enabled, native remove(amount) also bypasses
         // the item durability hook and adds a negative amount to the same existing row.
-        if (canWriteItemRow(table, key)) {
+        if (canWriteRow(table, key)) {
             long copies = FixedItemHashPositions.takePartial(table, key, hint, unit, maximum);
             if (copies != NativeCraftingExtractionAccess.NOT_HANDLED) return copies;
         }
@@ -96,9 +94,15 @@ public final class OrderedItemExtraction {
 
     /** The compiled native input admits only equality against this one declaration. */
     public static FixedTake takeFixedProcessingInput(Reference2ObjectMap<Object, ?> groups, KeyCounter stock,
-            IPatternDetails.IInput input, AEKey key, long unit, long maximum, Level level) {
-        if (groups.getClass() != Reference2ObjectOpenHashMap.class || !(key instanceof AEItemKey || key instanceof AEFluidKey)
-                || !supportsFixedKey(key) || !ProcessingExecutionProgram.ownsFixedInput(input)
+            ProcessingExecutionProgram.Slot slot, Level level) {
+        var definition = slot.template();
+        var key = definition.what();
+        long unit = definition.amount();
+        long maximum = slot.copies();
+        boolean stableKey = key instanceof AEItemKey || key instanceof AEFluidKey;
+        if (groups.getClass() != Reference2ObjectOpenHashMap.class
+                || !(stableKey || VerifiedChemicalKey.matchesPayload(key)) || !supportsFixedKey(key)
+                || !ProcessingExecutionProgram.ownsFixedInput(slot.input())
                 || unit <= 0 || maximum <= 0 || maximum > Long.MAX_VALUE / unit) return null;
         Object group = groups.get(key.getPrimaryKey());
         if (group == null) return FixedTake.MISSING;
@@ -107,20 +111,32 @@ public final class OrderedItemExtraction {
                 || !CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()) return null;
         var table = (Object2LongOpenHashMap<?>) records;
         Object[] keys = FixedItemHashPositions.keys(table);
-        int pos = FixedItemHashPositions.find(table, keys, -1, null, key);
+        var hint = stableKey ? slot.rowHint() : null;
+        int pos = FixedItemHashPositions.find(table, keys, hint == null ? -1 : hint.position(),
+                hint == null ? null : hint.representative(), key);
         if (pos == FixedItemHashPositions.ABSENT) return FixedTake.MISSING;
         if (pos < 0 || !(keys[pos] instanceof AEKey actual) || actual.getClass() != key.getClass()) return null;
-        long stored = FixedItemHashPositions.read(table, keys, actual, pos);
-        if (stored < 0) return null;
-        if (!input.isValid(actual, level)) return FixedTake.MISSING;
-        long copies = canWriteItemRow(table, actual) ? FixedItemHashPositions.takePartial(table, keys, actual, pos, unit, maximum)
-                : NativeCraftingExtractionAccess.NOT_HANDLED;
-        if (copies == NativeCraftingExtractionAccess.NOT_HANDLED) copies = takeFromCount(stock, actual, unit, maximum, stored);
+        if (!stableKey && !VerifiedChemicalKey.matchesPayload(actual)) return null;
+        boolean direct = canWriteRow(table, actual) && table.defaultReturnValue() == 0;
+        long[] values = FixedItemHashPositions.valuesAt(table, keys, actual, pos);
+        if (values == null || values[pos] < 0) return null;
+        long stored = values[pos];
+        if (!slot.input().isValid(actual, level)) return FixedTake.MISSING;
+        if (stableKey) slot.rememberRow(actual, pos);
+        long copies = Math.min(maximum, stored / unit);
+        long debit = copies * unit;
+        if (debit > 0) {
+            // The exact native validator only compares immutable item/fluid keys.
+            // Full removals and other key types retain KeyCounter's structural mutation.
+            if (direct && debit < stored) values[pos] = stored - debit;
+            else if (debit < stored) stock.remove(actual, debit);
+            else stock.remove(actual);
+        }
         return new FixedTake(actual, copies);
     }
 
-    private static boolean canWriteItemRow(Object2LongOpenHashMap<?> table, AEKey key) {
-        return key instanceof AEItemKey item && !item.hasTag()
+    private static boolean canWriteRow(Object2LongOpenHashMap<?> table, AEKey key) {
+        return (key instanceof AEItemKey item && !item.hasTag() || key instanceof AEFluidKey fluid && !fluid.hasTag())
                 && table.getClass().getClassLoader() == KeyCounter.class.getClassLoader()
                 && ACOConfig.enableCountedProcessingTransfers()
                 && CraftingMaterialFlowOwnership.orderedItemMutationConfirmed();

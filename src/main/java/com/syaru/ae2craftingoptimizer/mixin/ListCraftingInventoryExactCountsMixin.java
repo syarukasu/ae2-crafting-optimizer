@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.Actionable;
-import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -11,6 +10,7 @@ import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobLedger;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedItemExtraction;
+import com.syaru.ae2craftingoptimizer.optimization.ProcessingExecutionProgram;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import java.math.BigInteger;
 import java.util.LinkedHashMap;
@@ -76,11 +76,10 @@ public abstract class ListCraftingInventoryExactCountsMixin
     }
 
     @Override
-    public FixedTake aco$takeFixedProcessingInput(IPatternDetails.IInput input, AEKey key, long unit,
-            long maximumTemplates, Level level) {
+    public FixedTake aco$takeFixedProcessingInput(ProcessingExecutionProgram.Slot slot, Level level) {
         if (aco$exactCounts != null || list.getClass() != KeyCounter.class
                 || !((Object) list instanceof OrderedItemExtraction.Source source)) return null;
-        var taken = source.aco$takeFixedProcessingInput(list, input, key, unit, maximumTemplates, level);
+        var taken = source.aco$takeFixedProcessingInput(list, slot, level);
         if (taken != null && taken.copies() > 0) listener.onChange(taken.key());
         return taken;
     }

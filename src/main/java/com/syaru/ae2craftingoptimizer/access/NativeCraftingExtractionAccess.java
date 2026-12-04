@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.access;
 
-import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.optimization.ProcessingExecutionProgram;
 import net.minecraft.world.level.Level;
 
 public interface NativeCraftingExtractionAccess {
@@ -14,8 +14,7 @@ public interface NativeCraftingExtractionAccess {
     long aco$extractOrderedItemTemplates(AEKey key, long unit, long maximumTemplates);
 
     /** Null declines before evaluating the input. A missing key is a completed empty selection. */
-    default FixedTake aco$takeFixedProcessingInput(IPatternDetails.IInput input, AEKey key, long unit,
-            long maximumTemplates, Level level) {
+    default FixedTake aco$takeFixedProcessingInput(ProcessingExecutionProgram.Slot slot, Level level) {
         return null;
     }
 

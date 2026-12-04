@@ -55,13 +55,11 @@ final class FixedItemHashPositions {
         return table.getOrDefault(actual, 0L);
     }
 
-    static long read(Object2LongOpenHashMap<?> table, Object[] keys, AEKey actual, int hint) {
-        if (hint >= 0 && keys != null && FIELDS != null) {
-            if (hint < keys.length - 1 && keys[hint] == actual) {
-                return ((long[]) FIELDS.values.get(table))[hint];
-            }
-        }
-        return table.getOrDefault(actual, 0L);
+    static long[] valuesAt(Object2LongOpenHashMap<?> table, Object[] observedKeys, Object actual, int position) {
+        if (FIELDS == null || observedKeys == null || position < 0 || position >= observedKeys.length - 1
+                || observedKeys[position] != actual || FIELDS.keys.get(table) != observedKeys) return null;
+        var values = (long[]) FIELDS.values.get(table);
+        return values.length == observedKeys.length ? values : null;
     }
 
     /** No structural write or foreign equality callback. Exhaustion goes to native remove. */
@@ -76,18 +74,6 @@ final class FixedItemHashPositions {
                 ? hint : HashCommon.mix(actual.hashCode()) & mask;
         if (keys[slot] != actual) return NativeCraftingExtractionAccess.NOT_HANDLED;
         return takePartialValue(table, keys.length, slot, unit, maximum);
-    }
-
-    /** Reuse a validated slot after checking that the owner still exposes the same live table. */
-    static long takePartial(Object2LongOpenHashMap<?> table, Object[] observedKeys, Object actual, int pos,
-            long unit, long maximum) {
-        if (unit <= 0 || maximum <= 0 || table.defaultReturnValue() != 0)
-            return NativeCraftingExtractionAccess.NOT_HANDLED;
-        if (observedKeys == null || pos < 0 || pos >= observedKeys.length - 1
-                || keys(table) != observedKeys || observedKeys[pos] != actual) {
-            return takePartial(table, actual, pos, unit, maximum);
-        }
-        return takePartialValue(table, observedKeys.length, pos, unit, maximum);
     }
 
     private static long takePartialValue(Object2LongOpenHashMap<?> table, int keyCount, int slot, long unit,

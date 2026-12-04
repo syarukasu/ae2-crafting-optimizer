@@ -88,7 +88,10 @@ public final class CraftingExecutionTemplates {
         if (extraction == null && !ACOConfig.enableNativeExecutionQueries()) {
             return CraftingCpuHelper.getValidItemTemplates(inventory, input, level);
         }
-        if (extraction != null) return forExecutionLoop(inventory, input, level, extraction);
+        if (extraction != null) {
+            var candidates = forExecutionLoop(inventory, input, level, extraction);
+            return orderedCpu(level) ? useSingleCandidate(candidates) : candidates;
+        }
         if (!orderedCpu(level)) return get(inventory, input, level, null);
         return orderedCandidates(inventory, input, level, input.getPossibleInputs(), nativeEntries(inventory));
     }
@@ -107,9 +110,28 @@ public final class CraftingExecutionTemplates {
                 OrderedProcessingSlots.observeNativeTemplate(template);
                 return template;
             }
-            return singleDefinitionCandidates(inventory, input, level, null, definition, entries, true);
+            return useSingleCandidate(singleDefinitionCandidates(inventory, input, level, null, definition, entries, true));
         }
-        return candidates(inventory, input, level, null, possible, entries, true);
+        return useSingleCandidate(candidates(inventory, input, level, null, possible, entries, true));
+    }
+
+    private static Object useSingleCandidate(Iterable<InputTemplate> candidates) {
+        InputTemplate template;
+        if (candidates instanceof SingleCandidate single) {
+            template = single.select();
+        } else if (candidates instanceof GroupedCandidates grouped && grouped.groups().size() == 1
+                && grouped.groups().get(0).keys().size() == 1) {
+            var group = grouped.groups().get(0);
+            AEKey key = group.keys().get(0);
+            boolean valid = grouped.extraction() == null
+                    ? grouped.input().isValid(key, grouped.level()) : grouped.extraction().valid(grouped.input(), key);
+            template = valid ? new InputTemplate(key, group.amount()) : null;
+        } else {
+            return candidates;
+        }
+        if (template == null) return OrderedProcessingSlots.EXHAUSTED;
+        OrderedProcessingSlots.observeNativeTemplate(template);
+        return template;
     }
 
     private static boolean orderedCpu(Level level) {
@@ -274,7 +296,9 @@ public final class CraftingExecutionTemplates {
         if (!(pattern instanceof ProcessingExecutionProgram.Owner owner)) return null;
         var inputs = pattern.getInputs();
         var program = owner.aco$processingProgram(inputs);
-        if (program == null || !program.hasSameDeclarations(inputs)) return null;
+        if (program == null || !program.covers(inputs)) return null;
+        // Check each declaration at its native slot boundary. A listener on an
+        // earlier debit can replace a later input after any upfront scan.
         return new OrderedExtraction(extractNativePattern(pattern, inventory, level, expected, containers, inputs, program));
     }
 
@@ -296,7 +320,7 @@ public final class CraftingExecutionTemplates {
                 var definition = fixed.template();
                 long unit = definition.amount();
                 var taken = OrderedExecutionFeatures.crafting()
-                        ? extraction.aco$takeFixedProcessingInput(inputs[slot], definition.what(), unit, fixed.copies(), level)
+                        ? extraction.aco$takeFixedProcessingInput(fixed, level)
                         : null;
                 var exact = taken == null ? lookup.aco$findExactProcessingInput(definition.what()) : null;
                 if (taken != null || exact != null) {
@@ -483,6 +507,12 @@ public final class CraftingExecutionTemplates {
                 CraftingInputObservations.Extraction extraction) {
             this(input, level, key, amount, extraction, null);
         }
+
+        InputTemplate select() {
+            boolean valid = extraction == null ? input.isValid(key, level) : extraction.valid(input, key);
+            return !valid ? null : prepared != null ? prepared : new InputTemplate(key, amount);
+        }
+
         @Override public Iterator<InputTemplate> iterator() {
             return new AbstractIterator<>() {
                 private boolean pending = true;
@@ -490,9 +520,8 @@ public final class CraftingExecutionTemplates {
                 @Override protected InputTemplate computeNext() {
                     if (pending) {
                         pending = false;
-                        if (extraction == null ? input.isValid(key, level) : extraction.valid(input, key)) {
-                            return prepared != null ? prepared : new InputTemplate(key, amount);
-                        }
+                        var template = select();
+                        if (template != null) return template;
                     }
                     return endOfData();
                 }

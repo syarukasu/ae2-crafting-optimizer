@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.FuzzyMode;
-import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -16,6 +15,7 @@ import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedItemExtraction;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedProcessingSlots;
+import com.syaru.ae2craftingoptimizer.optimization.ProcessingExecutionProgram;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -55,9 +55,8 @@ public abstract class KeyCounterEntryIterationMixin
     }
 
     @Override
-    public FixedTake aco$takeFixedProcessingInput(KeyCounter stock, IPatternDetails.IInput input, AEKey key,
-            long unit, long maximum, Level level) {
-        return OrderedItemExtraction.takeFixedProcessingInput(lists, stock, input, key, unit, maximum, level);
+    public FixedTake aco$takeFixedProcessingInput(KeyCounter stock, ProcessingExecutionProgram.Slot slot, Level level) {
+        return OrderedItemExtraction.takeFixedProcessingInput(lists, stock, slot, level);
     }
 
     @Override

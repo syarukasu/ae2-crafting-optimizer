@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.optimization;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.integration.AppliedMixinOwners;
@@ -11,7 +12,7 @@ import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.Set;
 
-/** Immutable instructions for a fixed processing pattern. No inventory or receiver state is retained. */
+/** Fixed processing declarations with hints checked against the live stock on every debit. */
 public final class ProcessingExecutionProgram {
     private static final String ADVANCED = "net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern";
     private static final ClassValue<Boolean> ADVANCED_DECLARATION = new ClassValue<>() {
@@ -58,17 +59,45 @@ public final class ProcessingExecutionProgram {
         ProcessingExecutionProgram aco$processingProgram(IPatternDetails.IInput[] inputs);
     }
 
-    public record Slot(IPatternDetails.IInput input, GenericStack template, long copies) {
+    public static final class Slot {
+        private final IPatternDetails.IInput input;
+        private final GenericStack template;
+        private final long copies;
+        private volatile RowHint rowHint;
+
+        private Slot(IPatternDetails.IInput input, GenericStack template, long copies) {
+            this.input = input;
+            this.template = template;
+            this.copies = copies;
+        }
+
+        public IPatternDetails.IInput input() { return input; }
+        public GenericStack template() { return template; }
+        public long copies() { return copies; }
+
         public boolean stillDeclared(IPatternDetails.IInput live) {
             if (live != input) return false;
             var alternatives = live.getPossibleInputs();
             return alternatives.length == 1 && alternatives[0] == template;
         }
+
+        RowHint rowHint() { return rowHint; }
+
+        void rememberRow(AEKey representative, int slot) {
+            var old = rowHint;
+            if (old == null || old.position() != slot || old.representative() != representative) {
+                rowHint = new RowHint(representative, slot);
+            }
+        }
     }
 
+    record RowHint(AEKey representative, int position) {}
+
+    private final IPatternDetails.IInput[] declarationArray;
     private final Slot[] slots;
 
-    private ProcessingExecutionProgram(Slot[] slots) {
+    private ProcessingExecutionProgram(IPatternDetails.IInput[] declarationArray, Slot[] slots) {
+        this.declarationArray = declarationArray;
         this.slots = slots;
     }
 
@@ -88,21 +117,17 @@ public final class ProcessingExecutionProgram {
             if (stack.amount() <= 0 || copies <= 0 || copies > Long.MAX_VALUE / stack.amount()) return null;
             slots[i] = new Slot(input, stack, copies);
         }
-        return new ProcessingExecutionProgram(slots);
+        return new ProcessingExecutionProgram(inputs, slots);
+    }
+
+    boolean covers(IPatternDetails.IInput[] inputs) {
+        return declarationArray == inputs;
     }
 
     public Slot liveSlot(int index, IPatternDetails.IInput input) {
         if (index >= slots.length) return null;
         var slot = slots[index];
         return slot.stillDeclared(input) ? slot : null;
-    }
-
-    boolean hasSameDeclarations(IPatternDetails.IInput[] inputs) {
-        if (inputs.length != slots.length) return false;
-        for (int i = 0; i < inputs.length; i++) {
-            if (liveSlot(i, inputs[i]) == null) return false;
-        }
-        return true;
     }
 
     private static final class Ownership {
