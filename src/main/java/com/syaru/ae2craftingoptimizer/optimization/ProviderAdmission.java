@@ -8,7 +8,6 @@ import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
-import java.util.Set;
 
 /** Uses the actual external lane wrapper for every native AE2 preflight row. */
 public final class ProviderAdmission {
@@ -24,7 +23,7 @@ public final class ProviderAdmission {
     }
 
     private static final class NativeTarget {
-        private static final Set<String> OWNERS = Set.of("ae2_crafting_optimizer.mixins.json:ReceiptTargetMixin");
+        private static final String OWNER = "ae2_crafting_optimizer.mixins.json:ReceiptTargetMixin";
         private static final ClassValue<Boolean> OWNED = new ClassValue<>() {
             @Override protected Boolean computeValue(Class<?> type) {
                 var name = type.getName();
@@ -38,7 +37,7 @@ public final class ProviderAdmission {
                                 "d29849e7e82e04ea93ed356a59bd872a98d9b51aad91193a17ac44032e505a2e");
                     default -> false;
                 };
-                return nativeInsert && ScopedTransformOwners.matchesPhysical(name, OWNERS, OWNERS);
+                return nativeInsert && ScopedTransformOwners.matchesSingleWovenMixin(name, OWNER);
             }
         };
     }

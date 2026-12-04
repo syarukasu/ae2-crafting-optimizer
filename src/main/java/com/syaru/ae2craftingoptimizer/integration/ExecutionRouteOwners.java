@@ -124,7 +124,9 @@ public final class ExecutionRouteOwners {
             } catch (ClassNotFoundException | LinkageError unavailable) {
                 return false;
             }
-            return ScopedTransformOwners.matchesPhysical(ADAPTER, Set.of(), Set.of())
+            // The adapter's marker only exposes the storage and source held by the native insert method.
+            return ScopedTransformOwners.matchesSingleWovenMixin(ADAPTER,
+                            "ae2_crafting_optimizer.mixins.json:ReceiptTargetMixin")
                     && ScopedTransformOwners.matchesPhysical(COMPOSITE, Set.of(), Set.of(
                             "ae2_crafting_optimizer.mixins.json:ReceiptCompositeMixin",
                             "ae2_crafting_optimizer.mixins.json:CompositeStoragePublicationMixin"));
