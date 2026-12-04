@@ -13,7 +13,9 @@ import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -35,6 +37,7 @@ public abstract class AdvancedAeDirectionalTargetCacheMixin {
     @Unique private Thread aco$targetThread;
     @Unique private boolean aco$enteringNativeFind;
     @Shadow @Final private IActionSource src;
+    @Shadow @Final private HashMap<Direction, Map<AEKeyType, ExternalStorageStrategy>> strategiesMap;
 
     @Shadow abstract PatternProviderTarget find(Direction side);
 
@@ -79,7 +82,9 @@ public abstract class AdvancedAeDirectionalTargetCacheMixin {
         var scope = OrderedBalmDispatch.currentScope();
         var previous = scope.enter(OrderedBalmDispatch.Lookup.TARGET);
         try {
-            return ProviderBlockObservation.findDirect(this, cache, side);
+            var strategies = strategiesMap.getClass() == HashMap.class ? strategiesMap.get(side) : null;
+            return ProviderBlockObservation.findDirectional(this, cache, side,
+                    strategies != null && strategies.getClass() == IdentityHashMap.class);
         } finally {
             scope.restore(previous);
         }

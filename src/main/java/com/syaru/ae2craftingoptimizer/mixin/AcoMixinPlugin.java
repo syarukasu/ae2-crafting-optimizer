@@ -887,7 +887,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
             if (name.equals("PatternProviderTargetQueryMixin") || name.equals("PatternProviderTargetQueryCacheMixin")
-                    || name.equals("PatternProviderLazyTargetMixin") || name.equals("PatternProviderEmptyLaneExitMixin")) {
+                    || name.equals("PatternProviderLazyTargetMixin") || name.equals("PatternProviderEmptyLaneExitMixin")
+                    || name.equals("AdvancedAeDirectionalTargetCacheMixin")) {
                 com.syaru.ae2craftingoptimizer.integration.ProviderReceiverContinuation.observe(targetClass);
             }
             if (name.equals("AdvancedAeCraftingCpuExecutionMixin") && hasAdvancedCpuContract()

@@ -42,8 +42,10 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
 
     @Override
     public boolean aco$hasNoProviderCapability(Capability<?> cap) {
-        return capabilityCache instanceof MekanismRegistrationRoutes.Access index
+        boolean absent = capabilityCache instanceof MekanismRegistrationRoutes.Access index
                 && MekanismChemicalCapabilityProof.isProviderCapabilityAbsent(this, index, cap);
+        if (absent) ProviderBlockObservation.noteProviderStorageAbsence(this, cap);
+        return absent;
     }
 
     @Inject(method = "getCapability", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)

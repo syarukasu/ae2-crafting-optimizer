@@ -184,20 +184,42 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
 
     @Override
     public boolean aco$projectResidentRow(AEKey incoming, int mixedHash, long projected, boolean wide) {
-        if (containsNullKey || defRetValue != 0L || maxFill < 1) return false;
+        if (incoming == null || projected <= 0 || containsNullKey || defRetValue != 0L || maxFill < 1) return false;
         Object[] table = key;
         int slot = mixedHash & mask;
-        if (table[slot] == incoming) {
+        Object stored = table[slot];
+        if (stored == incoming) {
             long current = value[slot];
             long next = wide ? Long.MAX_VALUE : NativeStockCounterAccess.mergePositive(current, projected, false);
             if (next == 0) return false;
             value[slot] = next;
             return true;
         }
-        if (table[slot] != null || size != 0) return false;
+        if (stored != null || size != 0) {
+            // getLong/put probe using the incoming key while addTo reverses equality.
+            // Certified item keys compare the same interned identities and untagged
+            // fluid keys compare the same type. Foreign/tagged fluid rows stay native.
+            boolean item = incoming.getClass() == AEItemKey.class;
+            if (!item && (incoming.getClass() != AEFluidKey.class || ((AEFluidKey) incoming).hasTag())) return false;
+            while (stored != null) {
+                if (item ? stored.getClass() != AEItemKey.class
+                        : stored.getClass() != AEFluidKey.class || ((AEFluidKey) stored).hasTag()) return false;
+                if (incoming.equals(stored)) {
+                    long current = value[slot];
+                    long next = wide ? Long.MAX_VALUE : NativeStockCounterAccess.mergePositive(current, projected, false);
+                    if (next == 0) return false;
+                    // Keep the representative previously installed by another mount.
+                    value[slot] = next;
+                    return true;
+                }
+                stored = table[slot = (slot + 1) & mask];
+            }
+            // A native insertion here would resize the table and change variant order.
+            if (size >= maxFill) return false;
+        }
         table[slot] = incoming;
         value[slot] = projected;
-        size = 1;
+        size++;
         return true;
     }
 

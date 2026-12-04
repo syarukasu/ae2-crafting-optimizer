@@ -17,10 +17,12 @@ import org.objectweb.asm.tree.VarInsnNode;
 public final class ProviderReceiverContinuation {
     private static final String PROVIDER = "appeng/helpers/patternprovider/PatternProviderLogic";
     private static final String TARGET = "appeng/helpers/patternprovider/PatternProviderTargetCache";
+    private static final String ADV_TARGET = "net/pedroksl/advanced_ae/common/logic/AdvPatternProviderTargetCache";
     private static final String DIRECTION = "net/minecraft/core/Direction";
     private static volatile boolean providerGap;
     private static volatile boolean cacheGap;
     private static volatile boolean firstWrapperGap;
+    private static volatile boolean directionalWrapperGap;
 
     private ProviderReceiverContinuation() {}
 
@@ -30,6 +32,10 @@ public final class ProviderReceiverContinuation {
 
     public static boolean reachesFirstWrapper() {
         return firstWrapperGap && WrapperOwner.VERIFIED;
+    }
+
+    public static boolean directionalReachesFirstWrapper() {
+        return directionalWrapperGap && ExecutionRouteOwners.directionalTarget();
     }
 
     private static final class WrapperOwner {
@@ -48,6 +54,10 @@ public final class ProviderReceiverContinuation {
             var resolve = method(type, "find", "()Lappeng/helpers/patternprovider/PatternProviderTarget;");
             cacheGap = resolve != null && directProbeFirst(resolve);
             firstWrapperGap = cacheGap && directToFirstWrapper(resolve);
+        } else if (ADV_TARGET.equals(type.name)) {
+            var resolve = method(type, "find", "(L" + DIRECTION + ";)Lappeng/helpers/patternprovider/PatternProviderTarget;");
+            directionalWrapperGap = resolve != null && directToFirstWrapper(resolve, ADV_TARGET,
+                    "aco$resolveDirectStorage", "aco$resolveObservedWrapper");
         }
     }
 
@@ -117,9 +127,13 @@ public final class ProviderReceiverContinuation {
     }
 
     private static boolean directToFirstWrapper(MethodNode method) {
+        return directToFirstWrapper(method, TARGET, "aco$observeDirectBlock", "aco$skipUnrequestedType");
+    }
+
+    private static boolean directToFirstWrapper(MethodNode method, String owner, String find, String wrapper) {
         for (var instruction : method.instructions) {
-            if (!(instruction instanceof MethodInsnNode direct) || !TARGET.equals(direct.owner)
-                    || !isHandler(direct, "aco$observeDirectBlock")) continue;
+            if (!(instruction instanceof MethodInsnNode direct) || !owner.equals(direct.owner)
+                    || !isHandler(direct, find)) continue;
             var cast = next(direct);
             if (cast == null || cast.getOpcode() != CHECKCAST
                     || !(next(cast) instanceof VarInsnNode store) || store.getOpcode() != ASTORE
@@ -130,8 +144,10 @@ public final class ProviderReceiverContinuation {
                     case PUTFIELD, PUTSTATIC, GETSTATIC, AASTORE, MONITORENTER, MONITOREXIT, ATHROW -> { return false; }
                     default -> { }
                 }
-                if (op instanceof FieldInsnNode field && (!TARGET.equals(field.owner)
-                        || !field.name.equals("strategies") || !field.desc.equals("Ljava/util/Map;"))) return false;
+                if (op instanceof FieldInsnNode field && (!owner.equals(field.owner)
+                        || !(owner.equals(TARGET) && field.name.equals("strategies") && field.desc.equals("Ljava/util/Map;")
+                            || owner.equals(ADV_TARGET) && field.name.equals("strategiesMap")
+                                && field.desc.equals("Ljava/util/HashMap;")))) return false;
                 if (op instanceof TypeInsnNode type && type.getOpcode() == NEW
                         && !type.desc.equals("java/util/IdentityHashMap")) return false;
                 if (op instanceof InvokeDynamicInsnNode lambda
@@ -139,7 +155,9 @@ public final class ProviderReceiverContinuation {
                             || !lambda.bsm.getOwner().equals("java/lang/invoke/LambdaMetafactory")
                             || !lambda.bsm.getName().equals("metafactory"))) return false;
                 if (!(op instanceof MethodInsnNode call)) continue;
-                if (TARGET.equals(call.owner) && isHandler(call, "aco$skipUnrequestedType")) return true;
+                if (owner.equals(call.owner) && isHandler(call, wrapper)) return true;
+                if (owner.equals(ADV_TARGET) && call.owner.equals("java/util/HashMap") && call.name.equals("get")
+                        && call.desc.equals("(Ljava/lang/Object;)Ljava/lang/Object;")) continue;
                 if (!nativeWrapperPreparation(call)) return false;
             }
         }

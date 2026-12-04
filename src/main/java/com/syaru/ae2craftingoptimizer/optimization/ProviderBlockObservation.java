@@ -87,11 +87,18 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private BlockPos chunkPos;
     private Direction chunkSide;
     private ClosedReceiver closedReceiver;
-    private ClosedReceiver firstWrapperReceiver;
-    private ClosedReceiver wrapperReceiver;
+    private LiveReceiver firstWrapperReceiver;
+    private LiveReceiver wrapperReceiver;
+    private LiveReceiver directReceiver;
+    private boolean directReceiverExcluded;
+    private boolean liveStorageHandoff;
 
     public record ClosedReceiver(Object provider, Level level, BlockPos pos, Direction face,
-            ChemicalReceiver receiver) {}
+            ChemicalReceiver receiver) {
+        LiveReceiver live() { return new LiveReceiver(level, pos, face, (BlockEntity) receiver); }
+    }
+
+    private record LiveReceiver(Level level, BlockPos pos, Direction face, BlockEntity entity) {}
 
     public static void clearInitialReceiver() {
         ProviderLookupFrames.current().initialReceiver = null;
@@ -303,6 +310,18 @@ public final class ProviderBlockObservation implements AutoCloseable {
     public static <C> C findDirect(Object owner, BlockApiCache<C> cache, Direction side) {
         var attempt = ProviderLookupFrames.current().block;
         if (attempt == null) return cache.find(side);
+        return findDirect(attempt, owner, cache, side, ProviderReceiverContinuation.reachesFirstWrapper());
+    }
+
+    public static <C> C findDirectional(Object owner, BlockApiCache<C> cache, Direction side, boolean nativeStrategies) {
+        var attempt = ProviderLookupFrames.current().block;
+        if (attempt == null) return cache.find(side);
+        return findDirect(attempt, owner, cache, side,
+                nativeStrategies && ProviderReceiverContinuation.directionalReachesFirstWrapper());
+    }
+
+    private static <C> C findDirect(ProviderBlockObservation attempt, Object owner, BlockApiCache<C> cache,
+            Direction side, boolean handoff) {
         if (attempt.expected != null) {
             attempt.invalidate();
             return cache.find(side);
@@ -311,22 +330,35 @@ public final class ProviderBlockObservation implements AutoCloseable {
         attempt.owner = owner;
         attempt.expected = cache;
         attempt.external = false;
+        attempt.liveStorageHandoff = handoff;
         try {
             var closed = attempt.closedReceiver;
             attempt.closedReceiver = null;
             if (closed != null && closed.face() == side
                     && AbsentWrapper.ClosedRoute.matches(cache, closed)
                     && closed.receiver().aco$hasNoProviderCapability(Capabilities.STORAGE)) {
-                if (ProviderReceiverContinuation.reachesFirstWrapper()) attempt.firstWrapperReceiver = closed;
+                if (handoff) attempt.firstWrapperReceiver = closed.live();
                 return null;
             }
-            return cache.find(side);
+            C result = cache.find(side);
+            if (result == null && attempt.directReceiverExcluded) attempt.firstWrapperReceiver = attempt.directReceiver;
+            return result;
         } catch (RuntimeException | Error failure) {
             attempt.invalidate();
             throw failure;
         } finally {
             attempt.expected = null;
+            attempt.directReceiver = null;
+            attempt.directReceiverExcluded = false;
+            attempt.liveStorageHandoff = false;
         }
+    }
+
+    public static void noteProviderStorageAbsence(BlockEntity receiver, Capability<?> capability) {
+        if (capability != Capabilities.STORAGE) return;
+        var attempt = ProviderLookupFrames.current().block;
+        if (attempt != null && attempt.directReceiver != null && attempt.directReceiver.entity() == receiver
+                && !attempt.readInterrupted) attempt.directReceiverExcluded = true;
     }
 
     public static MEStorage createObservedWrapper(Object owner, ExternalStorageStrategy strategy,
@@ -557,11 +589,12 @@ public final class ProviderBlockObservation implements AutoCloseable {
         if (attempt.external) attempt.expectedRead = true;
         var receiver = attempt.wrapperReceiver;
         attempt.wrapperReceiver = null;
-        if (receiver != null && attempt.external && !attempt.readInterrupted && cache instanceof NativeLookup lookup
-                && receiver.level() == level && receiver.face() == side && pos.equals(receiver.pos())
+        if (receiver != null && attempt.external && !attempt.readInterrupted && cache.getClass() == BlockApiCache.class
+                && cache instanceof NativeLookup lookup && receiver.level() == level && receiver.face() == side
+                && pos.getClass() == BlockPos.class && pos.equals(receiver.pos())
                 && (attempt.chemicalStrategy == null ? lookup.aco$matchesAbsentFace(level, pos)
-                        : lookup.aco$matchesAbsentChemicalFace(level, pos))) {
-            return (BlockEntity) receiver.receiver();
+                        : lookup.aco$matchesAbsentChemicalFace(level, pos)) && !receiver.entity().isRemoved()) {
+            return receiver.entity();
         }
         if (attempt.external && attempt.chemicalStrategy == null && attempt.absentLevel != null
                 && !attempt.readInterrupted && cache.getClass() == BlockApiCache.class
@@ -573,6 +606,11 @@ public final class ProviderBlockObservation implements AutoCloseable {
         attempt.readingSide = side;
         try {
             var target = level.getBlockEntity(pos);
+            if (attempt.liveStorageHandoff && !attempt.external && !attempt.readInterrupted
+                    && target instanceof ChemicalReceiver && pos.getClass() == BlockPos.class
+                    && level.getServer().isSameThread() && isProviderStorageProbe(cache)) {
+                attempt.directReceiver = new LiveReceiver(level, pos, side, target);
+            }
             if (target == null && attempt.noEntityType && !attempt.readInterrupted) {
                 attempt.publishAbsence(side, level.getServer().isSameThread());
             }
@@ -715,6 +753,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
     void invalidate() {
         firstWrapperReceiver = null;
         wrapperReceiver = null;
+        directReceiver = null;
+        directReceiverExcluded = false;
         clearAbsence();
         clearChunk();
         if (readingLevel != null) readInterrupted = true;
@@ -741,6 +781,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
         closedReceiver = null;
         firstWrapperReceiver = null;
         wrapperReceiver = null;
+        directReceiver = null;
+        directReceiverExcluded = false;
+        liveStorageHandoff = false;
         liveWrapperRead = false;
         readInterrupted = false;
         clearAbsence();
