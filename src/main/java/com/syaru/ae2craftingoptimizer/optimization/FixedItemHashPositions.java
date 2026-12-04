@@ -55,6 +55,15 @@ final class FixedItemHashPositions {
         return table.getOrDefault(actual, 0L);
     }
 
+    static long read(Object2LongOpenHashMap<?> table, Object[] keys, AEKey actual, int hint) {
+        if (hint >= 0 && keys != null && FIELDS != null) {
+            if (hint < keys.length - 1 && keys[hint] == actual) {
+                return ((long[]) FIELDS.values.get(table))[hint];
+            }
+        }
+        return table.getOrDefault(actual, 0L);
+    }
+
     /** No structural write or foreign equality callback. Exhaustion goes to native remove. */
     static long takePartial(Object2LongOpenHashMap<?> table, Object actual, int hint, long unit, long maximum) {
         if (unit <= 0 || maximum <= 0 || table.defaultReturnValue() != 0)

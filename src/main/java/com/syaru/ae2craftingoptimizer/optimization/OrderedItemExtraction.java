@@ -110,7 +110,7 @@ public final class OrderedItemExtraction {
         int pos = FixedItemHashPositions.find(table, keys, -1, null, key);
         if (pos == FixedItemHashPositions.ABSENT) return FixedTake.MISSING;
         if (pos < 0 || !(keys[pos] instanceof AEKey actual) || actual.getClass() != key.getClass()) return null;
-        long stored = FixedItemHashPositions.read(table, actual, pos);
+        long stored = FixedItemHashPositions.read(table, keys, actual, pos);
         if (stored < 0) return null;
         if (!input.isValid(actual, level)) return FixedTake.MISSING;
         long copies = canWriteItemRow(table, actual) ? FixedItemHashPositions.takePartial(table, actual, pos, unit, maximum)
