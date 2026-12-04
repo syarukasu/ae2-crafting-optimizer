@@ -15,6 +15,11 @@ public final class StorageBusReadSet<K> {
     private List<K> projectedKeys;
     private Class<?> excludedKeyType;
     private List<ExcludedMount> excludedMounts;
+    private FluxCellListing.LiveRow liveFlux;
+
+    void setLiveFlux(FluxCellListing.LiveRow row) { liveFlux = row; }
+    FluxCellListing.LiveRow liveFlux() { return liveFlux; }
+    public boolean refreshesRepresentative() { return liveFlux != null; }
 
     void requirePublishedTarget() { orderedMixed = true; }
     public boolean requiresPublishedTarget() { return orderedMixed; }
@@ -79,6 +84,7 @@ public final class StorageBusReadSet<K> {
     public java.math.BigInteger exactAmount(K key) {
         java.math.BigInteger invalid = java.math.BigInteger.valueOf(-1L);
         if (!includesProjectedKey(key)) return invalid;
+        if (liveFlux != null && liveFlux.key().equals(key)) return BigInteger.valueOf(liveFlux.amount());
         if (exactAmounts == null) return java.math.BigInteger.ZERO;
         if (ordinaryLeaves == null) {
             java.math.BigInteger sum = java.math.BigInteger.ZERO;
@@ -123,6 +129,7 @@ public final class StorageBusReadSet<K> {
     }
 
     public boolean stayedPublished() {
+        if (liveFlux != null && !liveFlux.stillCurrent()) return false;
         if (nativeValidators != null) {
             for (java.util.function.BooleanSupplier validator : nativeValidators) {
                 if (!validator.getAsBoolean()) return false;
@@ -141,7 +148,7 @@ public final class StorageBusReadSet<K> {
     }
 
     public boolean followsUnchanged(StorageBusReadSet<K> previous) {
-        if (!sameFold(previous)) {
+        if (liveFlux != null || !sameFold(previous)) {
             return false;
         }
         for (int i = 0; i < mounts.size(); i++) {
@@ -204,6 +211,7 @@ public final class StorageBusReadSet<K> {
         return previous != null && mounts.size() == previous.mounts.size()
                 && orderedMixed == previous.orderedMixed && hasExactAmounts() == previous.hasExactAmounts()
                 && excludedKeyType == previous.excludedKeyType && sameProjection(previous)
+                && (liveFlux == null ? previous.liveFlux == null : liveFlux.follows(previous.liveFlux))
                 && java.util.Objects.equals(ordinaryLeaves, previous.ordinaryLeaves);
     }
 

@@ -5,8 +5,10 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.KeyCounterPrimaryGroupsAccess;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -63,13 +65,16 @@ public final class StorageBusNetworkTotals {
         if (!retainPublishedOrder && !appliedMounts.hasMultipleMounts()) return null;
         if (appliedMounts.requiresPublishedTarget() && (!retainPublishedOrder || ranks == null)) return null;
         boolean publishedOnly = appliedMounts.requiresPublishedTarget();
+        var liveFlux = appliedMounts.liveFlux();
+        if (liveFlux != null && (!publishedOnly || seed.get(liveFlux.key()) != liveFlux.amount())) return null;
         Set<Object> frozenSorted = null;
         Set<Object> groups = Collections.newSetFromMap(new IdentityHashMap<>());
         Map<AEKey, Slot> order = retainPublishedOrder ? new HashMap<>() : null;
         for (var entry : seed) {
             AEKey key = entry.getKey();
             long amount = entry.getLongValue();
-            if (!isStockKey(key, appliedMounts.hasExactAmounts()) || amount <= 0
+            if ((!isStockKey(key, appliedMounts.hasExactAmounts())
+                    && (liveFlux == null || !liveFlux.key().equals(key))) || amount <= 0
                     || (!appliedMounts.hasExactAmounts() && amount == Long.MAX_VALUE)
                     ) {
                 return null;
@@ -101,7 +106,8 @@ public final class StorageBusNetworkTotals {
     }
 
     public boolean write(StorageBusReadSet<AEKey> current, KeyCounter target) {
-        if (current.projectionOnly() || publishedOnly || !((Object) target instanceof KeyCounterPrimaryGroupsAccess groups)
+        if (current.projectionOnly() || current.refreshesRepresentative() || publishedOnly
+                || !((Object) target instanceof KeyCounterPrimaryGroupsAccess groups)
                 || !target.isEmpty() || !current.stayedPublished()) {
             return false;
         }
@@ -195,6 +201,9 @@ public final class StorageBusNetworkTotals {
         }
         var changes = positiveQuantityChanges(current);
         if (changes == null) return null;
+        var liveFlux = current.liveFlux();
+        var refreshed = liveFlux == null ? null : stageLiveFlux(liveFlux, target, previous);
+        if (liveFlux != null && refreshed == null) return null;
         var ordered = new ArrayList<Amount>(changes.size());
         for (var change : changes.entrySet()) {
             var key = change.getKey();
@@ -214,9 +223,35 @@ public final class StorageBusNetworkTotals {
             totals.set(entry.key(), entry.amount());
             target.set(entry.key(), entry.amount());
         }
+        if (refreshed != null) {
+            // Rebuild only this native one-row group. Neither its primary position nor any
+            // other variant table changes. The verified FE key has no callback on insertion.
+            refreshed.records().clear();
+            refreshed.records().put(liveFlux.key(), liveFlux.amount());
+            totals.set(liveFlux.key(), liveFlux.amount());
+            publishedOrder.put(liveFlux.key(), new Slot(liveFlux.key(), refreshed.index()));
+        }
         rememberExactAmounts(current, changes);
         appliedMounts = current;
         return ordered;
+    }
+
+    @SuppressWarnings("unchecked")
+    private FluxReplacement stageLiveFlux(FluxCellListing.LiveRow flux, KeyCounter target, Object2LongMap<AEKey> previous) {
+        if (previous == null || !NativeStockCounterAccess.hasPinnedOpenHashTable()
+                || !((Object) target instanceof FilteredStockMerge.Counter counter)) return null;
+        var prior = publishedOrder.get(flux.key());
+        if (prior == null || prior.key().getPrimaryKey() != flux.key().getPrimaryKey()) return null;
+        long before = totals.get(prior.key());
+        if (before <= 0 || previous.getLong(prior.key()) != before) return null;
+        var groups = counter.aco$storageGroups();
+        if (!(groups.get(flux.key().getPrimaryKey()) instanceof FilteredStockMerge.Group group)) return null;
+        var records = group.aco$plainListingRecords();
+        if (!FilteredStockMerge.isNativeRecord(records) || !(records instanceof Object2LongOpenHashMap<?> table)
+                || table.size() != 1) return null;
+        var row = table.object2LongEntrySet().iterator().next();
+        return row.getKey() == prior.key() && row.getLongValue() == before
+                ? new FluxReplacement((Object2LongOpenHashMap<AEKey>) table, prior.index()) : null;
     }
 
     private Map<AEKey, Long> positiveQuantityChanges(StorageBusReadSet<AEKey> current) {
@@ -308,6 +343,7 @@ public final class StorageBusNetworkTotals {
     }
 
     private record Slot(AEKey key, int index) {}
+    private record FluxReplacement(Object2LongOpenHashMap<AEKey> records, int index) {}
     public record Amount(AEKey key, long amount, int index) {}
 
     private static boolean isStockKey(AEKey key, boolean verifiedExactSource) {

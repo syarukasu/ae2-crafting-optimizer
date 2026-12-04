@@ -72,17 +72,21 @@ public final class InfinityStorageReadSet {
     }
 
     static StorageBusReadSet<AEKey> observeMixed(MEStorage root, List<AEKey> projectedKeys) {
+        return observeMixed(root, projectedKeys, false);
+    }
+
+    private static StorageBusReadSet<AEKey> observeMixed(MEStorage root, List<AEKey> projectedKeys, boolean publishLiveFlux) {
         if (!com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() || root == null) return null;
         try {
-            return observeMixed(root, new IdentityHashMap<>(), 0, projectedKeys);
+            return observeMixed(root, new IdentityHashMap<>(), 0, projectedKeys, publishLiveFlux);
         } catch (RuntimeException | LinkageError unavailable) {
             return null;
         }
     }
 
     private static StorageBusReadSet<AEKey> observeMixed(MEStorage root,
-            IdentityHashMap<NetworkStorage, Boolean> path, int depth, List<AEKey> projectedKeys) {
-        OrderedMounts leaves = new OrderedMounts(projectedKeys);
+            IdentityHashMap<NetworkStorage, Boolean> path, int depth, List<AEKey> projectedKeys, boolean publishLiveFlux) {
+        OrderedMounts leaves = new OrderedMounts(projectedKeys, publishLiveFlux);
         if (!collect(root, leaves, path, depth, true) || leaves.isEmpty()) return null;
         StorageBusReadSet<AEKey> result = new StorageBusReadSet<>();
         result.requirePublishedTarget();
@@ -123,18 +127,28 @@ public final class InfinityStorageReadSet {
                     || !OrderedStockOwners.nativeRead(leaf.getClass()) || registry.existingOwner(access) == null
                     || !registry.addObservation(access, result, true)) return null;
         }
+        if (leaves.chargedFlux != null) {
+            var flux = FluxCellListing.forCell(leaves.chargedFlux).readPositive(leaves.chargedFlux);
+            // The published FE row has exactly one owner. A folded zero from a known positive
+            // mount is impossible: exactAmount declines native wrap and unknown contributions.
+            if (flux == null || !result.hasExactAmounts() || result.exactAmount(flux.key()).signum() != 0) return null;
+            result.setLiveFlux(flux);
+        }
         return result;
     }
 
     private static final class OrderedMounts extends ArrayList<MEStorage> {
         private final List<BooleanSupplier> guards = new ArrayList<>();
         private final List<AEKey> projectedKeys;
+        private final boolean publishLiveFlux;
         private final List<StorageBusReadSet.ExcludedMount> excludedMounts = new ArrayList<>();
         private HashMap<Integer, ProjectedMount> projections;
         private Class<?> excludedKeyType;
+        private MEStorage chargedFlux;
 
-        OrderedMounts(List<AEKey> projectedKeys) {
+        OrderedMounts(List<AEKey> projectedKeys, boolean publishLiveFlux) {
             this.projectedKeys = projectedKeys;
+            this.publishLiveFlux = publishLiveFlux;
         }
 
         boolean includeFlux(MEStorage cell) {
@@ -152,9 +166,15 @@ public final class InfinityStorageReadSet {
                 excludedKeyType = proof.fluxKey();
                 return true;
             }
-            if (!proof.empty(cell)) return false;
-            guards.add(() -> proof.empty(cell));
-            return true;
+            if (proof.empty(cell)) {
+                guards.add(() -> proof.empty(cell));
+                return true;
+            }
+            if (publishLiveFlux && chargedFlux == null) {
+                chargedFlux = cell;
+                return true;
+            }
+            return false;
         }
 
         boolean includeFilteredBus(MEStorage bus, IdentityHashMap<NetworkStorage, Boolean> path, int depth) {
@@ -170,7 +190,7 @@ public final class InfinityStorageReadSet {
             StorageBusReadSet<AEKey> child = null;
             if (composite == null) {
                 if (!read.owner().canObserve(read.delegate())) return false;
-                child = observeMixed(read.delegate(), path, depth + 1, StorageBusListing.projectionKeys(read.filter()));
+                child = observeMixed(read.delegate(), path, depth + 1, StorageBusListing.projectionKeys(read.filter()), false);
                 if (child == null) return false;
             }
             if (projections == null) projections = new HashMap<>();
@@ -222,7 +242,7 @@ public final class InfinityStorageReadSet {
 
     public static StorageBusReadSet<AEKey> observe(NetworkStorage network) {
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage()) {
-            return observeMixed(network);
+            return observeMixed(network, List.of(), true);
         }
         if (!ENABLED) return null;
         boolean exact = MekanismIngressProfile.enabled("infinity");

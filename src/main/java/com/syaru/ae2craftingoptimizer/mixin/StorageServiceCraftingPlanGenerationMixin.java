@@ -292,6 +292,14 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         }
 
         aco$collectedPublications = observed;
+        if (observed.refreshesRepresentative()) {
+            // Watcher history must be rebuilt in the native order even for an unchanged FE amount.
+            // A point put would update the number but retain the old FluxKey for a later removal.
+            aco$watcherHistory = null;
+            aco$publishedHistoryTotals = null;
+            aco$publishedAmountsPrepared = true;
+            return false;
+        }
         boolean historyReady = totals == aco$publishedHistoryTotals
                 && previous.getClass() == Object2LongOpenHashMap.class && previous.size() == totals.publishedSize();
         if (historyReady && published.isEmpty()) return true;
