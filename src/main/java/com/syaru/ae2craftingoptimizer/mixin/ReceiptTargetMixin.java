@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.Unique;
 @Mixin(targets = {"appeng.helpers.patternprovider.PatternProviderTargetCache$1",
         "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache$1"}, remap = false)
 public abstract class ReceiptTargetMixin implements MekanismPatternReceipt.Target {
-    @Shadow @Final private MEStorage val$storage;
+    @Shadow(remap = false) @Final private MEStorage val$storage;
     @Unique private boolean aco$privateComposite;
     @Unique private IActionSource aco$source;
 
