@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.MixinEnvironment;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InaccessibleObjectException;
 import java.util.*;
 
 public final class ScopedTransformOwners {
@@ -72,6 +73,30 @@ public final class ScopedTransformOwners {
         return state != null && !state.stockNoop() && state.applied().equals(expected);
     }
 
+    static Set<String> materialOwnersDuringApply(String target) {
+        var state = materialActivity(target);
+        return state == null ? Set.of() : state.applied();
+    }
+
+    private static AuditState materialActivity(String target) {
+        try {
+            var env = MixinEnvironment.getCurrentEnvironment();
+            if (!"0.8.5".equals(env.getVersion()) || env.getPhase() != MixinEnvironment.Phase.DEFAULT) return null;
+            var trail = Launcher.INSTANCE.environment().getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
+            if (trail == null) return null;
+            var dot = target.replace('/', '.');
+            var dotted = trail.getActivityFor(dot);
+            var internal = trail.getActivityFor(dot.replace('.', '/'));
+            var a = dotted == null || dotted.isEmpty() ? null : parseActivities(dotted, true, dot);
+            var b = internal == null || internal.isEmpty() ? null : parseActivities(internal, true, dot);
+            if (dotted != null && !dotted.isEmpty() && a == null || internal != null && !internal.isEmpty() && b == null
+                    || a != null && b != null && !a.equals(b)) return null;
+            return a == null ? b : a;
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
     private static boolean matchesWovenDefinition(String target, Set<String> required, Set<String> allowed) {
         try {
             var trail = Launcher.INSTANCE.environment().getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
@@ -110,8 +135,31 @@ public final class ScopedTransformOwners {
                 // Any applied mixin, non-Mixin transformer or inconsistent audit still declines.
                 return unchangedTargets(targets, trail);
             }
-            List<Map<?, ?>> maps = snapshotTargetMaps();
-            if (maps == null) return false;
+            List<Map<?, ?>> maps;
+            try {
+                maps = snapshotTargetMaps();
+            } catch (InaccessibleObjectException inaccessible) {
+                if (!physical) return false;
+                maps = null;
+            }
+            if (maps == null) {
+                if (!physical) return false;
+                for (var target : targets) {
+                    var dot = target.replace('/', '.');
+                    var pending = materialActivity(dot);
+                    if (pending == null || !pending.loaded()
+                            || !PhysicalMaterialWitness.confirms(dot, pending.applied(), required, allowed)) return false;
+                    Class.forName(dot, false, ScopedTransformOwners.class.getClassLoader());
+                    // Match the completed Forge trace to the owners observed in the woven class.
+                    // An unfamiliar transformer, method owner or incomplete owner list declines.
+                    var completed = materialActivity(dot);
+                    if (completed == null || !completed.loaded() || !completed.modified()
+                            || !PhysicalMaterialWitness.confirms(dot, completed.applied(), required, allowed)) {
+                        return false;
+                    }
+                }
+                return true;
+            }
             for (String target : targets) {
                 if (!verifyTarget(target, maps, trail, required, allowed, physical)) return false;
             }

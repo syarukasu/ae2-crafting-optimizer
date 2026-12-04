@@ -351,7 +351,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("ProcessingInputLookupMixin")) {
             return (Boolean.getBoolean("aco.measure.directProcessingInputLookup") || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
-                    || Boolean.getBoolean("aco.measure.compiledProcessingExecution"))
+                    || Boolean.getBoolean("aco.measure.compiledProcessingExecution")
+                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
                     && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap()
                     && matchesClass("ae2", "appeng/api/stacks/AEKey.class",
@@ -909,6 +910,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json"));
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
+            if (name.equals("ReceiptCompositeMixin") || name.equals("CompositeStoragePublicationMixin")) {
+                com.syaru.ae2craftingoptimizer.integration.PhysicalMethodBindings.observeComposite(targetClass,
+                        matchesClass("ae2", "appeng/me/storage/CompositeStorage.class",
+                                "8823a1827bd0dfddb3c7093e15f614864d9838688c842f0ea9279f62984218c9"));
+            }
             if (name.equals("PatternProviderTargetQueryMixin") || name.equals("PatternProviderTargetQueryCacheMixin")
                     || name.equals("PatternProviderInitialBlockLookupMixin")
                     || name.equals("PatternProviderLazyTargetMixin") || name.equals("PatternProviderEmptyLaneExitMixin")

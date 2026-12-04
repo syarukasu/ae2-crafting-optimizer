@@ -81,7 +81,16 @@ public final class PhysicalMethodBindings {
             if ("appeng/api/stacks/AEKey2LongMap$OpenHashMap".equals(node.name)) {
                 VerifiedNoOpCounter.observe(node, mixinClassName, resourcesMatch);
             }
+            if (!node.name.equals("com/extendedae_plus/api/storage/InfinityBigIntegerCellInventory")) {
+                PhysicalMaterialWitness.observe(node, resourcesMatch);
+            }
             OrderedMethodWitness.observe(node, mixinClassName, resourcesMatch, selectors);
+        }
+    }
+
+    public static void observeComposite(ClassNode node, boolean pinned) {
+        if ("appeng/me/storage/CompositeStorage".equals(node.name)) {
+            PhysicalMaterialWitness.observe(node, pinned);
         }
     }
 }

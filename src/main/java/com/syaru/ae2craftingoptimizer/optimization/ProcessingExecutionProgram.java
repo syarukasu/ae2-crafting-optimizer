@@ -6,7 +6,6 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AEProcessingPattern;
-import com.syaru.ae2craftingoptimizer.integration.AppliedMixinOwners;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
@@ -18,7 +17,7 @@ public final class ProcessingExecutionProgram {
     private static final ClassValue<Boolean> ADVANCED_DECLARATION = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
             return type.getSuperclass() == AEProcessingPattern.class && ADVANCED.equals(type.getName())
-                    && AppliedMixinOwners.matches(ADVANCED, Set.of(), Set.of());
+                    && ScopedTransformOwners.matchesPhysical(ADVANCED, Set.of(), Set.of());
         }
     };
 
@@ -102,7 +101,7 @@ public final class ProcessingExecutionProgram {
     }
 
     public static ProcessingExecutionProgram compile(IPatternDetails.IInput[] inputs) {
-        if (!Ownership.VERIFIED || inputs.length == 0) return null;
+        if (inputs.length == 0 || !ownsFixedInput(inputs[0])) return null;
         var slots = new Slot[inputs.length];
         for (int i = 0; i < inputs.length; i++) {
             var input = inputs[i];
@@ -132,24 +131,16 @@ public final class ProcessingExecutionProgram {
 
     private static final class Ownership {
         private static final Class<?> INPUT = findInput();
-        private static final boolean VERIFIED = verified();
 
         private static Class<?> findInput() {
             try {
-                return Class.forName(AEProcessingPattern.class.getName() + "$Input", false,
+                var input = Class.forName(AEProcessingPattern.class.getName() + "$Input", false,
                         AEProcessingPattern.class.getClassLoader());
+                return input.getNestHost() == AEProcessingPattern.class ? input : null;
             } catch (ClassNotFoundException | LinkageError unavailable) {
                 return null;
             }
         }
 
-        private static boolean verified() {
-            try {
-                return INPUT != null && INPUT.getNestHost() == AEProcessingPattern.class
-                        && AppliedMixinOwners.matches(INPUT.getName(), Set.of(), Set.of());
-            } catch (RuntimeException | LinkageError unavailable) {
-                return false;
-            }
-        }
     }
 }

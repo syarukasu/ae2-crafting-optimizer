@@ -168,6 +168,14 @@ public final class CraftingMaterialFlowOwnership {
         private static boolean confirm() {
             var helpers = acoOwners(HELPER_MIXINS);
             if (pinnedCrazyTracker) helpers.add("mixins.crazyae2addons.json:resourcetracking.MixinCraftingCpuHelper");
+            if (OrderedExecutionFeatures.craftingRequested()) {
+                return ScopedTransformOwners.matchesPhysical("appeng.crafting.execution.CraftingCpuHelper",
+                                Set.of(ACO_CONFIG + FLOW), helpers)
+                        && ScopedTransformOwners.matchesPhysical("appeng.crafting.inv.ListCraftingInventory",
+                                Set.of(ACO_CONFIG + "ListCraftingInventoryExactCountsMixin"), acoOwners(INVENTORY_MIXINS))
+                        && ScopedTransformOwners.matchesPhysical("appeng.api.stacks.KeyCounter",
+                                Set.of(ACO_CONFIG + "KeyCounterEntryIterationMixin"), acoOwners(COUNTER_MIXINS));
+            }
             return AppliedMixinOwners.matches("appeng.crafting.execution.CraftingCpuHelper", Set.of(ACO_CONFIG + FLOW), helpers)
                     && AppliedMixinOwners.matches("appeng.crafting.inv.ListCraftingInventory",
                             Set.of(ACO_CONFIG + "ListCraftingInventoryExactCountsMixin"), acoOwners(INVENTORY_MIXINS))

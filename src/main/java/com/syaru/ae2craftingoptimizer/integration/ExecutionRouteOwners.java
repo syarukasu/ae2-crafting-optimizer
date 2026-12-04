@@ -106,9 +106,11 @@ public final class ExecutionRouteOwners {
         private static final String TARGET = "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache";
         private static final String ADAPTER = TARGET + "$1";
         private static final String COMPOSITE = "appeng.me.storage.CompositeStorage";
-        private static final Set<String> MIXINS = Set.of(
-                "ae2_crafting_optimizer.mixins.json:AdvancedAeDirectionalTargetCacheMixin");
-        private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(TARGET, MIXINS, MIXINS);
+        private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("advanced_ae",
+                TARGET.replace('.', '/') + ".class",
+                "2d6a8f26c14f4275316f15fa824bfd553410f258064ceccd13d3c4040803dab6")
+                && ScopedTransformOwners.matchesSingleWovenMixin(TARGET,
+                        "ae2_crafting_optimizer.mixins.json:AdvancedAeDirectionalTargetCacheMixin");
         private static final boolean NATIVE_ORDINARY_STORAGE = verifyOrdinaryStorage();
 
         private static boolean verifyOrdinaryStorage() {

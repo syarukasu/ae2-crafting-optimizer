@@ -108,6 +108,7 @@ public final class ProviderRouteOwnership {
         }else if(bit==CRAFT_B && verified){
             OrderedMethodWitness.observe(n,full,true,Map.of("hashCode()I",List.of(),"equals(Ljava/lang/Object;)Z",List.of()));
         }
+        if (bit == REG_B || bit == CRAFT_B) PhysicalMaterialWitness.observe(n, verified);
         // PROC and ITEM already have PhysicalMethodBindings callers. Never overwrite another owner's runtime veto.
         if(verified)seen|=bit;else veto|=bit;
     }
