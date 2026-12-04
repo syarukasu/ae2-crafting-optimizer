@@ -82,7 +82,7 @@ public final class StorageBusListing {
     }
 
     public static boolean writeComposite(MEStorage delegate, PrecisePriorityList filter, KeyCounter target) {
-        if (target.getClass() != KeyCounter.class) return false;
+        if (target.getClass() != KeyCounter.class || isFilterCounter(target, filter)) return false;
         var current = observeComposite(delegate, filter);
         if (current == null || !sameProjectedKeys(filter, current.filter())
                 || !current.stock().stillPublished().getAsBoolean()) return false;
@@ -104,7 +104,8 @@ public final class StorageBusListing {
     /** Replays only the attested visible rows at the native filter site. */
     public boolean writeCachedFilter(MEStorage current, PrecisePriorityList filter, KeyCounter target) {
         var cached = projectedView;
-        if (current != delegate || cached == null || !sameProjectedKeys(filter, cached.filter())) return false;
+        if (current != delegate || cached == null || !sameProjectedKeys(filter, cached.filter())
+                || isFilterCounter(target, filter)) return false;
         var transfer = StorageBusRowTransfer.forTarget(target);
         if (transfer == null) return false;
         var observed = InfinityStorageReadSet.observeMixed(current, cached.filter());
@@ -114,6 +115,11 @@ public final class StorageBusListing {
                 || !transfer.tryTransferPreciseRows(advanced.rows())) return false;
         projectedView = advanced;
         return true;
+    }
+
+    private static boolean isFilterCounter(KeyCounter target, PrecisePriorityList filter) {
+        return (Object) target instanceof FilteredStockMerge.Counter counter
+                && counter.aco$storageGroups() == filterGroups(filter);
     }
 
     boolean publishComposite(PreciseRead read, CompositeProjection current, StorageBusReadSet<AEKey> destination) {

@@ -113,17 +113,28 @@ public abstract class UnorderedCraftingCandidatesMixin extends Object2LongOpenHa
     @Override public int aco$planExistingPrimaryAdd(AEKey incoming) {
         int slot = HashCommon.mix(incoming.hashCode()) & mask;
         Object[] table = key;
-        return table[slot] == incoming || (size == 0 && defRetValue == 0 && maxFill != 0) ? slot : -1;
+        if (table[slot] == incoming) return slot;
+        if (size == 0) return defRetValue == 0 && maxFill != 0 ? slot : -1;
+        if (!(incoming.getClass() == AEItemKey.class && !((AEItemKey) incoming).hasTag()
+                || incoming.getClass() == AEFluidKey.class && !((AEFluidKey) incoming).hasTag())
+                || !OrderedItemExtraction.supportsFixedKey(incoming)) return -1;
+        // Fastutil probes with the incoming key. Preserve the stored key for equal variants and
+        // only install a new variant when addTo would not rehash the table.
+        while (table[slot] != null) {
+            if (incoming.equals(table[slot])) return slot;
+            slot = (slot + 1) & mask;
+        }
+        return defRetValue == 0 && size < maxFill ? slot : -1;
     }
 
     @Override public void aco$commitExistingPrimaryAdd(int slot, AEKey incoming, long amount) {
         Object[] table = key;
-        if (table[slot] == incoming) {
+        if (table[slot] != null) {
             value[slot] += amount; // The storage bus uses ordinary long addition, including wraparound.
         } else {
             table[slot] = incoming;
             value[slot] = amount;
-            size = 1;
+            size++;
         }
     }
 

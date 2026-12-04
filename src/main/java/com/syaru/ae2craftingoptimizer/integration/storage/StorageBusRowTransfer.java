@@ -9,12 +9,14 @@ import appeng.util.prioritylist.DefaultPriorityList;
 import appeng.util.prioritylist.IPartitionList;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
@@ -39,9 +41,11 @@ public final class StorageBusRowTransfer implements LiveFilterFold.FreshTransfer
     };
 
     // Supplied by the live destination. Never retain a records object or a group across a callback.
+    private final KeyCounter target;
     private final Reference2ObjectMap<Object, ?> groups;
 
-    private StorageBusRowTransfer(Reference2ObjectMap<Object, ?> groups) {
+    private StorageBusRowTransfer(KeyCounter target, Reference2ObjectMap<Object, ?> groups) {
+        this.target = target;
         this.groups = groups;
     }
 
@@ -62,7 +66,7 @@ public final class StorageBusRowTransfer implements LiveFilterFold.FreshTransfer
         }
         var groups = counter.aco$storageGroups();
         return groups != null && groups.getClass() == Reference2ObjectOpenHashMap.class
-                ? new StorageBusRowTransfer(groups) : null;
+                ? new StorageBusRowTransfer(target, groups) : null;
     }
 
     @Override public boolean tryTransferFresh(AEKey key, long amount) {
@@ -77,29 +81,52 @@ public final class StorageBusRowTransfer implements LiveFilterFold.FreshTransfer
     boolean tryTransferPreciseRows(List<StorageBusNetworkTotals.Amount> rows) {
         if (rows.isEmpty()) return true;
         if (!ACOConfig.enableCountedProcessingTransfers()) return false;
-        var distinct = Collections.newSetFromMap(new IdentityHashMap<FilteredStockMerge.Records, Boolean>());
+        var distinct = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
         var plan = new ArrayList<RowWrite>(rows.size());
         for (var row : rows) {
-            var records = existingPlainRecords(row.key());
-            if (records == null || !distinct.add(records)) return false;
-            int slot = records.aco$planExistingPrimaryAdd(row.key());
-            if (slot < 0) return false;
+            var key = row.key();
+            var primary = key.getPrimaryKey();
+            var group = groups.get(primary);
+            var records = plainRecords(group);
+            int slot = -1;
+            if (records == null) {
+                if (group != null || !isColdFluid(key) || !distinct.add(primary)) return false;
+            } else {
+                if (!distinct.add(records)) return false;
+                slot = records.aco$planExistingPrimaryAdd(key);
+                if (slot < 0) return false;
+            }
             plan.add(new RowWrite(records, slot, row));
         }
-        // All writes use distinct native tables and invoke no callbacks, so native order is sufficient.
+        // Independent records survive a resize of the outer primary table. A new native fluid
+        // group calls only AEKey's constant fuzzy limit and the attested AEFluidKey methods.
         for (var write : plan) {
-            write.records().aco$commitExistingPrimaryAdd(write.slot(), write.row().key(), write.row().amount());
+            var row = write.row();
+            if (write.records() == null) target.add(row.key(), row.amount());
+            else write.records().aco$commitExistingPrimaryAdd(write.slot(), row.key(), row.amount());
         }
         return true;
     }
 
     private FilteredStockMerge.Records existingPlainRecords(AEKey key) {
-        var group = groups.get(key.getPrimaryKey());
+        return plainRecords(groups.get(key.getPrimaryKey()));
+    }
+
+    private static FilteredStockMerge.Records plainRecords(Object group) {
         if (!(group instanceof FilteredStockMerge.Group nativeGroup)) return null;
         var records = nativeGroup.aco$plainListingRecords();
-        // This is the existing ordinary signed-long add used by a storage bus, including wraparound.
-        // Cold/fuzzy/colliding/foreign groups and all chemical variants take the real KeyCounter.add.
         return FilteredStockMerge.isNativeRecord(records) ? records : null;
+    }
+
+    private static boolean isColdFluid(AEKey key) {
+        return key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag()
+                && ResidentStockOwners.plainKey(AEFluidKey.class) && ColdFluid.BASE_VERIFIED;
+    }
+
+    private static final class ColdFluid {
+        private static final boolean BASE_VERIFIED = StorageWatcherSparseProof.matches(AEKey.class.getClassLoader(),
+                Map.of(AEKey.class.getName(), "d92a48b5d62fc5edf3fba3593e32bb86b8a653aa5d404375d622518e5de727f6"))
+                && ScopedTransformOwners.matchesPhysical(AEKey.class.getName(), Set.of(), Set.of());
     }
 
     private record RowWrite(FilteredStockMerge.Records records, int slot, StorageBusNetworkTotals.Amount row) {}
