@@ -78,14 +78,50 @@ public final class GtReceiverRows {
             return staged.size() == offer.size() && items.isEmpty() && OpenTablePort.seedEmpty(fluids, staged)
                     ? accepted : 0;
         }
-        return commitRows(offer.size(), offered, i -> {
-            Object material = offer.material(i);
-            if (material instanceof ItemStack item) {
-                return item.isEmpty() || item.getTag() != null ? null : itemRow(items, item.getItem());
+        var rows = resolveRows(offer, items, fluids);
+        return rows == null ? 0 : commitRows(rows.length, offered, i -> rows[i], offer::units);
+    }
+
+    /** Resolve live rows in native iteration order before writing any row. */
+    private static Object2LongMap.Entry<?>[] resolveRows(GtReceiverProgram.Prepared offer,
+            Object2LongOpenCustomHashMap<ItemStack> items, Object2LongOpenHashMap<FluidStack> fluids) {
+        int size = offer.size();
+        var rows = new Object2LongMap.Entry<?>[size];
+        var itemKeys = new IdentityHashMap<Item, Integer>();
+        var fluidKeys = new IdentityHashMap<Fluid, Integer>();
+        for (int i = 0; i < size; i++) {
+            var key = offer.key(i);
+            var material = offer.material(i);
+            if (key instanceof AEItemKey item && material instanceof ItemStack itemStack && !itemStack.isEmpty()
+                    && itemStack.getTag() == null && itemStack.getItem() == item.getItem()) {
+                if (itemKeys.put(item.getItem(), i) != null) return null;
+            } else if (key instanceof AEFluidKey fluid && material instanceof FluidStack fluidStack
+                    && fluidStack.getClass() == FluidStack.class && !fluidStack.isEmpty() && fluidStack.getTag() == null
+                    && fluidStack.getFluid() == fluid.getFluid()) {
+                if (fluidKeys.put(fluid.getFluid(), i) != null) return null;
+            } else {
+                return null;
             }
-            var fluid = (FluidStack) material;
-            return fluid.isEmpty() || fluid.getTag() != null ? null : fluidRow(fluids, fluid.getFluid());
-        }, offer::units);
+        }
+        if (!itemKeys.isEmpty()) {
+            for (var entry : items.object2LongEntrySet()) {
+                var stored = entry.getKey();
+                if (stored == null || stored.isEmpty() || stored.getTag() != null) continue;
+                var index = itemKeys.remove(stored.getItem());
+                if (index != null) rows[index] = entry;
+                if (itemKeys.isEmpty()) break;
+            }
+        }
+        if (!fluidKeys.isEmpty()) {
+            for (var entry : fluids.object2LongEntrySet()) {
+                var stored = entry.getKey();
+                if (stored == null || stored.getClass() != FluidStack.class || stored.isEmpty() || stored.getTag() != null) continue;
+                var index = fluidKeys.remove(stored.getFluid());
+                if (index != null) rows[index] = entry;
+                if (fluidKeys.isEmpty()) break;
+            }
+        }
+        return itemKeys.isEmpty() && fluidKeys.isEmpty() ? rows : null;
     }
 
     private static boolean coldFluid(AEFluidKey key) {
@@ -180,12 +216,16 @@ public final class GtReceiverRows {
                 && gt(HASH_STRATEGY, "2e974d9abf6a6cb08b1b17852f4bd4d7ad5eaa7a359b74215011ee5d4593237b")
                 && gt(HASH_STRATEGY + "$ItemStackHashStrategyBuilder", "4cb9efeeedaa076a76bac48a890d26460cd552e2fc7f129649fef7a35cbdc587")
                 && gt(HASH_STRATEGY + "$ItemStackHashStrategyBuilder$1", "8d323f55ee0cfc8469a7a22b36f3c6e062b556ebd69d34f1019198320d997b7b");
-        private static final boolean BUFFER_VERIFIED = PINNED && owns(BUFFER, "GTBufferCountedTargetMixin")
-                && owns(SLOT, "GTBufferCountedSlotMixin");
+        // Raw (pre-transform) SHA-256 from the audited GT jar.
+        private static final String BUFFER_SHA = "05c38b7cbb7eb8bbf3e6cae3a7a16dfe7fca17584c384669dea438c19c10649d";
+        private static final String SLOT_SHA = "d10620da37734580b7ae00254506d0752f0fba34fc8f69a7099136ffa590e310";
+        private static final boolean BUFFER_VERIFIED = PINNED && woven(BUFFER, BUFFER_SHA, "GTBufferCountedTargetMixin")
+                && woven(SLOT, SLOT_SHA, "GTBufferCountedSlotMixin");
 
-        private static boolean owns(String type, String mixin) {
-            var owner = Set.of("ae2_crafting_optimizer.mixins.json:" + mixin);
-            return ScopedTransformOwners.matchesPhysical(type, owner, owner);
+        /** Raw bytes first; only then delegate the single applied owner to the woven-mixin witness. */
+        private static boolean woven(String type, String sha, String mixin) {
+            return OptionalAddonMixinContracts.matchesClass("gtceu", type.replace('.', '/') + ".class", sha)
+                    && ScopedTransformOwners.matchesSingleWovenMixin(type, "ae2_crafting_optimizer.mixins.json:" + mixin);
         }
 
         private static boolean gt(String name, String hash) {

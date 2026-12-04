@@ -81,13 +81,22 @@ public final class CraftingMaterialFlowOwnership {
     private static final class QuietAdvancedCpu {
         private static final String CPU = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic";
         private static final String READY = "AdvancedAeInputReadinessMixin";
-        static final boolean CONFIRMED = ScopedTransformOwners.matchesPhysical(CPU, acoOwners(Set.of(READY)),
-                acoOwners(Set.of(READY, "AdvancedAeCraftingCpuExecutionMixin", "ThunderboltGtOriginMixin",
-                        "FactorySessionProviderScanMixin", "AdvancedAeProviderTransferHandoffMixin",
-                        "AdvancedAeCraftingOutputTraceMixin")))
+        static final boolean CONFIRMED = ScopedTransformOwners.matchesPhysical(CPU, acoOwners(Set.of(READY)), allowed())
                 && OptionalAddonMixinContracts.matchesClass("ae2", "appeng/hooks/ticking/TickHandler.class",
                         "ee0faacee4df02c9817beeaff7b27c1ca4dfd87f0e0aaae7573ee060e16b876")
                 && ScopedTransformOwners.matchesPhysical("appeng.hooks.ticking.TickHandler", Set.of(), Set.of());
+
+        private static Set<String> allowed() {
+            var owners = acoOwners(Set.of(READY, "AdvancedAeCraftingCpuExecutionMixin", "ThunderboltGtOriginMixin",
+                        "FactorySessionProviderScanMixin", "AdvancedAeProviderTransferHandoffMixin",
+                        "AdvancedAeCraftingOutputTraceMixin"));
+            if (OptionalAddonMixinContracts.matchesClass("thunderbolt",
+                    "com/moakiee/thunderbolt/mixin/compat/advancedae/AdvCraftingCpuLogicBatchMixin.class",
+                    "369abac808a800209fc126896db6220c1ae9ae061b294ac4827b8634fd1c3579")) {
+                owners.add("thunderbolt.mixins.json:compat.advancedae.AdvCraftingCpuLogicBatchMixin");
+            }
+            return owners;
+        }
     }
 
     private static final class FluidRollback {

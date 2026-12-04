@@ -878,6 +878,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (name.equals("ThunderboltGtOriginMixin")) {
             com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge.bindAdvancedCall(targetClass);
         }
+        if (name.equals("AdvancedAeInputReadinessMixin")
+                && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
+            com.syaru.ae2craftingoptimizer.integration.PhysicalMethodBindings.observeAdvancedCpu(
+                    targetClass, hasAdvancedCpuContract());
+        }
         if (name.equals("MekanismConfigSlotTableMixin")) {
             com.syaru.ae2craftingoptimizer.mekanism.DeclaredTransmissionTypes.installProviderSlotRoutes(targetClass);
         }

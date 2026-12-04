@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.integration;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.objectweb.asm.tree.ClassNode;
 
 public final class PhysicalMethodBindings {
@@ -94,6 +95,12 @@ public final class PhysicalMethodBindings {
     public static void observeComposite(ClassNode node, boolean pinned) {
         if ("appeng/me/storage/CompositeStorage".equals(node.name)) {
             PhysicalMaterialWitness.observe(node, pinned);
+        }
+    }
+
+    public static void observeAdvancedCpu(ClassNode node, boolean pinned) {
+        if ("net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic".equals(node.name)) {
+            PhysicalMaterialWitness.observe(node, pinned, Set.of("ae2_crafting_optimizer.mixins.json:ThunderboltGtOriginMixin"));
         }
     }
 

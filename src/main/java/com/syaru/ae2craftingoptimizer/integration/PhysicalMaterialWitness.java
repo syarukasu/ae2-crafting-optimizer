@@ -17,8 +17,18 @@ final class PhysicalMaterialWitness {
     private PhysicalMaterialWitness() {}
 
     static void observe(ClassNode node, boolean pinned) {
-        var owners = pinned ? owners(node) : REJECTED;
-        if (!owners.equals(ScopedTransformOwners.materialOwnersDuringApply(node.name))) owners = REJECTED;
+        observe(node, pinned, Set.of());
+    }
+
+    static void observe(ClassNode node, boolean pinned, Set<String> knownMarkers) {
+        var woven = pinned ? owners(node) : REJECTED;
+        var applied = ScopedTransformOwners.materialOwnersDuringApply(node.name);
+        var owners = REJECTED;
+        if (!woven.isEmpty()) {
+            var structural = new HashSet<>(applied);
+            structural.removeAll(knownMarkers);
+            if (woven.equals(structural)) owners = applied;
+        }
         var actual = owners;
         DEFINITIONS.merge(node.name.replace('/', '.'), actual,
                 (previous, current) -> previous.equals(current) ? previous : REJECTED);
@@ -41,6 +51,8 @@ final class PhysicalMaterialWitness {
                 owners.add("mixins.crazyae2addons.json:resourcetracking.MixinCraftingCpuHelper");
             } else if (owner.equals("com.extendedae_plus.mixin.ae2.AEProcessingPatternMixin")) {
                 owners.add("extendedae_plus.mixins.json:ae2.AEProcessingPatternMixin");
+            } else if (owner.equals("com.moakiee.thunderbolt.mixin.compat.advancedae.AdvCraftingCpuLogicBatchMixin")) {
+                owners.add("thunderbolt.mixins.json:compat.advancedae.AdvCraftingCpuLogicBatchMixin");
             } else {
                 return REJECTED;
             }

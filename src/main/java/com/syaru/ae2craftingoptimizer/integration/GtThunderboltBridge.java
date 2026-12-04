@@ -3,7 +3,10 @@ package com.syaru.ae2craftingoptimizer.integration;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.inv.ListCraftingInventory;
 import com.google.common.collect.Iterators;
+import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
+import com.syaru.ae2craftingoptimizer.optimization.CraftingInputReadiness;
 import java.lang.invoke.CallSite;
 import java.lang.invoke.ConstantCallSite;
 import java.lang.invoke.MethodHandles;
@@ -47,6 +50,11 @@ public final class GtThunderboltBridge {
             + "Ljava/util/Map;Ljava/lang/Runnable;)Lcom/moakiee/thunderbolt/core/crafting/batch/BatchExecutor$BatchRunResult;";
     private static final String API = "com/moakiee/thunderbolt/api/crafting/batch/IBatchCraftingProvider";
     private static final String BRIDGE = "com/syaru/ae2craftingoptimizer/integration/GtThunderboltBridge";
+    private static final String HELPER = "com/moakiee/thunderbolt/core/crafting/batch/ParallelBatchCpuHelper";
+    private static final String BULK = "(Lappeng/api/crafting/IPatternDetails;Lappeng/crafting/inv/ListCraftingInventory;JZ"
+            + "Ljava/util/Map;Lnet/minecraft/world/level/Level;)L" + HELPER + "$BulkResult;";
+    private static final String LINK = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;"
+            + "Ljava/lang/invoke/MethodType;Ljava/lang/Class;)Ljava/lang/invoke/CallSite;";
     private static final String NATIVE_ROUTE =
             "appeng/me/service/helpers/NetworkCraftingProviders$CraftingProviderList";
     private static final String NATIVE_ROUTE_CLASS = NATIVE_ROUTE.replace('/', '.');
@@ -289,12 +297,66 @@ public final class GtThunderboltBridge {
             copies.add(method);
             if (select != null) {
                 select.name = "advancedCandidate";
+                for (var copy : copies) bindBulkExtract(copy);
                 target.methods.addAll(copies);
                 return;
             }
             forward.name = ADVANCED_RUN;
             descriptor = forward.desc;
         }
+    }
+
+    private static void bindBulkExtract(MethodNode method) {
+        var bootstrap = new Handle(Opcodes.H_INVOKESTATIC, BRIDGE, "linkBulkExtract", LINK, false);
+        for (var instruction : method.instructions.toArray()) {
+            if (instruction instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKESTATIC && !call.itf
+                    && HELPER.equals(call.owner) && "bulkExtract".equals(call.name) && BULK.equals(call.desc)) {
+                method.instructions.set(call, new InvokeDynamicInsnNode(call.name, call.desc, bootstrap,
+                        Type.getObjectType(HELPER)));
+            }
+        }
+    }
+
+    public static CallSite linkBulkExtract(MethodHandles.Lookup caller, String name, MethodType type, Class<?> helper)
+            throws NoSuchMethodException, IllegalAccessException {
+        var original = caller.findStatic(helper, name, type);
+        if (!EXECUTOR.equals(caller.lookupClass().getName()) || !type.toMethodDescriptorString().equals(BULK)
+                || !pinnedBulkClass(HELPER, "be1761b296763640d1f6af8d3aff6781d8c80b6f7ea61f856e56732deccbed6f")
+                || !pinnedBulkClass(HELPER + "$BulkResult", "bca3450f087a962e224fc75e3de3b12ae62246ab4097b6d04a6bac46bac61b8a")
+                || !ownsBulkSharedInputs()) return new ConstantCallSite(original);
+        try {
+            var combined = caller.findStatic(helper, name, type.dropParameterTypes(5, 6));
+            var owned = MethodHandles.lookup().findStatic(GtThunderboltBridge.class, "bulkOwned",
+                    MethodType.methodType(boolean.class, Object.class, Object.class, long.class))
+                    .asType(type.dropParameterTypes(3, 6).changeReturnType(boolean.class));
+            return new ConstantCallSite(MethodHandles.guardWithTest(owned,
+                    MethodHandles.dropArguments(combined, 5, type.parameterType(5)), original));
+        } catch (NoSuchMethodException | IllegalAccessException unavailable) {
+            return new ConstantCallSite(original);
+        }
+    }
+
+    private static boolean pinnedBulkClass(String type, String sha) {
+        return OptionalAddonMixinContracts.matchesClass("thunderbolt", type + ".class", sha)
+                && ScopedTransformOwners.matchesPhysical(type.replace('/', '.'), Set.of(), Set.of());
+    }
+
+    private static boolean ownsBulkSharedInputs() {
+        String type = "com/moakiee/thunderbolt/core/crafting/batch/SharedBatchInputs";
+        return OptionalAddonMixinContracts.matchesClass("thunderbolt", type + ".class",
+                    "fcbdba55a7efff10f7e100a032683c49af146af7772f173b04c72cd6b6230415")
+                && (ScopedTransformOwners.matchesPhysical(type.replace('/', '.'), Set.of(), Set.of())
+                    || ScopedTransformOwners.matchesSingleWovenMixin(type.replace('/', '.'),
+                        "ae2_crafting_optimizer.mixins.json:ThunderboltSharedInputScanMixin"));
+    }
+
+    public static boolean bulkOwned(Object pattern, Object inventory, long copies) {
+        if (copies < 2 || !(pattern instanceof IPatternDetails details) || inventory == null
+                || inventory.getClass() != ListCraftingInventory.class
+                || inventory instanceof ExactCraftingInventoryAccess exact && exact.aco$hasExactCounts()
+                || !(inventory instanceof CraftingInputReadiness.Inventory access)) return false;
+        var readiness = access.aco$readiness();
+        return readiness != null && readiness.canCombineBatchDebits(details, (ListCraftingInventory) inventory, copies);
     }
 
     private static MethodNode method(ClassNode target, String name, String descriptor) {

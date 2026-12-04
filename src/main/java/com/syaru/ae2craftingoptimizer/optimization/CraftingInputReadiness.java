@@ -5,6 +5,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import appeng.crafting.inv.ListCraftingInventory;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.access.KeyCounterPrimaryGroupsAccess;
@@ -29,6 +30,7 @@ public final class CraftingInputReadiness {
     private final BooleanSupplier unobserved;
     private final Consumer<AEKey> nativeStockChanged;
     private volatile boolean revoked;
+    private GtReceiverProgram batchProgram;
 
     public CraftingInputReadiness(KeyCounterPrimaryGroupsAccess stock) {
         this(stock, () -> false, key -> {});
@@ -44,6 +46,21 @@ public final class CraftingInputReadiness {
     public interface Inventory {
         CraftingInputReadiness aco$readiness();
         void aco$setReadiness(CraftingInputReadiness readiness);
+    }
+
+    public boolean canCombineBatchDebits(IPatternDetails pattern, ListCraftingInventory inventory, long copies) {
+        if (revoked || Thread.currentThread() != owner || stock != (Object) inventory.list
+                || !unobserved.getAsBoolean()) return false;
+        batchProgram = GtReceiverProgram.compile(pattern, batchProgram);
+        var program = batchProgram;
+        if (program == null) return false;
+        for (int i = 0; i < program.size(); i++) {
+            long present = inventory.list.get(program.key(i));
+            // Both native overloads can use a different hash iteration order at the removal
+            // boundary. This path leaves all source keys resident, including on partial acceptance.
+            if (present <= 0 || (present - 1) / program.units(i) < copies) return false;
+        }
+        return true;
     }
 
     public void changed(AEKey key) {
