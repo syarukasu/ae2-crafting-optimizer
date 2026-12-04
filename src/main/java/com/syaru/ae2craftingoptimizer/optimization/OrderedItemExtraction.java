@@ -137,8 +137,9 @@ public final class OrderedItemExtraction {
                 hint == null ? null : hint.representative(), key);
         if (pos == FixedItemHashPositions.ABSENT) return FixedTake.MISSING;
         if (pos < 0 || !(keys[pos] instanceof AEKey actual) || actual.getClass() != key.getClass()) return null;
-        if (!stableKey && !VerifiedChemicalKey.matchesPayload(actual)) return null;
-        boolean direct = canWriteRow(table, actual) && table.defaultReturnValue() == 0;
+        boolean directChemical = !stableKey && VerifiedChemicalKey.matchesDirectDebit(actual);
+        if (!stableKey && !directChemical && !VerifiedChemicalKey.matchesPayload(actual)) return null;
+        boolean direct = canWriteRow(table, actual, directChemical) && table.defaultReturnValue() == 0;
         long[] values = FixedItemHashPositions.valuesAt(table, keys, actual, pos);
         if (values == null || values[pos] < 0) return null;
         long stored = values[pos];
@@ -147,8 +148,8 @@ public final class OrderedItemExtraction {
         long copies = Math.min(maximum, stored / unit);
         long debit = copies * unit;
         if (debit > 0) {
-            // The exact native validator only compares immutable item/fluid keys.
-            // Full removals and other key types retain KeyCounter's structural mutation.
+            // The checked row remains present; a second primary-group and key
+            // lookup would reach this same value. Exhaustion still removes it natively.
             if (direct && debit < stored) values[pos] = stored - debit;
             else if (debit < stored) stock.remove(actual, debit);
             else stock.remove(actual);
@@ -157,7 +158,12 @@ public final class OrderedItemExtraction {
     }
 
     private static boolean canWriteRow(Object2LongOpenHashMap<?> table, AEKey key) {
-        return (key instanceof AEItemKey item && !item.hasTag() || key instanceof AEFluidKey fluid && !fluid.hasTag())
+        return canWriteRow(table, key, false);
+    }
+
+    private static boolean canWriteRow(Object2LongOpenHashMap<?> table, AEKey key, boolean verifiedChemical) {
+        return (key instanceof AEItemKey item && !item.hasTag() || key instanceof AEFluidKey fluid && !fluid.hasTag()
+                    || verifiedChemical)
                 && table.getClass().getClassLoader() == KeyCounter.class.getClassLoader()
                 && ACOConfig.enableCountedProcessingTransfers()
                 && CraftingMaterialFlowOwnership.orderedItemMutationConfirmed();

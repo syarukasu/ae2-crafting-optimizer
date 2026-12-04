@@ -2,9 +2,11 @@ package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.Set;
 import mekanism.api.chemical.ChemicalStack;
 import org.spongepowered.asm.mixin.Mixins;
 
@@ -29,6 +31,25 @@ public final class VerifiedChemicalKey {
                 && Payload.matches(key);
     }
 
+    public static boolean matchesDirectDebit(AEKey key) {
+        return pinned && key != null && NAME.equals(key.getClass().getName())
+                && Applied.UNCHANGED && DirectDebit.VERIFIED && Payload.matches(key, true);
+    }
+
+    private static final class DirectDebit {
+        private static final ClassValue<Boolean> NATIVE = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                return unchanged(type.getName());
+            }
+        };
+        private static final boolean VERIFIED = unchanged(NAME) && unchanged(AEKey.class.getName())
+                && unchanged("mekanism.api.chemical.Chemical") && unchanged(ChemicalStack.class.getName());
+
+        private static boolean unchanged(String type) {
+            return ScopedTransformOwners.matchesPhysical(type, Set.of(), Set.of());
+        }
+    }
+
     private static final class Payload {
         private static final Class<?> TYPE = findType();
         private static final MethodHandle STACK = findStackAccessor();
@@ -48,10 +69,18 @@ public final class VerifiedChemicalKey {
         };
 
         static boolean matches(AEKey key) {
+            return matches(key, false);
+        }
+
+        static boolean matches(AEKey key, boolean direct) {
             if (key.getClass() != TYPE || STACK == null) return false;
             try {
                 var stack = (ChemicalStack<?>) STACK.invokeExact(key);
-                return stack != null && STACKS.get(stack.getClass()) && !stack.isEmpty() && VerifiedChemicalKey.matches(key);
+                if (stack == null || !STACKS.get(stack.getClass())
+                        || direct && !DirectDebit.NATIVE.get(stack.getClass()) || stack.isEmpty()) return false;
+                Object identity = stack.getType();
+                return identity != null && NATIVE_IDENTITIES.get(identity.getClass())
+                        && (!direct || DirectDebit.NATIVE.get(identity.getClass()));
             } catch (RuntimeException | LinkageError unavailable) {
                 return false;
             } catch (Error failure) {
