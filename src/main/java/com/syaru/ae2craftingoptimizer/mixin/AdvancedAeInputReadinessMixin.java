@@ -8,9 +8,14 @@ import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.KeyCounterPrimaryGroupsAccess;
 import com.syaru.ae2craftingoptimizer.AE2CraftingOptimizer;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingInputReadiness;
 import com.syaru.ae2craftingoptimizer.optimization.ServerTickClock;
 import java.math.BigInteger;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -31,6 +36,8 @@ public abstract class AdvancedAeInputReadinessMixin {
     @Unique private static final long aco$checkpointTick = Long.getLong("aco.measure.executionCheckpointTick", -1L);
     @Shadow private ExecutingCraftingJob job;
     @Shadow @Final private ListCraftingInventory inventory;
+    @Shadow @Final private Set<Consumer<AEKey>> listeners;
+    @Shadow private void postChange(AEKey key) { throw new AssertionError(); }
     @Shadow public abstract GenericStack getFinalJobOutput();
     @Shadow public abstract void writeToNBT(CompoundTag target);
     @Unique private ExecutingCraftingJob aco$readinessJob;
@@ -64,7 +71,14 @@ public abstract class AdvancedAeInputReadinessMixin {
         aco$readinessJob = current;
         access.aco$setReadiness(current != null && inventory.getClass() == ListCraftingInventory.class
                 && (Object) inventory.list instanceof KeyCounterPrimaryGroupsAccess stock
-                        ? new CraftingInputReadiness(stock) : null);
+                        ? new CraftingInputReadiness(stock, this::aco$unobservedStock, this::postChange) : null);
+    }
+
+    @Unique
+    private boolean aco$unobservedStock() {
+        return OrderedExecutionFeatures.crafting() && listeners.getClass() == HashSet.class && listeners.isEmpty()
+                && ((Object) this).getClass().getName().equals("net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic")
+                && CraftingMaterialFlowOwnership.closedAdvancedFluidRollback();
     }
 
     @Inject(method = "postChange", at = @At("HEAD"), require = 1)

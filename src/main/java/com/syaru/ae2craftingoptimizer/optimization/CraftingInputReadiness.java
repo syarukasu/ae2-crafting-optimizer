@@ -8,21 +8,37 @@ import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.access.KeyCounterPrimaryGroupsAccess;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
-/** Negative readiness for the first input. Earlier native extraction effects are never suppressed. */
+/** Negative readiness for native input slots in one CPU's active job. */
 public final class CraftingInputReadiness {
     private final Thread owner = Thread.currentThread();
     private final KeyCounterPrimaryGroupsAccess stock;
     private final IdentityHashMap<IPatternDetails, Requirement> blocked = new IdentityHashMap<>();
     private final IdentityHashMap<Object, Set<Requirement>> byPrimary = new IdentityHashMap<>();
+    private final IdentityHashMap<IPatternDetails, MissingAfterFluids> laterMissing = new IdentityHashMap<>();
+    private final BooleanSupplier unobserved;
+    private final Consumer<AEKey> nativeStockChanged;
     private volatile boolean revoked;
 
     public CraftingInputReadiness(KeyCounterPrimaryGroupsAccess stock) {
+        this(stock, () -> false, key -> {});
+    }
+
+    public CraftingInputReadiness(KeyCounterPrimaryGroupsAccess stock, BooleanSupplier unobserved,
+            Consumer<AEKey> nativeStockChanged) {
         this.stock = stock;
+        this.unobserved = unobserved;
+        this.nativeStockChanged = nativeStockChanged;
     }
 
     public interface Inventory {
@@ -35,11 +51,12 @@ public final class CraftingInputReadiness {
             revoked = true;
             return;
         }
-        if (revoked || blocked.isEmpty()) return;
+        if (revoked || blocked.isEmpty() && laterMissing.isEmpty()) return;
         if (!nativeKey(key)) {
             // An addon key can alias a native group. Observe fresh failures after this change.
             blocked.clear();
             byPrimary.clear();
+            laterMissing.clear();
             return;
         }
         var affected = byPrimary.remove(key.getPrimaryKey());
@@ -70,7 +87,10 @@ public final class CraftingInputReadiness {
         // Ordinary successful attempts do not compile or inspect a readiness entry.
         for (var option : options) {
             if (option == null || !nativeKey(option.what())
-                    || stock.aco$hasPrimaryGroup(option.what().getPrimaryKey())) return;
+                    || stock.aco$hasPrimaryGroup(option.what().getPrimaryKey())) {
+                rememberFluidPrefix(pattern);
+                return;
+            }
         }
         var keys = new Object[options.length];
         for (int i = 0; i < options.length; i++) {
@@ -82,6 +102,84 @@ public final class CraftingInputReadiness {
             byPrimary.computeIfAbsent(key, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()))
                     .add(requirement);
         }
+    }
+
+    private void rememberFluidPrefix(IPatternDetails pattern) {
+        if (pattern.getClass() != AEProcessingPattern.class || !OrderedExecutionFeatures.crafting()
+                || !FixedProgramOwner.VERIFIED || !unobserved.getAsBoolean()
+                || !(stock instanceof OrderedItemExtraction.Source)) return;
+        var inputs = pattern.getInputs();
+        var prefix = new ArrayList<FixedRow>();
+        var primaryKeys = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (var input : inputs) {
+            var row = fixedRow(input);
+            if (row == null || !primaryKeys.add(row.key().getPrimaryKey())) return;
+            if (!stock.aco$hasPrimaryGroup(row.key().getPrimaryKey())) {
+                if (!prefix.isEmpty()) laterMissing.put(pattern, new MissingAfterFluids(List.copyOf(prefix), row));
+                return;
+            }
+            // Building a fresh item payload can initialize Forge capabilities. The
+            // certified fluid key's new payload group has no such callback.
+            if (!(row.key() instanceof AEFluidKey fluid) || fluid.hasTag()) return;
+            prefix.add(row);
+        }
+    }
+
+    public boolean avoidFluidRollback(IPatternDetails pattern) {
+        if (revoked || Thread.currentThread() != owner) return false;
+        var previous = laterMissing.get(pattern);
+        if (previous == null || !OrderedExecutionFeatures.crafting() || !unobserved.getAsBoolean()
+                || !(stock instanceof OrderedItemExtraction.Source source)) return false;
+        var inputs = pattern.getInputs();
+        var prefix = previous.prefix();
+        if (inputs.length <= prefix.size() || !previous.missing().matches(inputs[prefix.size()])
+                || stock.aco$hasPrimaryGroup(previous.missing().key().getPrimaryKey())) {
+            laterMissing.remove(pattern);
+            return false;
+        }
+        var representatives = new AEKey[prefix.size()];
+        for (int i = 0; i < prefix.size(); i++) {
+            var row = prefix.get(i);
+            if (!row.matches(inputs[i])) return false;
+            representatives[i] = source.aco$unchangedFluidRoundTrip((AEFluidKey) row.key(), row.amount());
+            if (representatives[i] == null) return false;
+        }
+        // The original debit and refund leave all these rows in place. Preserve
+        // the CPU's timestamp and negative-readiness invalidation at this boundary.
+        for (var key : representatives) nativeStockChanged.accept(key);
+        for (var key : representatives) nativeStockChanged.accept(key);
+        return true;
+    }
+
+    private static FixedRow fixedRow(IPatternDetails.IInput input) {
+        if (!ProcessingExecutionProgram.ownsFixedInput(input)) return null;
+        var choices = input.getPossibleInputs();
+        if (choices.length != 1 || choices[0] == null || !nativeKey(choices[0].what())) return null;
+        var declaration = choices[0];
+        long multiplier = input.getMultiplier();
+        long unit = declaration.amount();
+        return multiplier > 0 && unit > 0 && multiplier <= Long.MAX_VALUE / unit
+                ? new FixedRow(input, declaration, unit * multiplier) : null;
+    }
+
+    private record FixedRow(IPatternDetails.IInput input, GenericStack declaration, long amount) {
+        AEKey key() { return declaration.what(); }
+        boolean matches(IPatternDetails.IInput live) {
+            if (live != input) return false;
+            var choices = live.getPossibleInputs();
+            return choices.length == 1 && choices[0] == declaration;
+        }
+    }
+
+    private record MissingAfterFluids(List<FixedRow> prefix, FixedRow missing) {}
+
+    private static final class FixedProgramOwner {
+        private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("ae2",
+                "appeng/crafting/pattern/AEProcessingPattern.class",
+                "95c86cb277a3fd2233b51110af201697f9020e36b59931ea9e8f20c14ba4a794")
+                && ScopedTransformOwners.matchesPhysical(AEProcessingPattern.class.getName(), Set.of(), Set.of(
+                        "ae2_crafting_optimizer.mixins.json:NativeProcessingPatternCountedMemoMixin",
+                        "ae2_crafting_optimizer.mixins.json:SparseProviderInputCopyMixin"));
     }
 
     private static IPatternDetails.IInput firstInput(IPatternDetails pattern) {

@@ -32,6 +32,8 @@ public final class OrderedItemExtraction {
         default FixedTake aco$takeFixedProcessingInput(KeyCounter stock, ProcessingExecutionProgram.Slot slot, Level level) {
             return null;
         }
+
+        default AEKey aco$unchangedFluidRoundTrip(AEFluidKey key, long amount) { return null; }
     }
 
     public static boolean supportsFixedKey(AEKey key) {
@@ -46,6 +48,25 @@ public final class OrderedItemExtraction {
 
     public static long read(Reference2ObjectMap<Object, ?> groups, AEItemKey key) {
         return read(groups, key, -1);
+    }
+
+    /** A debit and refund would keep the same physical key and slot, with no table resize. */
+    public static AEKey unchangedFluidRoundTrip(Reference2ObjectMap<Object, ?> groups, AEFluidKey key, long debit) {
+        if (groups.getClass() != Reference2ObjectOpenHashMap.class || key.hasTag() || debit <= 0
+                || !supportsFixedKey(key) || !CraftingMaterialFlowOwnership.orderedItemMutationConfirmed()
+                || !CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()
+                || !ACOConfig.enableCountedProcessingTransfers()) return null;
+        var group = groups.get(key.getPrimaryKey());
+        if (group == null) return null;
+        var records = UnorderedCraftingCandidates.unorderedRecords(group);
+        if (!stockClass(records) || records.getClass().getClassLoader() != KeyCounter.class.getClassLoader()) return null;
+        var table = (Object2LongOpenHashMap<?>) records;
+        if (table.defaultReturnValue() != 0) return null;
+        var keys = FixedItemHashPositions.keys(table);
+        int index = FixedItemHashPositions.find(table, keys, -1, null, key);
+        if (index < 0 || !(keys[index] instanceof AEFluidKey actual) || actual.hasTag()) return null;
+        var values = FixedItemHashPositions.valuesAt(table, keys, actual, index);
+        return values != null && values[index] > debit ? actual : null;
     }
 
     public static boolean stockClass(Object records) {

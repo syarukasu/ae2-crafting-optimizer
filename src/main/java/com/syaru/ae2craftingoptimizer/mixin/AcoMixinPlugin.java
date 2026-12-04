@@ -390,7 +390,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && (Boolean.getBoolean("aco.measure.nativeCpuMaterialFlow") || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
                         || Boolean.getBoolean("aco.measure.compiledProcessingExecution")
                         || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested());
-            boolean readiness = (Boolean.getBoolean("aco.measure.advancedCraftingReadiness") || Boolean.getBoolean("aco.measure.ownedCraftingFlow"))
+            boolean readiness = (Boolean.getBoolean("aco.measure.advancedCraftingReadiness")
+                    || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
+                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
                     && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
                             "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19");
             boolean verified = (material || readiness) && isPinnedAe2() && isPinnedForge()

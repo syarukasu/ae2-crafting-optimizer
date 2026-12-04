@@ -60,6 +60,11 @@ public abstract class KeyCounterEntryIterationMixin
     }
 
     @Override
+    public AEKey aco$unchangedFluidRoundTrip(AEFluidKey key, long amount) {
+        return OrderedItemExtraction.unchangedFluidRoundTrip(lists, key, amount);
+    }
+
+    @Override
     public Iterator<Object2LongMap.Entry<AEKey>> aco$iterateSmallEntryGroups() {
         if (lists.isEmpty()) return Collections.emptyIterator();
         if (lists.size() == 1) return lists.values().iterator().next().iterator();

@@ -39,6 +39,11 @@ public abstract class CraftingCpuInputReadinessMixin {
             cir.setReturnValue(null);
             return;
         }
+        if (readiness != null && readiness.avoidFluidRollback(pattern)) {
+            if (MaterialExecutionTrace.ENABLED) MaterialExecutionTrace.record("no fluid debit before missing input", pattern, source);
+            cir.setReturnValue(null);
+            return;
+        }
         boolean processing = ProcessingExecutionProgram.supportsPattern(pattern);
         boolean ordered = OrderedExecutionFeatures.crafting()
                 && OrderedProcessingSlots.hasObservedNativeTemplate()

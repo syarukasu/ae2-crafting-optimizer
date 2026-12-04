@@ -70,6 +70,32 @@ public final class CraftingMaterialFlowOwnership {
         return orderedItemSlotConfirmed() && ItemMutation.CONFIRMED;
     }
 
+    public static boolean closedFluidRollback() {
+        return orderedItemMutationConfirmed() && FluidRollback.CONFIRMED;
+    }
+
+    public static boolean closedAdvancedFluidRollback() {
+        return QuietAdvancedCpu.CONFIRMED && closedFluidRollback();
+    }
+
+    private static final class QuietAdvancedCpu {
+        private static final String CPU = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic";
+        private static final String READY = "AdvancedAeInputReadinessMixin";
+        static final boolean CONFIRMED = ScopedTransformOwners.matchesPhysical(CPU, acoOwners(Set.of(READY)),
+                acoOwners(Set.of(READY, "AdvancedAeCraftingCpuExecutionMixin", "ThunderboltGtOriginMixin",
+                        "FactorySessionProviderScanMixin", "AdvancedAeProviderTransferHandoffMixin",
+                        "AdvancedAeCraftingOutputTraceMixin")))
+                && OptionalAddonMixinContracts.matchesClass("ae2", "appeng/hooks/ticking/TickHandler.class",
+                        "ee0faacee4df02c9817beeaff7b27c1ca4dfd87f0e0aaae7573ee060e16b876")
+                && ScopedTransformOwners.matchesPhysical("appeng.hooks.ticking.TickHandler", Set.of(), Set.of());
+    }
+
+    private static final class FluidRollback {
+        static final boolean CONFIRMED = ScopedTransformOwners.matchesPhysical(
+                "appeng.crafting.execution.CraftingCpuHelper", Set.of(ACO_CONFIG + FLOW), acoOwners(HELPER_MIXINS))
+                && ScopedTransformOwners.matchesPhysical("appeng.api.stacks.AEKey", Set.of(), Set.of());
+    }
+
     private static final class ItemMutation {
         static final boolean CONFIRMED = ScopedTransformOwners.matchesPhysical("appeng.api.stacks.KeyCounter",
                 Set.of(ACO_CONFIG + "KeyCounterExecutionIndexMixin"), acoOwners(COUNTER_MIXINS));
