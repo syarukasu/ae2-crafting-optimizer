@@ -23,7 +23,7 @@ import net.minecraft.core.Direction;
 public final class MekanismInfusionAdmission {
     public static final long NATIVE = Long.MIN_VALUE;
     private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
-    private static final String FACADE = "me.ramidzkh.mekae2.ae2.stack.ChemicalHandlerFacade";
+    public static final String FACADE = "me.ramidzkh.mekae2.ae2.stack.ChemicalHandlerFacade";
     private static final String KEY = "me.ramidzkh.mekae2.ae2.MekanismKey";
     private static final String PROXY = "mekanism.common.capabilities.proxy.ProxyChemicalHandler$ProxyInfusionHandler";
     private static final String DYNAMIC = "mekanism.common.capabilities.chemical.dynamic.DynamicChemicalHandler";
@@ -61,7 +61,7 @@ public final class MekanismInfusionAdmission {
             var handlers = (IChemicalHandler<?, ?>[]) access.handlers.invokeExact(lane);
             byte form = (byte) access.form.invokeExact(key);
             if (form != 1 || form >= handlers.length || !(handlers[form] instanceof Proxy proxy)
-                    || !handlers[form].getClass().getName().equals(PROXY) || !Owners.PROXY_UNCHANGED
+                    || !handlers[form].getClass().getName().equals(PROXY) || !ProxyOwner.UNCHANGED
                     || !proxy.aco$ownsInfusionPreview() || !VerifiedChemicalKey.matchesDirectDebit(key)) return NATIVE;
             var offered = (InfusionStack) (ChemicalStack<?>) access.withAmount.invokeExact(key, amount);
             return amount - proxy.aco$previewInfusion(offered);
@@ -75,7 +75,7 @@ public final class MekanismInfusionAdmission {
     public static <C extends Chemical<C>, S extends ChemicalStack<C>> boolean owns(ISidedChemicalHandler<C, S> handler) {
         return handler instanceof Permission && handler instanceof IMekanismChemicalHandler<?, ?, ?>
                 && handler.getClass().getName().equals(DYNAMIC + "$DynamicInfusionHandler")
-                && OrderedChemicalTransfer.ownsNative(handler) && Owners.DYNAMIC_VERIFIED;
+                && OrderedChemicalTransfer.ownsNative(handler) && DynamicOwner.VERIFIED;
     }
 
     @SuppressWarnings("unchecked")
@@ -91,8 +91,8 @@ public final class MekanismInfusionAdmission {
         if (!((Permission) handler).aco$allowsChemicalInput(0, side)) return offered.getAmount();
         var tank = ((IMekanismChemicalHandler<C, S, ?>) handler).getChemicalTank(0, side);
         if (tank == null) return offered.getAmount();
-        if (tank instanceof Tank<?> preview && tank.getClass().getName().equals(Owners.INFUSION_TANK)
-                && Owners.TANK_VERIFIED) {
+        if (tank instanceof Tank<?> preview && tank.getClass().getName().equals(TankOwner.INFUSION_TANK)
+                && TankOwner.VERIFIED) {
             return ((Tank<S>) preview).aco$remainingAfterPreview(offered,
                     side == null ? AutomationType.INTERNAL : AutomationType.EXTERNAL);
         }
@@ -131,17 +131,23 @@ public final class MekanismInfusionAdmission {
         }
     }
 
-    private static final class Owners {
-        private static final String IMEK = "mekanism.api.chemical.IMekanismChemicalHandler";
-        private static final String INFUSION_TANK = "mekanism.api.chemical.ChemicalTankBuilder$BasicInfusionTank";
-        private static final boolean PROXY_UNCHANGED =
+    private static final class ProxyOwner {
+        private static final boolean UNCHANGED =
                 matches(PROXY, "24043b0312457e07e69be970fd623be0a26cf0bf3b9161433f3832c60480685f")
                 && unchanged(PROXY) && unchanged("mekanism.common.capabilities.proxy.ProxyHandler");
-        private static final boolean DYNAMIC_VERIFIED =
+    }
+
+    private static final class DynamicOwner {
+        private static final String IMEK = "mekanism.api.chemical.IMekanismChemicalHandler";
+        private static final boolean VERIFIED =
                 ScopedTransformOwners.matchesSingleWovenMixin(DYNAMIC, ACO + "MekanismChemicalAdmissionPermissionMixin")
                 && matches(IMEK, "f98dbaebd7b012d358e1a22632edab1df20cd35ab9b1027b6835d309774fd6ae")
                 && unchanged(IMEK);
-        private static final boolean TANK_VERIFIED =
+    }
+
+    private static final class TankOwner {
+        private static final String INFUSION_TANK = "mekanism.api.chemical.ChemicalTankBuilder$BasicInfusionTank";
+        private static final boolean VERIFIED =
                 ScopedTransformOwners.matchesSingleWovenMixin(TANK, ACO + "MekanismChemicalTankPreviewMixin")
                 && matches(INFUSION_TANK, "1a77908cc74a4bc519743aaa05162f091f412fef1f48ffb1079267a1fd73f875")
                 && unchanged(INFUSION_TANK)

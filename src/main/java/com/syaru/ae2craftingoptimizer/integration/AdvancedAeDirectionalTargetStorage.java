@@ -59,8 +59,11 @@ public final class AdvancedAeDirectionalTargetStorage implements MEStorage, Meka
         if (storage == null) return 0;
         long admitted = MekanismPatternReceipt.inspectLiveItemLane(storage, what, amount);
         if (admitted != MekanismPatternReceipt.USE_NATIVE_LANE) return admitted;
-        long infusion = MekanismInfusionAdmission.preview(storage, what, amount);
-        return infusion != MekanismInfusionAdmission.NATIVE ? infusion : storage.insert(what, amount, Actionable.SIMULATE, source);
+        if (storage.getClass().getName().equals(MekanismInfusionAdmission.FACADE)) {
+            long infusion = MekanismInfusionAdmission.preview(storage, what, amount);
+            if (infusion != MekanismInfusionAdmission.NATIVE) return infusion;
+        }
+        return storage.insert(what, amount, Actionable.SIMULATE, source);
     }
 
     private MEStorage lane(AEKeyType type) {
