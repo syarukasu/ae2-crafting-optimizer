@@ -34,7 +34,8 @@ public abstract class PassiveSkillTreeSocketClassificationMixin {
         if (!aco$allowServerClassification()) return;
         var holder = PassiveSkillTreeSocketClassification.registeredTool(stack);
         if (holder instanceof PassiveSkillTreeSocketClassification.TagView view) {
-            var result = PassiveSkillTreeSocketClassification.liveDefaultSockets(view.aco$passiveSocketCategory());
+            var result = PassiveSkillTreeSocketClassification.liveDefaultSockets(view.aco$passiveSocketCategory(
+                    PassiveSkillTreeSocketClassification.isNativeSword(holder.value())));
             if (result != null) callback.setReturnValue(result);
         }
     }

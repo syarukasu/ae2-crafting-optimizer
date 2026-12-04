@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import static com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts.matchesClass;
 
+import com.syaru.ae2craftingoptimizer.integration.ApotheosisSocketHashPatch;
 import com.syaru.ae2craftingoptimizer.integration.CompoundTagCopyPatch;
 import com.syaru.ae2craftingoptimizer.integration.Ae2UelmCompatibility;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
@@ -10,8 +11,10 @@ import com.syaru.ae2craftingoptimizer.integration.FactorySessionProviderScanRewr
 import com.syaru.ae2craftingoptimizer.integration.MekanismFaceSlotsRewrite;
 import com.syaru.ae2craftingoptimizer.integration.MekanismNativeSlotDispatchRewrite;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.OnlyTargetMarker;
 import com.syaru.ae2craftingoptimizer.integration.PatternProviderReceiptRewrite;
 import com.syaru.ae2craftingoptimizer.integration.PatternProviderDirectRewrite;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -204,9 +207,17 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("ae2", "appeng/api/stacks/VariantCounter.class",
                             "b4284a2f46dd3f88ca2ed97ef6da1ccd14562c014aea3188733ddfa80ad99dbe");
         }
+        if (simpleName.equals("ApotheosisSocketHashMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && matchesClass("apotheosis",
+                            "dev/shadowsoffire/apotheosis/adventure/socket/SocketHelper.class",
+                            "85e1aad82512073e0e2577222b6ba1368c6b8cf414c10dbdbf4c838e54fa938e");
+        }
         if (simpleName.equals("PassiveSkillTreeSocketClassificationMixin")
                 || simpleName.equals("PassiveSkillTreeSocketTagSnapshotMixin")) {
-            return Boolean.getBoolean("aco.experimental.pstSocketClassification") && isPinnedPassiveSkillTree();
+            return (Boolean.getBoolean("aco.experimental.pstSocketClassification")
+                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
+                    && isPinnedPassiveSkillTree();
         }
         if (simpleName.equals("PassiveSkillTreeDurabilityReductionMixin")
                 || simpleName.equals("PassiveSkillTreeDurabilityBonusMixin")) {
@@ -465,7 +476,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return hasPinnedProviderMembership() && hasPinnedFactoryProviderScan();
         }
         if (simpleName.equals("CompoundTagCopyMixin")) {
-            return Boolean.getBoolean("aco.measure.directCraftingTagCopy") && isPinnedAe2() && isPinnedForge();
+            return (Boolean.getBoolean("aco.measure.directCraftingTagCopy")
+                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
+                    && isPinnedAe2() && isPinnedForge();
         }
         if (simpleName.equals("FilteredStorageGroupMergeMixin")) {
             return (Boolean.getBoolean("aco.measure.filteredStockGroups")
@@ -934,6 +947,14 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (name.equals("CompoundTagCopyMixin") && !CompoundTagCopyPatch.install(targetClass)) {
             LogManager.getLogger("ACO").warn("NBT copying uses the installed implementation");
+        }
+        if (name.equals("ApotheosisSocketHashMixin")) {
+            boolean ownSocketHelper = OnlyTargetMarker.isOnlyMixinOnTarget(targetClass.name, mixinClassName,
+                    "ae2_crafting_optimizer.mixins.json") || ScopedTransformOwners.matchesSingleApplyingMixin(
+                            targetClassName, "ae2_crafting_optimizer.mixins.json:ApotheosisSocketHashMixin");
+            if (!ownSocketHelper || !ApotheosisSocketHashPatch.install(targetClass)) {
+                LogManager.getLogger("ACO").warn("Apotheosis socket hashing uses the installed implementation");
+            }
         }
         if (name.equals("CrazyCraftingResultCpuOrderMixin")
                 && !CraftingResultCpuOrderRewrite.apply(targetClass)) {

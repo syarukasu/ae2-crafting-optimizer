@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.lang.reflect.Field;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -14,20 +16,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.Tags;
 import net.minecraftforge.registries.ForgeRegistries;
 
-/** Classification for the pinned, registered GTToolItem. Socket values and callbacks remain live. */
+/** Classification for pinned, registered GT tools. Socket values and callbacks remain live. */
 public final class PassiveSkillTreeSocketClassification {
     private static final String GT_TOOL = "com.gregtechceu.gtceu.api.item.tool.GTToolItem";
+    private static final String GT_SWORD = "com.gregtechceu.gtceu.api.item.tool.GTSwordItem";
 
     private PassiveSkillTreeSocketClassification() {}
 
     public interface TagView {
-        Category aco$passiveSocketCategory();
+        Category aco$passiveSocketCategory(boolean sword);
     }
 
-    public record Snapshot(Set<? extends TagKey<?>> generation, Category category) {
-        public static Snapshot resolve(Snapshot previous, Set<? extends TagKey<?>> current) {
-            return previous != null && previous.generation == current
-                    ? previous : new Snapshot(current, classify(tag -> current.contains(tag.key.get())));
+    public record Snapshot(Set<? extends TagKey<?>> generation, boolean sword, Category category) {
+        public static Snapshot resolve(Snapshot previous, Set<? extends TagKey<?>> current, boolean sword) {
+            return previous != null && previous.generation == current && previous.sword == sword
+                    ? previous : new Snapshot(current, sword, classify(tag -> current.contains(tag.key.get()), sword));
         }
     }
 
@@ -44,13 +47,27 @@ public final class PassiveSkillTreeSocketClassification {
 
     public static Holder.Reference<Item> registeredTool(ItemStack stack) {
         var item = stack.getItem();
-        if (!item.getClass().getName().equals(GT_TOOL)) return null;
+        if (!isNativeTool(item)) return null;
         return registeredHolder(item, ForgeRegistries.ITEMS.getKey(item));
     }
 
     public static boolean isRegisteredTool(ItemStack stack, ResourceLocation observedId) {
         var item = stack.getItem();
-        return item.getClass().getName().equals(GT_TOOL) && registeredHolder(item, observedId) != null;
+        return isNativeTool(item) && registeredHolder(item, observedId) != null;
+    }
+
+    private static boolean isNativeTool(Item item) {
+        return item.getClass().getName().equals(GT_TOOL) || isNativeSword(item) && SwordOwner.VERIFIED;
+    }
+
+    public static boolean isNativeSword(Item item) {
+        return item.getClass().getName().equals(GT_SWORD);
+    }
+
+    private static final class SwordOwner {
+        private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("gtceu",
+                GT_SWORD.replace('.', '/') + ".class", "de7b528db741d0ac4eea66d5203b9a7c1d77d5a3d8a56820b2c413eb75beb9fe")
+                && ScopedTransformOwners.matchesPhysical(GT_SWORD, Set.of(), Set.of());
     }
 
     private static Holder.Reference<Item> registeredHolder(Item item, ResourceLocation id) {
@@ -70,13 +87,13 @@ public final class PassiveSkillTreeSocketClassification {
         }
     }
 
-    private static Category classify(Predicate<SocketTag> hasTag) {
-        // The exact GTToolItem is a DiggerItem and none of these vanilla equipment classes.
+    private static Category classify(Predicate<SocketTag> hasTag, boolean sword) {
+        // GTToolItem is a DiggerItem; GTSwordItem is a SwordItem. Neither is vanilla armor.
         if (hasTag.test(SocketTag.HELMET)) return Category.HELMET;
         if (hasTag.test(SocketTag.CHESTPLATE)) return Category.CHESTPLATE;
         if (hasTag.test(SocketTag.LEGGINGS)) return Category.LEGGINGS;
         if (hasTag.test(SocketTag.BOOTS)) return Category.BOOTS;
-        if (hasTag.test(SocketTag.SWORD) || hasTag.test(SocketTag.AXE)
+        if (sword || hasTag.test(SocketTag.SWORD) || hasTag.test(SocketTag.AXE)
                 || hasTag.test(SocketTag.TRIDENT) || hasTag.test(SocketTag.MELEE_WEAPON)
                 || hasTag.test(SocketTag.CROSSBOW) || hasTag.test(SocketTag.BOW)
                 || hasTag.test(SocketTag.RANGED_WEAPON)) return Category.WEAPON;

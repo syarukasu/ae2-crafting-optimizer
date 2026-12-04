@@ -20,6 +20,7 @@
     "ThunderboltGtOriginMixin",
     "ThunderboltToolInputMixin",
     "ThunderboltReturnItemKeyInvoker",
+    "ApotheosisSocketHashMixin",
     "PassiveSkillTreeSocketClassificationMixin",
     "PassiveSkillTreeSocketTagSnapshotMixin",
     "PassiveSkillTreeDurabilityBonusMixin",

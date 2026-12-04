@@ -47,6 +47,30 @@ public final class ScopedTransformOwners {
         return matchesWovenDefinition(target, exact, exact);
     }
 
+    /** Mixin 0.8.5 records every selected owner before running any postApply callback. */
+    public static boolean matchesSingleApplyingMixin(String target, String mixin) {
+        try {
+            if (!"0.8.5".equals(MixinEnvironment.getCurrentEnvironment().getVersion())) return false;
+            var trail = Launcher.INSTANCE.environment().getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
+            if (trail == null) return false;
+            var dotted = trail.getActivityFor(target);
+            var internal = trail.getActivityFor(target.replace('.', '/'));
+            var expected = Set.of(mixin);
+            boolean hasDotted = dotted != null && !dotted.isEmpty();
+            boolean hasInternal = internal != null && !internal.isEmpty();
+            return (hasDotted || hasInternal)
+                    && (!hasDotted || onlyApplying(dotted, target, expected))
+                    && (!hasInternal || onlyApplying(internal, target, expected));
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static boolean onlyApplying(List<ITransformerActivity> activities, String target, Set<String> expected) {
+        var state = parseActivities(activities, true, target);
+        return state != null && !state.stockNoop() && state.applied().equals(expected);
+    }
+
     private static boolean matchesWovenDefinition(String target, Set<String> required, Set<String> allowed) {
         try {
             var trail = Launcher.INSTANCE.environment().getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
