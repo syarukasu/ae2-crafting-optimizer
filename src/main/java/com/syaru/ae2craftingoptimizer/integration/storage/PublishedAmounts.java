@@ -81,8 +81,12 @@ public final class PublishedAmounts<K> {
         }
         updating = true;
         try {
-            List<Pending> staged = new ArrayList<>();
-            IdentityHashMap<Amount, Boolean> seen = new IdentityHashMap<>();
+            Amount firstRow = null;
+            BigInteger firstAfter = null;
+            long firstProjected = 0L;
+            boolean firstWide = false;
+            List<Pending> staged = null;
+            IdentityHashMap<Amount, Boolean> seen = null;
             for (Change<K> change : changes) {
                 if (previous == next || change == null) {
                     return false;
@@ -92,16 +96,49 @@ public final class PublishedAmounts<K> {
                 BigInteger after = change.after();
                 if (row == null || before == null || after == null
                         || before.signum() <= 0 || after.signum() <= 0
-                        || !row.exact.equals(before)
-                        || seen.put(row, Boolean.TRUE) != null) {
+                        || !row.exact.equals(before)) {
                     return false;
                 }
-                staged.add(new Pending(row, after, project(after), isWide(after)));
+                if (staged != null) {
+                    if (seen.put(row, Boolean.TRUE) != null) {
+                        return false;
+                    }
+                } else if (firstRow != null && row == firstRow) {
+                    return false;
+                }
+                long projected;
+                boolean wide;
+                if (after.getClass() == BigInteger.class) {
+                    wide = after.bitLength() > 63;
+                    projected = wide ? Long.MAX_VALUE : after.longValue();
+                } else {
+                    projected = project(after);
+                    wide = isWide(after);
+                }
+                if (firstRow == null) {
+                    firstRow = row;
+                    firstAfter = after;
+                    firstProjected = projected;
+                    firstWide = wide;
+                } else {
+                    if (staged == null) {
+                        staged = new ArrayList<>();
+                        seen = new IdentityHashMap<>();
+                        seen.put(firstRow, Boolean.TRUE);
+                        seen.put(row, Boolean.TRUE);
+                        staged.add(new Pending(firstRow, firstAfter, firstProjected, firstWide));
+                    }
+                    staged.add(new Pending(row, after, projected, wide));
+                }
             }
             // All fallible work is done; the commit consists of reads and field assignments.
-            for (int i = 0, size = staged.size(); i < size; i++) {
-                Pending p = staged.get(i);
-                p.row().set(p.exact(), p.projected(), p.wide());
+            if (staged != null) {
+                for (int i = 0, size = staged.size(); i < size; i++) {
+                    Pending p = staged.get(i);
+                    p.row().set(p.exact(), p.projected(), p.wide());
+                }
+            } else if (firstRow != null) {
+                firstRow.set(firstAfter, firstProjected, firstWide);
             }
             version = next;
             sealed = true;
