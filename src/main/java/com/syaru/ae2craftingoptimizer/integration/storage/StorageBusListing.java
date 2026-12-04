@@ -247,6 +247,21 @@ public final class StorageBusListing {
         }
 
         var observed = InfinityStorageReadSet.observeMixed(current);
+        if (observed != null && seedFilter != null && projectedView != null
+                && projectedView.filter().size() == 1
+                && sameProjectedKeys(seedFilter, projectedView.filter())) {
+            var advanced = projectedView.advance(observed);
+            if (advanced != null && advanced.rows().size() == 1) {
+                var row = advanced.rows().get(0);
+                if (row.amount() > 0) {
+                    var visible = new KeyCounter();
+                    visible.add(row.key(), row.amount());
+                    projectedView = advanced;
+                    return visible;
+                }
+            }
+        }
+
         if (observed != null && totals != null && totals.advanceBusListing(observed, listing)) {
             return listing;
         }
