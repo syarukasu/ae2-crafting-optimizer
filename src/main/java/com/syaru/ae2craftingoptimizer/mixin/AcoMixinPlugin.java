@@ -286,6 +286,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.startsWith("MekanismNativeSlot")) return useMekanismNativeSlotDispatch();
         if (simpleName.startsWith("Receipt")) {
+            if (simpleName.equals("ReceiptTargetMixin") && targetClassName.equals(
+                    "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache$1")) {
+                return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                        && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
+                        && matchesClass("advanced_ae", targetClassName.replace('.', '/') + ".class",
+                                "d29849e7e82e04ea93ed356a59bd872a98d9b51aad91193a17ac44032e505a2e");
+            }
             if (simpleName.equals("ReceiptTargetMixin")
                     && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
                 // Used as a passive AE2 target/source marker for mixed admission independently of direct ingress.
@@ -879,7 +886,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json"));
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
-            if (name.equals("PatternProviderTargetQueryMixin") || name.equals("PatternProviderTargetQueryCacheMixin")) {
+            if (name.equals("PatternProviderTargetQueryMixin") || name.equals("PatternProviderTargetQueryCacheMixin")
+                    || name.equals("PatternProviderLazyTargetMixin") || name.equals("PatternProviderEmptyLaneExitMixin")) {
                 com.syaru.ae2craftingoptimizer.integration.ProviderReceiverContinuation.observe(targetClass);
             }
             if (name.equals("AdvancedAeCraftingCpuExecutionMixin") && hasAdvancedCpuContract()

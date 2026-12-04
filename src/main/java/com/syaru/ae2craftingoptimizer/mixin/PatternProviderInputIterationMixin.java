@@ -38,15 +38,12 @@ public abstract class PatternProviderInputIterationMixin {
         return entries != null ? entries : counter.iterator();
     }
 
-    @Redirect(method = "adapterAcceptsAll",
+    @Redirect(method = {"adapterAcceptsAll", "adapterAcceptsItem"},
             at = @At(value = "INVOKE", target = "Lappeng/helpers/patternprovider/PatternProviderTarget;"
                     + "insert(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;)J"), require = 0, allow = 1)
     private long aco$simulateProviderAdmission(PatternProviderTarget target, AEKey key, long amount, Actionable mode) {
-        if (mode == Actionable.SIMULATE && (Object) this instanceof PatternProviderLogic) {
-            long accepted = ProviderAdmission.simulate(target, key, amount, mode);
-            if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.insert(this, target, key, amount, accepted, "simulate");
-            return accepted;
-        }
-        return target.insert(key, amount, mode);
+        long accepted = ProviderAdmission.simulate(target, key, amount, mode);
+        if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.insert(this, target, key, amount, accepted, "simulate");
+        return accepted;
     }
 }

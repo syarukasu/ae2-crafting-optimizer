@@ -87,6 +87,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private BlockPos chunkPos;
     private Direction chunkSide;
     private ClosedReceiver closedReceiver;
+    private ClosedReceiver firstWrapperReceiver;
+    private ClosedReceiver wrapperReceiver;
 
     public record ClosedReceiver(Object provider, Level level, BlockPos pos, Direction face,
             ChemicalReceiver receiver) {}
@@ -314,7 +316,10 @@ public final class ProviderBlockObservation implements AutoCloseable {
             attempt.closedReceiver = null;
             if (closed != null && closed.face() == side
                     && AbsentWrapper.ClosedRoute.matches(cache, closed)
-                    && closed.receiver().aco$hasNoProviderCapability(Capabilities.STORAGE)) return null;
+                    && closed.receiver().aco$hasNoProviderCapability(Capabilities.STORAGE)) {
+                if (ProviderReceiverContinuation.reachesFirstWrapper()) attempt.firstWrapperReceiver = closed;
+                return null;
+            }
             return cache.find(side);
         } catch (RuntimeException | Error failure) {
             attempt.invalidate();
@@ -387,6 +392,31 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     static MEStorage createWrapper(ProviderBlockObservation attempt, Object owner,
+            ExternalStorageStrategy strategy, boolean extractableOnly, Runnable invalidationListener) {
+        if (attempt == null) return strategy.createWrapper(extractableOnly, invalidationListener);
+        var observed = attempt.firstWrapperReceiver;
+        attempt.firstWrapperReceiver = null;
+        if (observed == null || attempt.owner != owner || attempt.expected != null) {
+            return createLiveWrapper(attempt, owner, strategy, extractableOnly, invalidationListener);
+        }
+        // Only the first certified native wrapper can consume the entity. Each capability and
+        // wrapper callback still executes. Later lookups can therefore see a replacement.
+        if (strategy.getClass() == ForgeExternalStorageStrategy.class && AbsentWrapper.Forge.VERIFIED
+                || APPMEK_STRATEGY.equals(strategy.getClass().getName()) && AbsentWrapper.Chemical.VERIFIED) {
+            attempt.wrapperReceiver = observed;
+        }
+        try {
+            return createLiveWrapper(attempt, owner, strategy, extractableOnly, invalidationListener);
+        } finally {
+            attempt.wrapperReceiver = null;
+        }
+    }
+
+    static void forgetFirstWrapperReceiver(ProviderBlockObservation attempt) {
+        if (attempt != null) attempt.firstWrapperReceiver = null;
+    }
+
+    private static MEStorage createLiveWrapper(ProviderBlockObservation attempt, Object owner,
             ExternalStorageStrategy strategy, boolean extractableOnly, Runnable invalidationListener) {
         if (attempt != null && (strategy instanceof ChemicalStrategy || strategy instanceof EnergyStrategy)
                 && attempt.owner == owner && attempt.expected == null && attempt.chemicalStrategy == null
@@ -525,6 +555,14 @@ public final class ProviderBlockObservation implements AutoCloseable {
             return level.getBlockEntity(pos);
         }
         if (attempt.external) attempt.expectedRead = true;
+        var receiver = attempt.wrapperReceiver;
+        attempt.wrapperReceiver = null;
+        if (receiver != null && attempt.external && !attempt.readInterrupted && cache instanceof NativeLookup lookup
+                && receiver.level() == level && receiver.face() == side && pos.equals(receiver.pos())
+                && (attempt.chemicalStrategy == null ? lookup.aco$matchesAbsentFace(level, pos)
+                        : lookup.aco$matchesAbsentChemicalFace(level, pos))) {
+            return (BlockEntity) receiver.receiver();
+        }
         if (attempt.external && attempt.chemicalStrategy == null && attempt.absentLevel != null
                 && !attempt.readInterrupted && cache.getClass() == BlockApiCache.class
                 && cache instanceof NativeLookup lookup && lookup.aco$matchesAbsentFace(level, pos)
@@ -675,6 +713,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     void invalidate() {
+        firstWrapperReceiver = null;
+        wrapperReceiver = null;
         clearAbsence();
         clearChunk();
         if (readingLevel != null) readInterrupted = true;
@@ -699,6 +739,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
         expectedRead = false;
         chemicalStrategy = null;
         closedReceiver = null;
+        firstWrapperReceiver = null;
+        wrapperReceiver = null;
         liveWrapperRead = false;
         readInterrupted = false;
         clearAbsence();

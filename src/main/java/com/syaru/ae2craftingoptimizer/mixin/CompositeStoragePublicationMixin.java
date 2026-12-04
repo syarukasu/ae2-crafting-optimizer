@@ -5,6 +5,7 @@ import appeng.me.storage.CompositeStorage;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublication;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublicationAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
+import java.util.List;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -35,7 +36,7 @@ public abstract class CompositeStoragePublicationMixin implements CompositeStora
     }
 
     @Override
-    public CompositeStoragePublicationAccess.PreciseStock aco$observePreciseStock(AEKey filter) {
+    public CompositeStoragePublicationAccess.PreciseStock aco$observePreciseStock(List<AEKey> filter) {
         var cache = aco$cache;
         if (cache == null || ((Object) this).getClass() != CompositeStorage.class) return null;
         cache.aco$subscribeToStoragePublication();

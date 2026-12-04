@@ -108,7 +108,7 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
                     && allowExtraction && partitionListMode == IncludeExclude.WHITELIST
                     && partitionList instanceof PrecisePriorityList filter && filter.getClass() == PrecisePriorityList.class) {
                 if (aco$orderedFilteredListing == null) aco$orderedFilteredListing = new StorageBusListing();
-                if (StorageBusListing.writeComposite(delegate, filter, destination, this::canExtract)) {
+                if (StorageBusListing.writeComposite(delegate, filter, destination)) {
                     if (aco$emptyFilteredListing == null) aco$emptyFilteredListing = new KeyCounter();
                     return aco$emptyFilteredListing;
                 }

@@ -13,6 +13,8 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -67,6 +69,33 @@ public final class CompositeStockLayout {
 
     private record Group(Object primary, int capacity, List<AEKey> keys) {}
     private final List<Group> groups;
+
+    private static final class FreshPrimaryTable {
+        private static final boolean PINNED = StorageWatcherSparseProof.matches(KeyCounter.class.getClassLoader(), Map.of(
+                Reference2ObjectOpenHashMap.class.getName(),
+                "e78caa1a40b973fadeced8b78703135d49f993567ef48dcc5e093711003c3fa9"));
+    }
+
+    /** Primary-group order in the empty KeyCounter populated by CompositeStorage.getAvailableKeys. */
+    public static final class PrimaryOrder {
+        private final List<Object> insertionOrder;
+        private final IdentityHashMap<Object, Integer> ranks;
+
+        private PrimaryOrder(List<Object> insertionOrder, IdentityHashMap<Object, Integer> ranks) {
+            this.insertionOrder = insertionOrder;
+            this.ranks = ranks;
+        }
+
+        private boolean matches(Reference2ObjectOpenHashMap<?, ?> groups) {
+            if (groups.size() != insertionOrder.size()) return false;
+            var entries = Reference2ObjectMaps.fastIterator(groups);
+            int index = 0;
+            while (entries.hasNext()) {
+                if (entries.next().getKey() != insertionOrder.get(index++)) return false;
+            }
+            return true;
+        }
+    }
 
     private CompositeStockLayout(List<Group> groups) {
         this.groups = groups;
@@ -133,12 +162,58 @@ public final class CompositeStockLayout {
 
     /** Returns the source representative for a singleton whitelist, regardless of unrelated group order. */
     public static List<SmallStock.Row> readPreciseRows(KeyCounter published, AEKey filter) {
-        if (!StorageBusNetworkTotals.plainPreciseKey(filter) || !hasPureFilterLookup(filter)
-                || published.getClass() != KeyCounter.class
-                || !((Object) published instanceof FilteredStockMerge.Counter counter)) return null;
-        var nativeGroups = counter.aco$storageGroups();
-        if (nativeGroups == null || nativeGroups.getClass() != Reference2ObjectOpenHashMap.class) return null;
-        Object group = nativeGroups.get(filter.getPrimaryKey());
+        return readPreciseRows(published, List.of(filter), null);
+    }
+
+    public static PrimaryOrder capturePrimaryOrder(KeyCounter published, PrimaryOrder previous) {
+        var groups = nativeGroups(published);
+        if (groups == null || !FreshPrimaryTable.PINNED) return null;
+        if (previous != null && previous.matches(groups)) return previous;
+        var keys = new ArrayList<Object>(groups.size());
+        // KeyCounter.addAll inserts these groups, in this order, into a default-capacity
+        // identity table. Reinserting only the selected keys would change the native order.
+        var copied = new Reference2ObjectOpenHashMap<Object, Boolean>();
+        var entries = Reference2ObjectMaps.fastIterator(groups);
+        while (entries.hasNext()) {
+            Object key = entries.next().getKey();
+            if (key == null) return null;
+            keys.add(key);
+            copied.put(key, Boolean.TRUE);
+        }
+        var ranks = new IdentityHashMap<Object, Integer>(keys.size());
+        for (Object key : copied.keySet()) ranks.put(key, ranks.size());
+        return new PrimaryOrder(List.copyOf(keys), ranks);
+    }
+
+    /** Returns exact representatives in the order the native temporary counter would visit them. */
+    public static List<SmallStock.Row> readPreciseRows(KeyCounter published, List<AEKey> filter, PrimaryOrder order) {
+        if (filter.isEmpty() || filter.size() > 32 || filter.size() > 1 && order == null) return null;
+        var groups = nativeGroups(published);
+        if (groups == null) return null;
+        if (filter.size() == 1) return readGroup(groups, filter.get(0));
+        var rows = new ArrayList<SmallStock.Row>(filter.size());
+        var seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (var key : filter) {
+            var selected = readGroup(groups, key);
+            if (selected == null) return null;
+            Object primary = key.getPrimaryKey();
+            if (!seen.add(primary) || !selected.isEmpty() && !order.ranks.containsKey(primary)) return null;
+            rows.addAll(selected);
+        }
+        rows.sort(java.util.Comparator.comparingInt(row -> order.ranks.get(row.primary())));
+        return rows;
+    }
+
+    private static Reference2ObjectOpenHashMap<?, ?> nativeGroups(KeyCounter published) {
+        if (published.getClass() == KeyCounter.class && (Object) published instanceof FilteredStockMerge.Counter counter
+                && counter.aco$storageGroups() instanceof Reference2ObjectOpenHashMap<?, ?> groups
+                && groups.getClass() == Reference2ObjectOpenHashMap.class) return groups;
+        return null;
+    }
+
+    private static List<SmallStock.Row> readGroup(Reference2ObjectOpenHashMap<?, ?> groups, AEKey filter) {
+        if (!StorageBusNetworkTotals.plainPreciseKey(filter) || !hasPureFilterLookup(filter)) return null;
+        Object group = groups.get(filter.getPrimaryKey());
         if (group == null) return List.of();
         // A fuzzy group can merge different item variants under its comparator.
         // Leave that representative selection to the native KeyCounter.

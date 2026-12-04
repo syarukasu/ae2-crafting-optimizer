@@ -2,12 +2,15 @@ package com.syaru.ae2craftingoptimizer.integration;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import java.util.Set;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
 /** Certifies the callback-free branch between the first machine probe and cached target lookup. */
@@ -17,11 +20,22 @@ public final class ProviderReceiverContinuation {
     private static final String DIRECTION = "net/minecraft/core/Direction";
     private static volatile boolean providerGap;
     private static volatile boolean cacheGap;
+    private static volatile boolean firstWrapperGap;
 
     private ProviderReceiverContinuation() {}
 
     public static boolean connected() {
         return providerGap && cacheGap;
+    }
+
+    public static boolean reachesFirstWrapper() {
+        return firstWrapperGap && WrapperOwner.VERIFIED;
+    }
+
+    private static final class WrapperOwner {
+        private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
+        private static final boolean VERIFIED = ScopedTransformOwners.matchesWovenDefinition(TARGET.replace('/', '.'),
+                Set.of(ACO + "PatternProviderTargetQueryCacheMixin", ACO + "PatternProviderLazyTargetMixin"));
     }
 
     public static void observe(ClassNode type) {
@@ -33,6 +47,7 @@ public final class ProviderReceiverContinuation {
         } else if (TARGET.equals(type.name)) {
             var resolve = method(type, "find", "()Lappeng/helpers/patternprovider/PatternProviderTarget;");
             cacheGap = resolve != null && directProbeFirst(resolve);
+            firstWrapperGap = cacheGap && directToFirstWrapper(resolve);
         }
     }
 
@@ -99,6 +114,49 @@ public final class ProviderReceiverContinuation {
             return false;
         }
         return false;
+    }
+
+    private static boolean directToFirstWrapper(MethodNode method) {
+        for (var instruction : method.instructions) {
+            if (!(instruction instanceof MethodInsnNode direct) || !TARGET.equals(direct.owner)
+                    || !isHandler(direct, "aco$observeDirectBlock")) continue;
+            var cast = next(direct);
+            if (cast == null || cast.getOpcode() != CHECKCAST
+                    || !(next(cast) instanceof VarInsnNode store) || store.getOpcode() != ASTORE
+                    || !load(next(store), store.var)
+                    || !(next(next(store)) instanceof JumpInsnNode absent) || absent.getOpcode() != IFNULL) return false;
+            for (var op = next(absent.label); op != null; op = next(op)) {
+                switch (op.getOpcode()) {
+                    case PUTFIELD, PUTSTATIC, GETSTATIC, AASTORE, MONITORENTER, MONITOREXIT, ATHROW -> { return false; }
+                    default -> { }
+                }
+                if (op instanceof FieldInsnNode field && (!TARGET.equals(field.owner)
+                        || !field.name.equals("strategies") || !field.desc.equals("Ljava/util/Map;"))) return false;
+                if (op instanceof TypeInsnNode type && type.getOpcode() == NEW
+                        && !type.desc.equals("java/util/IdentityHashMap")) return false;
+                if (op instanceof InvokeDynamicInsnNode lambda
+                        && (!lambda.name.equals("run") || !lambda.desc.equals("()Ljava/lang/Runnable;")
+                            || !lambda.bsm.getOwner().equals("java/lang/invoke/LambdaMetafactory")
+                            || !lambda.bsm.getName().equals("metafactory"))) return false;
+                if (!(op instanceof MethodInsnNode call)) continue;
+                if (TARGET.equals(call.owner) && isHandler(call, "aco$skipUnrequestedType")) return true;
+                if (!nativeWrapperPreparation(call)) return false;
+            }
+        }
+        return false;
+    }
+
+    private static boolean nativeWrapperPreparation(MethodInsnNode call) {
+        // The strategies argument is checked for the native IdentityHashMap at the wrapper hook.
+        return switch (call.owner) {
+            case "java/util/IdentityHashMap" -> call.name.equals("<init>") && call.desc.equals("(I)V");
+            case "java/util/Map" -> call.name.equals("entrySet") && call.desc.equals("()Ljava/util/Set;");
+            case "java/util/Set" -> call.name.equals("iterator") && call.desc.equals("()Ljava/util/Iterator;");
+            case "java/util/Iterator" -> call.name.equals("hasNext") && call.desc.equals("()Z")
+                    || call.name.equals("next") && call.desc.equals("()Ljava/lang/Object;");
+            case "java/util/Map$Entry" -> call.name.equals("getValue") && call.desc.equals("()Ljava/lang/Object;");
+            default -> false;
+        };
     }
 
     private static boolean isHandler(MethodInsnNode method, String name) {

@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.function.Predicate;
 
 /**
  * Keeps an owned subtree's private listing at the filtered bus. An unknown
@@ -64,36 +63,49 @@ public final class StorageBusListing {
         private final SmallStock source = new SmallStock(this, () -> rows);
     }
 
-    record CompositeProjection(AEKey filter, CompositeStoragePublicationAccess.PreciseStock stock) {}
+    record CompositeProjection(List<AEKey> filter, CompositeStoragePublicationAccess.PreciseStock stock) {
+        CompositeProjection(AEKey key, CompositeStoragePublicationAccess.PreciseStock stock) {
+            this(List.of(key), stock);
+        }
+    }
 
     static CompositeProjection observeComposite(MEStorage delegate, PrecisePriorityList filter) {
         if (delegate.getClass() != appeng.me.storage.CompositeStorage.class
                 || !(delegate instanceof CompositeStoragePublicationAccess composite)
                 || !FreshListing.OWNERS.get(delegate.getClass())) return null;
-        var key = onlyProjectedKey(filter);
-        if (key == null) return null;
-        var current = composite.aco$observePreciseStock(key);
+        var keys = projectedKeys(filter);
+        if (keys == null) return null;
+        for (var key : keys) if (!StorageBusNetworkTotals.plainPreciseKey(key)) return null;
+        var current = composite.aco$observePreciseStock(keys);
         return current == null || !current.stillPublished().getAsBoolean()
-                ? null : new CompositeProjection(key, current);
+                ? null : new CompositeProjection(keys, current);
     }
 
-    public static boolean writeComposite(MEStorage delegate, PrecisePriorityList filter, KeyCounter target,
-            Predicate<AEKey> canExtract) {
+    public static boolean writeComposite(MEStorage delegate, PrecisePriorityList filter, KeyCounter target) {
         if (target.getClass() != KeyCounter.class) return false;
         var current = observeComposite(delegate, filter);
-        if (current == null || onlyProjectedKey(filter) != current.filter()
+        if (current == null || !sameProjectedKeys(filter, current.filter())
                 || !current.stock().stillPublished().getAsBoolean()) return false;
-        for (var row : current.stock().rows()) {
-            if (canExtract.test(row.key())) target.add(row.key(), row.amount());
+        var rows = current.stock().rows();
+        if (rows.isEmpty()) return true;
+        var transfer = StorageBusRowTransfer.forTarget(target);
+        if (transfer == null) return false;
+        // A native add may call a foreign durability hook that changes the whitelist
+        // before the original scan visits its next row. Only commit no-callback writes.
+        if (rows.size() == 1) {
+            var row = rows.get(0);
+            return transfer.tryTransferFresh(row.key(), row.amount());
         }
-        return true;
+        var projected = new ArrayList<StorageBusNetworkTotals.Amount>(rows.size());
+        for (var row : rows) projected.add(new StorageBusNetworkTotals.Amount(row.key(), row.amount(), projected.size()));
+        return transfer.tryTransferPreciseRows(projected);
     }
 
     boolean publishComposite(PreciseRead read, CompositeProjection current, StorageBusReadSet<AEKey> destination) {
         if (read.owner() != this) return false;
         var stock = current.stock();
         BooleanSupplier valid = () -> read.isStillConfigured().getAsBoolean()
-                && onlyProjectedKey(read.filter()) == current.filter() && stock.stillPublished().getAsBoolean();
+                && sameProjectedKeys(read.filter(), current.filter()) && stock.stillPublished().getAsBoolean();
         if (!valid.getAsBoolean()) return false;
         bindDelegate(read.delegate());
         return publishProjected(stock.rows(), valid, destination);

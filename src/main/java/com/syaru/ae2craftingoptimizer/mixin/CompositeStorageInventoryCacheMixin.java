@@ -11,6 +11,7 @@ import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusReadSet;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusRowTransfer;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -33,6 +34,8 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     @Unique private Thread aco$publishingThread;
     @Unique private boolean aco$expectNativeUpdate;
     @Unique private boolean aco$pureFilterKeys;
+    @Unique private CompositeStockLayout.PrimaryOrder aco$preciseOrder;
+    @Unique private CompositeStoragePublication.Delta<AEKey> aco$preciseOrderGeneration;
 
     @Override
     public boolean aco$orderedemptyTable() {
@@ -67,7 +70,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     }
 
     @Override
-    public CompositeStoragePublicationAccess.PreciseStock aco$observePreciseStock(AEKey filter,
+    public CompositeStoragePublicationAccess.PreciseStock aco$observePreciseStock(List<AEKey> filter,
             BooleanSupplier stillMounted) {
         var publication = aco$publication;
         if (aco$unownedListing || aco$publishingThread != Thread.currentThread() || !aco$pureFilterKeys
@@ -75,7 +78,11 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
         var generation = publication.latest();
         if (generation == null || !stillMounted.getAsBoolean()) return null;
         var front = frontBuffer;
-        var rows = CompositeStockLayout.readPreciseRows(front, filter);
+        if (filter.size() > 1 && aco$preciseOrderGeneration != generation) {
+            aco$preciseOrder = CompositeStockLayout.capturePrimaryOrder(front, aco$preciseOrder);
+            aco$preciseOrderGeneration = generation;
+        }
+        var rows = CompositeStockLayout.readPreciseRows(front, filter, aco$preciseOrder);
         return rows == null ? null : new CompositeStoragePublicationAccess.PreciseStock(rows,
                 () -> aco$publishingThread == Thread.currentThread() && aco$pureFilterKeys && !aco$unownedListing
                         && frontBuffer == front && publication.latest() == generation && stillMounted.getAsBoolean());

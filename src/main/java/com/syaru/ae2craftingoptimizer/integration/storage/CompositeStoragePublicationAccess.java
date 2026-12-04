@@ -12,6 +12,10 @@ public interface CompositeStoragePublicationAccess {
     }
 
     default PreciseStock aco$observePreciseStock(AEKey filter) {
+        return aco$observePreciseStock(List.of(filter));
+    }
+
+    default PreciseStock aco$observePreciseStock(List<AEKey> filter) {
         return null;
     }
 
@@ -37,6 +41,9 @@ public interface CompositeStoragePublicationAccess {
             return false;
         }
         default PreciseStock aco$observePreciseStock(AEKey filter, BooleanSupplier stillMounted) {
+            return aco$observePreciseStock(List.of(filter), stillMounted);
+        }
+        default PreciseStock aco$observePreciseStock(List<AEKey> filter, BooleanSupplier stillMounted) {
             return null;
         }
         boolean aco$updateStoragePublication();

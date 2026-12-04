@@ -10,12 +10,14 @@ import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.AdvancedAeDirectionalTargetStorage;
 import com.syaru.ae2craftingoptimizer.integration.ExecutionRouteOwners;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import java.util.IdentityHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
@@ -32,6 +34,7 @@ import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 public abstract class AdvancedAeDirectionalTargetCacheMixin {
     @Unique private Thread aco$targetThread;
     @Unique private boolean aco$enteringNativeFind;
+    @Shadow @Final private IActionSource src;
 
     @Shadow abstract PatternProviderTarget find(Direction side);
 
@@ -102,7 +105,9 @@ public abstract class AdvancedAeDirectionalTargetCacheMixin {
         // This point is after every capability/strategy call and the native non-empty check.
         if (ACOConfig.enableCountedProcessingTransfers() && (requestedSide != null
                 || OrderedExecutionFeatures.crafting() && ExecutionRouteOwners.directionalNativeStorage())) {
-            cir.setReturnValue(wrapMeStorage(new AdvancedAeDirectionalTargetStorage(externalStorages)));
+            var target = wrapMeStorage(new AdvancedAeDirectionalTargetStorage(externalStorages));
+            if (target instanceof MekanismPatternReceipt.Target owned) owned.aco$privateExternalComposite(src);
+            cir.setReturnValue(target);
         }
     }
 

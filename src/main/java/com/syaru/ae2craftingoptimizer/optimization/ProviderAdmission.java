@@ -17,30 +17,29 @@ public final class ProviderAdmission {
     public static long simulate(PatternProviderTarget target, AEKey key, long amount, Actionable mode) {
         if (OrderedExecutionFeatures.crafting() && target instanceof MekanismPatternReceipt.Target owner
                 && owner.aco$privateExternalStorage() instanceof AdvancedAeDirectionalTargetStorage lanes
-                && mode == Actionable.SIMULATE && NativeTarget.VERIFIED && target.getClass() == NativeTarget.TYPE) {
+                && mode == Actionable.SIMULATE && NativeTarget.OWNED.get(target.getClass())) {
             return lanes.simulateAdmission(key, amount, owner.aco$receiptSource());
         }
         return target.insert(key, amount, mode);
     }
 
     private static final class NativeTarget {
-        private static final String NAME = "appeng.helpers.patternprovider.PatternProviderTargetCache$1";
-        private static final Class<?> TYPE = targetType();
-        private static final boolean VERIFIED = verified();
-
-        private static Class<?> targetType() {
-            try {
-                return Class.forName(NAME, false, ProviderAdmission.class.getClassLoader());
-            } catch (ClassNotFoundException | RuntimeException | LinkageError ignored) {
-                return null;
+        private static final Set<String> OWNERS = Set.of("ae2_crafting_optimizer.mixins.json:ReceiptTargetMixin");
+        private static final ClassValue<Boolean> OWNED = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                var name = type.getName();
+                var path = name.replace('.', '/') + ".class";
+                boolean nativeInsert = switch (name) {
+                    case "appeng.helpers.patternprovider.PatternProviderTargetCache$1" ->
+                        OptionalAddonMixinContracts.matchesClass("ae2", path,
+                                "a6035bbf68b220cb585fa243026155aeaee005b9641ea0a98951f0dbfe37bf17");
+                    case "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache$1" ->
+                        OptionalAddonMixinContracts.matchesClass("advanced_ae", path,
+                                "d29849e7e82e04ea93ed356a59bd872a98d9b51aad91193a17ac44032e505a2e");
+                    default -> false;
+                };
+                return nativeInsert && ScopedTransformOwners.matchesPhysical(name, OWNERS, OWNERS);
             }
-        }
-
-        private static boolean verified() {
-            var owners = Set.of("ae2_crafting_optimizer.mixins.json:ReceiptTargetMixin");
-            return TYPE != null && OptionalAddonMixinContracts.matchesClass("ae2", NAME.replace('.', '/') + ".class",
-                    "a6035bbf68b220cb585fa243026155aeaee005b9641ea0a98951f0dbfe37bf17")
-                    && ScopedTransformOwners.matchesPhysical(NAME, owners, owners);
-        }
+        };
     }
 }
