@@ -20,14 +20,21 @@ public final class ProviderReceiverContinuation {
     private static final String ADV_TARGET = "net/pedroksl/advanced_ae/common/logic/AdvPatternProviderTargetCache";
     private static final String DIRECTION = "net/minecraft/core/Direction";
     private static volatile boolean providerGap;
+    private static volatile boolean initialBlockGap;
     private static volatile boolean cacheGap;
     private static volatile boolean firstWrapperGap;
     private static volatile boolean directionalWrapperGap;
+    private static volatile boolean wrapperLoop;
+    private static volatile boolean directionalLoop;
 
     private ProviderReceiverContinuation() {}
 
     public static boolean connected() {
         return providerGap && cacheGap;
+    }
+
+    public static boolean connectsInitialEmptyBlock() {
+        return initialBlockGap && connected();
     }
 
     public static boolean reachesFirstWrapper() {
@@ -38,10 +45,22 @@ public final class ProviderReceiverContinuation {
         return directionalWrapperGap && ExecutionRouteOwners.directionalTarget();
     }
 
+    public static boolean hasClosedWrapperLoop() {
+        return wrapperLoop && WrapperOwner.LOOP_VERIFIED;
+    }
+
+    public static boolean hasClosedDirectionalLoop() {
+        return directionalLoop && ExecutionRouteOwners.directionalTarget();
+    }
+
     private static final class WrapperOwner {
         private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
         private static final boolean VERIFIED = ScopedTransformOwners.matchesWovenDefinition(TARGET.replace('/', '.'),
                 Set.of(ACO + "PatternProviderTargetQueryCacheMixin", ACO + "PatternProviderLazyTargetMixin"));
+        private static final boolean LOOP_VERIFIED = VERIFIED || ProviderLookupWitness.matchesParallelTarget()
+                && ScopedTransformOwners.matchesWovenDefinition(TARGET.replace('/', '.'), Set.of(
+                        ACO + "PatternProviderTargetQueryCacheMixin", ACO + "PatternProviderLazyTargetMixin",
+                        "ae2machines.mixins.json:NativeParallelProviderTargetMixin"));
     }
 
     public static void observe(ClassNode type) {
@@ -50,14 +69,20 @@ public final class ProviderReceiverContinuation {
             var resolve = method(type, "findAdapter", "(L" + DIRECTION
                     + ";)Lappeng/helpers/patternprovider/PatternProviderTarget;");
             providerGap = push != null && resolve != null && machineGap(push) && cachedGap(resolve);
+            initialBlockGap = providerGap && initialBlockToMachine(push);
         } else if (TARGET.equals(type.name)) {
             var resolve = method(type, "find", "()Lappeng/helpers/patternprovider/PatternProviderTarget;");
             cacheGap = resolve != null && directProbeFirst(resolve);
-            firstWrapperGap = cacheGap && directToFirstWrapper(resolve);
+            boolean directToWrapper = resolve != null && directToFirstWrapper(resolve);
+            firstWrapperGap = cacheGap && directToWrapper;
+            // A preceding hook can run before the original direct read. The loop starts from
+            // that live result, so only the corridor after that read belongs to this proof.
+            wrapperLoop = directToWrapper && emptyLoopBackedge(resolve, TARGET, "aco$skipUnrequestedType");
         } else if (ADV_TARGET.equals(type.name)) {
             var resolve = method(type, "find", "(L" + DIRECTION + ";)Lappeng/helpers/patternprovider/PatternProviderTarget;");
             directionalWrapperGap = resolve != null && directToFirstWrapper(resolve, ADV_TARGET,
                     "aco$resolveDirectStorage", "aco$resolveObservedWrapper");
+            directionalLoop = directionalWrapperGap && emptyLoopBackedge(resolve, ADV_TARGET, "aco$resolveObservedWrapper");
         }
     }
 
@@ -79,6 +104,30 @@ public final class ProviderReceiverContinuation {
                     return PROVIDER.equals(call.owner) && isHandler(call, "aco$resolveRelevantTypes");
                 }
             }
+        }
+        return false;
+    }
+
+    private static boolean initialBlockToMachine(MethodNode method) {
+        for (var instruction : method.instructions) {
+            if (!(instruction instanceof MethodInsnNode read) || !PROVIDER.equals(read.owner)
+                    || !(isHandler(read, "aco$firstMachineBlock") || isHandler(read, "aco$firstMappedMachineBlock"))) continue;
+            if (!(next(read) instanceof VarInsnNode block) || block.getOpcode() != ASTORE
+                    || !(next(block) instanceof VarInsnNode direction) || direction.getOpcode() != ALOAD
+                    || !(next(direction) instanceof MethodInsnNode opposite) || !DIRECTION.equals(opposite.owner)
+                    || !(opposite.name.equals("getOpposite") || opposite.name.equals("m_122424_"))
+                    || !opposite.desc.equals("()L" + DIRECTION + ";")
+                    || !(next(opposite) instanceof VarInsnNode face) || face.getOpcode() != ASTORE) return false;
+            var op = next(face);
+            while (op instanceof VarInsnNode load && load.getOpcode() == ALOAD) {
+                var after = next(load);
+                if (load.var == block.var) {
+                    return after instanceof MethodInsnNode machine && PROVIDER.equals(machine.owner)
+                            && isHandler(machine, "aco$useObservedMachine");
+                }
+                op = after;
+            }
+            return false;
         }
         return false;
     }
@@ -128,6 +177,22 @@ public final class ProviderReceiverContinuation {
 
     private static boolean directToFirstWrapper(MethodNode method) {
         return directToFirstWrapper(method, TARGET, "aco$observeDirectBlock", "aco$skipUnrequestedType");
+    }
+
+    private static boolean emptyLoopBackedge(MethodNode method, String owner, String wrapper) {
+        for (var op : method.instructions) {
+            if (!(op instanceof MethodInsnNode call) || !owner.equals(call.owner) || !isHandler(call, wrapper)) continue;
+            // No callback may run between a null wrapper result and the next iterator step.
+            if (!(next(call) instanceof VarInsnNode result) || result.getOpcode() != ASTORE
+                    || !load(next(result), result.var) || !(next(next(result)) instanceof JumpInsnNode empty)
+                    || empty.getOpcode() != IFNULL || !(next(empty.label) instanceof JumpInsnNode repeat)
+                    || repeat.getOpcode() != GOTO || !(next(repeat.label) instanceof VarInsnNode iterator)
+                    || iterator.getOpcode() != ALOAD || !(next(iterator) instanceof MethodInsnNode hasNext)) return false;
+            return method.instructions.indexOf(repeat.label) < method.instructions.indexOf(call)
+                    && hasNext.owner.equals("java/util/Iterator") && hasNext.name.equals("hasNext")
+                    && hasNext.desc.equals("()Z");
+        }
+        return false;
     }
 
     private static boolean directToFirstWrapper(MethodNode method, String owner, String find, String wrapper) {

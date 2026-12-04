@@ -98,7 +98,7 @@ public final class ProviderLookupWitness {
         return proven;
     }
 
-    private static boolean matchesParallelTarget() {
+    static boolean matchesParallelTarget() {
         return OptionalAddonMixinContracts.matchesClass("ae2machines",
                 PARALLEL_TARGET_CLASS.replace('.', '/') + ".class",
                 "011e33b10c17793f4da70c14a81646c65dca170dd9f069039a8c88231af40108")

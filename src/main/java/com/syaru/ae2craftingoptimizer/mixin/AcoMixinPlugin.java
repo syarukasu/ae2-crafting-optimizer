@@ -866,7 +866,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (name.equals("MekanismConfigSlotTableMixin")) {
             com.syaru.ae2craftingoptimizer.mekanism.DeclaredTransmissionTypes.installProviderSlotRoutes(targetClass);
         }
-        if (Boolean.getBoolean("aco.measure.providerEmptyLaneExit") && !name.equals("PatternProviderTargetQueryCacheMixin")) {
+        if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                && !name.equals("PatternProviderTargetQueryCacheMixin")) {
             com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness.observe(targetClass, name);
         }
         if (name.equals("AdvancedAeProviderTransferHandoffMixin")) {
@@ -900,6 +901,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
             if (name.equals("PatternProviderTargetQueryMixin") || name.equals("PatternProviderTargetQueryCacheMixin")
+                    || name.equals("PatternProviderInitialBlockLookupMixin")
                     || name.equals("PatternProviderLazyTargetMixin") || name.equals("PatternProviderEmptyLaneExitMixin")
                     || name.equals("AdvancedAeDirectionalTargetCacheMixin")) {
                 com.syaru.ae2craftingoptimizer.integration.ProviderReceiverContinuation.observe(targetClass);

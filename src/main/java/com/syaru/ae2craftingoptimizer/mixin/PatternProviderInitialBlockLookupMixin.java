@@ -17,7 +17,7 @@ public abstract class PatternProviderInitialBlockLookupMixin {
             require = 0, expect = 0, allow = 1)
     private BlockEntity aco$firstMachineBlock(Level level, BlockPos pos) {
         return ((Object) this).getClass() == PatternProviderLogic.class
-                ? ProviderBlockObservation.initialProviderBlock(level, pos) : level.getBlockEntity(pos);
+                ? ProviderBlockObservation.initialProviderBlock(this, level, pos) : level.getBlockEntity(pos);
     }
 
     @Redirect(method = "pushPattern", at = @At(value = "INVOKE",

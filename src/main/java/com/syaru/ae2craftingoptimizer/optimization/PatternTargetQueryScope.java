@@ -140,7 +140,7 @@ public final class PatternTargetQueryScope implements AutoCloseable {
         var frames = ProviderLookupFrames.current();
         var scope = frames.query;
         if (strategies.getClass() != IdentityHashMap.class) {
-            ProviderBlockObservation.forgetFirstWrapperReceiver(frames.block);
+            ProviderBlockObservation.forgetWrapperObservation(frames.block);
         }
         if (scope != null && scope.owner == cache && scope.firstType != null && !scope.needs(strategies, candidate)) {
             return null;

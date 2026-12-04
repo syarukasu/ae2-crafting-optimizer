@@ -7,6 +7,7 @@ import appeng.capabilities.Capabilities;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.parts.automation.ForgeExternalStorageStrategy;
 import appeng.util.BlockApiCache;
+import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness;
@@ -87,11 +88,14 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private BlockPos chunkPos;
     private Direction chunkSide;
     private ClosedReceiver closedReceiver;
+    private EmptyEndpoint initialEmpty;
     private LiveReceiver firstWrapperReceiver;
     private LiveReceiver wrapperReceiver;
     private LiveReceiver directReceiver;
     private boolean directReceiverExcluded;
     private boolean liveStorageHandoff;
+    private boolean closedWrapperLoop;
+    private boolean firstClosedWrapper;
     private LiveReceiver chemicalReceiver;
     private boolean chemicalReceiverExcluded;
 
@@ -102,8 +106,45 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     private record LiveReceiver(Level level, BlockPos pos, Direction face, BlockEntity entity) {}
 
+    public static final class EmptyEndpoint {
+        private final Object provider;
+        private final Level level;
+        private final BlockPos pos;
+        private Direction face;
+
+        private EmptyEndpoint(Object provider, Level level, BlockPos pos) {
+            this.provider = provider;
+            this.level = level;
+            this.pos = pos;
+        }
+    }
+
     public static void clearInitialReceiver() {
+        var frames = ProviderLookupFrames.current();
+        frames.initialReceiver = null;
+        frames.initialEmpty = null;
+    }
+
+    static void clearClosedReceiver() {
         ProviderLookupFrames.current().initialReceiver = null;
+    }
+
+    static void confirmEmptyMachine(Object provider, Level level, BlockPos pos, Direction face) {
+        var frames = ProviderLookupFrames.current();
+        var empty = frames.initialEmpty;
+        if (empty != null && empty.provider == provider && empty.level == level && empty.pos == pos) empty.face = face;
+        else frames.initialEmpty = null;
+    }
+
+    public static EmptyEndpoint takeEmptyEndpoint(Object provider, Direction side) {
+        var frames = ProviderLookupFrames.current();
+        var empty = frames.initialEmpty;
+        frames.initialEmpty = null;
+        return empty != null && empty.provider == provider && empty.face == side.getOpposite() ? empty : null;
+    }
+
+    public void setInitialEmpty(EmptyEndpoint endpoint) {
+        initialEmpty = endpoint;
     }
 
     public static void offerClosedReceiver(Object provider, Level level, BlockPos pos, Direction face,
@@ -148,7 +189,10 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     public static void forgetColdTarget() {
         var frame = ProviderLookupFrames.current().block;
-        if (frame != null) frame.closedReceiver = null;
+        if (frame != null) {
+            frame.closedReceiver = null;
+            frame.initialEmpty = null;
+        }
     }
 
     private ProviderBlockObservation(ProviderLookupFrames frames) {
@@ -161,7 +205,10 @@ public final class ProviderBlockObservation implements AutoCloseable {
         frames.idleBlock = null;
         if (frame == null) frame = new ProviderBlockObservation(frames);
         frame.previous = frames.block;
-        if (frame.previous != null) frame.previous.invalidate();
+        if (frame.previous != null) {
+            frame.previous.initialEmpty = null;
+            frame.previous.invalidate();
+        }
         frames.block = frame;
         return frame;
     }
@@ -195,6 +242,29 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
     }
 
+    private static final class InitialWorldOwner {
+        private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
+        private static final boolean VERIFIED = holderIsLevel() && owns(Level.class, "ProviderLevelChunkLookupMixin")
+                && owns(LevelChunk.class, "ProviderBlockEntityAbsenceMixin");
+
+        private static boolean owns(Class<?> type, String mixin) {
+            return ScopedTransformOwners.matchesSingleWovenMixin(type.getName(), ACO + mixin);
+        }
+
+        private static boolean holderIsLevel() {
+            for (var name : new String[]{"getBlockEntity", "m_7702_"}) {
+                try {
+                    return ServerLevel.class.getMethod(name, BlockPos.class).getDeclaringClass() == Level.class;
+                } catch (NoSuchMethodException absent) {
+                    // The Forge runtime and the development environment use different names.
+                } catch (RuntimeException | LinkageError unavailable) {
+                    return false;
+                }
+            }
+            return false;
+        }
+    }
+
     private static final class AbsentWrapper {
         private static final String CACHE = "appeng.util.BlockApiCache";
         private static final String NATIVE_PARALLEL = "ae2machines.mixins.json:NativeParallelStorageMixin";
@@ -209,7 +279,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
             private static Fields resolve() {
                 if (!OptionalAddonMixinContracts.matchesClass("ae2", CACHE.replace('.', '/') + ".class",
                         "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b")
-                        || !ScopedTransformOwners.matchesPhysical(CACHE, OWNERS, OWNERS)) return null;
+                        || !(ScopedTransformOwners.matchesPhysical(CACHE, OWNERS, OWNERS)
+                            || ScopedTransformOwners.matchesSingleWovenMixin(CACHE,
+                                    "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin"))) return null;
                 try {
                     var type = BlockApiCache.class;
                     var lookup = MethodHandles.privateLookupIn(type, MethodHandles.lookup());
@@ -221,13 +293,13 @@ public final class ProviderBlockObservation implements AutoCloseable {
                 }
             }
 
-            private static boolean matches(BlockApiCache<?> cache, ClosedReceiver closed) {
+            private static boolean matches(BlockApiCache<?> cache, Level level, BlockPos position) {
                 var fields = FIELDS;
                 if (fields == null || cache.getClass() != BlockApiCache.class
                         || fields.capability().get(cache) != Capabilities.STORAGE
-                        || fields.level().get(cache) != closed.level()) return false;
+                        || fields.level().get(cache) != level) return false;
                 var pos = (BlockPos) fields.pos().get(cache);
-                return pos != null && pos.getClass() == BlockPos.class && pos.equals(closed.pos());
+                return pos != null && pos.getClass() == BlockPos.class && pos.equals(position);
             }
         }
 
@@ -312,32 +384,46 @@ public final class ProviderBlockObservation implements AutoCloseable {
     public static <C> C findDirect(Object owner, BlockApiCache<C> cache, Direction side) {
         var attempt = ProviderLookupFrames.current().block;
         if (attempt == null) return cache.find(side);
-        return findDirect(attempt, owner, cache, side, ProviderReceiverContinuation.reachesFirstWrapper());
+        return findDirect(attempt, owner, cache, side, ProviderReceiverContinuation.reachesFirstWrapper(),
+                ProviderReceiverContinuation.hasClosedWrapperLoop()
+                        || PatternTargetQueryScope.EMPTY_LANE_EXIT && ProviderLookupWitness.verified(ProviderLookupWitness.TARGET));
     }
 
     public static <C> C findDirectional(Object owner, BlockApiCache<C> cache, Direction side, boolean nativeStrategies) {
         var attempt = ProviderLookupFrames.current().block;
         if (attempt == null) return cache.find(side);
         return findDirect(attempt, owner, cache, side,
-                nativeStrategies && ProviderReceiverContinuation.directionalReachesFirstWrapper());
+                nativeStrategies && ProviderReceiverContinuation.directionalReachesFirstWrapper(),
+                nativeStrategies && ProviderReceiverContinuation.hasClosedDirectionalLoop());
     }
 
     private static <C> C findDirect(ProviderBlockObservation attempt, Object owner, BlockApiCache<C> cache,
-            Direction side, boolean handoff) {
+            Direction side, boolean handoff, boolean closedWrapperLoop) {
         if (attempt.expected != null) {
             attempt.invalidate();
             return cache.find(side);
         }
         attempt.invalidate();
         attempt.owner = owner;
+        attempt.closedWrapperLoop = closedWrapperLoop;
+        attempt.firstClosedWrapper = handoff;
         attempt.expected = cache;
         attempt.external = false;
         attempt.liveStorageHandoff = handoff;
         try {
+            var empty = attempt.initialEmpty;
+            attempt.initialEmpty = null;
+            if (empty != null && empty.face == side && AbsentWrapper.ClosedRoute.matches(cache, empty.level, empty.pos)) {
+                attempt.absentLevel = empty.level;
+                attempt.absentPos = empty.pos;
+                attempt.absentSide = side;
+                if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.emptyLaneResult("empty_storage_from_machine");
+                return null;
+            }
             var closed = attempt.closedReceiver;
             attempt.closedReceiver = null;
             if (closed != null && closed.face() == side
-                    && AbsentWrapper.ClosedRoute.matches(cache, closed)
+                    && AbsentWrapper.ClosedRoute.matches(cache, closed.level(), closed.pos())
                     && closed.receiver().aco$hasNoProviderCapability(Capabilities.STORAGE)) {
                 if (handoff) attempt.firstWrapperReceiver = closed.live();
                 return null;
@@ -434,6 +520,16 @@ public final class ProviderBlockObservation implements AutoCloseable {
     static MEStorage createWrapper(ProviderBlockObservation attempt, Object owner,
             ExternalStorageStrategy strategy, boolean extractableOnly, Runnable invalidationListener) {
         if (attempt == null) return strategy.createWrapper(extractableOnly, invalidationListener);
+        if (!attempt.closedWrapperLoop && !attempt.firstClosedWrapper) attempt.clearAbsence();
+        attempt.firstClosedWrapper = false;
+        // The direct storage lookup has already checked the live block. A certified empty
+        // strategy cannot call a receiver, install a listener, or change that observation.
+        // Keep it for the next lane even when the energy or chemical strategy comes first.
+        if (strategy != null && attempt.absentLevel != null && OrderedExecutionFeatures.crafting()
+                && attempt.holdsAbsence(owner) && attempt.provesAbsentLane(strategy)) {
+            if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.emptyLaneResult("empty_wrapper_from_live_probe");
+            return null;
+        }
         var observed = attempt.firstWrapperReceiver;
         attempt.firstWrapperReceiver = null;
         if (observed == null || attempt.owner != owner || attempt.expected != null) {
@@ -452,8 +548,13 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
     }
 
-    static void forgetFirstWrapperReceiver(ProviderBlockObservation attempt) {
-        if (attempt != null) attempt.firstWrapperReceiver = null;
+    static void forgetWrapperObservation(ProviderBlockObservation attempt) {
+        if (attempt != null) {
+            attempt.firstWrapperReceiver = null;
+            attempt.firstClosedWrapper = false;
+            attempt.closedWrapperLoop = false;
+            attempt.invalidate();
+        }
     }
 
     private static MEStorage createLiveWrapper(ProviderBlockObservation attempt, Object owner,
@@ -464,12 +565,6 @@ public final class ProviderBlockObservation implements AutoCloseable {
                 && (strategy instanceof ChemicalStrategy ? APPMEK_STRATEGY : ENERGY_STRATEGY)
                         .equals(strategy.getClass().getName())
                 && (strategy instanceof ChemicalStrategy && attempt.absentLevel != null || hasConnectedLookup())) {
-            // With no block entity, the native loop would return null for every form before
-            // consulting Forge capabilities or wiring the wrapper's invalidation callback.
-            if (strategy instanceof ChemicalStrategy chemical && attempt.absentLevel != null
-                    && !attempt.readInterrupted && AbsentWrapper.Chemical.VERIFIED
-                    && chemical.aco$allChemicalFacesAbsent(attempt.absentLevel, attempt.absentPos,
-                            attempt.absentSide)) return null;
             attempt.liveWrapperRead = true;
             try {
                 return attempt.chemicalWrapper(strategy, extractableOnly, invalidationListener);
@@ -501,12 +596,6 @@ public final class ProviderBlockObservation implements AutoCloseable {
             }
         }
         var cache = access.aco$blockApiCache();
-        // The direct ME probe proved this position cannot host a block entity. The exact Forge
-        // strategy would make one native item/fluid lookup and return null before touching conversion.
-        if (attempt.absentLevel != null && !attempt.readInterrupted && OrderedExecutionFeatures.crafting()
-                && attempt.absentSide == access.aco$fromSide() && cache.getClass() == BlockApiCache.class
-                && cache instanceof NativeLookup endpoint && AbsentWrapper.Forge.VERIFIED
-                && endpoint.aco$matchesAbsentFace(attempt.absentLevel, attempt.absentPos)) return null;
         attempt.expected = cache;
         attempt.external = true;
         attempt.expectedRead = false;
@@ -645,23 +734,43 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
 
-    public static BlockEntity initialProviderBlock(Level level, BlockPos pos) {
-        if (!USE_FIRST_FULL_CHUNK || !OrderedExecutionFeatures.crafting() || !hasConnectedLookup()
+    public static BlockEntity initialProviderBlock(Object provider, Level level, BlockPos pos) {
+        boolean recordEmpty = ProviderReceiverContinuation.connectsInitialEmptyBlock() && InitialWorldOwner.VERIFIED;
+        boolean fastChunk = USE_FIRST_FULL_CHUNK && hasConnectedLookup();
+        if ((!fastChunk && !recordEmpty) || !OrderedExecutionFeatures.crafting()
                 || level.getClass() != ServerLevel.class || pos == null || pos.getClass() != BlockPos.class) {
             return level.getBlockEntity(pos);
         }
         var frames = ProviderLookupFrames.current();
-        if (frames.block != null) return level.getBlockEntity(pos);
+        frames.initialEmpty = null;
+        if (frames.block != null || frames.firstBlockLevel != null) {
+            if (frames.firstBlockLevel != null) frames.firstBlockInterrupted = true;
+            return level.getBlockEntity(pos);
+        }
         var previousLevel = frames.initialLevel;
         var previousPosition = frames.initialPosition;
-        frames.initialLevel = level;
-        frames.initialPosition = pos;
+        if (fastChunk) {
+            frames.initialLevel = level;
+            frames.initialPosition = pos;
+        }
+        if (recordEmpty && ((ServerLevel) level).getServer().isSameThread()) {
+            frames.firstBlockLevel = level;
+            frames.firstBlockPos = pos;
+        }
         try {
             // The same Level method owns all height/thread checks, entity promotion and removal.
-            return level.getBlockEntity(pos);
+            var entity = level.getBlockEntity(pos);
+            if (entity == null && frames.firstBlockNonEntity && !frames.firstBlockInterrupted) {
+                frames.initialEmpty = new EmptyEndpoint(provider, level, pos);
+            }
+            return entity;
         } finally {
             frames.initialLevel = previousLevel;
             frames.initialPosition = previousPosition;
+            frames.firstBlockLevel = null;
+            frames.firstBlockPos = null;
+            frames.firstBlockNonEntity = false;
+            frames.firstBlockInterrupted = false;
         }
     }
 
@@ -719,7 +828,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
     }
 
     public static void observedNonEntityBlock(LevelChunk chunk, BlockPos pos) {
-        var attempt = ProviderLookupFrames.current().block;
+        var frame = ProviderLookupFrames.current();
+        if (frame.firstBlockPos == pos && frame.firstBlockLevel == chunk.getLevel()) frame.firstBlockNonEntity = true;
+        var attempt = frame.block;
         if (attempt != null) attempt.observeBlockType(chunk.getLevel(), pos);
     }
 
@@ -797,11 +908,14 @@ public final class ProviderBlockObservation implements AutoCloseable {
         expectedRead = false;
         chemicalStrategy = null;
         closedReceiver = null;
+        initialEmpty = null;
         firstWrapperReceiver = null;
         wrapperReceiver = null;
         directReceiver = null;
         directReceiverExcluded = false;
         liveStorageHandoff = false;
+        closedWrapperLoop = false;
+        firstClosedWrapper = false;
         chemicalReceiver = null;
         chemicalReceiverExcluded = false;
         liveWrapperRead = false;

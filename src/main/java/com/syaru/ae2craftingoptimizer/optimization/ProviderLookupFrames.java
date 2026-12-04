@@ -14,6 +14,11 @@ final class ProviderLookupFrames {
     ProviderBlockObservation block;
     ProviderBlockObservation idleBlock;
     ProviderBlockObservation.ClosedReceiver initialReceiver;
+    ProviderBlockObservation.EmptyEndpoint initialEmpty;
+    Level firstBlockLevel;
+    BlockPos firstBlockPos;
+    boolean firstBlockNonEntity;
+    boolean firstBlockInterrupted;
     Level initialLevel;
     BlockPos initialPosition;
 
