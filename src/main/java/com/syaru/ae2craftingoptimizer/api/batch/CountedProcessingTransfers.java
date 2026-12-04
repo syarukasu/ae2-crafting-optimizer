@@ -5,6 +5,7 @@ import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
@@ -14,6 +15,7 @@ import appeng.crafting.pattern.AEProcessingPattern;
 import net.minecraft.world.level.Level;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.optimization.CountedInputPreview;
 import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingProviderAttempt;
@@ -86,6 +88,10 @@ public final class CountedProcessingTransfers {
         var exact = nativeRequirements == null ? null : previewNativeInputs(nativeRequirements, source, offered, supported);
         if (exact == NativePreview.BLOCKED) return EMPTY;
         if (!supported) return null;
+        // Item counter creation can invoke Forge durability hooks. Only pure fluid declarations
+        // can bypass the temporary counters before the provider boundary.
+        var fixedInputs = exact != null && CraftingMaterialFlowOwnership.orderedItemMutationConfirmed()
+                && CraftingMaterialFlowOwnership.orderedFluidKeyConfirmed() && exact.hasOnlyPlainFluids() ? exact : null;
         Map<AEKey, BigInteger> required;
         KeyCounter[] perSlot;
         var singleOutputs = new KeyCounter();
@@ -93,7 +99,7 @@ public final class CountedProcessingTransfers {
         if (exact != null) {
             offered = exact.limit();
             required = exact.required();
-            perSlot = exact.slots();
+            perSlot = fixedInputs == null ? exact.slots() : null;
         } else {
             for (var input : inputs) {
                 var alternatives = observations == null ? input.getPossibleInputs() : observations.possibleInputs(input);
@@ -140,7 +146,7 @@ public final class CountedProcessingTransfers {
         if (exact != null) {
             for (var output : declaredOutputs) singleOutputs.add(output.what(), output.amount());
         }
-        if (produced.isEmpty()) return decline(continuation, perSlot, singleOutputs, singleContainers);
+        if (produced.isEmpty()) return decline(continuation, perSlot, fixedInputs, singleOutputs, singleContainers);
         if (exact == null) {
             for (var entry : required.entrySet()) {
                 long available = source.extract(entry.getKey(), Long.MAX_VALUE, Actionable.SIMULATE);
@@ -158,35 +164,35 @@ public final class CountedProcessingTransfers {
         long targetLimit = admission == null ? target.aco$countedExecutionLimit(pattern, requiredView, initialOffer)
                 : admission.observeMachine(() -> target.aco$countedExecutionLimit(pattern, requiredView, initialOffer));
         if (targetLimit == -1) {
-            return decline(continuation, perSlot, singleOutputs, singleContainers);
+            return decline(continuation, perSlot, fixedInputs, singleOutputs, singleContainers);
         }
         if (targetLimit < 0 || targetLimit > offered) throw new IllegalStateException("invalid counted target limit");
         offered = targetLimit;
         if (offered == 0) return EMPTY;
-        var payload = scale(perSlot, offered);
-        double power = CraftingCpuHelper.calculatePatternPower(payload);
+        var payload = fixedInputs == null ? scale(perSlot, offered) : null;
+        double power = patternPower(fixedInputs, payload, offered);
         if (!Double.isFinite(power) || power <= 0) {
-            return decline(continuation, perSlot, singleOutputs, singleContainers);
+            return decline(continuation, perSlot, fixedInputs, singleOutputs, singleContainers);
         }
         double availablePower = energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG);
         if (Double.isNaN(availablePower) || availablePower < 0) return EMPTY;
         if (availablePower < power - 0.01) {
-            double perExecution = CraftingCpuHelper.calculatePatternPower(perSlot);
+            double perExecution = patternPower(fixedInputs, perSlot, 1);
             if (!Double.isFinite(perExecution) || perExecution <= 0) {
-                return decline(continuation, perSlot, singleOutputs, singleContainers);
+                return decline(continuation, perSlot, fixedInputs, singleOutputs, singleContainers);
             }
             long powered = (long) Math.floor(Math.max(0, availablePower) / perExecution);
             offered = Math.min(offered, powered);
             if (offered <= 0) return EMPTY;
-            payload = scale(perSlot, offered);
-            power = CraftingCpuHelper.calculatePatternPower(payload);
+            if (fixedInputs == null) payload = scale(perSlot, offered);
+            power = patternPower(fixedInputs, payload, offered);
             double simulated = energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG);
             if (Double.isNaN(simulated) || simulated < 0) return EMPTY;
             if (simulated < power - 0.01) {
                 if (offered <= 1) return EMPTY;
                 offered--;
-                payload = scale(perSlot, offered);
-                power = CraftingCpuHelper.calculatePatternPower(payload);
+                if (fixedInputs == null) payload = scale(perSlot, offered);
+                power = patternPower(fixedInputs, payload, offered);
                 if (!(energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG) >= power - 0.01)) return EMPTY;
             }
         }
@@ -206,19 +212,8 @@ public final class CountedProcessingTransfers {
         }
         var result = new Result(Math.toIntExact(offered), outputs);
         if (continuation != null) continuation.invalidateInputSelection();
-        var extracted = new KeyCounter[payload.length];
-        for (int i = 0; i < payload.length; i++) {
-            extracted[i] = new KeyCounter();
-            for (var entry : payload[i]) {
-                long actual = source.extract(entry.getKey(), entry.getLongValue(), Actionable.MODULATE);
-                if (actual < 0 || actual > entry.getLongValue()) throw new IllegalStateException("invalid native extraction");
-                extracted[i].add(entry.getKey(), actual);
-                if (actual != entry.getLongValue()) {
-                    CraftingCpuHelper.reinjectPatternInputs(source, extracted);
-                    return EMPTY;
-                }
-            }
-        }
+        var extracted = extract(source, fixedInputs, payload, offered);
+        if (extracted == null) return EMPTY;
         // #242: new admission callbacks cannot strand inputs before provider acceptance.
         boolean stillValid = true;
         try {
@@ -253,7 +248,12 @@ public final class CountedProcessingTransfers {
 
     private static Result decline(CraftingProviderAttempt.Route continuation, KeyCounter[] inputs,
             KeyCounter outputs, KeyCounter containers) {
-        if (continuation != null) continuation.rememberInputs(inputs, outputs, containers);
+        return decline(continuation, inputs, null, outputs, containers);
+    }
+
+    private static Result decline(CraftingProviderAttempt.Route continuation, KeyCounter[] inputs, NativePreview fixed,
+            KeyCounter outputs, KeyCounter containers) {
+        if (continuation != null) continuation.rememberInputs(fixed == null ? inputs : fixed.slots(), outputs, containers);
         return null;
     }
 
@@ -267,18 +267,74 @@ public final class CountedProcessingTransfers {
         }
         // A native-only route uses the stock proof to skip blocked work, never a second payload.
         if (!buildPayload) return null;
-        var slots = new KeyCounter[required.size()];
-        int slot = 0;
-        for (var entry : required.entrySet()) {
-            var counter = new KeyCounter();
-            counter.add(entry.getKey(), entry.getValue().longValueExact());
-            slots[slot++] = counter;
-        }
-        return new NativePreview(slots, required, offered);
+        return new NativePreview(required, offered);
     }
 
-    private record NativePreview(KeyCounter[] slots, Map<AEKey, BigInteger> required, long limit) {
-        private static final NativePreview BLOCKED = new NativePreview(null, Map.of(), 0);
+    private record NativePreview(Map<AEKey, BigInteger> required, long limit) {
+        private static final NativePreview BLOCKED = new NativePreview(Map.of(), 0);
+
+        private boolean hasOnlyPlainFluids() {
+            for (var key : required.keySet()) {
+                if (!(key instanceof AEFluidKey fluid) || fluid.hasTag()) return false;
+            }
+            return true;
+        }
+
+        private KeyCounter[] slots() {
+            var slots = new KeyCounter[required.size()];
+            int slot = 0;
+            for (var entry : required.entrySet()) {
+                var counter = new KeyCounter();
+                counter.add(entry.getKey(), entry.getValue().longValueExact());
+                slots[slot++] = counter;
+            }
+            return slots;
+        }
+    }
+
+    private static double patternPower(NativePreview fixed, KeyCounter[] slots, long count) {
+        if (fixed == null) return CraftingCpuHelper.calculatePatternPower(slots);
+        double power = 0;
+        for (var input : fixed.required().entrySet()) {
+            long amount = Math.multiplyExact(input.getValue().longValueExact(), count);
+            power += (double) amount / input.getKey().getAmountPerOperation();
+        }
+        return power;
+    }
+
+    private static KeyCounter[] extract(ICraftingInventory source, NativePreview fixed, KeyCounter[] payload, long count) {
+        var extracted = new KeyCounter[fixed == null ? payload.length : fixed.required().size()];
+        if (fixed != null) {
+            int slot = 0;
+            for (var input : fixed.required().entrySet()) {
+                var counter = new KeyCounter();
+                extracted[slot++] = counter;
+                long amount = Math.multiplyExact(input.getValue().longValueExact(), count);
+                if (!extractEntry(source, counter, input.getKey(), amount)) {
+                    CraftingCpuHelper.reinjectPatternInputs(source, extracted);
+                    return null;
+                }
+            }
+        } else {
+            for (int slot = 0; slot < payload.length; slot++) {
+                var counter = new KeyCounter();
+                extracted[slot] = counter;
+                for (var input : payload[slot]) {
+                    if (!extractEntry(source, counter, input.getKey(), input.getLongValue())) {
+                        CraftingCpuHelper.reinjectPatternInputs(source, extracted);
+                        return null;
+                    }
+                }
+            }
+        }
+        return extracted;
+    }
+
+    private static boolean extractEntry(ICraftingInventory source, KeyCounter slot, AEKey key, long requested) {
+        long actual = source.extract(key, requested, Actionable.MODULATE);
+        if (actual < 0 || actual > requested) throw new IllegalStateException("invalid native extraction");
+        slot.add(key, actual);
+        return actual == requested;
     }
 
     private static long bounded(long offered, long available, BigInteger perExecution) {
