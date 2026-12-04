@@ -66,7 +66,7 @@ public final class StorageBusReadSet<K> {
             }
             return sum;
         }
-        java.math.BigInteger max = java.math.BigInteger.valueOf(java.lang.Long.MAX_VALUE);
+        // The mixed read reproduces the native KeyCounter, separately from exact inventory snapshots.
         long total = 0L;
         int index = 0;
         for (var source : exactAmounts) {
@@ -77,8 +77,15 @@ public final class StorageBusReadSet<K> {
                 long amount = value.longValue();
                 if (amount > java.lang.Long.MAX_VALUE - total) return invalid;
                 total += amount;
+            } else if (value.getClass() == BigInteger.class && total >= 0L) {
+                if (value.bitLength() > 63) {
+                    total = Long.MAX_VALUE;
+                } else {
+                    long amount = value.longValue();
+                    total = amount > Long.MAX_VALUE - total ? Long.MAX_VALUE : total + amount;
+                }
             } else {
-                total = value.add(java.math.BigInteger.valueOf(total)).min(max).longValue();
+                total = value.add(BigInteger.valueOf(total)).min(BigInteger.valueOf(Long.MAX_VALUE)).longValue();
             }
         }
         return java.math.BigInteger.valueOf(total);
