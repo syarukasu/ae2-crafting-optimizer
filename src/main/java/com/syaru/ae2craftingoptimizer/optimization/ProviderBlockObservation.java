@@ -24,6 +24,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.fml.ModList;
 
 /** Observations used by one native provider target lookup. Capabilities remain live. */
@@ -39,6 +40,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     public interface ChemicalReceiver {
         boolean aco$hasNoChemicalCapability(Capability<?> capability);
         default boolean aco$hasNoProviderCapability(Capability<?> capability) { return false; }
+        default boolean aco$hasNoForgeStorageCapability(Capability<?> capability) { return false; }
     }
     public interface EnergyStrategy {
         boolean aco$matchesAbsentEnergyFace(Object level, BlockPos pos, Direction side);
@@ -272,6 +274,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
         private static final class ClosedRoute {
             private static final Set<String> OWNERS = Set.of(
                     "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin");
+            private static final boolean NATIVE_STORAGE = ScopedTransformOwners.matchesPhysical(CACHE, OWNERS, OWNERS)
+                    || ScopedTransformOwners.matchesSingleWovenMixin(CACHE,
+                            "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin");
             private static final Fields FIELDS = resolve();
 
             private record Fields(VarHandle level, VarHandle pos, VarHandle capability) {}
@@ -279,9 +284,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
             private static Fields resolve() {
                 if (!OptionalAddonMixinContracts.matchesClass("ae2", CACHE.replace('.', '/') + ".class",
                         "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b")
-                        || !(ScopedTransformOwners.matchesPhysical(CACHE, OWNERS, OWNERS)
-                            || ScopedTransformOwners.matchesSingleWovenMixin(CACHE,
-                                    "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin"))) return null;
+                        || !(NATIVE_STORAGE || NATIVE_CACHE)) return null;
                 try {
                     var type = BlockApiCache.class;
                     var lookup = MethodHandles.privateLookupIn(type, MethodHandles.lookup());
@@ -294,12 +297,16 @@ public final class ProviderBlockObservation implements AutoCloseable {
             }
 
             private static boolean matches(BlockApiCache<?> cache, Level level, BlockPos position) {
+                return NATIVE_STORAGE && capabilityAt(cache, level, position) == Capabilities.STORAGE;
+            }
+
+            private static Capability<?> capabilityAt(BlockApiCache<?> cache, Level level, BlockPos position) {
                 var fields = FIELDS;
-                if (fields == null || cache.getClass() != BlockApiCache.class
-                        || fields.capability().get(cache) != Capabilities.STORAGE
-                        || fields.level().get(cache) != level) return false;
+                if (fields == null || cache == null || cache.getClass() != BlockApiCache.class
+                        || fields.level().get(cache) != level) return null;
                 var pos = (BlockPos) fields.pos().get(cache);
-                return pos != null && pos.getClass() == BlockPos.class && pos.equals(position);
+                return pos != null && pos.getClass() == BlockPos.class && pos.equals(position)
+                        ? (Capability<?>) fields.capability().get(cache) : null;
             }
         }
 
@@ -531,6 +538,20 @@ public final class ProviderBlockObservation implements AutoCloseable {
             return null;
         }
         var observed = attempt.firstWrapperReceiver;
+        if (observed != null && attempt.owner == owner && attempt.expected == null && !attempt.readInterrupted
+                && strategy != null && strategy.getClass() == ForgeExternalStorageStrategy.class
+                && AbsentWrapper.Forge.VERIFIED && strategy instanceof StrategyCache access
+                && observed.face() == access.aco$fromSide() && !observed.entity().isRemoved()
+                && observed.entity() instanceof ChemicalReceiver receiver) {
+            var capability = AbsentWrapper.ClosedRoute.capabilityAt(
+                    access.aco$blockApiCache(), observed.level(), observed.pos());
+            if ((capability == ForgeCapabilities.ITEM_HANDLER || capability == ForgeCapabilities.FLUID_HANDLER)
+                    && receiver.aco$hasNoForgeStorageCapability(capability)) {
+                if (!attempt.closedWrapperLoop) attempt.firstWrapperReceiver = null;
+                if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.emptyLaneResult("empty_lane_at_live_receiver");
+                return null;
+            }
+        }
         attempt.firstWrapperReceiver = null;
         if (observed == null || attempt.owner != owner || attempt.expected != null) {
             return createLiveWrapper(attempt, owner, strategy, extractableOnly, invalidationListener);
@@ -559,9 +580,11 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     static void passFilteredWrapper(ProviderBlockObservation attempt) {
         if (attempt == null) return;
-        attempt.firstWrapperReceiver = null;
         attempt.firstClosedWrapper = false;
-        if (!attempt.closedWrapperLoop) attempt.clearAbsence();
+        if (!attempt.closedWrapperLoop) {
+            attempt.firstWrapperReceiver = null;
+            attempt.clearAbsence();
+        }
     }
 
     private static MEStorage createLiveWrapper(ProviderBlockObservation attempt, Object owner,
@@ -647,6 +670,18 @@ public final class ProviderBlockObservation implements AutoCloseable {
                 && cache.getClass() == BlockApiCache.class && cache instanceof NativeLookup lookup
                 && AbsentWrapper.Chemical.VERIFIED
                 && attempt.reusesChemicalAbsence(lookup, side)) return null;
+        var observed = attempt.wrapperReceiver;
+        if (observed != null && attempt.liveWrapperRead && !attempt.readInterrupted
+                && observed.face() == side && !observed.entity().isRemoved()
+                && AbsentWrapper.Chemical.VERIFIED && observed.entity() instanceof ChemicalReceiver receiver
+                && cache instanceof NativeLookup lookup
+                && lookup.aco$matchesAbsentChemicalFace(observed.level(), observed.pos())) {
+            var capability = AbsentWrapper.ClosedRoute.capabilityAt(cache, observed.level(), observed.pos());
+            if (capability != null && receiver.aco$hasNoChemicalCapability(capability)) {
+                if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.emptyLaneResult("empty_form_at_live_receiver");
+                return null;
+            }
+        }
         attempt.expected = cache;
         attempt.external = true;
         attempt.expectedRead = false;

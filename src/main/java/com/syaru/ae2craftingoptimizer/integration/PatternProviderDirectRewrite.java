@@ -6,6 +6,7 @@ import org.objectweb.asm.tree.*;
 /** Adds a continuation at the native external-provider admission and emission boundary. */
 public final class PatternProviderDirectRewrite implements Opcodes {
     private static final String PROVIDER = "appeng/helpers/patternprovider/PatternProviderLogic";
+    private static final String ADVANCED = "net/pedroksl/advanced_ae/common/logic/AdvPatternProviderLogic";
     private static final String TARGET = "appeng/helpers/patternprovider/PatternProviderTarget";
     private static final String PATTERN = "appeng/api/crafting/IPatternDetails";
     private static final String INPUTS = "[Lappeng/api/stacks/KeyCounter;";
@@ -15,14 +16,15 @@ public final class PatternProviderDirectRewrite implements Opcodes {
     private PatternProviderDirectRewrite() {}
 
     public static boolean apply(ClassNode owner) {
-        if (!owner.name.equals(PROVIDER)) return false;
+        String provider = owner.name;
+        if (!provider.equals(PROVIDER) && !provider.equals(ADVANCED)) return false;
         var method = owner.methods.stream().filter(m -> m.name.equals("pushPattern")
                 && m.desc.equals("(L" + PATTERN + ";" + INPUTS + ")Z")).findFirst().orElse(null);
         if (method == null) return false;
 
         MethodInsnNode admission = null;
         for (var instruction : method.instructions) {
-            if (call(instruction, PROVIDER, "adapterAcceptsAll", "(L" + TARGET + ";" + INPUTS + ")Z")) {
+            if (call(instruction, provider, "adapterAcceptsAll", "(L" + TARGET + ";" + INPUTS + ")Z")) {
                 if (admission != null) return false;
                 admission = (MethodInsnNode) instruction;
             }
@@ -41,14 +43,14 @@ public final class PatternProviderDirectRewrite implements Opcodes {
         var factory = patternLoad.getNext().getNext().getNext().getNext();
         if (!(factory instanceof InvokeDynamicInsnNode indy)
                 || !indy.name.equals("pushInput")
-                || !indy.desc.equals("(L" + PROVIDER + ";L" + TARGET + ";)" + SINK)
+                || !indy.desc.equals("(L" + provider + ";L" + TARGET + ";)" + SINK)
                 || !call(factory.getNext(), PATTERN, "pushInputsToExternalInventory", "(" + INPUTS + SINK + ")V")) {
             return false;
         }
         var emit = factory.getNext();
         var finish = executableAfter(emit);
         if (precedingFrame(finish) != null || !loads(finish, 0) || !loads(finish.getNext(), 1)
-                || !call(finish.getNext().getNext(), PROVIDER, "onPushPatternSuccess", "(L" + PATTERN + ";)V")) {
+                || !call(finish.getNext().getNext(), provider, "onPushPatternSuccess", "(L" + PATTERN + ";)V")) {
             return false;
         }
 

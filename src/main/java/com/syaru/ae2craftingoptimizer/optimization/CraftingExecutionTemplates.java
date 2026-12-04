@@ -339,8 +339,9 @@ public final class CraftingExecutionTemplates {
                         extracted.add(key, count * unit);
                         // The inventory listener can replace the input before this observation.
                         var liveInput = inputs[slot];
-                        // A fused debit attests the physical processing input, whose remainder is constant null.
-                        if (taken == null || liveInput != fixed.input()) {
+                        // Once the physical declaration is still present, its constant-null
+                        // remainder is independent of the stock map's debit implementation.
+                        if (liveInput != fixed.input() || taken == null && !ProcessingExecutionProgram.ownsFixedInput(liveInput)) {
                             var remainder = liveInput.getRemainingKey(key);
                             if (remainder != null) containers.add(remainder, count);
                         }
@@ -417,8 +418,11 @@ public final class CraftingExecutionTemplates {
         }
         extracted.add(key, count * unit);
         // An extraction listener can replace the input slot. Read it where AE2 reads it.
-        var remainder = inputs[slot].getRemainingKey(key);
-        if (remainder != null) containers.add(remainder, count);
+        var liveInput = inputs[slot];
+        if (!OrderedExecutionFeatures.crafting() || !ProcessingExecutionProgram.ownsFixedInput(liveInput)) {
+            var remainder = liveInput.getRemainingKey(key);
+            if (remainder != null) containers.add(remainder, count);
+        }
         return count;
     }
 

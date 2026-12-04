@@ -50,6 +50,12 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
         return absent;
     }
 
+    @Override
+    public boolean aco$hasNoForgeStorageCapability(Capability<?> cap) {
+        return capabilityCache instanceof MekanismRegistrationRoutes.Access index
+                && MekanismChemicalCapabilityProof.isForgeStorageAbsent(this, index, cap);
+    }
+
     @Inject(method = "getCapability", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)
     private <T> void aco$resolveRegisteredCapability(Capability<T> cap, Direction face,
             CallbackInfoReturnable<LazyOptional<T>> cir) {

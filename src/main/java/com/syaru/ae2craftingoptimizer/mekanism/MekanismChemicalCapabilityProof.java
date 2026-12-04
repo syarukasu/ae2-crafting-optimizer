@@ -8,11 +8,13 @@ import java.lang.invoke.VarHandle;
 import java.util.Set;
 import mekanism.common.tile.base.CapabilityTileEntity;
 import mekanism.common.tile.base.TileEntityUpdateable;
+import mekanism.common.lib.transmitter.TransmissionType;
 import net.minecraft.core.Direction;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityDispatcher;
 import net.minecraftforge.common.capabilities.CapabilityProvider;
 import net.minecraftforge.common.capabilities.ICapabilityProvider;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
 
 /** Proves absence after the live block lookup, before any receiver callback or lazy attachment. */
 public final class MekanismChemicalCapabilityProof {
@@ -65,6 +67,20 @@ public final class MekanismChemicalCapabilityProof {
         var route = routes.route(capability);
         if (!capability.isRegistered() || route.disabled()) return true;
         return !route.guarded() && route.resolver() == null && index.aco$hasNoProviderConfig(capability)
+                && ForgeProvider.excludes(receiver, capability);
+    }
+
+    public static boolean isForgeStorageAbsent(TileEntityUpdateable receiver, MekanismRegistrationRoutes.Access index,
+            Capability<?> capability) {
+        var routes = index.aco$currentRegistrations();
+        if (routes == null || (capability != ForgeCapabilities.ITEM_HANDLER && capability != ForgeCapabilities.FLUID_HANDLER)
+                || !NATIVE_DISPATCH.get(receiver.getClass())) return false;
+        var route = routes.route(capability);
+        if (route.type() != (capability == ForgeCapabilities.ITEM_HANDLER ? TransmissionType.ITEM : TransmissionType.FLUID)) {
+            return false;
+        }
+        if (!capability.isRegistered() || route.disabled()) return true;
+        return !route.guarded() && route.resolver() == null && index.aco$hasNoChemicalConfig(route.type())
                 && ForgeProvider.excludes(receiver, capability);
     }
 
