@@ -93,12 +93,12 @@ public final class OrderedChemicalTransfer {
     private static final class NativeOwners {
         private static final String SIDED = "mekanism.api.chemical.ISidedChemicalHandler";
         private static final String UTILS = "mekanism.api.chemical.ChemicalUtils";
-        private static final Set<String> PROXY_MIXIN = Set.of(
-                "ae2_crafting_optimizer.mixins.json:OrderedChemicalTransferMixin");
+        private static final String PROXY_MIXIN = "ae2_crafting_optimizer.mixins.json:OrderedChemicalTransferMixin";
         private static final boolean VERIFIED = verify();
 
         private static boolean verify() {
-            if (!matches(SIDED, "995ded1d3d5e0954a5dd5afa737806c4f7eb201f5a82064c4abd335803ff1230")
+            if (!proxyClassMatches(PROXY)
+                    || !matches(SIDED, "995ded1d3d5e0954a5dd5afa737806c4f7eb201f5a82064c4abd335803ff1230")
                     || !matches(DYNAMIC, "3d091b63b0a1d5f6a4468a90279a9c04314abacc799cadefb96e5c4275aa4b54")
                     || !matches(UTILS, "f9789e7d7951f7cf6039fa0e5d49b8da316b27a92e9ab273a70b73e670eaba3f")) return false;
             try {
@@ -106,7 +106,7 @@ public final class OrderedChemicalTransfer {
             } catch (ClassNotFoundException | RuntimeException | LinkageError unavailable) {
                 return false;
             }
-            return ScopedTransformOwners.matchesPhysical(PROXY, PROXY_MIXIN, PROXY_MIXIN)
+            return ScopedTransformOwners.matchesSingleWovenMixin(PROXY, PROXY_MIXIN)
                     && ScopedTransformOwners.matchesPhysical(SIDED, Set.of(), Set.of())
                     && (ScopedTransformOwners.matchesPhysical(DYNAMIC, Set.of(), Set.of())
                         || ScopedTransformOwners.matchesSingleWovenMixin(DYNAMIC,

@@ -139,8 +139,11 @@ public final class MekanismInfusionAdmission {
 
     private static final class DynamicOwner {
         private static final String IMEK = "mekanism.api.chemical.IMekanismChemicalHandler";
+        private static final String SUPER = "mekanism.common.capabilities.DynamicHandler";
         private static final boolean VERIFIED =
                 ScopedTransformOwners.matchesSingleWovenMixin(DYNAMIC, ACO + "MekanismChemicalAdmissionPermissionMixin")
+                && matches(SUPER, "e4ff446f9b53a45bd2c15ce522462c420a6fe048091529e34a964fc4dfb446d7")
+                && unchanged(SUPER)
                 && matches(IMEK, "f98dbaebd7b012d358e1a22632edab1df20cd35ab9b1027b6835d309774fd6ae")
                 && unchanged(IMEK);
     }
