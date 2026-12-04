@@ -11,8 +11,11 @@ import appeng.me.storage.CompositeStorage;
 import com.google.common.primitives.Ints;
 import com.syaru.ae2craftingoptimizer.integration.AdvancedAeDirectionalTargetStorage;
 import com.syaru.ae2craftingoptimizer.integration.AppliedMixinOwners;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.items.IItemHandler;
 
 /** Per-key simulation used from AE2's live provider admission loop. */
@@ -36,9 +39,14 @@ public final class MekanismPatternReceipt {
     public interface Receiver {
         boolean aco$ownsPatternReceipt();
         default String aco$traceOwnerRefusal() { return "unknown"; }
+        Object NATIVE_SLOT = new Object();
+        default boolean aco$hasNativeSlotReader() { return false; }
+        /** Delegation is possible only before the slot's permission callback. */
+        default Object aco$inspectNativeSlot(int slot, ItemStack stack) { return NATIVE_SLOT; }
     }
 
     public static final boolean TRACE = Boolean.getBoolean("aco.measure.receiptGateTrace");
+    public static final long USE_NATIVE_LANE = Long.MIN_VALUE;
 
     private MekanismPatternReceipt() {}
 
@@ -67,7 +75,7 @@ public final class MekanismPatternReceipt {
         var handler = itemLane.aco$receiptHandler();
         if (!(handler instanceof Receiver owner)) return original(Gate.HANDLER, target, item, count, handler);
         if (!owner.aco$ownsPatternReceipt()) return original(Gate.OWNER, target, item, count, owner);
-        int accepted = acceptedItems(handler, item, count);
+        int accepted = acceptedItems(handler, null, item, count);
         if (TRACE) Trace.record(accepted == 0 ? Gate.REJECTED : Gate.ACCEPTED, key, handler);
         return accepted;
     }
@@ -123,13 +131,25 @@ public final class MekanismPatternReceipt {
         }
     }
 
-    private static int acceptedItems(IItemHandler handler, AEItemKey item, long count) {
+    /** Delegates before materializing a stack if the installed facade cannot be bypassed. */
+    public static long inspectLiveItemLane(MEStorage storage, AEKey key, long count) {
+        if (!(key instanceof AEItemKey item) || count <= 0 || !(storage instanceof ItemHandler facade)
+                || !storage.getClass().getName().equals(LiveItemFacade.TYPE) || !LiveItemFacade.VERIFIED
+                || !(facade.aco$receiptHandler() instanceof Receiver receiver)
+                || !(receiver instanceof IItemHandler handler)
+                || !handler.getClass().getName().equals(LiveItemFacade.PROXY) || !LiveItemFacade.NATIVE_PROXY
+                || !receiver.aco$hasNativeSlotReader()) return USE_NATIVE_LANE;
+        return acceptedItems(handler, receiver, item, count);
+    }
+
+    private static int acceptedItems(IItemHandler handler, Receiver receiver, AEItemKey item, long count) {
         int offered = Ints.saturatedCast(count);
         var initial = item.toStack(offered);
         var remainder = initial;
         int slots = handler.getSlots();
         for (int slot = 0; slot < slots && !remainder.isEmpty(); slot++) {
-            remainder = handler.insertItem(slot, remainder, true);
+            var read = receiver == null ? Receiver.NATIVE_SLOT : receiver.aco$inspectNativeSlot(slot, remainder);
+            remainder = read == Receiver.NATIVE_SLOT ? handler.insertItem(slot, remainder, true) : (ItemStack) read;
         }
         return remainder == initial ? 0 : offered - remainder.getCount();
     }
@@ -147,6 +167,17 @@ public final class MekanismPatternReceipt {
     public static boolean verifiedSlotDispatch() { return SlotOwners.VERIFIED; }
 
     private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
+
+    private static final class LiveItemFacade {
+        private static final String BASE = "appeng.me.storage.ExternalStorageFacade";
+        private static final String TYPE = BASE + "$ItemHandlerFacade";
+        private static final String PROXY = "mekanism.common.capabilities.proxy.ProxyItemHandler";
+        private static final boolean VERIFIED = OptionalAddonMixinContracts.receiptClassesMatch()
+                && ScopedTransformOwners.matchesPhysical(BASE, Set.of(), Set.of())
+                && ScopedTransformOwners.matchesSingleWovenMixin(TYPE, ACO + "ReceiptItemFacadeMixin");
+        private static final boolean NATIVE_PROXY = OptionalAddonMixinContracts.mekanismSlotClassesMatch()
+                && ScopedTransformOwners.matchesSingleWovenMixin(PROXY, ACO + "MekanismNativeSlotProxyMixin");
+    }
 
     private static final class SlotOwners {
         private static final boolean VERIFIED =

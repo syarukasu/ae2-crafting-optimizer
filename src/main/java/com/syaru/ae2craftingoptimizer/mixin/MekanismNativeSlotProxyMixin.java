@@ -62,14 +62,33 @@ public abstract class MekanismNativeSlotProxyMixin
             if (!aco$ownsPatternReceipt()) return;
             var target = ((MekanismNativeSlotAccess.Face) aco$slotHolder).aco$selectInputSlot(aco$slotFace, slot);
             cir.setReturnValue(MekanismNativeSlotAccess.insertThroughOwnedSlot(target, stack, Action.get(!simulate)));
-        } else if (aco$slotThread == Thread.currentThread()
-                && aco$slotHolder instanceof MekanismNativeSlotAccess.Face face
-                && OrderedExecutionFeatures.crafting()) {
-            var target = face.aco$tryFactoryInputSlot((TileEntityMekanism) aco$slotInventory, aco$slotFace, slot);
-            if (target == MekanismNativeSlotAccess.USE_NATIVE_PERMISSION) return;
-            cir.setReturnValue(MekanismNativeSlotAccess.insertThroughOwnedSlot(
-                    (IInventorySlot) target, stack, Action.get(!simulate)));
+        } else {
+            var target = aco$inspectionSlot(slot);
+            if (target != MekanismNativeSlotAccess.USE_NATIVE_PERMISSION) {
+                cir.setReturnValue(MekanismNativeSlotAccess.insertThroughOwnedSlot(
+                        (IInventorySlot) target, stack, Action.get(!simulate)));
+            }
         }
+    }
+
+    @Override
+    public boolean aco$hasNativeSlotReader() {
+        return !ACO_LEGACY_SLOT_DISPATCH && aco$slotThread == Thread.currentThread();
+    }
+
+    @Override
+    public Object aco$inspectNativeSlot(int slot, ItemStack stack) {
+        if (ACO_LEGACY_SLOT_DISPATCH) return MekanismPatternReceipt.Receiver.NATIVE_SLOT;
+        var target = aco$inspectionSlot(slot);
+        if (target == MekanismNativeSlotAccess.USE_NATIVE_PERMISSION) return MekanismPatternReceipt.Receiver.NATIVE_SLOT;
+        return MekanismNativeSlotAccess.insertThroughOwnedSlot((IInventorySlot) target, stack, Action.SIMULATE);
+    }
+
+    @Unique
+    private Object aco$inspectionSlot(int slot) {
+        if (aco$slotThread != Thread.currentThread() || !(aco$slotHolder instanceof MekanismNativeSlotAccess.Face face)
+                || !OrderedExecutionFeatures.crafting()) return MekanismNativeSlotAccess.USE_NATIVE_PERMISSION;
+        return face.aco$tryFactoryInputSlot((TileEntityMekanism) aco$slotInventory, aco$slotFace, slot);
     }
 
     @Redirect(method = "insertItem", at = @At(value = "INVOKE", target =

@@ -55,7 +55,10 @@ public final class AdvancedAeDirectionalTargetStorage implements MEStorage, Meka
         var current = aggregate;
         if (current != null) return current.insert(what, amount, Actionable.SIMULATE, source);
         var storage = lane(what.getType());
-        return storage == null ? 0 : storage.insert(what, amount, Actionable.SIMULATE, source);
+        if (storage == null) return 0;
+        long admitted = MekanismPatternReceipt.inspectLiveItemLane(storage, what, amount);
+        return admitted != MekanismPatternReceipt.USE_NATIVE_LANE
+                ? admitted : storage.insert(what, amount, Actionable.SIMULATE, source);
     }
 
     private MEStorage lane(AEKeyType type) {
