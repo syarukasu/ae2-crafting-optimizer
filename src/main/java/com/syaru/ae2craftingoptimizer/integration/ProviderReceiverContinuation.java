@@ -1,0 +1,117 @@
+package com.syaru.ae2craftingoptimizer.integration;
+
+import static org.objectweb.asm.Opcodes.*;
+
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
+
+/** Certifies the callback-free branch between the first machine probe and cached target lookup. */
+public final class ProviderReceiverContinuation {
+    private static final String PROVIDER = "appeng/helpers/patternprovider/PatternProviderLogic";
+    private static final String TARGET = "appeng/helpers/patternprovider/PatternProviderTargetCache";
+    private static final String DIRECTION = "net/minecraft/core/Direction";
+    private static volatile boolean providerGap;
+    private static volatile boolean cacheGap;
+
+    private ProviderReceiverContinuation() {}
+
+    public static boolean connected() {
+        return providerGap && cacheGap;
+    }
+
+    public static void observe(ClassNode type) {
+        if (PROVIDER.equals(type.name)) {
+            var push = method(type, "pushPattern", "(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z");
+            var resolve = method(type, "findAdapter", "(L" + DIRECTION
+                    + ";)Lappeng/helpers/patternprovider/PatternProviderTarget;");
+            providerGap = push != null && resolve != null && machineGap(push) && cachedGap(resolve);
+        } else if (TARGET.equals(type.name)) {
+            var resolve = method(type, "find", "()Lappeng/helpers/patternprovider/PatternProviderTarget;");
+            cacheGap = resolve != null && directProbeFirst(resolve);
+        }
+    }
+
+    private static MethodNode method(ClassNode type, String name, String desc) {
+        return type.methods.stream().filter(m -> m.name.equals(name) && m.desc.equals(desc))
+                .findFirst().orElse(null);
+    }
+
+    private static boolean machineGap(MethodNode method) {
+        for (var ins : method.instructions) {
+            if (!(ins instanceof MethodInsnNode machine) || !machine.owner.equals(PROVIDER)
+                    || !isHandler(machine, "aco$useObservedMachine")
+                    || !machine.desc.endsWith(")Lappeng/api/implementations/blockentities/ICraftingMachine;")) continue;
+            if (!(next(machine) instanceof VarInsnNode store) || store.getOpcode() != ASTORE
+                    || !load(next(store), store.var)
+                    || !(next(next(store)) instanceof JumpInsnNode branch) || branch.getOpcode() != IFNULL) return false;
+            for (var op = next(branch.label); op instanceof VarInsnNode var && var.getOpcode() == ALOAD; op = next(op)) {
+                if (next(op) instanceof MethodInsnNode call) {
+                    return PROVIDER.equals(call.owner) && isHandler(call, "aco$resolveRelevantTypes");
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean cachedGap(MethodNode method) {
+        var first = method.instructions.getFirst();
+        var test = readTargetCache(first != null && first.getOpcode() < 0 ? next(first) : first);
+        if (!(test instanceof JumpInsnNode branch) || branch.getOpcode() != IFNONNULL) return false;
+        boolean guardedConstruction = false;
+        for (var op = branch.getNext(); op != null && op != branch.label; op = op.getNext()) {
+            if (!(op instanceof MethodInsnNode call)) continue;
+            if (PROVIDER.equals(call.owner) && isHandler(call, "aco$forgetClosedReceiverAtConstruction")) {
+                guardedConstruction = true;
+            }
+            if (TARGET.equals(call.owner) && call.name.equals("<init>") && !guardedConstruction) return false;
+        }
+        if (!guardedConstruction) return false;
+        var invoke = readTargetCache(next(branch.label));
+        return invoke instanceof MethodInsnNode call && TARGET.equals(call.owner) && call.name.equals("find")
+                && call.desc.equals("()Lappeng/helpers/patternprovider/PatternProviderTarget;")
+                && next(call) != null && next(call).getOpcode() == ARETURN;
+    }
+
+    private static AbstractInsnNode readTargetCache(AbstractInsnNode start) {
+        if (!load(start, 0) || !(next(start) instanceof FieldInsnNode field)
+                || field.getOpcode() != GETFIELD || !PROVIDER.equals(field.owner)
+                || !field.name.equals("targetCaches") || !field.desc.equals("[L" + TARGET + ";")
+                || !load(next(field), 1) || !(next(next(field)) instanceof MethodInsnNode ordinal)
+                || !DIRECTION.equals(ordinal.owner) || !ordinal.desc.equals("()I")
+                || !(ordinal.name.equals("ordinal") || ordinal.name.equals("m_122411_"))
+                || next(ordinal) == null || next(ordinal).getOpcode() != AALOAD) return null;
+        return next(next(ordinal));
+    }
+
+    private static boolean directProbeFirst(MethodNode method) {
+        for (var op : method.instructions) {
+            if (op instanceof JumpInsnNode || op.getOpcode() == ATHROW || op.getOpcode() == ARETURN) return false;
+            if (!(op instanceof MethodInsnNode call)) continue;
+            if (TARGET.equals(call.owner) && isHandler(call, "aco$observeDirectBlock")) return true;
+            if (TARGET.equals(call.owner) && isHandler(call, "aco$bindQuery")) continue;
+            if (call.owner.equals("org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable")
+                    && call.name.equals("<init>")) continue;
+            return false;
+        }
+        return false;
+    }
+
+    private static boolean isHandler(MethodInsnNode method, String name) {
+        return method.name.equals(name) || method.name.endsWith("$" + name);
+    }
+
+    private static boolean load(AbstractInsnNode op, int local) {
+        return op instanceof VarInsnNode v && v.getOpcode() == ALOAD && v.var == local;
+    }
+
+    private static AbstractInsnNode next(AbstractInsnNode op) {
+        if (op == null) return null;
+        do { op = op.getNext(); } while (op != null && op.getOpcode() < 0);
+        return op;
+    }
+}

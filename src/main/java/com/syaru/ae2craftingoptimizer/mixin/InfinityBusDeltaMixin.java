@@ -104,6 +104,15 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
         if (!InfinityFilteredStock.enabled()) {
             if (!OrderedExecutionFeatures.storage() || !StorageBusRowTransfer.onServerThread()
                     || !StorageBusRowTransfer.ownsFilter(type)) return delegate.getAvailableStacks();
+            if (delegate.getClass() == appeng.me.storage.CompositeStorage.class
+                    && allowExtraction && partitionListMode == IncludeExclude.WHITELIST
+                    && partitionList instanceof PrecisePriorityList filter && filter.getClass() == PrecisePriorityList.class) {
+                if (aco$orderedFilteredListing == null) aco$orderedFilteredListing = new StorageBusListing();
+                if (StorageBusListing.writeComposite(delegate, filter, destination, this::canExtract)) {
+                    if (aco$emptyFilteredListing == null) aco$emptyFilteredListing = new KeyCounter();
+                    return aco$emptyFilteredListing;
+                }
+            }
             if (aco$lastEmptyDelegate != delegate || aco$lastEmptyRoot == null) {
                 if (LiveBusEmptyInput.activeGrid(delegate) != null) return aco$observeNativeEmptyRead(delegate);
             }

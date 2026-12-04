@@ -6,6 +6,7 @@ import appeng.capabilities.Capabilities;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -68,6 +69,7 @@ public final class CraftingMachineAdmission {
 
     public static ICraftingMachine nativeMachine(ICraftingProvider provider, Level level, BlockPos pos,
             Direction side, BlockEntity target) {
+        if (OrderedExecutionFeatures.craftingRequested()) ProviderBlockObservation.clearInitialReceiver();
         if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.observeEndpoint(provider, level, pos, side, target);
         var admission = forProvider(provider);
         if (admission != null) {
@@ -80,7 +82,10 @@ public final class CraftingMachineAdmission {
         if (provider != null && provider.getClass() == PatternProviderLogic.class
                 && target instanceof ProviderBlockObservation.ChemicalReceiver receiver
                 && OrderedBalmDispatch.currentScope().isMachineLookup() && FactoryOwner.VERIFIED
-                && receiver.aco$hasNoProviderCapability(Capabilities.CRAFTING_MACHINE)) return null;
+                && receiver.aco$hasNoProviderCapability(Capabilities.CRAFTING_MACHINE)) {
+            ProviderBlockObservation.offerClosedReceiver(provider, level, pos, side, receiver);
+            return null;
+        }
         return ICraftingMachine.of(level, pos, side, target);
     }
 

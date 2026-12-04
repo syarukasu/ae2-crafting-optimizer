@@ -278,6 +278,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && useMekanismNativeSlotDispatch()
                     && com.syaru.ae2craftingoptimizer.mekanism.MekanismFactoryFacingOwnership.factoryClassMatches(targetClassName);
         }
+        if (simpleName.equals("MekanismNativeSlotAdmissionMixin")) {
+            return useMekanismNativeSlotDispatch() && !useMekanismDirectIngress()
+                    && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && matchesClass("mekanism", "mekanism/common/inventory/slot/BasicInventorySlot.class",
+                            "dd99378675582f46a17ee4cff5b756be4697d5b398cf92f0a208d692b05a8dff");
+        }
         if (simpleName.startsWith("MekanismNativeSlot")) return useMekanismNativeSlotDispatch();
         if (simpleName.startsWith("Receipt")) {
             if (simpleName.equals("ReceiptTargetMixin")
@@ -873,6 +879,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             targetClass.name, mixinClassName, "ae2_crafting_optimizer.mixins.json"));
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()) {
+            if (name.equals("PatternProviderTargetQueryMixin") || name.equals("PatternProviderTargetQueryCacheMixin")) {
+                com.syaru.ae2craftingoptimizer.integration.ProviderReceiverContinuation.observe(targetClass);
+            }
             if (name.equals("AdvancedAeCraftingCpuExecutionMixin") && hasAdvancedCpuContract()
                     && !com.syaru.ae2craftingoptimizer.integration.AdvancedAeOrdinaryCommitRewrite.apply(targetClass)) {
                 LogManager.getLogger("ACO").debug("AdvancedAE retains its installed delivery accounting");

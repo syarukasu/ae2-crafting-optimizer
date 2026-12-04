@@ -91,7 +91,10 @@ public final class InfinityStorageReadSet {
         for (int i = 0; i < leaves.size(); i++) {
             var projected = leaves.projections == null ? null : leaves.projections.get(i);
             if (projected != null) {
-                if (!projected.read().owner().observePrecise(projected.read(), projected.child(), result)) return null;
+                var read = projected.read();
+                if (projected.composite() != null) {
+                    if (!read.owner().publishComposite(read, projected.composite(), result)) return null;
+                } else if (!read.owner().observePrecise(read, projected.child(), result)) return null;
                 continue;
             }
             MEStorage leaf = leaves.get(i);
@@ -153,11 +156,16 @@ public final class InfinityStorageReadSet {
                 return true;
             }
             var read = filter.aco$openPrecisePublication();
-            if (read == null || !read.owner().canObserve(read.delegate())) return false;
-            var child = observeMixed(read.delegate(), path, depth + 1, StorageBusListing.onlyProjectedKey(read.filter()));
-            if (child == null) return false;
+            if (read == null) return false;
+            var composite = StorageBusListing.observeComposite(read.delegate(), read.filter());
+            StorageBusReadSet<AEKey> child = null;
+            if (composite == null) {
+                if (!read.owner().canObserve(read.delegate())) return false;
+                child = observeMixed(read.delegate(), path, depth + 1, StorageBusListing.onlyProjectedKey(read.filter()));
+                if (child == null) return false;
+            }
             if (projections == null) projections = new HashMap<>();
-            projections.put(size(), new ProjectedMount(read, child));
+            projections.put(size(), new ProjectedMount(read, child, composite));
             return add(bus);
         }
 
@@ -193,7 +201,8 @@ public final class InfinityStorageReadSet {
         }
     }
 
-    private record ProjectedMount(StorageBusListing.PreciseRead read, StorageBusReadSet<AEKey> child) {}
+    private record ProjectedMount(StorageBusListing.PreciseRead read, StorageBusReadSet<AEKey> child,
+            StorageBusListing.CompositeProjection composite) {}
 
     private static CompositeStoragePublication<AEKey> emptyPublication() {
         var empty = new CompositeStoragePublication<AEKey>();

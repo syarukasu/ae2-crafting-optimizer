@@ -63,6 +63,7 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
 
     @Inject(method = "pushPattern", at = @At("HEAD"), require = 1)
     private void aco$enterPush(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
+        if (OrderedExecutionFeatures.craftingRequested()) ProviderBlockObservation.clearInitialReceiver();
         if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.enterProvider(this);
         GTCountedInputPush.enterNativePush((PatternProviderLogic) (Object) this, pattern, inputs);
     }
@@ -75,6 +76,12 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
     @Inject(method = "updatePatterns", at = @At("HEAD"), require = 1)
     private void aco$invalidatePatternTypes(CallbackInfo ci) {
         GTCountedInputPush.invalidateSharedTypes();
+    }
+
+    @Inject(method = "findAdapter", at = @At(value = "NEW",
+            target = "appeng/helpers/patternprovider/PatternProviderTargetCache"), require = 0, allow = 1)
+    private void aco$forgetClosedReceiverAtConstruction(CallbackInfoReturnable<PatternProviderTarget> cir) {
+        ProviderBlockObservation.forgetColdTarget();
     }
 
     @Inject(method = "pushPattern", at = @At(value = "INVOKE", target =
@@ -100,11 +107,16 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
             IPatternDetails pattern, KeyCounter[] inputs) {
         int candidate = aco$adapterCandidate;
         aco$adapterCandidate = 0;
+        var closed = OrderedExecutionFeatures.craftingRequested()
+                ? ProviderBlockObservation.takeClosedReceiver(provider, side) : null;
         if (!ACOConfig.enableCountedProcessingTransfers()) return aco$orderedFind(provider, pattern, side);
+        if (closed != null && !ProviderBlockObservation.admitsClosedReceiver(pattern)) closed = null;
         boolean filter = CountedNativeContracts.defaultExternalPush(pattern);
-        try (var ignored = candidate != 0 && ProviderBlockObservation.isAvailable()
-                && (candidate == 1 || ProviderBlockObservation.hasConnectedLookup())
+        try (var observation = (!filter && closed != null
+                || candidate != 0 && ProviderBlockObservation.isAvailable()
+                && (candidate == 1 || ProviderBlockObservation.hasConnectedLookup()))
                 ? ProviderBlockObservation.open() : null) {
+            if (observation != null && !filter) observation.setClosedReceiver(closed);
             if (!filter) return aco$orderedFind(provider, pattern, side);
             // #245: retain native find/insert and close even when an addon callback throws.
             try (var scope = GTCountedInputPush.openTargetQuery(provider, pattern, inputs, patternInputs)) {

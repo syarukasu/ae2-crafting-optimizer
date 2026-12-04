@@ -23,7 +23,8 @@ public final class VerifiedChemicalKey {
         return identity != null && NATIVE_IDENTITIES.get(identity.getClass());
     }
 
-    static boolean matchesPayload(AEKey key) {
+    /** Includes the concrete native stack type, not only the chemical identity. */
+    public static boolean matchesPayload(AEKey key) {
         return pinned && key != null && NAME.equals(key.getClass().getName()) && Applied.UNCHANGED
                 && Payload.matches(key);
     }

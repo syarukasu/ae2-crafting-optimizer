@@ -32,6 +32,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     @Unique private CompositeStockLayout aco$publishedRows;
     @Unique private Thread aco$publishingThread;
     @Unique private boolean aco$expectNativeUpdate;
+    @Unique private boolean aco$pureFilterKeys;
 
     @Override
     public boolean aco$orderedemptyTable() {
@@ -66,21 +67,39 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     }
 
     @Override
+    public CompositeStoragePublicationAccess.PreciseStock aco$observePreciseStock(AEKey filter,
+            BooleanSupplier stillMounted) {
+        var publication = aco$publication;
+        if (aco$unownedListing || aco$publishingThread != Thread.currentThread() || !aco$pureFilterKeys
+                || publication == null) return null;
+        var generation = publication.latest();
+        if (generation == null || !stillMounted.getAsBoolean()) return null;
+        var front = frontBuffer;
+        var rows = CompositeStockLayout.readPreciseRows(front, filter);
+        return rows == null ? null : new CompositeStoragePublicationAccess.PreciseStock(rows,
+                () -> aco$publishingThread == Thread.currentThread() && aco$pureFilterKeys && !aco$unownedListing
+                        && frontBuffer == front && publication.latest() == generation && stillMounted.getAsBoolean());
+    }
+
+    @Override
     public boolean aco$updateStoragePublication() {
         if (aco$publishingThread != null && aco$publishingThread != Thread.currentThread()) aco$unownedListing = true;
         var publication = aco$publication;
         if (publication == null || !publication.beginUpdate()) {
             aco$publishedRows = null;
+            aco$pureFilterKeys = false;
             return update();
         }
         boolean success = false;
         var previousRows = aco$publishedRows;
         aco$publishedRows = null;
         try {
+            boolean certify = !aco$unownedListing && OrderedExecutionFeatures.storage()
+                    && StorageBusRowTransfer.onServerThread() && CompositeStockLayout.ownsRead();
+            aco$pureFilterKeys = certify;
             aco$expectNativeUpdate = true;
             boolean changed = update();
-            if (!aco$unownedListing && OrderedExecutionFeatures.storage() && StorageBusRowTransfer.onServerThread()
-                    && CompositeStockLayout.ownsRead()) {
+            if (certify && !aco$unownedListing) {
                 aco$publishedRows = CompositeStockLayout.capture(frontBuffer, previousRows);
                 aco$publishingThread = Thread.currentThread();
             }
@@ -91,7 +110,10 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
             return changed;
         } finally {
             aco$expectNativeUpdate = false;
-            if (!success) aco$publishedRows = null;
+            if (!success) {
+                aco$publishedRows = null;
+                aco$pureFilterKeys = false;
+            }
             publication.finishUpdate(success);
         }
     }
@@ -107,6 +129,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
             aco$expectNativeUpdate = false;
         } else if (aco$publication != null) {
             aco$publishedRows = null;
+            aco$pureFilterKeys = false;
             aco$publication.discardUntrackedUpdate();
         }
     }
@@ -128,6 +151,11 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     private long aco$comparePreviousAmount(KeyCounter previous, AEKey key) {
         long amount = previous.get(key);
         if (aco$publication != null) {
+            // The native comparison visits every front row. Certifying its key here
+            // costs no additional walk and also covers keys excluded by the filter.
+            if (aco$pureFilterKeys && !CompositeStockLayout.hasPureFilterLookup(key)) {
+                aco$pureFilterKeys = false;
+            }
             aco$oldAmount = amount;
             // The current value is skipped by vanilla's short-circuit when a key is new.
             if (amount == 0) {

@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
 import appeng.api.stacks.AEKey;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 
 public interface CompositeStoragePublicationAccess {
@@ -9,6 +10,12 @@ public interface CompositeStoragePublicationAccess {
     default boolean aco$appendOrderedStock(StorageBusReadSet<AEKey> target) {
         return false;
     }
+
+    default PreciseStock aco$observePreciseStock(AEKey filter) {
+        return null;
+    }
+
+    record PreciseStock(List<SmallStock.Row> rows, BooleanSupplier stillPublished) {}
 
     default boolean aco$orderedcompletelyEmpty() {
         return false;
@@ -28,6 +35,9 @@ public interface CompositeStoragePublicationAccess {
         }
         default boolean aco$orderedemptyTable() {
             return false;
+        }
+        default PreciseStock aco$observePreciseStock(AEKey filter, BooleanSupplier stillMounted) {
+            return null;
         }
         boolean aco$updateStoragePublication();
     }

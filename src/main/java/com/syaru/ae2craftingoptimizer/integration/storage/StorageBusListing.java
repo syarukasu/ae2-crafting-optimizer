@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 /**
  * Keeps an owned subtree's private listing at the filtered bus. An unknown
@@ -63,6 +64,41 @@ public final class StorageBusListing {
         private final SmallStock source = new SmallStock(this, () -> rows);
     }
 
+    record CompositeProjection(AEKey filter, CompositeStoragePublicationAccess.PreciseStock stock) {}
+
+    static CompositeProjection observeComposite(MEStorage delegate, PrecisePriorityList filter) {
+        if (delegate.getClass() != appeng.me.storage.CompositeStorage.class
+                || !(delegate instanceof CompositeStoragePublicationAccess composite)
+                || !FreshListing.OWNERS.get(delegate.getClass())) return null;
+        var key = onlyProjectedKey(filter);
+        if (key == null) return null;
+        var current = composite.aco$observePreciseStock(key);
+        return current == null || !current.stillPublished().getAsBoolean()
+                ? null : new CompositeProjection(key, current);
+    }
+
+    public static boolean writeComposite(MEStorage delegate, PrecisePriorityList filter, KeyCounter target,
+            Predicate<AEKey> canExtract) {
+        if (target.getClass() != KeyCounter.class) return false;
+        var current = observeComposite(delegate, filter);
+        if (current == null || onlyProjectedKey(filter) != current.filter()
+                || !current.stock().stillPublished().getAsBoolean()) return false;
+        for (var row : current.stock().rows()) {
+            if (canExtract.test(row.key())) target.add(row.key(), row.amount());
+        }
+        return true;
+    }
+
+    boolean publishComposite(PreciseRead read, CompositeProjection current, StorageBusReadSet<AEKey> destination) {
+        if (read.owner() != this) return false;
+        var stock = current.stock();
+        BooleanSupplier valid = () -> read.isStillConfigured().getAsBoolean()
+                && onlyProjectedKey(read.filter()) == current.filter() && stock.stillPublished().getAsBoolean();
+        if (!valid.getAsBoolean()) return false;
+        bindDelegate(read.delegate());
+        return publishProjected(stock.rows(), valid, destination);
+    }
+
     boolean observePrecise(PreciseRead read, StorageBusReadSet<AEKey> child, StorageBusReadSet<AEKey> destination) {
         if (read.owner() != this || !read.isStillConfigured().getAsBoolean()
                 || !canObserve(read.delegate()) || !child.stayedPublished()) return false;
@@ -81,15 +117,21 @@ public final class StorageBusListing {
         if (!child.stayedPublished() || !read.isStillConfigured().getAsBoolean()
                 || !sameProjectedKeys(read.filter(), filter)) return false;
 
+        if (!publishProjected(rows, () -> read.isStillConfigured().getAsBoolean()
+                && sameProjectedKeys(read.filter(), filter) && child.stayedPublished(), destination)) return false;
+        projectedView = view;
+        return true;
+    }
+
+    private boolean publishProjected(List<SmallStock.Row> rows, BooleanSupplier valid,
+            StorageBusReadSet<AEKey> destination) {
         if (projectedStock == null) projectedStock = new ProjectedStock();
         var stock = projectedStock;
         stock.rows = List.copyOf(rows);
         var captured = stock.source.capture(owner -> owner == stock);
         if (captured == null) return false;
-        projectedView = view;
         return destination.addNativeExact(stock.source.journal(), captured::amount,
-                () -> projectedStock == stock && read.isStillConfigured().getAsBoolean()
-                        && sameProjectedKeys(read.filter(), filter) && child.stayedPublished() && captured.validate());
+                () -> projectedStock == stock && valid.getAsBoolean() && captured.validate());
     }
 
     private FilteredBusProjection projectNativeRows(PrecisePriorityList partition, StorageBusReadSet<AEKey> child) {
@@ -247,15 +289,7 @@ public final class StorageBusListing {
                 || !FreshListing.OWNERS.get(current.getClass())) {
             return current.getAvailableStacks();
         }
-        if (current != delegate) {
-            delegate = current;
-            listing = null;
-            totals = null;
-            projectedStock = null;
-            projectedView = null;
-            retry = 0;
-            residentRows = null;
-        }
+        bindDelegate(current);
         if (retry > 0) {
             retry--;
             return freshListing(current);
@@ -301,6 +335,17 @@ public final class StorageBusListing {
         // Unrecognized subtrees still execute their full reads at the original call site.
         if (totals == null && projectedView == null) retry = 15;
         return nativeListing;
+    }
+
+    private void bindDelegate(MEStorage current) {
+        if (current == delegate) return;
+        delegate = current;
+        listing = null;
+        totals = null;
+        projectedStock = null;
+        projectedView = null;
+        retry = 0;
+        residentRows = null;
     }
 
     private KeyCounter freshListing(MEStorage current) {

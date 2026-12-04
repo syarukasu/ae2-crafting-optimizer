@@ -35,6 +35,15 @@ public abstract class CompositeStoragePublicationMixin implements CompositeStora
     }
 
     @Override
+    public CompositeStoragePublicationAccess.PreciseStock aco$observePreciseStock(AEKey filter) {
+        var cache = aco$cache;
+        if (cache == null || ((Object) this).getClass() != CompositeStorage.class) return null;
+        cache.aco$subscribeToStoragePublication();
+        return forceCacheRebuild ? null : cache.aco$observePreciseStock(filter,
+                () -> !forceCacheRebuild && aco$cache == cache);
+    }
+
+    @Override
     public boolean aco$hasSynchronousRebuild() {
         return forceCacheRebuild;
     }

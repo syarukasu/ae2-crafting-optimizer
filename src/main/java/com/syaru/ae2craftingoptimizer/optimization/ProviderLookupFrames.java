@@ -13,6 +13,7 @@ final class ProviderLookupFrames {
     PatternTargetQueryScope idleQuery;
     ProviderBlockObservation block;
     ProviderBlockObservation idleBlock;
+    ProviderBlockObservation.ClosedReceiver initialReceiver;
     Level initialLevel;
     BlockPos initialPosition;
 

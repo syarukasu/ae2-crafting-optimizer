@@ -7,7 +7,6 @@ import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectIngress;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import mekanism.api.Action;
-import mekanism.api.AutomationType;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.api.inventory.ISidedItemHandler;
@@ -62,14 +61,14 @@ public abstract class MekanismNativeSlotProxyMixin
         if (ACO_LEGACY_SLOT_DISPATCH) {
             if (!aco$ownsPatternReceipt()) return;
             var target = ((MekanismNativeSlotAccess.Face) aco$slotHolder).aco$selectInputSlot(aco$slotFace, slot);
-            cir.setReturnValue(target == null ? stack : target.insertItem(stack, Action.get(!simulate), AutomationType.EXTERNAL));
+            cir.setReturnValue(MekanismNativeSlotAccess.insertThroughOwnedSlot(target, stack, Action.get(!simulate)));
         } else if (aco$slotThread == Thread.currentThread()
                 && aco$slotHolder instanceof MekanismNativeSlotAccess.Face face
                 && OrderedExecutionFeatures.crafting()) {
             var target = face.aco$tryFactoryInputSlot((TileEntityMekanism) aco$slotInventory, aco$slotFace, slot);
             if (target == MekanismNativeSlotAccess.USE_NATIVE_PERMISSION) return;
-            cir.setReturnValue(target == null ? stack
-                    : ((IInventorySlot) target).insertItem(stack, Action.get(!simulate), AutomationType.EXTERNAL));
+            cir.setReturnValue(MekanismNativeSlotAccess.insertThroughOwnedSlot(
+                    (IInventorySlot) target, stack, Action.get(!simulate)));
         }
     }
 
@@ -86,7 +85,7 @@ public abstract class MekanismNativeSlotProxyMixin
                 && (aco$slotThread != null || aco$verifySlotOwner())
                 && aco$slotThread == Thread.currentThread()) {
             var target = MekanismNativeSlotAccess.inputSlot((ConfigInventorySlotHolder) aco$slotHolder, side, slot);
-            return target == null ? stack : target.insertItem(stack, action, AutomationType.EXTERNAL);
+            return MekanismNativeSlotAccess.insertThroughOwnedSlot(target, stack, action);
         }
         return inventory.insertItem(slot, stack, side, action);
     }

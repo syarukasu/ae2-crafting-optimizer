@@ -1,13 +1,18 @@
 package com.syaru.ae2craftingoptimizer.mekanism;
 
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 import mekanism.api.Action;
+import mekanism.api.AutomationType;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.api.inventory.IMekanismInventory;
 import mekanism.common.capabilities.holder.IHolder;
 import mekanism.common.capabilities.holder.slot.ConfigInventorySlotHolder;
 import mekanism.common.capabilities.resolver.manager.ItemHandlerManager;
+import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.common.tile.base.TileEntityMekanism;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
@@ -37,6 +42,39 @@ public final class MekanismNativeSlotAccess {
 
     public static IInventorySlot slotAt(List<IInventorySlot> slots, int index) {
         return index >= 0 && index < slots.size() ? slots.get(index) : null;
+    }
+
+    public interface Admission {
+        ItemStack aco$inspectInsertion(ItemStack stack);
+    }
+
+    public static ItemStack insertThroughOwnedSlot(IInventorySlot slot, ItemStack stack, Action action) {
+        if (slot == null) return stack;
+        if (action == Action.SIMULATE && OrderedExecutionFeatures.crafting() && slot instanceof Admission admission
+                && AdmissionOwners.OWNED.get(slot.getClass())) {
+            return admission.aco$inspectInsertion(stack);
+        }
+        return slot.insertItem(stack, action, AutomationType.EXTERNAL);
+    }
+
+    private static final class AdmissionOwners {
+        private static final String BASE = "mekanism.common.inventory.slot.BasicInventorySlot";
+        private static final Set<String> MIXINS = Set.of(
+                "ae2_crafting_optimizer.mixins.json:MekanismNativeSlotAdmissionMixin");
+        private static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical(BASE, MIXINS, MIXINS);
+        private static final ClassValue<Boolean> OWNED = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                if (!VERIFIED) return false;
+                try {
+                    return type.getMethod("insertItem", ItemStack.class, Action.class, AutomationType.class)
+                            .getDeclaringClass() == BasicInventorySlot.class
+                            && (type == BasicInventorySlot.class
+                            || ScopedTransformOwners.matchesPhysical(type.getName(), Set.of(), Set.of()));
+                } catch (NoSuchMethodException | RuntimeException | LinkageError unavailable) {
+                    return false;
+                }
+            }
+        };
     }
 
     public interface Face {

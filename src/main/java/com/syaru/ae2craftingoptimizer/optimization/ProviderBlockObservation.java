@@ -1,13 +1,19 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.behaviors.ExternalStorageStrategy;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.storage.MEStorage;
+import appeng.capabilities.Capabilities;
+import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.parts.automation.ForgeExternalStorageStrategy;
 import appeng.util.BlockApiCache;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness;
+import com.syaru.ae2craftingoptimizer.integration.ProviderReceiverContinuation;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -80,6 +86,59 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private Object chunkLevel;
     private BlockPos chunkPos;
     private Direction chunkSide;
+    private ClosedReceiver closedReceiver;
+
+    public record ClosedReceiver(Object provider, Level level, BlockPos pos, Direction face,
+            ChemicalReceiver receiver) {}
+
+    public static void clearInitialReceiver() {
+        ProviderLookupFrames.current().initialReceiver = null;
+    }
+
+    public static void offerClosedReceiver(Object provider, Level level, BlockPos pos, Direction face,
+            ChemicalReceiver receiver) {
+        if (ProviderReceiverContinuation.connected() && level instanceof ServerLevel server
+                && server.getServer().isSameThread() && pos.getClass() == BlockPos.class) {
+            ProviderLookupFrames.current().initialReceiver = new ClosedReceiver(provider, level, pos, face, receiver);
+        }
+    }
+
+    public static ClosedReceiver takeClosedReceiver(Object provider, Direction side) {
+        var frames = ProviderLookupFrames.current();
+        var receiver = frames.initialReceiver;
+        frames.initialReceiver = null;
+        return receiver != null && receiver.provider() == provider && receiver.face() == side.getOpposite()
+                ? receiver : null;
+    }
+
+    public static boolean admitsClosedReceiver(IPatternDetails pattern) {
+        return pattern != null && pattern.getClass() == AEProcessingPattern.class && PatternOwner.VERIFIED;
+    }
+
+    private static final class PatternOwner {
+        private static final boolean VERIFIED = verify();
+
+        private static boolean verify() {
+            try {
+                return AEProcessingPattern.class.getMethod("supportsPushInputsToExternalInventory")
+                        .getDeclaringClass() == IPatternDetails.class
+                        && OptionalAddonMixinContracts.matchesClass("ae2", "appeng/api/crafting/IPatternDetails.class",
+                                "fe6b949d8fdb618e6939cf2d4f1b5f4b4080c9e5e7848f546130ba50f6b91fbb")
+                        && ScopedTransformOwners.matchesPhysical(IPatternDetails.class.getName(), Set.of(), Set.of());
+            } catch (NoSuchMethodException | RuntimeException | LinkageError unavailable) {
+                return false;
+            }
+        }
+    }
+
+    public void setClosedReceiver(ClosedReceiver receiver) {
+        closedReceiver = receiver;
+    }
+
+    public static void forgetColdTarget() {
+        var frame = ProviderLookupFrames.current().block;
+        if (frame != null) frame.closedReceiver = null;
+    }
 
     private ProviderBlockObservation(ProviderLookupFrames frames) {
         this.frames = frames;
@@ -129,6 +188,37 @@ public final class ProviderBlockObservation implements AutoCloseable {
         private static final String CACHE = "appeng.util.BlockApiCache";
         private static final String NATIVE_PARALLEL = "ae2machines.mixins.json:NativeParallelStorageMixin";
         private static final boolean NATIVE_CACHE = verifiedCache();
+        private static final class ClosedRoute {
+            private static final Set<String> OWNERS = Set.of(
+                    "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin");
+            private static final Fields FIELDS = resolve();
+
+            private record Fields(VarHandle level, VarHandle pos, VarHandle capability) {}
+
+            private static Fields resolve() {
+                if (!OptionalAddonMixinContracts.matchesClass("ae2", CACHE.replace('.', '/') + ".class",
+                        "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b")
+                        || !ScopedTransformOwners.matchesPhysical(CACHE, OWNERS, OWNERS)) return null;
+                try {
+                    var type = BlockApiCache.class;
+                    var lookup = MethodHandles.privateLookupIn(type, MethodHandles.lookup());
+                    return new Fields(lookup.findVarHandle(type, "level", ServerLevel.class),
+                            lookup.findVarHandle(type, "fromPos", BlockPos.class),
+                            lookup.findVarHandle(type, "capability", Capability.class));
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                    return null;
+                }
+            }
+
+            private static boolean matches(BlockApiCache<?> cache, ClosedReceiver closed) {
+                var fields = FIELDS;
+                if (fields == null || cache.getClass() != BlockApiCache.class
+                        || fields.capability().get(cache) != Capabilities.STORAGE
+                        || fields.level().get(cache) != closed.level()) return false;
+                var pos = (BlockPos) fields.pos().get(cache);
+                return pos != null && pos.getClass() == BlockPos.class && pos.equals(closed.pos());
+            }
+        }
 
         private static boolean verifiedCache() {
             var nativeOwner = "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin";
@@ -220,6 +310,11 @@ public final class ProviderBlockObservation implements AutoCloseable {
         attempt.expected = cache;
         attempt.external = false;
         try {
+            var closed = attempt.closedReceiver;
+            attempt.closedReceiver = null;
+            if (closed != null && closed.face() == side
+                    && AbsentWrapper.ClosedRoute.matches(cache, closed)
+                    && closed.receiver().aco$hasNoProviderCapability(Capabilities.STORAGE)) return null;
             return cache.find(side);
         } catch (RuntimeException | Error failure) {
             attempt.invalidate();
@@ -603,6 +698,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
         external = false;
         expectedRead = false;
         chemicalStrategy = null;
+        closedReceiver = null;
         liveWrapperRead = false;
         readInterrupted = false;
         clearAbsence();

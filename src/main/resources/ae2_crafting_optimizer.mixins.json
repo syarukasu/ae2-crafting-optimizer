@@ -40,6 +40,7 @@
     "MekanismRecipeBucketSearchMixin",
     "MekanismFaceSlotsMixin",
     "MekanismNativeSlotFaceMixin",
+    "MekanismNativeSlotAdmissionMixin",
     "MekanismNativeSlotFactoryMixin",
     "OrderedChemicalTransferMixin",
     "MekanismNativeSlotManagerMixin",

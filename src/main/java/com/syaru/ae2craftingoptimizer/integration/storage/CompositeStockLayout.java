@@ -1,9 +1,12 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.me.storage.CompositeStorage;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMaps;
@@ -20,6 +23,7 @@ public final class CompositeStockLayout {
     private static final String CACHE = "appeng.me.storage.CompositeStorage$InventoryCache";
     private static final String ITEM = "appeng.me.storage.ExternalStorageFacade$ItemHandlerFacade";
     private static final String FLUID = "appeng.me.storage.ExternalStorageFacade$FluidHandlerFacade";
+    private static final String CHEMICAL = "me.ramidzkh.mekae2.ae2.stack.ChemicalHandlerFacade";
 
     private static final class Owners {
         static final boolean CACHE_READ = pinned(CACHE,
@@ -38,6 +42,9 @@ public final class CompositeStockLayout {
                             Set.of(), Set.of(ACO + "ReceiptItemFacadeMixin"));
                     case FLUID -> pinned(FLUID, "62e5fa3ff03323d61c665304e6f5cd309d913d3198b3ddcf20de0473d7c56ada",
                             Set.of(), Set.of(ACO + "ExternalFluidStorageSimulationMixin"));
+                    // The native facade passes no reference to the counter to its handlers.
+                    case CHEMICAL -> pinned(CHEMICAL, "ec09e0f68195bc25c2429c5913a3be5efce61463904af61dd02c9ee77b97ddaa",
+                            Set.of(), Set.of());
                     default -> false;
                 };
             }
@@ -115,6 +122,37 @@ public final class CompositeStockLayout {
         // Only untagged native item and fluid rows can be present in this publication.
         return StorageBusNetworkTotals.plainPreciseKey(key)
                 ? BigInteger.valueOf(published.get(key)) : BigInteger.ZERO;
+    }
+
+    /** The precise filter can read these keys in its private counter without invoking mod callbacks. */
+    public static boolean hasPureFilterLookup(AEKey key) {
+        return key != null && ((key.getClass() == AEItemKey.class
+                || key instanceof AEFluidKey fluid && key.getClass() == AEFluidKey.class && !fluid.hasTag())
+                && ResidentStockOwners.plainKey(key.getClass()) || VerifiedChemicalKey.matchesPayload(key));
+    }
+
+    /** Returns the source representative for a singleton whitelist, regardless of unrelated group order. */
+    public static List<SmallStock.Row> readPreciseRows(KeyCounter published, AEKey filter) {
+        if (!StorageBusNetworkTotals.plainPreciseKey(filter) || !hasPureFilterLookup(filter)
+                || published.getClass() != KeyCounter.class
+                || !((Object) published instanceof FilteredStockMerge.Counter counter)) return null;
+        var nativeGroups = counter.aco$storageGroups();
+        if (nativeGroups == null || nativeGroups.getClass() != Reference2ObjectOpenHashMap.class) return null;
+        Object group = nativeGroups.get(filter.getPrimaryKey());
+        if (group == null) return List.of();
+        // A fuzzy group can merge different item variants under its comparator.
+        // Leave that representative selection to the native KeyCounter.
+        var records = records(group);
+        if (records == null) return null;
+        var entries = records.object2LongEntrySet().fastIterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            if (entry.getKey() instanceof AEKey stored && filter.equals(stored)) {
+                var row = SmallStock.row(stored, entry.getLongValue());
+                return row == null ? null : List.of(row);
+            }
+        }
+        return List.of();
     }
 
     private static Object2LongOpenHashMap<?> records(Object value) {
