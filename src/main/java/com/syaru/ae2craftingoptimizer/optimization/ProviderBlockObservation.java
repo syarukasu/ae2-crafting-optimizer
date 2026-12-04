@@ -92,6 +92,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private LiveReceiver directReceiver;
     private boolean directReceiverExcluded;
     private boolean liveStorageHandoff;
+    private LiveReceiver chemicalReceiver;
+    private boolean chemicalReceiverExcluded;
 
     public record ClosedReceiver(Object provider, Level level, BlockPos pos, Direction face,
             ChemicalReceiver receiver) {
@@ -361,6 +363,12 @@ public final class ProviderBlockObservation implements AutoCloseable {
                 && !attempt.readInterrupted) attempt.directReceiverExcluded = true;
     }
 
+    public static void noteChemicalAbsence(BlockEntity receiver) {
+        var attempt = ProviderLookupFrames.current().block;
+        if (attempt != null && attempt.chemicalReceiver != null && attempt.chemicalReceiver.entity() == receiver
+                && !attempt.readInterrupted) attempt.chemicalReceiverExcluded = true;
+    }
+
     public static MEStorage createObservedWrapper(Object owner, ExternalStorageStrategy strategy,
             boolean extractableOnly, Runnable invalidationListener) {
         var attempt = ProviderLookupFrames.current().block;
@@ -547,10 +555,11 @@ public final class ProviderBlockObservation implements AutoCloseable {
         attempt.external = true;
         attempt.expectedRead = false;
         try {
-            // Every form retains the native chunk/entity checks, capability lookup and resolver.
-            // Only the verified FULL chunk of the previous form is reusable.
+            // A proven absent form between two native reads has no receiver callback.
+            // A live/foreign capability consumes the observation before the next form.
             C handler = cache.find(side);
             if (!attempt.expectedRead) attempt.invalidate();
+            else if (handler == null && attempt.chemicalReceiverExcluded) attempt.wrapperReceiver = attempt.chemicalReceiver;
             return handler;
         } catch (RuntimeException | Error failure) {
             attempt.invalidate();
@@ -558,6 +567,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
         } finally {
             attempt.expected = null;
             attempt.external = false;
+            attempt.chemicalReceiver = null;
+            attempt.chemicalReceiverExcluded = false;
         }
     }
 
@@ -594,6 +605,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
                 && pos.getClass() == BlockPos.class && pos.equals(receiver.pos())
                 && (attempt.chemicalStrategy == null ? lookup.aco$matchesAbsentFace(level, pos)
                         : lookup.aco$matchesAbsentChemicalFace(level, pos)) && !receiver.entity().isRemoved()) {
+            if (isChemicalWrapperProbe(cache)) attempt.chemicalReceiver = receiver;
             return receiver.entity();
         }
         if (attempt.external && attempt.chemicalStrategy == null && attempt.absentLevel != null
@@ -610,6 +622,10 @@ public final class ProviderBlockObservation implements AutoCloseable {
                     && target instanceof ChemicalReceiver && pos.getClass() == BlockPos.class
                     && level.getServer().isSameThread() && isProviderStorageProbe(cache)) {
                 attempt.directReceiver = new LiveReceiver(level, pos, side, target);
+            }
+            if (target instanceof ChemicalReceiver && pos.getClass() == BlockPos.class
+                    && level.getServer().isSameThread() && isChemicalWrapperProbe(cache)) {
+                attempt.chemicalReceiver = new LiveReceiver(level, pos, side, target);
             }
             if (target == null && attempt.noEntityType && !attempt.readInterrupted) {
                 attempt.publishAbsence(side, level.getServer().isSameThread());
@@ -755,6 +771,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
         wrapperReceiver = null;
         directReceiver = null;
         directReceiverExcluded = false;
+        chemicalReceiver = null;
+        chemicalReceiverExcluded = false;
         clearAbsence();
         clearChunk();
         if (readingLevel != null) readInterrupted = true;
@@ -784,6 +802,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
         directReceiver = null;
         directReceiverExcluded = false;
         liveStorageHandoff = false;
+        chemicalReceiver = null;
+        chemicalReceiverExcluded = false;
         liveWrapperRead = false;
         readInterrupted = false;
         clearAbsence();

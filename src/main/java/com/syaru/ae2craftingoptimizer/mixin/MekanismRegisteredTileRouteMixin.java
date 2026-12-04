@@ -36,8 +36,10 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
 
     @Override
     public boolean aco$hasNoChemicalCapability(Capability<?> cap) {
-        return capabilityCache instanceof MekanismRegistrationRoutes.Access index
+        boolean absent = capabilityCache instanceof MekanismRegistrationRoutes.Access index
                 && MekanismChemicalCapabilityProof.isAbsent(this, index, cap);
+        if (absent) ProviderBlockObservation.noteChemicalAbsence(this);
+        return absent;
     }
 
     @Override
