@@ -260,12 +260,30 @@ public final class CraftingExecutionTemplates {
     public static KeyCounter[] extractNativePattern(IPatternDetails pattern, ICraftingInventory inventory,
             Level level, KeyCounter expected, KeyCounter containers) {
         var inputs = pattern.getInputs();
+        var program = COMPILED && ProcessingExecutionProgram.supportsPattern(pattern)
+                && pattern instanceof ProcessingExecutionProgram.Owner owner
+                ? owner.aco$processingProgram(inputs) : null;
+        return extractNativePattern(pattern, inventory, level, expected, containers, inputs, program);
+    }
+
+    public record OrderedExtraction(KeyCounter[] payload) {}
+
+    /** A null result declines before inventory callbacks. A null payload is a real failed attempt. */
+    public static OrderedExtraction extractOrderedPattern(IPatternDetails pattern, ICraftingInventory inventory,
+            Level level, KeyCounter expected, KeyCounter containers) {
+        if (!(pattern instanceof ProcessingExecutionProgram.Owner owner)) return null;
+        var inputs = pattern.getInputs();
+        var program = owner.aco$processingProgram(inputs);
+        if (program == null || !program.hasSameDeclarations(inputs)) return null;
+        return new OrderedExtraction(extractNativePattern(pattern, inventory, level, expected, containers, inputs, program));
+    }
+
+    private static KeyCounter[] extractNativePattern(IPatternDetails pattern, ICraftingInventory inventory,
+            Level level, KeyCounter expected, KeyCounter containers, IPatternDetails.IInput[] inputs,
+            ProcessingExecutionProgram program) {
         var payload = new KeyCounter[inputs.length];
         var inventoryEntries = nativeEntries(inventory);
         var extraction = inventory instanceof NativeCraftingExtractionAccess access ? access : null;
-        var program = COMPILED && extraction != null && ProcessingExecutionProgram.supportsPattern(pattern)
-                && pattern instanceof ProcessingExecutionProgram.Owner owner
-                ? owner.aco$processingProgram(inputs) : null;
         if (MaterialExecutionTrace.ENABLED) {
             MaterialExecutionTrace.record(program != null ? "program ready" : "no slot program", pattern, inventory);
         }
@@ -274,7 +292,7 @@ public final class CraftingExecutionTemplates {
             payload[slot] = extracted;
             var fixed = program == null ? null : program.liveSlot(slot, inputs[slot]);
             GenericStack missed = null; // fixed template whose pure exact lookup returned null
-            if (fixed != null && inventoryEntries instanceof ExactProcessingInputs lookup) {
+            if (fixed != null && extraction != null && inventoryEntries instanceof ExactProcessingInputs lookup) {
                 var definition = fixed.template();
                 long unit = definition.amount();
                 var taken = OrderedExecutionFeatures.crafting()

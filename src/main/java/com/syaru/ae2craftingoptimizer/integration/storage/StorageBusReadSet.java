@@ -121,6 +121,14 @@ public final class StorageBusReadSet<K> {
         return true;
     }
 
+    boolean retainsMembership(StorageBusReadSet<K> previous, Predicate<K> relevant) {
+        if (!sameFold(previous)) return false;
+        for (int i = 0; i < mounts.size(); i++) {
+            if (!mounts.get(i).retainsMembership(previous.mounts.get(i), relevant)) return false;
+        }
+        return true;
+    }
+
     public boolean collectChangesSince(StorageBusReadSet<K> previous,
             Predicate<CompositeStoragePublication.Change<K>> collect) {
         if (!sameFold(previous)) {

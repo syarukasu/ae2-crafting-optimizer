@@ -18,7 +18,6 @@ record FilteredBusProjection(
     FilteredBusProjection advance(StorageBusReadSet<AEKey> current) {
         if (!current.hasExactAmounts() || !current.stayedPublished()) return null;
         if (current.followsUnchanged(observed)) return new FilteredBusProjection(current, filter, rows);
-
         var retained = new IdentityHashMap<Object, Integer>();
         for (var key : filter) retained.put(key.getPrimaryKey(), -1);
         for (int i = 0; i < rows.size(); i++) retained.put(rows.get(i).key().getPrimaryKey(), i);
@@ -36,7 +35,7 @@ record FilteredBusProjection(
             if (key.getClass() != representative.getClass() || !representative.equals(key)) return false;
             dirty.set(index);
             return true;
-        })) return null;
+        })) return advanceSingleFilterAfterLayoutChange(current);
         if (dirty.isEmpty()) return current.stayedPublished() ? new FilteredBusProjection(current, filter, rows) : null;
 
         var updated = new ArrayList<>(rows);
@@ -47,6 +46,24 @@ record FilteredBusProjection(
             updated.set(index, new StorageBusNetworkTotals.Amount(row.key(), amount.min(MAX).longValueExact(), row.index()));
         }
         return current.stayedPublished() ? new FilteredBusProjection(current, filter, List.copyOf(updated)) : null;
+    }
+
+    private FilteredBusProjection advanceSingleFilterAfterLayoutChange(StorageBusReadSet<AEKey> current) {
+        if (filter.size() != 1 || !StorageBusNetworkTotals.plainPreciseKey(filter.get(0))) return null;
+        // A one-row filter has no relative iteration order. Unrelated insertions or
+        // rehashes may move its slot without replacing the first contributing key.
+        Object primary = filter.get(0).getPrimaryKey();
+        if (!current.retainsMembership(observed,
+                key -> !knownKey(key) || key.getPrimaryKey() == primary)) return null;
+        var key = rows.isEmpty() ? filter.get(0) : rows.get(0).key();
+        var amount = current.exactAmount(key);
+        if (!current.stayedPublished()) return null;
+        if (rows.isEmpty()) return amount.signum() == 0 ? new FilteredBusProjection(current, filter, rows) : null;
+        if (amount.signum() <= 0) return null;
+        var row = rows.get(0);
+        long shown = amount.min(MAX).longValueExact();
+        return new FilteredBusProjection(current, filter, shown == row.amount() ? rows
+                : List.of(new StorageBusNetworkTotals.Amount(row.key(), shown, row.index())));
     }
 
     static boolean knownKey(AEKey key) {

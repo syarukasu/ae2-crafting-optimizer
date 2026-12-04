@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.integration.storage;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** A server-thread publication from one CompositeStorage cache. */
 public final class CompositeStoragePublication<K> {
@@ -11,12 +12,15 @@ public final class CompositeStoragePublication<K> {
     private boolean updating;
     private boolean interrupted;
     private boolean pendingLayoutChange;
+    private boolean pendingUntrackedLayoutChange;
+    private List<K> pendingMembership;
     private long previousGeneration;
     private List<Change<K>> pending;
     private Delta<K> latest;
     private long contentStartedAt;
     private long historyStartsAt;
     private long layoutChangedAt;
+    private long untrackedLayoutChangedAt;
     private int retainedChanges;
     private ArrayDeque<Delta<K>> history;
     private volatile boolean revoked;
@@ -55,7 +59,22 @@ public final class CompositeStoragePublication<K> {
     }
 
     public void recordLayoutChange() {
+        if (updating && !interrupted) {
+            pendingLayoutChange = true;
+            pendingUntrackedLayoutChange = true;
+        }
+    }
+
+    /** Changed traversal slots, with all affected keys still recorded by the writer. */
+    void recordOrderChange() {
         if (updating && !interrupted) pendingLayoutChange = true;
+    }
+
+    void recordMembershipChange(K key) {
+        if (!updating || interrupted) return;
+        pendingLayoutChange = true;
+        if (pendingMembership == null) pendingMembership = new ArrayList<>();
+        pendingMembership.add(key);
     }
 
     public void discardUntrackedUpdate() {
@@ -76,25 +95,30 @@ public final class CompositeStoragePublication<K> {
                     // A failed or interrupted update ends every earlier continuity proof.
                     contentStartedAt = observation;
                     clearHistory(observation);
+                    untrackedLayoutChangedAt = observation;
                 } else if (!changes.isEmpty() || pendingLayoutChange) {
                     contentStartedAt = observation;
                 }
                 if (pendingLayoutChange) layoutChangedAt = observation;
+                if (pendingUntrackedLayoutChange) untrackedLayoutChangedAt = observation;
                 // Each successful observation has its own token, even when the contents stayed the same.
-                latest = new Delta<>(this, previousGeneration, observation, changes);
-                if (previousGeneration >= 0 && !changes.isEmpty()) retain(latest);
+                var membership = pendingMembership == null ? List.<K>of() : List.copyOf(pendingMembership);
+                latest = new Delta<>(this, previousGeneration, observation, changes, membership);
+                if (previousGeneration >= 0 && retainedSize(latest) != 0) retain(latest);
             } else {
                 clearHistory(generation);
             }
         } finally {
             pending = null;
             pendingLayoutChange = false;
+            pendingUntrackedLayoutChange = false;
+            pendingMembership = null;
             updating = false;
         }
     }
 
     private void retain(Delta<K> delta) {
-        int count = delta.changes().size();
+        int count = retainedSize(delta);
         if (count > MAX_RETAINED_CHANGES) {
             clearHistory(delta.generation());
             return;
@@ -103,10 +127,14 @@ public final class CompositeStoragePublication<K> {
         while (retainedChanges + count > MAX_RETAINED_CHANGES) {
             var expired = history.removeFirst();
             historyStartsAt = expired.generation();
-            retainedChanges -= expired.changes().size();
+            retainedChanges -= retainedSize(expired);
         }
         history.addLast(delta);
         retainedChanges += count;
+    }
+
+    private static int retainedSize(Delta<?> delta) {
+        return delta.changes().size() + delta.membershipChanges().size();
     }
 
     private void clearHistory(long observation) {
@@ -138,7 +166,32 @@ public final class CompositeStoragePublication<K> {
     public record Change<K>(K key, long before, long after) {}
 
     public record Delta<K>(CompositeStoragePublication<K> source, long previousGeneration,
-            long generation, List<Change<K>> changes) {
+            long generation, List<Change<K>> changes, List<K> membershipChanges) {
+        public Delta(CompositeStoragePublication<K> source, long previousGeneration,
+                long generation, List<Change<K>> changes) {
+            this(source, previousGeneration, generation, changes, List.of());
+        }
+
+        boolean retainsMembership(Delta<K> previous, Predicate<K> relevant) {
+            if (source.latest() != this) return false;
+            if (retainsLayout(previous)) return true;
+            if (previous == null || previous.source != source
+                    || previous.generation < source.untrackedLayoutChangedAt || previous.generation >= generation) {
+                return false;
+            }
+            if (previous.generation == previousGeneration) {
+                return membershipChanges.stream().noneMatch(relevant);
+            }
+            if (previous.generation < source.historyStartsAt) return false;
+            if (source.history != null) {
+                for (var delta : source.history) {
+                    if (delta.generation > previous.generation
+                            && delta.membershipChanges.stream().anyMatch(relevant)) return false;
+                }
+            }
+            return true;
+        }
+
         boolean retainsLayout(Delta<K> previous) {
             return previous != null && previous.source == source
                     && (previous == this || (source.latest() == this

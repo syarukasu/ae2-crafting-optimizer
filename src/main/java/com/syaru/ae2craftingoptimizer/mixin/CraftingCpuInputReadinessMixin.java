@@ -8,10 +8,12 @@ import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingExecutionTemplates;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingInputObservations;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingInputReadiness;
 import com.syaru.ae2craftingoptimizer.optimization.MaterialExecutionTrace;
+import com.syaru.ae2craftingoptimizer.optimization.OrderedProcessingSlots;
 import com.syaru.ae2craftingoptimizer.optimization.ProcessingExecutionProgram;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -38,21 +40,32 @@ public abstract class CraftingCpuInputReadinessMixin {
             return;
         }
         boolean processing = ProcessingExecutionProgram.supportsPattern(pattern);
-        if (!aco$materialFlow && !(aco$compiledProcessing && processing)) {
+        boolean ordered = OrderedExecutionFeatures.crafting()
+                && OrderedProcessingSlots.hasObservedNativeTemplate()
+                && ProcessingExecutionProgram.supportsOrderedPattern(pattern)
+                && CraftingMaterialFlowOwnership.orderedItemSlotConfirmed();
+        if (!ordered && !aco$materialFlow && !(aco$compiledProcessing && processing)) {
             if (MaterialExecutionTrace.ENABLED) MaterialExecutionTrace.record("outside selected pattern classes", pattern, source);
             return;
         }
         String decline = null;
         if (!ACOConfig.enableNativeExecutionQueries()) decline = "feature disabled";
-        else if (!processing && (pattern == null || pattern.getClass() != AECraftingPattern.class)) decline = "foreign pattern";
+        else if (!ordered && !processing && (pattern == null || pattern.getClass() != AECraftingPattern.class)) decline = "foreign pattern";
         else if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()) decline = "outside server";
         else if (source instanceof ExactCraftingInventoryAccess exact && exact.aco$hasExactCounts()) decline = "exact inventory";
         else if (CraftingInputObservations.current(pattern, source, expected) != null) decline = "callback observations";
         else if (!CraftingExecutionTemplates.supportsMaterialFlow(source)) decline = "foreign inventory";
-        else if (!CraftingMaterialFlowOwnership.confirmed()) decline = "foreign mixin";
+        else if (!ordered && !CraftingMaterialFlowOwnership.confirmed()) decline = "foreign mixin";
         if (MaterialExecutionTrace.ENABLED) MaterialExecutionTrace.record(decline == null ? "entered" : decline, pattern, source);
         if (decline == null) {
-            var payload = CraftingExecutionTemplates.extractNativePattern(pattern, source, level, expected, containers);
+            KeyCounter[] payload;
+            if (ordered) {
+                var extraction = CraftingExecutionTemplates.extractOrderedPattern(pattern, source, level, expected, containers);
+                if (extraction == null) return;
+                payload = extraction.payload();
+            } else {
+                payload = CraftingExecutionTemplates.extractNativePattern(pattern, source, level, expected, containers);
+            }
             // A cancellable HEAD returns directly. Re-resolve the live job after listeners and rollback,
             // exactly as the ordinary RETURN hook does for a failed extraction.
             if (payload == null) aco$recordFailure(pattern, source, expected);

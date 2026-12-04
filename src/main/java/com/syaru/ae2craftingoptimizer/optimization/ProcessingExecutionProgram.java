@@ -97,6 +97,14 @@ public final class ProcessingExecutionProgram {
         return slot.stillDeclared(input) ? slot : null;
     }
 
+    boolean hasSameDeclarations(IPatternDetails.IInput[] inputs) {
+        if (inputs.length != slots.length) return false;
+        for (int i = 0; i < inputs.length; i++) {
+            if (liveSlot(i, inputs[i]) == null) return false;
+        }
+        return true;
+    }
+
     private static final class Ownership {
         private static final Class<?> INPUT = findInput();
         private static final boolean VERIFIED = verified();

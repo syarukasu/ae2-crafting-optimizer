@@ -255,14 +255,13 @@ public final class StorageBusListing {
                 && projectedView.filter().size() == 1
                 && sameProjectedKeys(seedFilter, projectedView.filter())) {
             var advanced = projectedView.advance(observed);
-            if (advanced != null && advanced.rows().size() == 1) {
-                var row = advanced.rows().get(0);
-                if (row.amount() > 0) {
-                    var visible = new KeyCounter();
+            if (advanced != null) {
+                var visible = new KeyCounter();
+                for (var row : advanced.rows()) {
                     visible.add(row.key(), row.amount());
-                    projectedView = advanced;
-                    return visible;
                 }
+                projectedView = advanced;
+                return visible;
             }
         }
 

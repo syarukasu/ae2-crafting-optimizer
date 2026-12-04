@@ -51,6 +51,10 @@ public final class OrderedProcessingSlots {
         if (template != null && !observedNativeTemplate) observedNativeTemplate = true;
     }
 
+    public static boolean hasObservedNativeTemplate() {
+        return observedNativeTemplate;
+    }
+
     private static final class TemplateOwnership {
         static final boolean VERIFIED = ScopedTransformOwners.matchesPhysical("appeng.crafting.execution.InputTemplate", Set.of(), Set.of());
     }

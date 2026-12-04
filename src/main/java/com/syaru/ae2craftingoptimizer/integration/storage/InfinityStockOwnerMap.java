@@ -182,7 +182,7 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
         if (current == null || unavailable) return;
         // A membership change can move slots or replace the key representative
         // even if a later write restores the original quantity before publication.
-        if (before == null || after == null) current.longSource.recordLayoutChange();
+        if (before == null || after == null) current.longSource.recordMembershipChange(key);
         if (!current.record(key, before == null ? BigInteger.ZERO : before,
                 after == null ? BigInteger.ZERO : after)) reset();
     }
@@ -291,7 +291,7 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
         sourceRows = null;
         var current = state;
         if (current != null && !unavailable) {
-            if (writing) current.longSource.recordLayoutChange();
+            if (writing) current.longSource.recordOrderChange();
             else reset();
         }
         super.rehash(capacity);
