@@ -53,14 +53,15 @@ public final class ScopedTransformOwners {
             if (!"0.8.5".equals(MixinEnvironment.getCurrentEnvironment().getVersion())) return false;
             var trail = Launcher.INSTANCE.environment().getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
             if (trail == null) return false;
-            var dotted = trail.getActivityFor(target);
-            var internal = trail.getActivityFor(target.replace('.', '/'));
+            String name = target.replace('/', '.');
+            var dotted = trail.getActivityFor(name);
+            var internal = trail.getActivityFor(name.replace('.', '/'));
             var expected = Set.of(mixin);
             boolean hasDotted = dotted != null && !dotted.isEmpty();
             boolean hasInternal = internal != null && !internal.isEmpty();
             return (hasDotted || hasInternal)
-                    && (!hasDotted || onlyApplying(dotted, target, expected))
-                    && (!hasInternal || onlyApplying(internal, target, expected));
+                    && (!hasDotted || onlyApplying(dotted, name, expected))
+                    && (!hasInternal || onlyApplying(internal, name, expected));
         } catch (RuntimeException | LinkageError unavailable) {
             return false;
         }
