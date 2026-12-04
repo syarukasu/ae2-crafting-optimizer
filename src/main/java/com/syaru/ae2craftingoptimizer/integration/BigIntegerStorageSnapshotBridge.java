@@ -70,7 +70,7 @@ public final class BigIntegerStorageSnapshotBridge {
                 if (accumulator != null && accumulator.addPositiveFacade(facadeContribution, target)) {
                     return;
                 }
-                exactContribution = BigKeyCounterSidecars.fromFacade(facadeContribution);
+                exactContribution = BigKeyCounterSidecars.fromUnverifiedStorageFacade(facadeContribution);
             }
             // 単独呼出しの公開契約は維持し、一括captureだけ全量再コピーを省略する。
             if (accumulator == null) {

@@ -144,8 +144,18 @@ public final class BigKeyCounterSidecars {
 
     /** long Facadeしかない寄与を、正確性フラグ付きSnapshotへ変換する。 */
     public static Snapshot fromFacade(KeyCounter counter) {
+        return fromFacade(counter, true);
+    }
+
+    /** 未検証のストレージ由来の上限値は、表示用に保持して正確性を未確定にする。 */
+    public static Snapshot fromUnverifiedStorageFacade(KeyCounter counter) {
+        return fromFacade(counter, false);
+    }
+
+    private static Snapshot fromFacade(KeyCounter counter, boolean trustMaxValue) {
         Objects.requireNonNull(counter, "counter");
         Map<AEKey, BigInteger> amounts = new LinkedHashMap<>();
+        var exactKeys = trustMaxValue ? amounts.keySet() : new java.util.LinkedHashSet<AEKey>();
         boolean complete = true;
         // ストレージ在庫は非負であるべきなので、負数は既発生overflowとして不完全扱いにする。
         for (var entry : counter) {
@@ -155,9 +165,14 @@ public final class BigKeyCounterSidecars {
                 complete = false;
             } else if (amount > 0L) {
                 amounts.put(entry.getKey(), BigInteger.valueOf(amount));
+                if (!trustMaxValue && amount == Long.MAX_VALUE) {
+                    complete = false;
+                } else if (!trustMaxValue) {
+                    exactKeys.add(entry.getKey());
+                }
             }
         }
-        return new Snapshot(amounts, complete, amounts.keySet());
+        return new Snapshot(amounts, complete, exactKeys);
     }
 
     /** Validates untrusted provider quantities and freezes only this mount's visible contribution. */
@@ -288,7 +303,8 @@ public final class BigKeyCounterSidecars {
             // Select it before touching either destination so that its ordering is retained.
             for (var rows = NativeStockCounterAccess.storedEntries(contribution); rows.hasNext();) {
                 var entry = rows.next();
-                if (entry.getLongValue() < 0L) {
+                long amount = entry.getLongValue();
+                if (amount < 0L || amount == Long.MAX_VALUE) {
                     return false;
                 }
             }
