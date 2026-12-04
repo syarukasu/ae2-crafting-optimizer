@@ -159,4 +159,8 @@ public final class GtReceiverProgram {
             return ScopedTransformOwners.matchesPhysical(AEProcessingPattern.class.getName(), Set.of(), allowed);
         }
     }
+
+    static boolean ownsNativeDeclaration() {
+        return Declaration.VERIFIED;
+    }
 }

@@ -31,6 +31,7 @@ public final class CraftingInputReadiness {
     private final Consumer<AEKey> nativeStockChanged;
     private volatile boolean revoked;
     private GtReceiverProgram batchProgram;
+    private ProcessingExecutionProgram fixedProgram;
 
     public CraftingInputReadiness(KeyCounterPrimaryGroupsAccess stock) {
         this(stock, () -> false, key -> {});
@@ -53,7 +54,7 @@ public final class CraftingInputReadiness {
                 || !unobserved.getAsBoolean()) return false;
         batchProgram = GtReceiverProgram.compile(pattern, batchProgram);
         var program = batchProgram;
-        if (program == null) return false;
+        if (program == null) return canCombineFixedRows(pattern, inventory, copies);
         for (int i = 0; i < program.size(); i++) {
             long present = inventory.list.get(program.key(i));
             // Both native overloads can use a different hash iteration order at the removal
@@ -61,6 +62,53 @@ public final class CraftingInputReadiness {
             if (present <= 0 || (present - 1) / program.units(i) < copies) return false;
         }
         return true;
+    }
+
+    /**
+     * Chemical-mixed fixed processing rows rejected by the GT receiver program. Reuses the
+     * existing fixed declaration program; every key is rechecked for a direct debit.
+     */
+    private boolean canCombineFixedRows(IPatternDetails pattern, ListCraftingInventory inventory, long copies) {
+        if (pattern.getClass() != AEProcessingPattern.class || !GtReceiverProgram.ownsNativeDeclaration()) return false;
+        var inputs = pattern.getInputs();
+        if (inputs.length < 2) return false;
+        var program = fixedProgram;
+        if (program == null || !program.covers(inputs)) {
+            program = compileFixedRows(inputs);
+            fixedProgram = program;
+            if (program == null) return false;
+        }
+        for (int i = 0; i < inputs.length; i++) {
+            var slot = program.liveSlot(i, inputs[i]);
+            if (slot == null) {
+                fixedProgram = null;
+                return false;
+            }
+            var key = slot.template().what();
+            if (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class
+                    && !VerifiedChemicalKey.matchesDirectDebit(key)) return false;
+            // Same resident-row rule as the GT program: one unit stays behind for every key.
+            long units = slot.template().amount() * slot.copies();
+            long present = inventory.list.get(key);
+            if (present <= 0 || (present - 1) / units < copies) return false;
+        }
+        return true;
+    }
+
+    private static ProcessingExecutionProgram compileFixedRows(IPatternDetails.IInput[] inputs) {
+        var program = ProcessingExecutionProgram.compile(inputs);
+        if (program == null) return null;
+        var primaryKeys = Collections.newSetFromMap(new IdentityHashMap<>());
+        boolean chemical = false;
+        for (int i = 0; i < inputs.length; i++) {
+            var slot = program.liveSlot(i, inputs[i]);
+            if (slot == null) return null;
+            var key = slot.template().what();
+            // Duplicate keys or aliased groups keep the native per-copy path.
+            if (!primaryKeys.add(key.getPrimaryKey())) return null;
+            chemical |= key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class;
+        }
+        return chemical ? program : null;
     }
 
     public void changed(AEKey key) {

@@ -132,6 +132,12 @@ public final class MekanismPatternReceipt {
     }
 
     /** Delegates before materializing a stack if the installed facade cannot be bypassed. */
+    public static long inspectLiveLane(MEStorage storage, AEKey key, long count) {
+        if (key instanceof AEItemKey) return inspectLiveItemLane(storage, key, count);
+        return storage.getClass().getName().equals(MekanismChemicalAdmission.FACADE)
+                ? MekanismChemicalAdmission.preview(storage, key, count) : USE_NATIVE_LANE;
+    }
+
     public static long inspectLiveItemLane(MEStorage storage, AEKey key, long count) {
         if (!(key instanceof AEItemKey item) || count <= 0 || !(storage instanceof ItemHandler facade)
                 || !storage.getClass().getName().equals(LiveItemFacade.TYPE) || !LiveItemFacade.VERIFIED
