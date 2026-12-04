@@ -19,6 +19,7 @@ import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU;
 import net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -34,6 +35,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic", remap = false)
 public abstract class AdvancedAeInputReadinessMixin {
     @Unique private static final long aco$checkpointTick = Long.getLong("aco.measure.executionCheckpointTick", -1L);
+    @Shadow @Final AdvCraftingCPU cpu;
     @Shadow private ExecutingCraftingJob job;
     @Shadow @Final private ListCraftingInventory inventory;
     @Shadow @Final private Set<Consumer<AEKey>> listeners;
@@ -64,6 +66,16 @@ public abstract class AdvancedAeInputReadinessMixin {
     @Inject(method = "executeCrafting", at = @At("HEAD"), require = 1)
     private void aco$attachReadiness(int grant, CraftingService service, IEnergyService energy, Level level,
             CallbackInfoReturnable<Integer> cir) {
+        aco$bindReadiness(level);
+    }
+
+    @Inject(method = "tickCraftingLogic", at = @At("HEAD"), require = 1)
+    private void aco$attachBeforeThunderbolt(IEnergyService energy, CraftingService service, CallbackInfo ci) {
+        if (OrderedExecutionFeatures.crafting()) aco$bindReadiness(cpu.getLevel());
+    }
+
+    @Unique
+    private void aco$bindReadiness(Level level) {
         if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()
                 || !(inventory instanceof CraftingInputReadiness.Inventory access)) return;
         var current = ACOConfig.nativeExecutionQueriesEnabled() ? job : null;
