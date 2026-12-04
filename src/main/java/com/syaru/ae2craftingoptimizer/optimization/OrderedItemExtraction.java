@@ -113,7 +113,7 @@ public final class OrderedItemExtraction {
         long stored = FixedItemHashPositions.read(table, keys, actual, pos);
         if (stored < 0) return null;
         if (!input.isValid(actual, level)) return FixedTake.MISSING;
-        long copies = canWriteItemRow(table, actual) ? FixedItemHashPositions.takePartial(table, actual, pos, unit, maximum)
+        long copies = canWriteItemRow(table, actual) ? FixedItemHashPositions.takePartial(table, keys, actual, pos, unit, maximum)
                 : NativeCraftingExtractionAccess.NOT_HANDLED;
         if (copies == NativeCraftingExtractionAccess.NOT_HANDLED) copies = takeFromCount(stock, actual, unit, maximum, stored);
         return new FixedTake(actual, copies);

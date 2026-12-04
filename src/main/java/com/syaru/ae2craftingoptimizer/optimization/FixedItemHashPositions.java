@@ -75,8 +75,25 @@ final class FixedItemHashPositions {
         int slot = hint >= 0 && hint <= mask && keys[hint] == actual
                 ? hint : HashCommon.mix(actual.hashCode()) & mask;
         if (keys[slot] != actual) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        return takePartialValue(table, keys.length, slot, unit, maximum);
+    }
+
+    /** Reuse a validated slot after checking that the owner still exposes the same live table. */
+    static long takePartial(Object2LongOpenHashMap<?> table, Object[] observedKeys, Object actual, int pos,
+            long unit, long maximum) {
+        if (unit <= 0 || maximum <= 0 || table.defaultReturnValue() != 0)
+            return NativeCraftingExtractionAccess.NOT_HANDLED;
+        if (observedKeys == null || pos < 0 || pos >= observedKeys.length - 1
+                || keys(table) != observedKeys || observedKeys[pos] != actual) {
+            return takePartial(table, actual, pos, unit, maximum);
+        }
+        return takePartialValue(table, observedKeys.length, pos, unit, maximum);
+    }
+
+    private static long takePartialValue(Object2LongOpenHashMap<?> table, int keyCount, int slot, long unit,
+            long maximum) {
         long[] values = (long[]) FIELDS.values.get(table);
-        if (values.length != keys.length) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        if (values.length != keyCount) return NativeCraftingExtractionAccess.NOT_HANDLED;
         long stored = values[slot];
         if (stored <= 0) return NativeCraftingExtractionAccess.NOT_HANDLED;
         long copies = Math.min(maximum, stored / unit);
@@ -85,4 +102,5 @@ final class FixedItemHashPositions {
         values[slot] = stored - extracted;
         return copies;
     }
+
 }
