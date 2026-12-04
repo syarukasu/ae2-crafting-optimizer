@@ -1,13 +1,12 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
-import com.syaru.ae2craftingoptimizer.mekanism.MekanismInfusionAdmission;
+import com.syaru.ae2craftingoptimizer.mekanism.MekanismChemicalAdmission;
 import com.syaru.ae2craftingoptimizer.mekanism.OrderedChemicalTransfer;
 import mekanism.api.Action;
 import mekanism.api.chemical.Chemical;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.ISidedChemicalHandler;
-import mekanism.api.chemical.infuse.InfusionStack;
 import mekanism.common.capabilities.holder.IHolder;
 import mekanism.common.capabilities.proxy.ProxyHandler;
 import net.minecraft.core.Direction;
@@ -21,22 +20,22 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Pseudo
 @Mixin(targets = "mekanism.common.capabilities.proxy.ProxyChemicalHandler", remap = false)
 public abstract class OrderedChemicalTransferMixin<C extends Chemical<C>, S extends ChemicalStack<C>>
-        extends ProxyHandler implements MekanismInfusionAdmission.Proxy {
+        extends ProxyHandler implements MekanismChemicalAdmission.Proxy {
     @Shadow @Final private ISidedChemicalHandler<C, S> sidedHandler;
 
     protected OrderedChemicalTransferMixin(Direction side, IHolder holder) {
         super(side, holder);
     }
 
-    @Override public boolean aco$ownsInfusionPreview() {
-        return MekanismInfusionAdmission.owns(sidedHandler);
+    @Override public boolean aco$ownsChemicalPreview() {
+        return MekanismChemicalAdmission.owns(sidedHandler);
     }
 
     @Override
     @SuppressWarnings("unchecked")
-    public long aco$previewInfusion(InfusionStack stack) {
+    public long aco$previewChemical(ChemicalStack<?> stack) {
         return readOnly || readOnlyInsert.getAsBoolean() ? stack.getAmount()
-                : MekanismInfusionAdmission.remaining(sidedHandler, (S) stack, side);
+                : MekanismChemicalAdmission.remaining(sidedHandler, (S) stack, side);
     }
 
     @Redirect(method = "insertChemical(Lmekanism/api/chemical/ChemicalStack;Lmekanism/api/Action;)"

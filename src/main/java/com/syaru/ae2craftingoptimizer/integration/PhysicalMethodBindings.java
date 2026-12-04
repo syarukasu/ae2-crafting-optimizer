@@ -35,12 +35,15 @@ public final class PhysicalMethodBindings {
                     Map.entry("set(Lappeng/api/stacks/AEKey;J)V", List.of()),
                     Map.entry("addAll(Lappeng/api/stacks/KeyCounter;)V", List.of()),
                     Map.entry("get(Lappeng/api/stacks/AEKey;)J", List.of()),
+                    Map.entry("remove(Lappeng/api/stacks/AEKey;)J", List.of()),
                     Map.entry("remove(Lappeng/api/stacks/AEKey;J)V", List.of()),
                     Map.entry("add(Lappeng/api/stacks/AEKey;J)V", List.of())
             )),
             Map.entry("appeng/api/stacks/VariantCounter", Map.ofEntries(
                     Map.entry("isDropZeros()Z", List.of()),
                     Map.entry("get(Lappeng/api/stacks/AEKey;)J", List.of()),
+                    Map.entry("remove(Lappeng/api/stacks/AEKey;)J", List.of()),
+                    Map.entry("isEmpty()Z", List.of()),
                     Map.entry("add(Lappeng/api/stacks/AEKey;J)V", List.of()),
                     Map.entry("set(Lappeng/api/stacks/AEKey;J)V", List.of())
             )),

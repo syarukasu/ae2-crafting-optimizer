@@ -5,7 +5,9 @@ import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
 
 /** Only for the previously certified, exact AE2 stock open map. No table is retained by a plan. */
@@ -13,6 +15,7 @@ final class FixedItemHashPositions {
     static final int ABSENT = -1, UNAVAILABLE = -2;
     private record Fields(VarHandle keys, VarHandle values, VarHandle mask, VarHandle nullKey) {}
     private static final Fields FIELDS = fields();
+    private static final MethodHandle REMOVE_ENTRY = removal();
     private FixedItemHashPositions() {}
 
     private static Fields fields() {
@@ -24,6 +27,31 @@ final class FixedItemHashPositions {
                     lookup.findVarHandle(type, "value", long[].class), lookup.findVarHandle(type,"mask",int.class),
                     lookup.findVarHandle(type,"containsNullKey",boolean.class));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return null; }
+    }
+
+    private static MethodHandle removal() {
+        if (FIELDS == null) return null;
+        try {
+            var type = Object2LongOpenHashMap.class;
+            return MethodHandles.privateLookupIn(type, MethodHandles.lookup())
+                    .findVirtual(type, "removeEntry", MethodType.methodType(long.class, int.class))
+                    .asType(MethodType.methodType(void.class, type, int.class));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    /** Use fastutil's own shifting, shrink and iterator semantics after a proven physical lookup. */
+    static boolean removeResolved(Object2LongOpenHashMap<?> table, int slot) {
+        if (REMOVE_ENTRY == null) return false;
+        try {
+            REMOVE_ENTRY.invokeExact(table, slot);
+            return true;
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 
     static Object[] keys(Object table) {

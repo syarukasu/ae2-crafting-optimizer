@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import com.syaru.ae2craftingoptimizer.mekanism.MekanismInfusionAdmission;
+import com.syaru.ae2craftingoptimizer.mekanism.MekanismChemicalAdmission;
 import java.util.function.BiPredicate;
 import mekanism.api.AutomationType;
 import mekanism.api.chemical.Chemical;
@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.Shadow;
 @Pseudo
 @Mixin(targets = "mekanism.api.chemical.BasicChemicalTank", remap = false)
 public abstract class MekanismChemicalTankPreviewMixin<C extends Chemical<C>, S extends ChemicalStack<C>>
-        implements IChemicalTank<C, S>, MekanismInfusionAdmission.Tank<S> {
+        implements IChemicalTank<C, S>, MekanismChemicalAdmission.Tank<S> {
     @Shadow @Final protected BiPredicate<C, AutomationType> canInsert;
     @Shadow protected abstract long getRate(AutomationType type);
 

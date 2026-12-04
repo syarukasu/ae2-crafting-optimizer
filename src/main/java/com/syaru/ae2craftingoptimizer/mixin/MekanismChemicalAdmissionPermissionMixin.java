@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import com.syaru.ae2craftingoptimizer.mekanism.MekanismInfusionAdmission;
+import com.syaru.ae2craftingoptimizer.mekanism.MekanismChemicalAdmission;
 import java.util.List;
 import java.util.function.Function;
 import mekanism.api.IContentsListener;
@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 @Pseudo
 @Mixin(targets = "mekanism.common.capabilities.chemical.dynamic.DynamicChemicalHandler", remap = false)
 public abstract class MekanismChemicalAdmissionPermissionMixin<T> extends DynamicHandler<T>
-        implements MekanismInfusionAdmission.Permission {
+        implements MekanismChemicalAdmission.Permission {
     protected MekanismChemicalAdmissionPermissionMixin(Function<Direction, List<T>> containers,
             InteractPredicate canExtract, InteractPredicate canInsert, IContentsListener listener) {
         super(containers, canExtract, canInsert, listener);

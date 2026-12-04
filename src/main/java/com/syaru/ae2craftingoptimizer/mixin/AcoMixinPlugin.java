@@ -282,6 +282,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         || matchesClass("advanced_ae", targetClassName.replace('.', '/') + ".class",
                                 "7b15bd2f31481cc10e2ac70ba72a62130dda38b5d2d38d2defae8f53493c5946"));
         }
+        if (simpleName.equals("OrderedFluidTransferMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge()
+                    && com.syaru.ae2craftingoptimizer.mekanism.OrderedFluidTransfer.proxyClassMatches(targetClassName);
+        }
         if (simpleName.equals("OrderedChemicalTransferMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedForge()
@@ -289,7 +294,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("MekanismChemicalAdmissionPermissionMixin") || simpleName.equals("MekanismChemicalTankPreviewMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested() && isPinnedForge()
-                    && com.syaru.ae2craftingoptimizer.mekanism.MekanismInfusionAdmission.canInstall(targetClassName);
+                    && com.syaru.ae2craftingoptimizer.mekanism.MekanismChemicalAdmission.canInstall(targetClassName);
         }
         if (simpleName.equals("MekanismNativeSlotFactoryMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()

@@ -143,16 +143,20 @@ public final class OrderedItemExtraction {
         long[] values = FixedItemHashPositions.valuesAt(table, keys, actual, pos);
         if (values == null || values[pos] < 0) return null;
         long stored = values[pos];
-        if (!slot.input().isValid(actual, level)) return FixedTake.MISSING;
+        // The pinned validator compares this exact declaration to the selected row. For
+        // immutable native keys, the probe (or its still-identical hint) already did that.
+        if ((!direct || !stableKey) && !slot.input().isValid(actual, level)) return FixedTake.MISSING;
         if (stableKey) slot.rememberRow(actual, pos);
         long copies = Math.min(maximum, stored / unit);
         long debit = copies * unit;
         if (debit > 0) {
-            // The checked row remains present; a second primary-group and key
-            // lookup would reach this same value. Exhaustion still removes it natively.
             if (direct && debit < stored) values[pos] = stored - debit;
             else if (debit < stored) stock.remove(actual, debit);
-            else stock.remove(actual);
+            else if (direct && stableKey && FixedItemHashPositions.removeResolved(table, pos)) {
+                // Native fastutil removes and rehashes this same table. The caller still
+                // owns the single stock notification after the primary group is removed.
+                if (table.isEmpty()) groups.remove(actual.getPrimaryKey());
+            } else stock.remove(actual);
         }
         return new FixedTake(actual, copies);
     }
