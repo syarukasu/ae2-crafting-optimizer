@@ -39,6 +39,28 @@ public final class ProviderRouteOwnership {
     public static boolean registry(){return permit(REG_B,0);}
     public static boolean processing(){return permit(PROC_B,1);}
     public static boolean crafting(){return permit(CRAFT_B,2);}
+
+    public static boolean advancedProcessing(Class<?> type) {
+        return processing() && AdvancedProcessingOwner.VERIFIED.get(type);
+    }
+
+    private static final class AdvancedProcessingOwner {
+        private static final String TYPE = "net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern";
+        private static final ClassValue<Boolean> VERIFIED = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                // The directional map is mutable. The pinned subclass inherits both identity
+                // methods, which use the encoded definition and never read that map.
+                return type.getName().equals(TYPE)
+                        && type.getSuperclass() == appeng.crafting.pattern.AEProcessingPattern.class
+                        && type.getClassLoader() == appeng.crafting.pattern.AEProcessingPattern.class.getClassLoader()
+                        && !Comparable.class.isAssignableFrom(type)
+                        && OptionalAddonMixinContracts.matchesClass("advanced_ae", TYPE.replace('.', '/') + ".class",
+                                "effd4b7d0d07cf51d9260fdb4593c933f5a1d48bc62457023d5e3503afec92d6")
+                        && ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of());
+            }
+        };
+    }
+
     private static boolean permit(int bit,int slot){
         int required=bit==REG_B?REG_B:bit|REG_B;
         if ((veto&(required|(bit==REG_B?0:ITEM_B)))!=0 || (seen&required)!=required)return false;

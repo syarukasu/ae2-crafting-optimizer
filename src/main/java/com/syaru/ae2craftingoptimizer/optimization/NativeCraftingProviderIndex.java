@@ -34,6 +34,7 @@ public final class NativeCraftingProviderIndex extends HashMap<IPatternDetails, 
     private final Object network = new Object();
     private final Thread owner = Thread.currentThread();
     private final IdentityHashMap<Iterable<ICraftingProvider>, Binding> registrations = new IdentityHashMap<>();
+    private Class<?> advancedProcessingType;
     private long generation;
     private int mutations;
     private volatile boolean revoked;
@@ -71,7 +72,12 @@ public final class NativeCraftingProviderIndex extends HashMap<IPatternDetails, 
             if (!craftingVerified) craftingVerified = !Comparable.class.isAssignableFrom(type) && ProviderRouteOwnership.crafting();
             return craftingVerified;
         }
-        return false;
+        if (type == advancedProcessingType) return true;
+        if (type.getSuperclass() != AEProcessingPattern.class || !ProviderRouteOwnership.advancedProcessing(type)) {
+            return false;
+        }
+        advancedProcessingType = type;
+        return true;
     }
     private void bind(PatternSlot slot, Iterable<ICraftingProvider> route) {
         if (revoked) return;
