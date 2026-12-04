@@ -287,6 +287,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && isPinnedForge()
                     && com.syaru.ae2craftingoptimizer.mekanism.OrderedChemicalTransfer.proxyClassMatches(targetClassName);
         }
+        if (simpleName.equals("MekanismChemicalAdmissionPermissionMixin") || simpleName.equals("MekanismChemicalTankPreviewMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested() && isPinnedForge()
+                    && com.syaru.ae2craftingoptimizer.mekanism.MekanismInfusionAdmission.canInstall(targetClassName);
+        }
         if (simpleName.equals("MekanismNativeSlotFactoryMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && useMekanismNativeSlotDispatch()

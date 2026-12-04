@@ -8,6 +8,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.CompositeStorage;
 import com.syaru.ae2craftingoptimizer.integration.storage.CompositeStoragePublicationAccess;
+import com.syaru.ae2craftingoptimizer.mekanism.MekanismInfusionAdmission;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -57,8 +58,9 @@ public final class AdvancedAeDirectionalTargetStorage implements MEStorage, Meka
         var storage = lane(what.getType());
         if (storage == null) return 0;
         long admitted = MekanismPatternReceipt.inspectLiveItemLane(storage, what, amount);
-        return admitted != MekanismPatternReceipt.USE_NATIVE_LANE
-                ? admitted : storage.insert(what, amount, Actionable.SIMULATE, source);
+        if (admitted != MekanismPatternReceipt.USE_NATIVE_LANE) return admitted;
+        long infusion = MekanismInfusionAdmission.preview(storage, what, amount);
+        return infusion != MekanismInfusionAdmission.NATIVE ? infusion : storage.insert(what, amount, Actionable.SIMULATE, source);
     }
 
     private MEStorage lane(AEKeyType type) {

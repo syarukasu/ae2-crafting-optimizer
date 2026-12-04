@@ -1,0 +1,159 @@
+package com.syaru.ae2craftingoptimizer.mekanism;
+
+import appeng.api.stacks.AEKey;
+import appeng.api.storage.MEStorage;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.util.Set;
+import mekanism.api.Action;
+import mekanism.api.AutomationType;
+import mekanism.api.chemical.Chemical;
+import mekanism.api.chemical.ChemicalStack;
+import mekanism.api.chemical.IChemicalHandler;
+import mekanism.api.chemical.IMekanismChemicalHandler;
+import mekanism.api.chemical.ISidedChemicalHandler;
+import mekanism.api.chemical.infuse.InfusionStack;
+import net.minecraft.core.Direction;
+
+/** Preview a live infusion tank at its existing position in the provider's admission loop. */
+public final class MekanismInfusionAdmission {
+    public static final long NATIVE = Long.MIN_VALUE;
+    private static final String ACO = "ae2_crafting_optimizer.mixins.json:";
+    private static final String FACADE = "me.ramidzkh.mekae2.ae2.stack.ChemicalHandlerFacade";
+    private static final String KEY = "me.ramidzkh.mekae2.ae2.MekanismKey";
+    private static final String PROXY = "mekanism.common.capabilities.proxy.ProxyChemicalHandler$ProxyInfusionHandler";
+    private static final String DYNAMIC = "mekanism.common.capabilities.chemical.dynamic.DynamicChemicalHandler";
+    private static final String TANK = "mekanism.api.chemical.BasicChemicalTank";
+
+    private MekanismInfusionAdmission() {}
+
+    public interface Proxy {
+        boolean aco$ownsInfusionPreview();
+        long aco$previewInfusion(InfusionStack stack);
+    }
+
+    public interface Permission {
+        boolean aco$allowsChemicalInput(int tank, Direction side);
+    }
+
+    public interface Tank<S extends ChemicalStack<?>> {
+        long aco$remainingAfterPreview(S offered, AutomationType automation);
+    }
+
+    public static boolean canInstall(String target) {
+        return switch (target) {
+            case DYNAMIC -> matches(DYNAMIC, "3d091b63b0a1d5f6a4468a90279a9c04314abacc799cadefb96e5c4275aa4b54");
+            case TANK -> matches(TANK, "812bac57941bd502cda38cf544bd62958f0074f811a2fba1bed8c061120a4823");
+            default -> false;
+        };
+    }
+
+    public static long preview(MEStorage lane, AEKey key, long amount) {
+        if (amount <= 0 || !lane.getClass().getName().equals(FACADE)
+                || !key.getClass().getName().equals(KEY)) return NATIVE;
+        var access = AppMek.ACCESS;
+        if (access == null || lane.getClass() != access.facade || key.getClass() != access.key) return NATIVE;
+        try {
+            var handlers = (IChemicalHandler<?, ?>[]) access.handlers.invokeExact(lane);
+            byte form = (byte) access.form.invokeExact(key);
+            if (form != 1 || form >= handlers.length || !(handlers[form] instanceof Proxy proxy)
+                    || !handlers[form].getClass().getName().equals(PROXY) || !Owners.PROXY_UNCHANGED
+                    || !proxy.aco$ownsInfusionPreview() || !VerifiedChemicalKey.matchesDirectDebit(key)) return NATIVE;
+            var offered = (InfusionStack) (ChemicalStack<?>) access.withAmount.invokeExact(key, amount);
+            return amount - proxy.aco$previewInfusion(offered);
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    public static <C extends Chemical<C>, S extends ChemicalStack<C>> boolean owns(ISidedChemicalHandler<C, S> handler) {
+        return handler instanceof Permission && handler instanceof IMekanismChemicalHandler<?, ?, ?>
+                && handler.getClass().getName().equals(DYNAMIC + "$DynamicInfusionHandler")
+                && OrderedChemicalTransfer.ownsNative(handler) && Owners.DYNAMIC_VERIFIED;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <C extends Chemical<C>, S extends ChemicalStack<C>> long remaining(
+            ISidedChemicalHandler<C, S> handler, S offered, Direction side) {
+        // Start with the handler's regular size observation. Never retry it after a
+        // sided permission callback or speculatively reuse a prior row's result.
+        var empty = handler.getEmptyStack();
+        int size = handler.getTanks(side);
+        if (size != 1) {
+            return OrderedChemicalTransfer.insertNative(handler, offered, side, Action.SIMULATE, empty, size).getAmount();
+        }
+        if (!((Permission) handler).aco$allowsChemicalInput(0, side)) return offered.getAmount();
+        var tank = ((IMekanismChemicalHandler<C, S, ?>) handler).getChemicalTank(0, side);
+        if (tank == null) return offered.getAmount();
+        if (tank instanceof Tank<?> preview && tank.getClass().getName().equals(Owners.INFUSION_TANK)
+                && Owners.TANK_VERIFIED) {
+            return ((Tank<S>) preview).aco$remainingAfterPreview(offered,
+                    side == null ? AutomationType.INTERNAL : AutomationType.EXTERNAL);
+        }
+        return tank.insert(offered, Action.SIMULATE, side == null ? AutomationType.INTERNAL : AutomationType.EXTERNAL).getAmount();
+    }
+
+    private record Access(Class<?> facade, Class<?> key, MethodHandle handlers, MethodHandle form, MethodHandle withAmount) {}
+
+    private static final class AppMek {
+        private static final Access ACCESS = find();
+
+        private static Access find() {
+            if (!OptionalAddonMixinContracts.matchesClass("appmek", FACADE.replace('.', '/') + ".class",
+                    "ec09e0f68195bc25c2429c5913a3be5efce61463904af61dd02c9ee77b97ddaa")
+                    || !OptionalAddonMixinContracts.matchesClass("appmek", KEY.replace('.', '/') + ".class",
+                            "3889d044b7aad373cb28b1698dabae5e663a9c76daf4dc71f2aef8c15a6a8e24")
+                    || !OptionalAddonMixinContracts.matchesClass("ae2", "appeng/api/config/Actionable.class",
+                            "0b667df0d20f2f4532a6702b75556e5fe793ddd309e87d71b52794bf0e71fdec")
+                    || !unchanged(FACADE) || !unchanged(KEY) || !unchanged("appeng.api.config.Actionable")
+                    || !matches(Action.class.getName(), "8e7be031f865eea414cce3913d512d00489b1750606a5a218d5d8feb2803a248")
+                    || !unchanged(Action.class.getName())) return null;
+            try {
+                var loader = MekanismInfusionAdmission.class.getClassLoader();
+                var facade = Class.forName(FACADE, false, loader);
+                var key = Class.forName(KEY, false, loader);
+                var access = MethodHandles.publicLookup();
+                return new Access(facade, key, access.findVirtual(facade, "handlers", MethodType.methodType(IChemicalHandler[].class))
+                        .asType(MethodType.methodType(IChemicalHandler[].class, MEStorage.class)),
+                        access.findVirtual(key, "getForm", MethodType.methodType(byte.class))
+                                .asType(MethodType.methodType(byte.class, AEKey.class)),
+                        access.findVirtual(key, "withAmount", MethodType.methodType(ChemicalStack.class, long.class))
+                                .asType(MethodType.methodType(ChemicalStack.class, AEKey.class, long.class)));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
+    }
+
+    private static final class Owners {
+        private static final String IMEK = "mekanism.api.chemical.IMekanismChemicalHandler";
+        private static final String INFUSION_TANK = "mekanism.api.chemical.ChemicalTankBuilder$BasicInfusionTank";
+        private static final boolean PROXY_UNCHANGED =
+                matches(PROXY, "24043b0312457e07e69be970fd623be0a26cf0bf3b9161433f3832c60480685f")
+                && unchanged(PROXY) && unchanged("mekanism.common.capabilities.proxy.ProxyHandler");
+        private static final boolean DYNAMIC_VERIFIED =
+                ScopedTransformOwners.matchesSingleWovenMixin(DYNAMIC, ACO + "MekanismChemicalAdmissionPermissionMixin")
+                && matches(IMEK, "f98dbaebd7b012d358e1a22632edab1df20cd35ab9b1027b6835d309774fd6ae")
+                && unchanged(IMEK);
+        private static final boolean TANK_VERIFIED =
+                ScopedTransformOwners.matchesSingleWovenMixin(TANK, ACO + "MekanismChemicalTankPreviewMixin")
+                && matches(INFUSION_TANK, "1a77908cc74a4bc519743aaa05162f091f412fef1f48ffb1079267a1fd73f875")
+                && unchanged(INFUSION_TANK)
+                && matches("mekanism.api.chemical.IChemicalTank", "e2fecd8cacdae4418c19ae0909065cff9e20a83d71bd73f61861dafc307904ee")
+                && unchanged("mekanism.api.chemical.IChemicalTank");
+    }
+
+    private static boolean unchanged(String name) {
+        return ScopedTransformOwners.matchesPhysical(name, Set.of(), Set.of());
+    }
+
+    private static boolean matches(String name, String hash) {
+        return OptionalAddonMixinContracts.matchesClass("mekanism", name.replace('.', '/') + ".class", hash);
+    }
+}

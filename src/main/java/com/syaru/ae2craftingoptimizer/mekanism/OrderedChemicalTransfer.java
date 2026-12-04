@@ -37,7 +37,7 @@ public final class OrderedChemicalTransfer {
 
     public static <C extends Chemical<C>, S extends ChemicalStack<C>> S insert(
             ISidedChemicalHandler<C, S> handler, S offered, Direction side, Action action) {
-        if (!HANDLERS.get(handler.getClass())) return handler.insertChemical(offered, side, action);
+        if (!ownsNative(handler)) return handler.insertChemical(offered, side, action);
         return insertNative(handler, offered, side, action);
     }
 
@@ -45,6 +45,15 @@ public final class OrderedChemicalTransfer {
             ISidedChemicalHandler<C, S> handler, S offered, Direction side, Action action) {
         S empty = handler.getEmptyStack();
         int tanks = handler.getTanks(side);
+        return insertNative(handler, offered, side, action, empty, tanks);
+    }
+
+    static boolean ownsNative(ISidedChemicalHandler<?, ?> handler) {
+        return HANDLERS.get(handler.getClass());
+    }
+
+    static <C extends Chemical<C>, S extends ChemicalStack<C>> S insertNative(
+            ISidedChemicalHandler<C, S> handler, S offered, Direction side, Action action, S empty, int tanks) {
         if (tanks <= 0) return offered;
         if (tanks == 1) return handler.insertChemical(0, offered, side, action);
         if (tanks > Long.SIZE) {
@@ -99,7 +108,9 @@ public final class OrderedChemicalTransfer {
             }
             return ScopedTransformOwners.matchesPhysical(PROXY, PROXY_MIXIN, PROXY_MIXIN)
                     && ScopedTransformOwners.matchesPhysical(SIDED, Set.of(), Set.of())
-                    && ScopedTransformOwners.matchesPhysical(DYNAMIC, Set.of(), Set.of())
+                    && (ScopedTransformOwners.matchesPhysical(DYNAMIC, Set.of(), Set.of())
+                        || ScopedTransformOwners.matchesSingleWovenMixin(DYNAMIC,
+                                "ae2_crafting_optimizer.mixins.json:MekanismChemicalAdmissionPermissionMixin"))
                     && ScopedTransformOwners.matchesPhysical(UTILS, Set.of(), Set.of());
         }
     }
