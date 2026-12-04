@@ -143,6 +143,7 @@ public final class PatternTargetQueryScope implements AutoCloseable {
             ProviderBlockObservation.forgetWrapperObservation(frames.block);
         }
         if (scope != null && scope.owner == cache && scope.firstType != null && !scope.needs(strategies, candidate)) {
+            ProviderBlockObservation.passFilteredWrapper(frames.block);
             return null;
         }
         return ProviderBlockObservation.createWrapper(frames.block, cache, candidate,

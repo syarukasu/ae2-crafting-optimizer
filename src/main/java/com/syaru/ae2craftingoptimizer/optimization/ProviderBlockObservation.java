@@ -557,6 +557,13 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
     }
 
+    static void passFilteredWrapper(ProviderBlockObservation attempt) {
+        if (attempt == null) return;
+        attempt.firstWrapperReceiver = null;
+        attempt.firstClosedWrapper = false;
+        if (!attempt.closedWrapperLoop) attempt.clearAbsence();
+    }
+
     private static MEStorage createLiveWrapper(ProviderBlockObservation attempt, Object owner,
             ExternalStorageStrategy strategy, boolean extractableOnly, Runnable invalidationListener) {
         if (attempt != null && (strategy instanceof ChemicalStrategy || strategy instanceof EnergyStrategy)
