@@ -338,8 +338,12 @@ public final class CraftingExecutionTemplates {
                         }
                         extracted.add(key, count * unit);
                         // The inventory listener can replace the input before this observation.
-                        var remainder = inputs[slot].getRemainingKey(key);
-                        if (remainder != null) containers.add(remainder, count);
+                        var liveInput = inputs[slot];
+                        // A fused debit attests the physical processing input, whose remainder is constant null.
+                        if (taken == null || liveInput != fixed.input()) {
+                            var remainder = liveInput.getRemainingKey(key);
+                            if (remainder != null) containers.add(remainder, count);
+                        }
                     }
                     if (count == fixed.copies()) continue;
                     CraftingCpuHelper.reinjectPatternInputs(inventory, payload);
