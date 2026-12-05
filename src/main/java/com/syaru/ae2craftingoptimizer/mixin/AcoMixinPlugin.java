@@ -981,6 +981,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (name.equals("MekanismConfigSlotTableMixin")) {
             com.syaru.ae2craftingoptimizer.mekanism.DeclaredTransmissionTypes.installProviderSlotRoutes(targetClass);
         }
+        if (name.equals("MekanismNativeSlotAdmissionMixin")) {
+            com.syaru.ae2craftingoptimizer.integration.MekanismSlotMethodWitness.observe(targetClass);
+        }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                 && !name.equals("PatternProviderTargetQueryCacheMixin")) {
             com.syaru.ae2craftingoptimizer.integration.ProviderLookupWitness.observe(targetClass, name);

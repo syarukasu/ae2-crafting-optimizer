@@ -119,4 +119,13 @@ public final class OptionalAddonMixinContracts {
             return false;
         }
     }
+
+    public static byte[] classBytes(String modId, String resource) throws IOException {
+        var loading = FMLLoader.getLoadingModList();
+        var owner = loading == null ? null : loading.getModFileById(modId);
+        if (owner == null) throw new IOException("Mod is not loaded: " + modId);
+        try (var input = Files.newInputStream(owner.getFile().findResource(resource))) {
+            return input.readAllBytes();
+        }
+    }
 }

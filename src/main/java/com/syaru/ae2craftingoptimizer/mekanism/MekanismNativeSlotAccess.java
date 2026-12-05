@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mekanism;
 
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.MekanismSlotMethodWitness;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.List;
@@ -55,7 +56,7 @@ public final class MekanismNativeSlotAccess {
     }
 
     public static boolean ownsLiveSlot(IInventorySlot slot) {
-        return slot instanceof Admission && AdmissionOwners.OWNED.get(slot.getClass());
+        return slot instanceof Admission && DirectSlotOwners.OWNED.get(slot.getClass());
     }
 
     public static ItemStack insertThroughOwnedSlot(IInventorySlot slot, ItemStack stack, Action action) {
@@ -65,6 +66,24 @@ public final class MekanismNativeSlotAccess {
             return admission.aco$inspectInsertion(stack);
         }
         return slot.insertItem(stack, action, AutomationType.EXTERNAL);
+    }
+
+    private static boolean inheritsBasicAdmission(Class<?> type) throws NoSuchMethodException {
+        return type.getMethod("insertItem", ItemStack.class, Action.class, AutomationType.class)
+                .getDeclaringClass() == BasicInventorySlot.class
+                && type.getMethod("isItemValid", ItemStack.class).getDeclaringClass() == BasicInventorySlot.class;
+    }
+
+    private static final class DirectSlotOwners {
+        private static final ClassValue<Boolean> OWNED = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                try {
+                    return MekanismSlotMethodWitness.verified() && inheritsBasicAdmission(type);
+                } catch (NoSuchMethodException | RuntimeException | LinkageError unavailable) {
+                    return false;
+                }
+            }
+        };
     }
 
     private static final class AdmissionOwners {
@@ -81,9 +100,7 @@ public final class MekanismNativeSlotAccess {
             @Override protected Boolean computeValue(Class<?> type) {
                 if (!VERIFIED) return false;
                 try {
-                    return type.getMethod("insertItem", ItemStack.class, Action.class, AutomationType.class)
-                            .getDeclaringClass() == BasicInventorySlot.class
-                            && type.getMethod("isItemValid", ItemStack.class).getDeclaringClass() == BasicInventorySlot.class
+                    return inheritsBasicAdmission(type)
                             && (type == BasicInventorySlot.class
                             || ScopedTransformOwners.matchesPhysical(type.getName(), Set.of(), Set.of()));
                 } catch (NoSuchMethodException | RuntimeException | LinkageError unavailable) {
