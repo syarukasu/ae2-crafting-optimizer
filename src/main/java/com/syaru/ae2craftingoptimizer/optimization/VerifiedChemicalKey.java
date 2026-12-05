@@ -31,6 +31,12 @@ public final class VerifiedChemicalKey {
                 && Payload.matches(key);
     }
 
+    /** A stock journal can also track extension chemicals with ordinary object identity. */
+    public static boolean matchesStockKey(AEKey key) {
+        return matches(key) || key != null && NAME.equals(key.getClass().getName())
+                && StockIdentity.VERIFIED && Payload.stockIdentity(key);
+    }
+
     public static boolean matchesDirectDebit(AEKey key) {
         return pinned && key != null && NAME.equals(key.getClass().getName())
                 && Applied.UNCHANGED && DirectDebit.VERIFIED && Payload.matches(key, true);
@@ -70,6 +76,22 @@ public final class VerifiedChemicalKey {
 
         static boolean matches(AEKey key) {
             return matches(key, false);
+        }
+
+        static boolean stockIdentity(AEKey key) {
+            if (key.getClass() != TYPE || STACK == null) return false;
+            try {
+                var stack = (ChemicalStack<?>) STACK.invokeExact(key);
+                if (stack == null || !STACKS.get(stack.getClass()) || stack.isEmpty()) return false;
+                var identity = stack.getType();
+                return identity != null && StockIdentity.NATIVE.get(identity.getClass());
+            } catch (RuntimeException | LinkageError unavailable) {
+                return false;
+            } catch (Error failure) {
+                throw failure;
+            } catch (Throwable unavailable) {
+                return false;
+            }
         }
 
         static boolean matches(AEKey key, boolean direct) {
@@ -119,6 +141,25 @@ public final class VerifiedChemicalKey {
             };
         }
     };
+
+    private static final class StockIdentity {
+        private static final boolean VERIFIED = Applied.UNCHANGED
+                && OptionalAddonMixinContracts.matchesClass("appmek", NAME.replace('.', '/') + ".class",
+                        "3889d044b7aad373cb28b1698dabae5e663a9c76daf4dc71f2aef8c15a6a8e24")
+                && OptionalAddonMixinContracts.matchesClass("mekanism", "mekanism/api/chemical/ChemicalStack.class",
+                        "7308dfbb9c14f90c0120de6d41f72cff10d0697128e99404a76aa5c34c05c03d");
+        private static final ClassValue<Boolean> NATIVE = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                try {
+                    // The AppMek key delegates equality and hashCode to its stack's current chemical.
+                    return type.getMethod("equals", Object.class).getDeclaringClass() == Object.class
+                            && type.getMethod("hashCode").getDeclaringClass() == Object.class;
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                    return false;
+                }
+            }
+        };
+    }
 
     private static final class Applied {
         private static final boolean UNCHANGED = unchanged(NAME)

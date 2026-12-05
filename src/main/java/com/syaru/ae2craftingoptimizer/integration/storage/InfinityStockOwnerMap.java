@@ -201,7 +201,8 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
 
     private static boolean stableKey(AEKey key) {
         return key != null && (key.getClass() == AEItemKey.class
-                || key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag() || VerifiedChemicalKey.matches(key));
+                || key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag()
+                || VerifiedChemicalKey.matchesStockKey(key));
     }
 
     private void reset() {
