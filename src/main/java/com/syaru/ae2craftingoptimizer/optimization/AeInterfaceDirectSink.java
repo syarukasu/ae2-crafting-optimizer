@@ -61,7 +61,7 @@ final class AeInterfaceDirectSink implements DirectPushRouter.Sink {
     }
 
     private static boolean excludesCraftingMachine(BlockEntity host) {
-        if (ForgeCapabilityAbsence.excludes(host, Capabilities.CRAFTING_MACHINE)) return true;
+        if (ForgeCapabilityAbsence.excludesOnDirectRoute(host, Capabilities.CRAFTING_MACHINE)) return true;
         DirectPushRouter.count("directPush.interfaceAttachmentUnproven");
         return false;
     }

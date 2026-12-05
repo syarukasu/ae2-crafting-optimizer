@@ -2,6 +2,8 @@ package com.syaru.ae2craftingoptimizer.integration;
 
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
 import java.util.Set;
 import net.minecraft.core.Direction;
@@ -16,20 +18,26 @@ public final class ForgeCapabilityAbsence {
     private ForgeCapabilityAbsence() {}
 
     public static boolean excludes(BlockEntity entity, Capability<?> capability) {
-        return ForgeProvider.excludes(entity, capability);
+        return ForgeProvider.excludes(entity, capability, false);
     }
 
-    private record ProviderFields(VarHandle lazy, VarHandle initialized, VarHandle valid, VarHandle dispatcher) {}
+    public static boolean excludesOnDirectRoute(BlockEntity entity, Capability<?> capability) {
+        return ForgeProvider.excludes(entity, capability, true);
+    }
+
+    private record ProviderFields(VarHandle lazy, VarHandle initialized, VarHandle valid, VarHandle dispatcher,
+            boolean hasEjectHook) {}
     private record DispatcherFields(VarHandle providers, VarHandle compiled) {}
 
     private static final class ForgeProvider {
         private static final ProviderFields PROVIDER = providerFields();
 
-        static boolean excludes(BlockEntity tile, Capability<?> capability) {
+        static boolean excludes(BlockEntity tile, Capability<?> capability, boolean direct) {
             var current = PROVIDER;
             if (current == null || (boolean) current.lazy().get(tile) && !(boolean) current.initialized().get(tile)) {
                 return false;
             }
+            if (current.hasEjectHook() && (!direct || !EjectHooks.noEndpoints())) return false;
             Object dispatcher = current.dispatcher().get(tile);
             if (dispatcher == null || !(boolean) current.valid().get(tile)) return true;
             return ForgeDispatcher.excludes((CapabilityDispatcher) dispatcher, capability);
@@ -39,14 +47,56 @@ public final class ForgeCapabilityAbsence {
             try {
                 var owner = CapabilityProvider.class;
                 // Verify the actual inherited fallback. Other methods woven into BlockEntity are irrelevant here.
+                String hash = "91d7ff7fd801cbbd2f2db9da73b522660a9f449aca0a5c6ff7b90155116d483b";
                 if (BlockEntity.class.getMethod("getCapability", Capability.class, Direction.class)
-                                .getDeclaringClass() != owner
-                        || !nativeForge(owner, "91d7ff7fd801cbbd2f2db9da73b522660a9f449aca0a5c6ff7b90155116d483b")) return null;
+                                .getDeclaringClass() != owner) return null;
+                boolean hasEjectHook = !nativeForge(owner, hash);
+                if (hasEjectHook && (!Boolean.getBoolean("aco.measure.directPushRouter")
+                        || !EjectHooks.matches(owner, hash))) return null;
                 var access = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
                 return new ProviderFields(access.findVarHandle(owner, "isLazy", boolean.class),
                         access.findVarHandle(owner, "initialized", boolean.class),
                         access.findVarHandle(owner, "valid", boolean.class),
-                        access.findVarHandle(owner, "capabilities", CapabilityDispatcher.class));
+                        access.findVarHandle(owner, "capabilities", CapabilityDispatcher.class), hasEjectHook);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
+    }
+
+    private static final class EjectHooks {
+        private static final String INDEX = "com.moakiee.thunderbolt.core.eject.EjectEndpointIndex";
+        private static final MethodHandle EMPTY = locate();
+
+        static boolean matches(Class<?> owner, String hash) {
+            var mixins = Set.of("ending_library.mixins.json:capability.CapabilityProviderMixin",
+                    "thunderbolt.mixins.json:platform.eject.EjectCapabilityMixin");
+            return EMPTY != null && OptionalAddonMixinContracts.matchesClass("forge", owner.getName().replace('.', '/') + ".class", hash)
+                    && OptionalAddonMixinContracts.matchesClass("ending_library",
+                            "com/mega/endinglib/mixin/capability/CapabilityProviderMixin.class",
+                            "0826c04ac98677e617fc45cb42d586cda7b4ac11a8274b312e14bcb9ca81daef")
+                    && OptionalAddonMixinContracts.matchesClass("thunderbolt",
+                            "com/moakiee/thunderbolt/mixin/platform/eject/EjectCapabilityMixin.class",
+                            "80891fc2cb94abf0ee5a08202e0e26a642a26f708364d0edc991fda31bd917c2")
+                    && ScopedTransformOwners.matchesWovenDefinition(owner.getName(), mixins, mixins);
+        }
+
+        static boolean noEndpoints() {
+            try {
+                return EMPTY != null && (boolean) EMPTY.invokeExact();
+            } catch (Throwable unavailable) {
+                return false;
+            }
+        }
+
+        private static MethodHandle locate() {
+            if (!OptionalAddonMixinContracts.matchesClass("thunderbolt", INDEX.replace('.', '/') + ".class",
+                    "be2c0989f2d81e279ca607638eca25294f864a1795a7ddda66dabe01f3c9622fb")) return null;
+            try {
+                var type = Class.forName(INDEX, false, ForgeCapabilityAbsence.class.getClassLoader());
+                if (!ScopedTransformOwners.matchesPhysical(INDEX, Set.of(), Set.of())) return null;
+                var instance = type.getField("INSTANCE").get(null);
+                return MethodHandles.publicLookup().findVirtual(type, "isEmpty", MethodType.methodType(boolean.class)).bindTo(instance);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
                 return null;
             }

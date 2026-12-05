@@ -18,10 +18,10 @@ import com.gregtechceu.gtceu.api.machine.trait.MachineTrait;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableFluidTank;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableItemStackHandler;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
+import com.syaru.ae2craftingoptimizer.integration.ForgeCapabilityAbsence;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
-import com.syaru.ae2craftingoptimizer.mekanism.MekanismChemicalCapabilityProof;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -105,8 +105,8 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
     }
 
     private static boolean hasNativeExternalRoute(MetaMachineBlockEntity tile) {
-        return MekanismChemicalCapabilityProof.noForgeAttachment(tile, Capabilities.CRAFTING_MACHINE)
-                && MekanismChemicalCapabilityProof.noForgeAttachment(tile, Capabilities.STORAGE);
+        return ForgeCapabilityAbsence.excludesOnDirectRoute(tile, Capabilities.CRAFTING_MACHINE)
+                && ForgeCapabilityAbsence.excludesOnDirectRoute(tile, Capabilities.STORAGE);
     }
 
     @Override public boolean isLive() {
