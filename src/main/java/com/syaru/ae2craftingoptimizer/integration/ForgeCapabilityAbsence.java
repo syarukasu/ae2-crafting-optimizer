@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.integration;
 
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
+import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -34,13 +35,23 @@ public final class ForgeCapabilityAbsence {
 
         static boolean excludes(BlockEntity tile, Capability<?> capability, boolean direct) {
             var current = PROVIDER;
-            if (current == null || (boolean) current.lazy().get(tile) && !(boolean) current.initialized().get(tile)) {
+            if (current == null) {
+                if (direct) DirectPushRouter.count("directPush.forgeAttachmentAccessUnavailable");
                 return false;
             }
-            if (current.hasEjectHook() && (!direct || !EjectHooks.noEndpoints())) return false;
+            if ((boolean) current.lazy().get(tile) && !(boolean) current.initialized().get(tile)) {
+                if (direct) DirectPushRouter.count("directPush.forgeAttachmentNotInitialized");
+                return false;
+            }
+            if (current.hasEjectHook() && (!direct || !EjectHooks.noEndpoints())) {
+                if (direct) DirectPushRouter.count("directPush.forgeEjectRegistrations");
+                return false;
+            }
             Object dispatcher = current.dispatcher().get(tile);
             if (dispatcher == null || !(boolean) current.valid().get(tile)) return true;
-            return ForgeDispatcher.excludes((CapabilityDispatcher) dispatcher, capability);
+            boolean excluded = ForgeDispatcher.excludes((CapabilityDispatcher) dispatcher, capability);
+            if (direct && !excluded) DirectPushRouter.count("directPush.forgeDispatcherUndeclared");
+            return excluded;
         }
 
         private static ProviderFields providerFields() {
@@ -52,13 +63,17 @@ public final class ForgeCapabilityAbsence {
                                 .getDeclaringClass() != owner) return null;
                 boolean hasEjectHook = !nativeForge(owner, hash);
                 if (hasEjectHook && (!Boolean.getBoolean("aco.measure.directPushRouter")
-                        || !EjectHooks.matches(owner, hash))) return null;
+                        || !EjectHooks.matches(owner, hash))) {
+                    DirectPushRouter.count("directPush.forgeAttachmentOwnerUnproven");
+                    return null;
+                }
                 var access = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
                 return new ProviderFields(access.findVarHandle(owner, "isLazy", boolean.class),
                         access.findVarHandle(owner, "initialized", boolean.class),
                         access.findVarHandle(owner, "valid", boolean.class),
                         access.findVarHandle(owner, "capabilities", CapabilityDispatcher.class), hasEjectHook);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                DirectPushRouter.count("directPush.forgeAttachmentReflectionUnavailable");
                 return null;
             }
         }

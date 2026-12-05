@@ -8,6 +8,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
+import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.access.PatternProviderTargetAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
@@ -20,6 +21,7 @@ import com.syaru.ae2craftingoptimizer.optimization.ProviderSideTable;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -103,6 +105,28 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
         if (aco$directSides == null) return;
         int result = DirectPushRouter.send(this, aco$directSides);
         if (result != DirectPushRouter.FALLBACK) ci.setReturnValue(result == DirectPushRouter.ACCEPTED);
+    }
+
+    @Inject(method = "findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;",
+            at = @At("HEAD"), cancellable = true, require = 0, remap = false)
+    private void aco$findInterfaceTarget(Direction side, CallbackInfoReturnable<PatternProviderTarget> ci) {
+        aco$findNativeInterfaceStorage(side, ci);
+    }
+
+    @Inject(method = "findAdapter(Lnet/minecraft/core/Direction;Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;",
+            at = @At("HEAD"), cancellable = true, require = 0, remap = false)
+    private void aco$findAdvancedInterfaceTarget(Direction side, Direction face, CallbackInfoReturnable<PatternProviderTarget> ci) {
+        if (face == null) aco$findNativeInterfaceStorage(side, ci);
+    }
+
+    @Unique
+    private void aco$findNativeInterfaceStorage(Direction side, CallbackInfoReturnable<PatternProviderTarget> ci) {
+        if (ProviderTransferTrace.REQUESTED || aco$directSides == null || side == null
+                || !aco$directSides.hasInterfaceTarget(side) || !aco$directSupportsMode()) return;
+        var block = aco$directHostBlock();
+        if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
+        var target = aco$directSides.interfaceTarget(level, block.getBlockPos(), side, actionSource);
+        if (target != null) ci.setReturnValue(target);
     }
 
     @Override public boolean aco$directSupportsMode() {

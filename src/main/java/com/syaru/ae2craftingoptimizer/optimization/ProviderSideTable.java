@@ -7,6 +7,7 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
+import appeng.helpers.patternprovider.PatternProviderTarget;
 import appeng.util.CowMap;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectSink;
@@ -45,9 +46,44 @@ public final class ProviderSideTable {
     }
 
     private final Entry[] faces = new Entry[Direction.values().length];
+    private Entry[] interfaceFaces;
 
     public static void publishFactories(CowMap<AEKeyType, ExternalStorageStrategy.Factory> registry) {
         factories = registry;
+    }
+
+    public boolean hasInterfaceTarget(Direction direction) {
+        return interfaceFaces != null && interfaceFaces[direction.ordinal()] != null;
+    }
+
+    public PatternProviderTarget interfaceTarget(ServerLevel level, BlockPos provider, Direction direction, IActionSource source) {
+        int index = direction.ordinal();
+        var known = interfaceFaces[index];
+        var pos = provider.relative(direction);
+        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        if (known.chunk != chunk || !known.position.equals(pos) || chunk.getBlockEntities().get(pos) != known.entity) {
+            interfaceFaces[index] = null;
+            return null;
+        }
+        var receiver = (AeInterfaceDirectSink) known.sink;
+        if (!receiver.isStorageLive()) {
+            receiver = rememberInterface(chunk, pos, known.entity, direction);
+            if (receiver == null) return null;
+        }
+        DirectPushRouter.count("directPush.interfaceTargetReused");
+        return receiver.nativeTarget(source);
+    }
+
+    private AeInterfaceDirectSink rememberInterface(LevelChunk chunk, BlockPos pos, BlockEntity block, Direction direction) {
+        var receiver = AeInterfaceDirectSink.bindStorage(block, direction.getOpposite());
+        if (receiver != null) {
+            if (interfaceFaces == null) interfaceFaces = new Entry[faces.length];
+            interfaceFaces[direction.ordinal()] = new Entry(chunk, pos, block, receiver, 0);
+            DirectPushRouter.count("directPush.interfaceTargetBound");
+        } else if (interfaceFaces != null) {
+            interfaceFaces[direction.ordinal()] = null;
+        }
+        return receiver;
     }
 
     private static boolean ownsAirLookups() {
@@ -97,11 +133,16 @@ public final class ProviderSideTable {
         }
         // This map read cannot create a block entity or load a chunk before delegation.
         var receiverSide = direction.getOpposite();
-        DirectPushRouter.Sink sink = AeInterfaceDirectSink.bind(entity, receiverSide);
-        if (sink == null) {
+        DirectPushRouter.Sink sink;
+        if (AeInterfaceDirectSink.couldOwn(entity)) {
+            var previous = interfaceFaces == null ? null : interfaceFaces[side];
+            AeInterfaceDirectSink receiver = previous != null && previous.chunk == chunk && previous.entity == entity
+                    && previous.position.equals(pos) ? (AeInterfaceDirectSink) previous.sink : null;
+            if (receiver == null || !receiver.isStorageLive()) receiver = rememberInterface(chunk, pos, entity, direction);
+            sink = receiver != null && receiver.isLive() ? receiver : null;
+        } else {
             sink = entity.getClass().getName().equals(GtMachineDirectSink.BLOCK_ENTITY)
-                    ? GtMachineDirectSink.bind(entity, receiverSide, inputs)
-                    : MekanismDirectSink.bind(entity, receiverSide, inputs);
+                    ? GtMachineDirectSink.bind(entity, receiverSide, inputs) : MekanismDirectSink.bind(entity, receiverSide, inputs);
         }
         faces[side] = sink == null || level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != chunk
                 || chunk.getBlockEntities().get(pos) != entity ? null : new Entry(chunk, pos, entity, sink, 0);
