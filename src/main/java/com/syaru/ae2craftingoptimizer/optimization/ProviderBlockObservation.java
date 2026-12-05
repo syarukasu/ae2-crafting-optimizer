@@ -270,22 +270,23 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     private static final class AbsentWrapper {
         private static final String CACHE = "appeng.util.BlockApiCache";
+        private static final String CACHE_OWNER = "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin";
+        private static final Set<String> CACHE_OWNERS = Set.of(CACHE_OWNER);
         private static final String NATIVE_PARALLEL = "ae2machines.mixins.json:NativeParallelStorageMixin";
+        private static final boolean PINNED_CACHE = OptionalAddonMixinContracts.matchesClass("ae2",
+                CACHE.replace('.', '/') + ".class",
+                "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b");
         private static final boolean NATIVE_CACHE = verifiedCache();
         private static final class ClosedRoute {
-            private static final Set<String> OWNERS = Set.of(
-                    "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin");
-            private static final boolean NATIVE_STORAGE = ScopedTransformOwners.matchesPhysical(CACHE, OWNERS, OWNERS)
-                    || ScopedTransformOwners.matchesSingleWovenMixin(CACHE,
-                            "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin");
+            private static final boolean NATIVE_STORAGE =
+                    ScopedTransformOwners.matchesPhysical(CACHE, CACHE_OWNERS, CACHE_OWNERS)
+                            || ScopedTransformOwners.matchesSingleWovenMixin(CACHE, CACHE_OWNER);
             private static final Fields FIELDS = resolve();
 
             private record Fields(VarHandle level, VarHandle pos, VarHandle capability) {}
 
             private static Fields resolve() {
-                if (!OptionalAddonMixinContracts.matchesClass("ae2", CACHE.replace('.', '/') + ".class",
-                        "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b")
-                        || !(NATIVE_STORAGE || NATIVE_CACHE)) return null;
+                if (!PINNED_CACHE || !(NATIVE_STORAGE || NATIVE_CACHE)) return null;
                 try {
                     var type = BlockApiCache.class;
                     var lookup = MethodHandles.privateLookupIn(type, MethodHandles.lookup());
@@ -312,17 +313,14 @@ public final class ProviderBlockObservation implements AutoCloseable {
         }
 
         private static boolean verifiedCache() {
-            var nativeOwner = "ae2_crafting_optimizer.mixins.json:ProviderBlockApiLookupMixin";
-            var required = Set.of(nativeOwner);
-            if (!OptionalAddonMixinContracts.matchesClass("ae2", CACHE.replace('.', '/') + ".class",
-                    "1214b1edc4e57816c0dcd16bc7bc31fdc55f712ee4806fd28d70356d127f7e8b")) return false;
-            if (ScopedTransformOwners.matchesSingleWovenMixin(CACHE, nativeOwner)) return true;
+            if (!PINNED_CACHE) return false;
+            if (ScopedTransformOwners.matchesSingleWovenMixin(CACHE, CACHE_OWNER)) return true;
             // The pinned HEAD hook returns before consulting the level unless the capability is STORAGE.
             // Neither absence endpoint accepts STORAGE, and the original direct probe is kept.
             return OptionalAddonMixinContracts.matchesClass("ae2machines",
                     "com/syaru/ae2machines/mixin/NativeParallelStorageMixin.class",
                     "95957df871f567fb8a55fed985f68d127053272b65e97732a63a2b0971b4e213")
-                    && (ScopedTransformOwners.matchesPhysical(CACHE, required, Set.of(nativeOwner, NATIVE_PARALLEL))
+                    && (ScopedTransformOwners.matchesPhysical(CACHE, CACHE_OWNERS, Set.of(CACHE_OWNER, NATIVE_PARALLEL))
                         || ProviderLookupWitness.verified(CACHE));
         }
 
@@ -414,11 +412,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     private static <C> C findDirect(ProviderBlockObservation attempt, Object owner, BlockApiCache<C> cache,
             Direction side, boolean handoff, boolean closedWrapperLoop) {
-        if (attempt.expected != null) {
-            attempt.invalidate();
-            return cache.find(side);
-        }
         attempt.invalidate();
+        if (attempt.expected != null) return cache.find(side);
         attempt.owner = owner;
         attempt.closedWrapperLoop = closedWrapperLoop;
         attempt.firstClosedWrapper = handoff;
@@ -443,7 +438,10 @@ public final class ProviderBlockObservation implements AutoCloseable {
                 // Reuse only its world read. BlockApiCache still resolves STORAGE in the original place.
                 if (InitialWorldOwner.VERIFIED) attempt.initialDirectReceiver = closed.live();
                 if (closed.receiver().aco$hasNoProviderCapability(Capabilities.STORAGE)) {
-                    if (handoff) attempt.firstWrapperReceiver = closed.live();
+                    if (handoff) {
+                        var initial = attempt.initialDirectReceiver;
+                        attempt.firstWrapperReceiver = initial != null ? initial : closed.live();
+                    }
                     return null;
                 }
             }
@@ -551,7 +549,9 @@ public final class ProviderBlockObservation implements AutoCloseable {
             return null;
         }
         var observed = attempt.firstWrapperReceiver;
-        if (observed != null && attempt.owner == owner && attempt.expected == null && !attempt.readInterrupted
+        boolean observedReceiver = observed != null && attempt.owner == owner && attempt.expected == null
+                && !attempt.readInterrupted;
+        if (observedReceiver
                 && OrderedExecutionFeatures.crafting()
                 && strategy instanceof ChemicalStrategy chemical && strategy.getClass().getName().equals(APPMEK_STRATEGY)
                 && AbsentWrapper.Chemical.VERIFIED && !observed.entity().isRemoved()
@@ -563,7 +563,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
             if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.emptyLaneResult("empty_chemical_at_live_receiver");
             return null;
         }
-        if (observed != null && attempt.owner == owner && attempt.expected == null && !attempt.readInterrupted
+        if (observedReceiver
                 && strategy != null && strategy.getClass() == ForgeExternalStorageStrategy.class
                 && AbsentWrapper.Forge.VERIFIED && strategy instanceof StrategyCache access
                 && observed.face() == access.aco$fromSide() && !observed.entity().isRemoved()
@@ -596,7 +596,6 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     static void forgetWrapperObservation(ProviderBlockObservation attempt) {
         if (attempt != null) {
-            attempt.firstWrapperReceiver = null;
             attempt.firstClosedWrapper = false;
             attempt.closedWrapperLoop = false;
             attempt.invalidate();
