@@ -89,13 +89,15 @@ public final class ProviderPayloadProgram {
         if (totals.size() != payload.length) return null;
         var bindings = new GenericStack[payload.length];
         var chemicalInputs = chemicalRows == null ? null : new BitSet(payload.length);
+        boolean certified = NativeEmptyGroup.certified();
         for (int i = 0; i < payload.length; ++i) {
             if (payload[i] == null || payload[i].getClass() != KeyCounter.class
                     || !((Object) payload[i] instanceof FilteredStockMerge.ExecutionIndex)
                     || !((Object) payload[i] instanceof FilteredStockMerge.Counter access)) return null;
             var groups = access.aco$storageGroups();
             if (groups.size() != 1) return null;
-            var records = UnorderedCraftingCandidates.unorderedRecords(groups.values().iterator().next());
+            Object group = groups.values().iterator().next();
+            var records = UnorderedCraftingCandidates.unorderedRecords(group);
             if (!(records instanceof Singleton)
                     || records.getClass().getSuperclass() != it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap.class
                     || !(records instanceof Object2LongMap<?> map) || map.size() != 1) return null;
@@ -104,7 +106,7 @@ public final class ProviderPayloadProgram {
             if (!fixedKey(key)) {
                 if (chemicalInputs == null || !VerifiedChemicalKey.matchesPayload(key)) return null;
                 chemicalInputs.set(i);
-            }
+            } else if (certified && !NativeEmptyGroup.matches(group, records)) certified = false;
             var required = totals.remove(key);
             if (required == null || entry.getLongValue() != required.longValue()
                     || !groups.containsKey(key.getPrimaryKey())) return null;
@@ -113,9 +115,13 @@ public final class ProviderPayloadProgram {
         if (chemicalInputs != null && chemicalInputs.cardinality() == payload.length) return null;
         // Only the immutable rows can use this prepared starting balance. Chemical keys expose a
         // mutable stack, so their starting balance must be copied from each actual payload.
-        var original = new KeyCounter();
-        for (int i = 0; i < payload.length; i++) {
-            if (chemicalInputs == null || !chemicalInputs.get(i)) original.addAll(payload[i]);
+        // Certified groups are filled from bindings before any push; any failure keeps the copy.
+        KeyCounter original = certified ? NativeEmptyGroup.snapshot(bindings, chemicalInputs) : null;
+        if (original == null) {
+            original = new KeyCounter();
+            for (int i = 0; i < payload.length; i++) {
+                if (chemicalInputs == null || !chemicalInputs.get(i)) original.addAll(payload[i]);
+            }
         }
         return new ProviderPayloadProgram(sparse.clone(), bindings, chemicalRows, chemicalInputs, original);
     }
@@ -250,6 +256,74 @@ public final class ProviderPayloadProgram {
                 resume(sparse, chemical ? i + 1 : i, !chemical, chemicalStock, sink);
                 return;
             }
+        }
+    }
+
+    // Created and checked in compile only, before any push; continuations never reflect.
+    private static final class NativeEmptyGroup {
+        private static final Class<?> GROUP;
+        private static final Class<?> RECORDS;
+        private static final java.lang.invoke.MethodHandle NEW;
+
+        static {
+            Class<?> group = null, records = null;
+            java.lang.invoke.MethodHandle created = null;
+            try {
+                var type = Class.forName("appeng.api.stacks.VariantCounter$UnorderedVariantMap", false,
+                        KeyCounter.class.getClassLoader());
+                var constructor = type.getDeclaredConstructor();
+                constructor.setAccessible(true);
+                var handle = java.lang.invoke.MethodHandles.lookup().unreflectConstructor(constructor)
+                        .asType(java.lang.invoke.MethodType.methodType(Object.class));
+                Object probe = handle.invoke();
+                var map = UnorderedCraftingCandidates.unorderedRecords(probe);
+                if (probe.getClass() == type && map instanceof Singleton && map instanceof Object2LongMap<?> m
+                        && m.isEmpty() && map.getClass().getSuperclass() == Object2LongOpenHashMap.class) {
+                    group = type;
+                    records = map.getClass();
+                    created = handle;
+                }
+            } catch (VirtualMachineError fatal) {
+                throw fatal;
+            } catch (Throwable unavailable) { /* keep the prepared copy */ }
+            GROUP = group;
+            RECORDS = records;
+            NEW = created;
+        }
+
+        static boolean certified() { return NEW != null; }
+
+        static boolean matches(Object group, Object records) {
+            return NEW != null && group.getClass() == GROUP && records.getClass() == RECORDS;
+        }
+
+        // Former fixedOriginal in payload order; null means use the former copy.
+        @SuppressWarnings("unchecked")
+        static KeyCounter snapshot(GenericStack[] bindings, BitSet chemicalInputs) {
+            var counter = new KeyCounter();
+            var groups = (java.util.Map<Object, Object>) (java.util.Map<?, ?>)
+                    ((FilteredStockMerge.Counter) (Object) counter).aco$storageGroups();
+            try {
+                for (int i = 0; i < bindings.length; ++i) {
+                    if (chemicalInputs != null && chemicalInputs.get(i)) continue;
+                    var key = bindings[i].what();
+                    Object primary = key.getPrimaryKey();
+                    Object group = groups.get(primary);
+                    if (group == null) {
+                        group = NEW.invoke();
+                        var fresh = UnorderedCraftingCandidates.unorderedRecords(group);
+                        if (group.getClass() != GROUP || fresh == null || fresh.getClass() != RECORDS
+                                || !(fresh instanceof Object2LongMap<?> empty) || !empty.isEmpty()) return null;
+                        groups.put(primary, group);
+                    }
+                    var records = (Object2LongMap<AEKey>) UnorderedCraftingCandidates.unorderedRecords(group);
+                    if (records.containsKey(key)) return null;
+                    records.put(key, bindings[i].amount());
+                }
+            } catch (VirtualMachineError fatal) {
+                throw fatal;
+            } catch (Throwable unavailable) { return null; }
+            return counter;
         }
     }
 
