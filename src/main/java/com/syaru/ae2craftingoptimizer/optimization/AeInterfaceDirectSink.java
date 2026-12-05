@@ -15,6 +15,7 @@ import appeng.helpers.InterfaceLogic;
 import appeng.parts.misc.InterfacePart;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.integration.ForgeCapabilityAbsence;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.common.capabilities.Capability;
@@ -45,7 +46,10 @@ final class AeInterfaceDirectSink implements DirectPushRouter.Sink {
             logic = ((InterfaceBlockEntity) host).getInterfaceLogic();
         } else if (host.getClass() == CableBusBlockEntity.class) {
             var receiver = ((CableBusBlockEntity) host).getPart(side);
-            if (receiver == null || receiver.getClass() != InterfacePart.class) return null;
+            if (receiver == null || receiver.getClass() != InterfacePart.class) {
+                InfinityRefreshTrace.decline("directPush.nonInterfaceCableFace", receiver);
+                return null;
+            }
             if (!Owners.PART || !DirectPushMachineLookupWitness.verifiedInterface(host.getClass(), receiver.getClass())) {
                 DirectPushRouter.count("directPush.interfaceMethodsUnproven");
                 return null;

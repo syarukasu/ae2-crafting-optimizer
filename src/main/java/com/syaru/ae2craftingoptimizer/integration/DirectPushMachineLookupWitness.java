@@ -18,6 +18,9 @@ public final class DirectPushMachineLookupWitness {
             + "Lnet/minecraft/core/Direction;)Lnet/minecraftforge/common/util/LazyOptional;";
     private static final List<String> GT_LOOKUP = List.of("getMetaMachine()" + GT_MACHINE,
             "getCapability(" + CAPABILITY_ARGUMENTS, "getCapability(" + GT_MACHINE + CAPABILITY_ARGUMENTS);
+    private static final List<String> GT_PORTS = List.of(
+            "getItemHandlerCap(Lnet/minecraft/core/Direction;Z)Lnet/minecraftforge/items/IItemHandlerModifiable;",
+            "getFluidHandlerCap(Lnet/minecraft/core/Direction;Z)Lcom/gregtechceu/gtceu/api/transfer/fluid/IFluidHandlerModifiable;");
     private static final String INTERFACE_LOGIC = "appeng/helpers/InterfaceLogic";
     private static final String GET_LOGIC = "getInterfaceLogic()L" + INTERFACE_LOGIC + ";";
     private static final Map<String, List<String>> AE_INTERFACES = Map.of(
@@ -31,6 +34,7 @@ public final class DirectPushMachineLookupWitness {
     private static final Set<String> VERIFIED_INTERFACES = ConcurrentHashMap.newKeySet();
     private static volatile boolean nativeNullLookup;
     private static volatile boolean nativeGtLookup;
+    private static volatile boolean nativeGtPorts;
 
     private DirectPushMachineLookupWitness() {}
 
@@ -40,6 +44,10 @@ public final class DirectPushMachineLookupWitness {
 
     public static void observeGt(ClassNode woven) {
         nativeGtLookup = matches(woven, "gtceu", GT_LOOKUP);
+    }
+
+    public static void observeGtPorts(ClassNode woven) {
+        nativeGtPorts = matches(woven, "gtceu", GT_PORTS);
     }
 
     public static void observeInterface(ClassNode woven) {
@@ -61,6 +69,7 @@ public final class DirectPushMachineLookupWitness {
 
     public static boolean verified() { return nativeNullLookup; }
     public static boolean verifiedGt() { return nativeGtLookup; }
+    public static boolean verifiedGtPorts() { return nativeGtPorts; }
 
     public static boolean verifiedInterface(Class<?> host, Class<?> part) {
         return VERIFIED_INTERFACES.contains(INTERFACE_LOGIC) && VERIFIED_INTERFACES.contains(host.getName().replace('.', '/'))

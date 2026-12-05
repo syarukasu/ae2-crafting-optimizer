@@ -1026,9 +1026,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 LogManager.getLogger("ACO").warn("Ordinary AdvancedAE provider handoff did not match the JFR probe");
             }
         }
-        if (name.equals("GtCapabilityTraitsMixin")
-                && !com.syaru.ae2craftingoptimizer.integration.GtCapabilityTraitsRewrite.apply(targetClass)) {
-            LogManager.getLogger("ACO").debug("GTm capabilities retain the installed trait collection");
+        if (name.equals("GtCapabilityTraitsMixin")) {
+            if (Boolean.getBoolean("aco.measure.directPushRouter")) {
+                com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness.observeGtPorts(targetClass);
+            }
+            if (!com.syaru.ae2craftingoptimizer.integration.GtCapabilityTraitsRewrite.apply(targetClass)) {
+                LogManager.getLogger("ACO").debug("GTm capabilities retain the installed trait collection");
+            }
         }
         if (name.equals("ThunderboltGtReceiverMixin")
                 && (OnlyTargetMarker.isOnlyMixinOnTarget(

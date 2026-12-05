@@ -64,9 +64,12 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
     static GtMachineDirectSink bind(BlockEntity entity, Direction side, KeyCounter[] inputs) {
         var tile = (MetaMachineBlockEntity) entity;
         if (!(tile.getMetaMachine() instanceof SimpleTieredMachine machine)
-                || machine.getClass() != SimpleTieredMachine.class || !Owners.VERIFIED || !ordinarySide(machine, side)
-                || !hasNativeExternalRoute(tile)) {
+                || machine.getClass() != SimpleTieredMachine.class || !Owners.VERIFIED || !ordinarySide(machine, side)) {
             InfinityRefreshTrace.decline("directPush.gtUnownedFace", tile.getMetaMachine());
+            return null;
+        }
+        if (!hasNativeExternalRoute(tile)) {
+            DirectPushRouter.count("directPush.gtAttachmentUnproven");
             return null;
         }
 
@@ -90,8 +93,8 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
             }
         }
         if (unsupportedFluid) tank = null;
-        var itemHandler = items.isEmpty() ? null : machine.getItemHandlerCap(side, false);
-        var fluidHandler = tank == null ? null : machine.getFluidHandlerCap(side, false);
+        var itemHandler = items.isEmpty() ? null : machine.getItemHandlerCap(side, true);
+        var fluidHandler = tank == null ? null : machine.getFluidHandlerCap(side, true);
         var sink = new GtMachineDirectSink(tile, machine, side, topology, faceTraits, items, tank,
                 itemHandler == null ? null : ExternalStorageFacade.of(itemHandler),
                 fluidHandler == null ? null : ExternalStorageFacade.of(fluidHandler));
@@ -186,7 +189,8 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
                 && nativeGt("blockentity.MetaMachineBlockEntity$AE2CallWrapper", "d50cd2d81be86893ee1b14d02f9dc04543ee4dbcb0af4e81802a4263c9b16e0c")
                 && nativeGt("machine.SimpleTieredMachine", "256d0b68172c07c2e76c60e948d921d1478c994e6a6f04527bbe1010eec531bf")
                 && nativeGt("machine.WorkableTieredMachine", "ce34ece71e8c51467b78de41cb66293c20eaaa3d2fd1379c05eb25c906671bfb")
-                && nativeGt("machine.MetaMachine", "d2849fb247b95c8b1b28151671c4ec9bff3e905156f31918e438d38ef6873ab6")
+                && (DirectPushMachineLookupWitness.verifiedGtPorts()
+                    || nativeGt("machine.MetaMachine", "d2849fb247b95c8b1b28151671c4ec9bff3e905156f31918e438d38ef6873ab6"))
                 && nativeGt("machine.trait.NotifiableItemStackHandler", "76a00f847d5b9bf59216aa24bedec791cdd104e4a0c1776fb3cae9f1b4554446")
                 && nativeGt("machine.trait.NotifiableFluidTank", "2eed5767fcb8e01cd6b2df7dcfe90bda9af19b3b4087d818cb7c5c982dfa7cc4");
 
