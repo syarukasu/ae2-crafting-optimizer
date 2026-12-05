@@ -433,12 +433,16 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
     @Override
     public boolean aco$updateWatcherAmounts(KeyCounter current, Object2LongMap<AEKey> previous) {
         if (aco$refreshInProgress && !aco$watcherHistoryInvalidated && aco$watcherHistory != null
-                && ACOConfig.enableExactBigIntegerInventorySnapshots()
-                && aco$watcherNotificationsAreSparse(previous.size())) {
-            if (aco$watcherHistory.updateAmounts(current, previous)) return true;
-            // Recreated identities on otherwise unchanged stock should not cause a new capture every tick.
-            aco$watcherHistoryUnavailable = !aco$storageContentsChangedWhileRefreshing;
-            aco$watcherHistoryCaptureBackoff = WATCHER_HISTORY_RETRY_REFRESHES;
+                && ACOConfig.enableExactBigIntegerInventorySnapshots()) {
+            boolean sparse = aco$watcherNotificationsAreSparse(previous.size());
+            boolean allowDense = !sparse && !aco$watcherHistory.hasMutableIdentities()
+                    && interestManager.getClass() == InterestManager.class && interestManager.isEmpty();
+            if (sparse || allowDense) {
+                if (aco$watcherHistory.updateAmounts(current, previous, allowDense)) return true;
+                // Recreated identities on otherwise unchanged stock should not cause a new capture every tick.
+                aco$watcherHistoryUnavailable = !aco$storageContentsChangedWhileRefreshing;
+                aco$watcherHistoryCaptureBackoff = WATCHER_HISTORY_RETRY_REFRESHES;
+            }
         }
         aco$watcherHistory = null;
         return false;

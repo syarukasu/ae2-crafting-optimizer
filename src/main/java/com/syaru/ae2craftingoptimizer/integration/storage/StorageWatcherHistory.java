@@ -100,8 +100,11 @@ public final class StorageWatcherHistory {
         return index == size && stillValid();
     }
 
-    public boolean updateAmounts(KeyCounter current, Object2LongMap<AEKey> previous) {
-        int changes = prepareAmounts(current, previous, key -> true);
+    public boolean updateAmounts(KeyCounter current, Object2LongMap<AEKey> previous, boolean allowDense) {
+        // Native notification callbacks have finished. Reuse the table even if many amounts changed,
+        // provided its key identities, ordering and previous amounts still match.
+        int changes = allowDense ? prepareAmounts(current, previous, key -> true, size)
+                : prepareAmounts(current, previous, key -> true);
         if (changes < 0) return false;
         commitAmounts(previous, changes);
         return true;
@@ -113,18 +116,21 @@ public final class StorageWatcherHistory {
      */
     public int prepareAmounts(KeyCounter current, Object2LongMap<AEKey> previous,
             Predicate<AEKey> canStage) {
+        return prepareAmounts(current, previous, canStage, Math.max(8, size >>> 3));
+    }
+
+    private int prepareAmounts(KeyCounter current, Object2LongMap<AEKey> previous,
+            Predicate<AEKey> canStage, int maxChanges) {
         if (!stillValid() || !amountUpdatesSupported || previous.getClass() != Object2LongOpenHashMap.class
                 || previous.size() != size) return -1;
         int index = 0;
         int changes = 0;
-        int maxChanges = Math.max(8, size >>> 3);
         for (var entry : current) {
             var key = entry.getKey();
             if (index == size || key != keys[index]) return -1;
             long amount = entry.getLongValue();
             if (amount <= 0) return -1;
             if (amount != amounts[index]) {
-                // A dense replacement is cheaper as the original clear and copy.
                 if (changes == maxChanges || previous.getLong(key) != amounts[index] || !canStage.test(key)) {
                     return -1;
                 }
