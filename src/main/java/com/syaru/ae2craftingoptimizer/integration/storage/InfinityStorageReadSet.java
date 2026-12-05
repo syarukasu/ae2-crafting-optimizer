@@ -115,7 +115,10 @@ public final class InfinityStorageReadSet {
             }
             MEStorage leaf = leaves.get(i);
             if (leaf.getClass() == BasicCellInventory.class && leaf instanceof BasicCellPublicationAccess cell) {
-                if (!OrderedStockOwners.nativeRead(leaf.getClass()) || !cell.aco$appendBasicCellStock(result)) return null;
+                if (!OrderedStockOwners.nativeRead(leaf.getClass()) || !cell.aco$appendBasicCellStock(result)) {
+                    InfinityRefreshTrace.decline("mixed.basicCellPublication", leaf);
+                    return null;
+                }
                 continue;
             }
             if (leaf.getClass() == appeng.me.storage.CompositeStorage.class && (Object) leaf instanceof CompositeStoragePublicationAccess a) {
@@ -128,14 +131,20 @@ public final class InfinityStorageReadSet {
                 continue;
             }
             if (isSmall(leaf)) {
-                if (!appendSmall(result, leaf)) return null;
+                if (!appendSmall(result, leaf)) {
+                    InfinityRefreshTrace.decline("mixed.smallPublication", leaf);
+                    return null;
+                }
                 continue;
             }
             var registry = REGISTRY.get(leaf.getClass()).orElse(null);
             if (registry == null
                     || !(leaf instanceof ExtendedAePlusBigIntegerCellInventoryAccess access)
                     || !OrderedStockOwners.nativeRead(leaf.getClass()) || registry.existingOwner(access) == null
-                    || !registry.addObservation(access, result, true)) return null;
+                    || !registry.addObservation(access, result, true)) {
+                InfinityRefreshTrace.decline("mixed.infinityPublication", leaf);
+                return null;
+            }
         }
         if (leaves.chargedFlux != null) {
             var flux = FluxCellListing.forCell(leaves.chargedFlux).readPositive(leaves.chargedFlux);
@@ -189,23 +198,27 @@ public final class InfinityStorageReadSet {
 
         boolean includeFilteredBus(MEStorage bus, IdentityHashMap<NetworkStorage, Boolean> path, int depth) {
             if (!StorageBusRowTransfer.ownsFilter(bus.getClass())
-                    || !(bus instanceof StorageBusListing.PreciseProjection filter)) return false;
+                    || !(bus instanceof StorageBusListing.PreciseProjection filter)) {
+                return InfinityRefreshTrace.decline("mixed.busOwner", bus);
+            }
             if (filter.aco$hasEmptyFilteredPublication()) {
                 guards.add(filter::aco$hasEmptyFilteredPublication);
                 return true;
             }
             var read = filter.aco$openPrecisePublication();
-            if (read == null) return false;
+            if (read == null) return InfinityRefreshTrace.decline("mixed.busFilter", bus);
             var composite = StorageBusListing.observeComposite(read.delegate(), read.filter());
             StorageBusReadSet<AEKey> child = null;
             if (composite == null) {
                 boolean seeded = read.owner().canObserve(read.delegate());
-                if (!seeded && !COLD_FILTERED_PUBLICATION) return false;
+                if (!seeded && !COLD_FILTERED_PUBLICATION) {
+                    return InfinityRefreshTrace.decline("mixed.busUnseeded", read.delegate());
+                }
                 var keys = StorageBusListing.projectionKeys(read.filter());
-                if (!seeded && keys.isEmpty()) return false;
+                if (!seeded && keys.isEmpty()) return InfinityRefreshTrace.decline("mixed.busNonPrecise", read.delegate());
                 child = observeMixed(read.delegate(), path, depth + 1, keys, false);
                 if (child == null || !seeded && !provesEmptyProjection(child)) {
-                    return false;
+                    return InfinityRefreshTrace.decline("mixed.busChildProof", read.delegate());
                 }
             }
             if (projections == null) projections = new HashMap<>();
@@ -358,7 +371,7 @@ public final class InfinityStorageReadSet {
             }
             return collect(delegate, leaves, path, depth + 1, filtered);
         }
-        return false;
+        return InfinityRefreshTrace.decline("mixed.unknownLeaf", storage);
     }
 
     private static final ClassValue<Boolean> EMPTY_NATIVE_SINK = new ClassValue<>() {
