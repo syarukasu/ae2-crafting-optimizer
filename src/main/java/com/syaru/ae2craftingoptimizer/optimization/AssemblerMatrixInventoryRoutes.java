@@ -15,6 +15,11 @@ public final class AssemblerMatrixInventoryRoutes {
     private final MethodHandle inventory;
     private Object[] indexedThreads;
     private IdentityHashMap<InternalInventory, Integer> firstLanes;
+    /** Last resolved callback for {@link #indexedThreads}; consecutive successes reuse one lane inventory. */
+    private InternalInventory lastChanged;
+    private int lastLane;
+    /** Set while the lane index is rebuilt; a re-entrant callback takes the native scan. */
+    private boolean indexing;
 
     private AssemblerMatrixInventoryRoutes(MethodHandle threads, MethodHandle inventory) {
         this.threads = threads;
@@ -37,19 +42,29 @@ public final class AssemblerMatrixInventoryRoutes {
     }
 
     public int firstLane(Object crafter, InternalInventory changed, int from) {
-        if (threads == null || from != 0) return from;
+        if (threads == null || from != 0 || indexing) return from;
         try {
             Object[] current = (Object[]) threads.invokeExact(crafter);
+            if (current == indexedThreads && changed != null && changed == lastChanged) return lastLane;
             if (current != indexedThreads) {
-                var routes = new IdentityHashMap<InternalInventory, Integer>(current.length);
-                for (int i = 0; i < current.length; i++) {
-                    var laneInventory = (InternalInventory) inventory.invokeExact(current[i]);
-                    routes.putIfAbsent(laneInventory, i);
+                lastChanged = null;
+                indexing = true;
+                try {
+                    var routes = new IdentityHashMap<InternalInventory, Integer>(current.length);
+                    for (int i = 0; i < current.length; i++) {
+                        var laneInventory = (InternalInventory) inventory.invokeExact(current[i]);
+                        routes.putIfAbsent(laneInventory, i);
+                    }
+                    firstLanes = routes;
+                    indexedThreads = current;
+                } finally {
+                    indexing = false;
                 }
-                firstLanes = routes;
-                indexedThreads = current;
             }
-            return firstLanes.getOrDefault(changed, current.length);
+            int lane = firstLanes.getOrDefault(changed, current.length);
+            lastChanged = changed;
+            lastLane = lane;
+            return lane;
         } catch (Error failure) {
             throw failure;
         } catch (Throwable unavailable) {

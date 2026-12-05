@@ -25,6 +25,12 @@ public abstract class ExtendedAeMatrixAwakeThreadsMixin {
     @Unique private static final String ACO$PLUS_CRAFTER =
             "com.extendedae_plus.content.matrix.CrafterCorePlusBlockEntity";
     @Unique private AssemblerMatrixInventoryRoutes aco$inventoryRoutes;
+    @Unique private static final byte ACO$KIND_UNRESOLVED = 0;
+    @Unique private static final byte ACO$KIND_OTHER = 1;
+    @Unique private static final byte ACO$KIND_CRAFTER = 2;
+    @Unique private static final byte ACO$KIND_PLUS = 3;
+    /** Host class never changes; resolve the name comparison once per block entity. */
+    @Unique private byte aco$kind;
 
     @ModifyVariable(method = "onChangeInventory", at = @At(value = "LOAD", ordinal = 0),
             index = 5, require = 1, allow = 1)
@@ -32,8 +38,8 @@ public abstract class ExtendedAeMatrixAwakeThreadsMixin {
         if (!OrderedExecutionFeatures.crafting() || !ExecutionRouteOwners.matrixLanes()
                 || !((Object) this instanceof BlockEntity host)
                 || !(host.getLevel() instanceof ServerLevel server) || !server.getServer().isSameThread()) return index;
-        String type = getClass().getName();
-        if (!ACO$CRAFTER.equals(type) && !(ACO$PLUS_CRAFTER.equals(type) && ExecutionRouteOwners.plusLanes())) return index;
+        byte kind = aco$resolveKind();
+        if (kind != ACO$KIND_CRAFTER && !(kind == ACO$KIND_PLUS && ExecutionRouteOwners.plusLanes())) return index;
         if (aco$inventoryRoutes == null) {
             aco$inventoryRoutes = AssemblerMatrixInventoryRoutes.create(MethodHandles.lookup());
         }
@@ -47,9 +53,9 @@ public abstract class ExtendedAeMatrixAwakeThreadsMixin {
         // The first load of the loop index is its bounds test. Read the native wake bits
         // at each visit so a callback can still wake a later lane in the current tick.
         if (!OrderedExecutionFeatures.crafting() || !ExecutionRouteOwners.matrixLanes()) return index;
-        String type = getClass().getName();
-        if (ACO$CRAFTER.equals(type)) return aco$nextAwakeLane(index, states & 0xff, 8);
-        if (ACO$PLUS_CRAFTER.equals(type) && this instanceof MatrixPlusWakeMaskAccess plus
+        byte kind = aco$resolveKind();
+        if (kind == ACO$KIND_CRAFTER) return aco$nextAwakeLane(index, states & 0xff, 8);
+        if (kind == ACO$KIND_PLUS && this instanceof MatrixPlusWakeMaskAccess plus
                 && ExecutionRouteOwners.plusLanes()) {
             return aco$nextAwakeLane(index, plus.aco$matrixPlusWakeMask(), 32);
         }
@@ -62,5 +68,17 @@ public abstract class ExtendedAeMatrixAwakeThreadsMixin {
         return Math.min(laneCount, Integer.numberOfTrailingZeros(mask >>> index) + index);
     }
 
+    @Unique
+    private byte aco$resolveKind() {
+        byte kind = aco$kind;
+        if (kind == ACO$KIND_UNRESOLVED) {
+            String type = getClass().getName();
+            if (ACO$CRAFTER.equals(type)) kind = ACO$KIND_CRAFTER;
+            else if (ACO$PLUS_CRAFTER.equals(type)) kind = ACO$KIND_PLUS;
+            else kind = ACO$KIND_OTHER;
+            aco$kind = kind;
+        }
+        return kind;
+    }
 
 }
