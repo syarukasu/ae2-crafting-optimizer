@@ -28,6 +28,7 @@ public final class MekanismFaceSlotsRewrite implements Opcodes {
     private static final String MAP = "java/util/Map";
     private static final String MAP_DESC = "L" + MAP + ";";
     private static final String FIELD = "cachedSlotInfo";
+    private static final String FACE_READER = "aco$readCachedFactoryInfo";
     private static final String OBJECT = "Ljava/lang/Object;";
     private static final String MERGED = "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;";
     private static final String OWN_FACE = "com/syaru/ae2craftingoptimizer/mekanism/MekanismNativeSlotAccess$Face";
@@ -42,15 +43,15 @@ public final class MekanismFaceSlotsRewrite implements Opcodes {
         // Mixin has merged fields, handlers, accessors, interfaces and overwrites before postApply.
         // A private field can only be retyped when the installed class still owns this surface.
         boolean ownFace = owner.interfaces.contains(OWN_FACE);
-        if (!owner.name.equals(HOLDER) || owner.fields.size() != 7 || owner.methods.size() != (ownFace ? 10 : 8)
+        if (!owner.name.equals(HOLDER) || owner.fields.size() != 7 || owner.methods.size() != (ownFace ? 11 : 8)
                 || owner.interfaces.size() != (ownFace ? 2 : 1)
                 || !owner.interfaces.contains("mekanism/common/capabilities/holder/IHolder")) return false;
         for (var method : owner.methods) {
             if (method.visibleAnnotations == null) continue;
             for (var annotation : method.visibleAnnotations) {
                 if (!annotation.desc.equals(MERGED)) continue;
-                if (!ownFace || (!method.name.equals("aco$selectInputSlot") && !method.name.equals("aco$tryFactoryInputSlot"))
-                        || annotation.values == null
+                if (!ownFace || (!method.name.equals("aco$selectInputSlot") && !method.name.equals("aco$tryFactoryInputSlot")
+                        && !method.name.equals(FACE_READER)) || annotation.values == null
                         || nativeSlotFaceMixin == null || !annotation.values.contains(nativeSlotFaceMixin)) return false;
             }
         }
@@ -59,6 +60,10 @@ public final class MekanismFaceSlotsRewrite implements Opcodes {
         var constructor = find(owner, "<init>", "(Ljava/util/function/Supplier;Ljava/util/function/Supplier;)V");
         var getter = find(owner, "getSlotInfo", "(" + FACE + ")L" + INFO + ";");
         if (field == null || constructor == null || getter == null) return false;
+        MethodNode faceReader = ownFace ? find(owner, FACE_READER, "(" + FACE + FACE + ")" + OBJECT) : null;
+        FieldInsnNode missStub = faceReader == null ? null : faceReaderStub(faceReader);
+        if (ownFace && (missStub == null || owner.fields.stream().noneMatch(f -> f.name.equals("lastDirection")
+                && f.desc.equals(FACE) && (f.access & (ACC_PRIVATE | ACC_STATIC)) == ACC_PRIVATE))) return false;
 
         var refs = new ArrayList<FieldInsnNode>(6);
         for (var method : owner.methods) {
@@ -134,7 +139,32 @@ public final class MekanismFaceSlotsRewrite implements Opcodes {
         read.add(new VarInsnNode(ALOAD, 3));
         getter.instructions.insertBefore(hit, read);
         for (int i = 0; i < 9; i++) getter.instructions.remove(hitCode[i]);
+        if (faceReader != null) installFaceReader(faceReader, missStub);
         return true;
+    }
+
+    private static FieldInsnNode faceReaderStub(MethodNode method) {
+        var first = method.instructions.getFirst();
+        while (first != null && first.getOpcode() < 0) first = first.getNext();
+        return (method.access & (ACC_PRIVATE | ACC_STATIC | ACC_SYNCHRONIZED)) == ACC_PRIVATE
+                && method.tryCatchBlocks.isEmpty()
+                && first instanceof FieldInsnNode ref && ref.getOpcode() == GETSTATIC
+                && ref.owner.equals(TABLE) && ref.name.equals("MISS") && ref.desc.equals(OBJECT)
+                && opcode(next(ref), ARETURN) && next(next(ref)) == null ? ref : null;
+    }
+
+    private static void installFaceReader(MethodNode method, FieldInsnNode missStub) {
+        var code = new InsnList();
+        code.add(new VarInsnNode(ALOAD, 0));
+        code.add(new FieldInsnNode(GETFIELD, HOLDER, FIELD, TABLE_DESC));
+        code.add(new VarInsnNode(ALOAD, 1));
+        code.add(new VarInsnNode(ALOAD, 2));
+        code.add(new VarInsnNode(ALOAD, 0));
+        code.add(new FieldInsnNode(GETFIELD, HOLDER, "lastDirection", FACE));
+        code.add(tableCall(INVOKEVIRTUAL, "readWhenFacing", "(" + FACE + FACE + FACE + ")" + OBJECT));
+        method.instructions.insertBefore(missStub, code);
+        method.instructions.remove(missStub);
+        method.maxStack = Math.max(method.maxStack, 4);
     }
 
     private static MethodNode find(ClassNode node, String name, String desc) {

@@ -71,7 +71,8 @@ public final class MekanismFactoryFacingOwnership {
         static final boolean VERIFIED = verify();
 
         private static boolean verify() {
-            if (!ScopedTransformOwners.matchesPhysical(HELPER, Set.of(), Set.of())) return false;
+            if (!ScopedTransformOwners.matchesPhysical(HELPER, Set.of(), Set.of())
+                    || !matches("mekanism", TILE, "7d8e523033781f7a9602fe14bd5a135ee88e96e84ca40eb724aca834681690ac")) return false;
             var receiver = Set.of(ACO + "MekanismNativeSlotReceiverMixin");
             var tile = new HashSet<>(receiver);
             allow(tile, "evolvedmekanism", "evolvedmekanism.mixins.json:tiles.TileEntityMekanismMixin",

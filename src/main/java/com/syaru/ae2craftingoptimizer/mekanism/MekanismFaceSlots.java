@@ -16,6 +16,10 @@ public final class MekanismFaceSlots {
         return value == CACHED_NULL ? null : value;
     }
 
+    public Object readWhenFacing(Direction side, Direction liveDirection, Direction cachedDirection) {
+        return liveDirection == cachedDirection ? read(side) : MISS;
+    }
+
     public void write(Direction side, Object value) {
         faces[side.ordinal()] = value == null ? CACHED_NULL : value;
     }

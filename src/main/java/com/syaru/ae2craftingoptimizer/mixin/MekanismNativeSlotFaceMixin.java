@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import com.syaru.ae2craftingoptimizer.integration.MekanismNativeSlotDispatchRewrite;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismFactoryFacingOwnership;
+import com.syaru.ae2craftingoptimizer.mekanism.MekanismFaceSlots;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import java.util.List;
 import java.util.function.Supplier;
@@ -14,6 +16,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 @Pseudo
 @Mixin(targets = "mekanism.common.capabilities.holder.ConfigHolder", remap = false)
@@ -23,6 +26,11 @@ public abstract class MekanismNativeSlotFaceMixin implements MekanismNativeSlotA
     @Shadow @Final private Supplier<Direction> facingSupplier;
     @Shadow @Final protected List<IInventorySlot> slots;
     @Shadow private ISlotInfo getSlotInfo(Direction side) { throw new AssertionError(); }
+
+    @Unique
+    private Object aco$readCachedFactoryInfo(Direction side, Direction liveDirection) {
+        return MekanismFaceSlots.MISS;
+    }
 
     @Override
     public IInventorySlot aco$selectInputSlot(Direction side, int index) {
@@ -43,7 +51,10 @@ public abstract class MekanismNativeSlotFaceMixin implements MekanismNativeSlotA
 
         var direction = receiver.aco$cachedDirection();
         if (direction == null) return MekanismNativeSlotAccess.USE_NATIVE_PERMISSION;
-        var info = getSlotInfo(side);
+        // Read the holder's live cache, which is cleared by Mekanism's original side-change listener.
+        var cached = MekanismNativeSlotDispatchRewrite.hasNativeWarmDirection()
+                ? aco$readCachedFactoryInfo(side, direction) : MekanismFaceSlots.MISS;
+        var info = cached == MekanismFaceSlots.MISS ? getSlotInfo(side) : (ISlotInfo) cached;
         // This is the same permission test as canInsert, including custom slot-info callbacks.
         if (info == null || info != NO_CONFIG && !info.canInput()) return null;
         if (receiver.aco$cachedDirection() == direction) {
