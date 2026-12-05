@@ -293,7 +293,8 @@ public final class StorageBusNetworkTotals {
                 long before = totals.get(key);
                 long after;
                 if (readExact) {
-                    boolean verified = boundedExactKeys != null && boundedExactKeys.contains(key);
+                    boolean verified = !current.hasFilteredNetworks()
+                            && boundedExactKeys != null && boundedExactKeys.contains(key);
                     after = verified ? boundedExactSum(before, pending.amount) : Long.MIN_VALUE;
                     if (after == Long.MIN_VALUE) after = current.exactAmount(key).min(MAX).longValueExact();
                 } else {

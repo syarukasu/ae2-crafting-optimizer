@@ -39,6 +39,8 @@ public final class StorageBusReadSet<K> {
 
     boolean projectionOnly() { return projectedKeys != null; }
 
+    boolean hasFilteredNetworks() { return foldedChildren != null; }
+
     boolean hasOnlySource(CompositeStoragePublication<K> source) {
         return mounts.size() == 1 && mounts.get(0).source() == source;
     }
