@@ -483,6 +483,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("ae2", "appeng/me/GridConnection.class",
                             "192d1a70261225b071cfc4bb1a2128d2de2b79991bcc3f0569281d178efbce89");
         }
+        if (simpleName.equals("AdvancedProviderPushDirectionMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && isPinnedAe2()
+                    && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/entities/AdvPatternProviderEntity.class",
+                            "bc39e2508cf3bd6692405ffa12e715b045499d6c08d3dfdc44ffb6a842af2814");
+        }
         if (simpleName.equals("ProviderTargetDirectionsMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedForge() && isPinnedAe2() && switch (targetClassName) {
@@ -492,6 +498,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         case "appeng.parts.crafting.PatternProviderPart" ->
                                 matchesClass("ae2", "appeng/parts/crafting/PatternProviderPart.class",
                                         "2ece63d564152663ff0bd71b07d2628a1f33521de55ad15f56a1f49cecf89ad4");
+                        case "com.glodblock.github.extendedae.common.parts.PartExPatternProvider" ->
+                                matchesClass("expatternprovider",
+                                        "com/glodblock/github/extendedae/common/parts/PartExPatternProvider.class",
+                                        "4071c2112de559bc9515c278514ef9f7b7f604235a318ab903c3c79f1dd23270");
                         default -> false;
                     };
         }

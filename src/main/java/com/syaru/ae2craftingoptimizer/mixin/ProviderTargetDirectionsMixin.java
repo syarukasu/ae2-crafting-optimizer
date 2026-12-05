@@ -1,16 +1,17 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import appeng.blockentity.crafting.PatternProviderBlockEntity;
-import appeng.parts.crafting.PatternProviderPart;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderTargetDirections;
 import java.util.EnumSet;
 import net.minecraft.core.Direction;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-@Mixin(value = { PatternProviderBlockEntity.class, PatternProviderPart.class }, remap = false)
+@Pseudo
+@Mixin(targets = { "appeng.blockentity.crafting.PatternProviderBlockEntity", "appeng.parts.crafting.PatternProviderPart",
+        "com.glodblock.github.extendedae.common.parts.PartExPatternProvider" }, remap = false)
 public abstract class ProviderTargetDirectionsMixin {
     @Redirect(method = "getTargets", at = @At(value = "INVOKE",
             target = "Ljava/util/EnumSet;allOf(Ljava/lang/Class;)Ljava/util/EnumSet;"), require = 0, allow = 1)

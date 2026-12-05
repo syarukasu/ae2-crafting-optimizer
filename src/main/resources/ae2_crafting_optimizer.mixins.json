@@ -88,6 +88,7 @@
     "ServerGridRepoIdleUpdateMixin",
     "EnergyProviderIteratorMixin",
     "ProviderTargetDirectionsMixin",
+    "AdvancedProviderPushDirectionMixin",
     "GridWorldConnectionSnapshotMixin",
     "GridConnectionRouteObservationMixin",
     "GTBufferItemTotalMixin",
