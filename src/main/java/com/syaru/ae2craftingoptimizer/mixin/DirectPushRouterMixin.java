@@ -12,7 +12,6 @@ import com.syaru.ae2craftingoptimizer.access.PatternProviderTargetAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
-import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.intent.PatternIntentCapture;
 import com.syaru.ae2craftingoptimizer.intent.PatternIntentExtractor;
@@ -64,12 +63,10 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
                 DirectPushRouter.count("directPush.extendedJar:" + name);
                 return false;
             }
-            if (ScopedTransformOwners.matchesPhysical(name, Set.of(), Set.of())
-                    || name.equals("com.glodblock.github.extendedae.common.parts.PartExPatternProvider")
-                    && ScopedTransformOwners.matchesSingleWovenMixin(name,
-                            "ae2_crafting_optimizer.mixins.json:ProviderTargetDirectionsMixin")) return true;
-            DirectPushRouter.count("directPush.extendedDefinition:" + name);
-            return false;
+            // The pinned host creates standard AE2 logic. The router keeps calling
+            // its live host methods for sides, block access and the success callback.
+            // Only the provider's own ordinary transfer loop is replaced.
+            return PatternProviderLogicHost.class.isAssignableFrom(type);
         }
     };
 

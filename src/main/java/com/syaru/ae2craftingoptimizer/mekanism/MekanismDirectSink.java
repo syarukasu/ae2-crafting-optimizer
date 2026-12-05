@@ -23,6 +23,7 @@ import net.minecraftforge.common.util.LazyOptional;
 
 /** Ordinary AE2 insertion against two receiver-owned live lanes, without an external storage search. */
 public final class MekanismDirectSink implements DirectPushRouter.Sink {
+    private static final int ITEM_ONLY = 2;
     public record Face(MekanismRegistrationRoutes routes, Direction side, Capability<?> chemicalCapability,
             LazyOptional<?> item, LazyOptional<?> chemical) {}
 
@@ -58,13 +59,19 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             InfinityRefreshTrace.decline("directPush.noMekanismOwner", entity);
             return null;
         }
-        var capability = form == 0 ? Capabilities.GAS_HANDLER : Capabilities.INFUSION_HANDLER;
+        var capability = switch (form) {
+            case 0 -> Capabilities.GAS_HANDLER;
+            case 1 -> Capabilities.INFUSION_HANDLER;
+            default -> null;
+        };
         var face = owner.aco$openDirectFace(side, capability);
         if (face == null) return null;
         Object item = face.item().orElse(null);
-        var chemical = MekanismChemicalAdmission.directLane(form, face.chemical().orElse(null));
+        var chemical = capability == null ? null
+                : MekanismChemicalAdmission.directLane(form, face.chemical().orElse(null));
         if (!(item instanceof ProxyItemHandler handler) || item.getClass() != ProxyItemHandler.class
-                || !(item instanceof MekanismNativeSlotAccess.DirectSlots slots) || chemical == null) {
+                || !(item instanceof MekanismNativeSlotAccess.DirectSlots slots)
+                || capability != null && chemical == null) {
             DirectPushRouter.count("directPush.unownedLane");
             return null;
         }
@@ -87,13 +94,13 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
                 }
             }
         }
-        return item ? form : -1;
+        return item ? (form < 0 ? ITEM_ONLY : form) : -1;
     }
 
     @Override public boolean isLive() { return owner.aco$directFaceLive(face); }
     @Override public boolean matches(KeyCounter[] inputs) { return inputForm(inputs) == chemicalForm; }
     @Override public boolean supports(AEKey key) {
-        return key instanceof AEItemKey || MekanismChemicalAdmission.keyForm(key) == chemicalForm;
+        return key instanceof AEItemKey || chemical != null && MekanismChemicalAdmission.keyForm(key) == chemicalForm;
     }
 
     @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs) {
@@ -106,7 +113,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             }
         }
         var slots = itemSlots.aco$liveInputSlots();
-        if (slots == null || chemicalRows != 1) return decline("directPush.unownedPreview");
+        if (slots == null || chemicalRows != (chemical == null ? 0 : 1)) return decline("directPush.unownedPreview");
         for (var slot : slots) {
             if (!MekanismNativeSlotAccess.ownsLiveSlot(slot)) return decline("directPush.unownedItemSlot");
         }
