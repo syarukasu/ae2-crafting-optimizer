@@ -29,8 +29,6 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
     @Shadow private boolean filterAvailableContents;
     @Shadow private boolean allowExtraction;
     @Shadow private boolean gettingAvailableContent;
-    @Unique private MEStorage aco$lastEmptyDelegate;
-    @Unique private NetworkStorage aco$lastEmptyRoot;
     @Unique private StorageBusListing aco$orderedFilteredListing;
 
     @Override public boolean aco$hasEmptyFilteredPublication() {
@@ -79,23 +77,15 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
     @Override public boolean aco$stillReadsOwnGrid(NetworkStorage root) {
         if (!OrderedExecutionFeatures.storage() || InfinityFilteredStock.enabled() || !StorageBusRowTransfer.onServerThread()
                 || !filterAvailableContents || !allowExtraction || gettingAvailableContent
-                || aco$lastEmptyRoot != root || !StorageBusRowTransfer.ownsFilter(getClass())
+                || !StorageBusRowTransfer.ownsFilter(getClass())
                 || !(this instanceof DelegatingMEInventoryAccess wrapper)) return false;
-        MEStorage now = wrapper.aco$getDelegateStorage();
-        return now == aco$lastEmptyDelegate && LiveBusEmptyInput.actualDelegate(now) == root;
+        return LiveBusEmptyInput.actualDelegate(wrapper.aco$getDelegateStorage()) == root;
     }
 
     @Unique private KeyCounter aco$observeNativeEmptyRead(MEStorage delegate) {
         // Called inside the actual MEInventoryHandler listing, after its original getDelegate().
-        var root = LiveBusEmptyInput.activeGrid(delegate);
-        aco$lastEmptyDelegate = null;
-        aco$lastEmptyRoot = null;
-        var result = root == null ? aco$readPrivateBusListing(delegate) : delegate.getAvailableStacks();
-        if (root != null && LiveBusEmptyInput.isEmptyView(result) && LiveBusEmptyInput.activeGrid(delegate) == root) {
-            aco$lastEmptyDelegate = delegate;
-            aco$lastEmptyRoot = root;
-        }
-        return result;
+        return LiveBusEmptyInput.activeGrid(delegate) == null
+                ? aco$readPrivateBusListing(delegate) : delegate.getAvailableStacks();
     }
 
     @Unique private KeyCounter aco$readPrivateBusListing(MEStorage delegate) {

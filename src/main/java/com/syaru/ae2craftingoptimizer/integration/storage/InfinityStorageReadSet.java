@@ -248,6 +248,7 @@ public final class InfinityStorageReadSet {
             // The native parent sets mountsInUse for the entire loop. This plan is accepted
             // only after every other contribution has also passed the owned-read checks.
             guards.add(() -> readsOwnGrid(parent, child));
+            if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("bus.recursiveEmpty", 1);
             return true;
         }
 
@@ -349,7 +350,9 @@ public final class InfinityStorageReadSet {
                 if (ordered != null && !ordered.observeLayout(access, priorities)) return false;
                 for (var group : priorities.values()) {
                     for (var mounted : group) {
-                        if (ordered != null && ordered.includeEmptySelfBus(network, mounted)) continue;
+                        if (ordered != null && (ordered.includeEmptySelfBus(network, mounted)
+                                || path.size() > 1 && path.keySet().stream()
+                                .anyMatch(ancestor -> ancestor != network && ordered.includeEmptySelfBus(ancestor, mounted)))) continue;
                         if (!collect(mounted, leaves, path, depth + 1, filtered)) return false;
                     }
                 }
