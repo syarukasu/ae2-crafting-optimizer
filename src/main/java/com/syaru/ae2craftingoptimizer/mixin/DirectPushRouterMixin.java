@@ -8,6 +8,9 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.PatternProviderTargetAccess;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderSideTable;
 import java.util.List;
@@ -40,6 +43,22 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Shadow(remap = false) private boolean sendStacksOut() { throw new AssertionError(); }
 
     @Unique private ProviderSideTable aco$directSides;
+    @Unique private static final ClassValue<Boolean> ACO$EXTENDED_PROVIDER_HOST = new ClassValue<>() {
+        @Override protected Boolean computeValue(Class<?> type) {
+            String name = type.getName();
+            String digest = switch (name) {
+                case "com.glodblock.github.extendedae.common.tileentities.TileExPatternProvider" ->
+                        "b00db85dae04cb58e884e968a94f9fdfce9afe7330bc66f653006d90ae0d9f42";
+                case "com.glodblock.github.extendedae.common.parts.PartExPatternProvider" ->
+                        "4071c2112de559bc9515c278514ef9f7b7f604235a318ab903c3c79f1dd23270";
+                default -> null;
+            };
+            return digest != null && OptionalAddonMixinContracts.matchesClass(
+                    "expatternprovider", name.replace('.', '/') + ".class", digest)
+                    && ScopedTransformOwners.matchesPhysical(name, Set.of(),
+                            Set.of("ae2_crafting_optimizer.mixins.json:ProviderTargetDirectionsMixin"));
+        }
+    };
 
     @Inject(method = "pushPattern", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void aco$pushThroughDirectRouter(IPatternDetails pattern, KeyCounter[] inputs,
@@ -60,7 +79,9 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
         String logic = getClass().getName();
         if (!(logic.equals("appeng.helpers.patternprovider.PatternProviderLogic")
                 || logic.equals("net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic"))
-                || !(this instanceof PatternProviderTargetAccess access)) return false;
+                || !(this instanceof PatternProviderTargetAccess access)) {
+            return InfinityRefreshTrace.decline("directPush.unownedLogic", this);
+        }
         Object host = access.aco$getProviderHost();
         if (host == null) return false;
         boolean nativeHost = switch (host.getClass().getName()) {
@@ -70,9 +91,12 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
                     "net.pedroksl.advanced_ae.common.entities.SmallAdvPatternProviderEntity",
                     "net.pedroksl.advanced_ae.common.parts.AdvPatternProviderPart",
                     "net.pedroksl.advanced_ae.common.parts.SmallAdvPatternProviderPart" -> true;
-            default -> false;
+            default -> ACO$EXTENDED_PROVIDER_HOST.get(host.getClass());
         };
-        return nativeHost && !access.aco$hasDirectionalSend() && !access.aco$isProviderBlocking();
+        if (!nativeHost) return InfinityRefreshTrace.decline("directPush.unownedHost", host);
+        if (access.aco$hasDirectionalSend()) return InfinityRefreshTrace.decline("directPush.directionalSend", host);
+        if (access.aco$isProviderBlocking()) return InfinityRefreshTrace.decline("directPush.blocking", host);
+        return true;
     }
 
     @Override public BlockEntity aco$directHostBlock() {

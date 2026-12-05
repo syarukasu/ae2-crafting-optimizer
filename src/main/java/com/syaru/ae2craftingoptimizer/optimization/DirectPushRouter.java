@@ -48,10 +48,11 @@ public final class DirectPushRouter {
     private DirectPushRouter() {}
 
     public static int push(Host host, ProviderSideTable sides, IPatternDetails pattern, KeyCounter[] inputs) {
-        if (pattern == null || pattern.getClass() != AEProcessingPattern.class || !host.aco$directSupportsMode()) {
-            InfinityRefreshTrace.decline("directPush.modeOrPattern", host);
+        if (pattern == null || pattern.getClass() != AEProcessingPattern.class) {
+            InfinityRefreshTrace.decline("directPush.unownedPattern", pattern);
             return FALLBACK;
         }
+        if (!host.aco$directSupportsMode()) return FALLBACK;
         if (!host.aco$directCanPush(pattern)) return REJECTED;
         var block = host.aco$directHostBlock();
         if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread())
