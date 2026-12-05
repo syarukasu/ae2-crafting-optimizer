@@ -125,7 +125,7 @@ public final class StorageBusNetworkTotals {
         }
         var changes = positiveQuantityChanges(current);
         if (changes == null || !current.stayedPublished()) return false;
-        changes.forEach((key, pending) -> totals.set(key, pending.after));
+        changes.forEach((key, pending) -> totals.set(key, pending.amount));
         target.addAll(totals);
         rememberExactAmounts(current, changes);
         appliedMounts = current;
@@ -209,10 +209,9 @@ public final class StorageBusNetworkTotals {
         var ordered = new ArrayList<Amount>(changes.size());
         for (var change : changes.entrySet()) {
             var key = change.getKey();
-            var pending = change.getValue();
             var slot = publishedOrder.get(key);
             long before = totals.get(key);
-            long after = pending.after;
+            long after = change.getValue().amount;
             if (slot == null || slot.key() != key || target.get(key) != before
                     || (previous != null && previous.getLong(key) != before)) return null;
             if (before != after) {
@@ -276,32 +275,29 @@ public final class StorageBusNetworkTotals {
                             || slot.key().getPrimaryKey() != key.getPrimaryKey()) return false;
                     key = slot.key();
                 }
-                long delta;
-                if (readExact) {
-                    delta = isPositiveBounded(change.before()) && isPositiveBounded(change.after())
-                            ? change.after() - change.before() : Long.MIN_VALUE;
-                } else {
-                    if (!isPositiveBounded(change.before()) || !isPositiveBounded(change.after())) return false;
-                    delta = Math.subtractExact(change.after(), change.before());
-                }
+                boolean bounded = isPositiveBounded(change.before()) && isPositiveBounded(change.after());
+                if (!bounded && !readExact) return false;
+                // Two positive bounded amounts cannot overflow their subtraction.
+                long delta = bounded ? change.after() - change.before() : Long.MIN_VALUE;
                 var pending = changes.get(key);
                 if (pending == null) changes.put(key, new Pending(delta));
-                else pending.delta = readExact ? combineExactDelta(pending.delta, delta)
-                        : Math.addExact(pending.delta, delta);
+                else pending.amount = readExact ? combineExactDelta(pending.amount, delta)
+                        : Math.addExact(pending.amount, delta);
                 return true;
             })) {
                 return null;
             }
             for (var change : changes.entrySet()) {
                 var pending = change.getValue();
-                long before = totals.get(change.getKey());
+                var key = change.getKey();
+                long before = totals.get(key);
                 long after;
                 if (readExact) {
-                    boolean verified = boundedExactKeys != null && boundedExactKeys.contains(change.getKey());
-                    after = verified ? boundedExactSum(before, pending.delta) : Long.MIN_VALUE;
-                    if (after == Long.MIN_VALUE) after = current.exactAmount(change.getKey()).min(MAX).longValueExact();
+                    boolean verified = boundedExactKeys != null && boundedExactKeys.contains(key);
+                    after = verified ? boundedExactSum(before, pending.amount) : Long.MIN_VALUE;
+                    if (after == Long.MIN_VALUE) after = current.exactAmount(key).min(MAX).longValueExact();
                 } else {
-                    after = Math.addExact(before, pending.delta);
+                    after = Math.addExact(before, pending.amount);
                 }
                 // A new or removed key can change watcher order. Boundary quantities use
                 // AE2's existing collection; the separate BigInteger snapshot owns exact values.
@@ -309,7 +305,7 @@ public final class StorageBusNetworkTotals {
                         || (!readExact && (!isPositiveBounded(before) || !isPositiveBounded(after)))) {
                     return null;
                 }
-                pending.after = after;
+                pending.amount = after;
             }
         } catch (ArithmeticException overflow) {
             return null;
@@ -325,7 +321,7 @@ public final class StorageBusNetworkTotals {
         // A native long seed can already have wrapped on ordinary mounts. A dirty row gains proof
         // only after the ordered fold (or a continuation of that proof) has committed its new total.
         for (var change : changes.entrySet()) {
-            if (isPositiveBounded(change.getValue().after)) {
+            if (isPositiveBounded(change.getValue().amount)) {
                 if (boundedExactKeys == null) boundedExactKeys = new HashSet<>();
                 boundedExactKeys.add(change.getKey());
             } else if (boundedExactKeys != null) {
@@ -354,11 +350,11 @@ public final class StorageBusNetworkTotals {
     private record FluxReplacement(Object2LongOpenHashMap<AEKey> records, int index) {}
     public record Amount(AEKey key, long amount, int index) {}
 
-    /** Fold state per network representative. */
+    /** Accumulated delta during collection, replaced by the final amount before publication. */
     private static final class Pending {
-        long delta, after;
+        long amount;
 
-        Pending(long delta) { this.delta = delta; }
+        Pending(long delta) { this.amount = delta; }
     }
 
     private static boolean isStockKey(AEKey key, boolean verifiedExactSource) {
