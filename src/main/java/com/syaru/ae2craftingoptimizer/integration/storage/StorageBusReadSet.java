@@ -37,6 +37,10 @@ public final class StorageBusReadSet<K> {
 
     boolean projectionOnly() { return projectedKeys != null; }
 
+    boolean hasOnlySource(CompositeStoragePublication<K> source) {
+        return mounts.size() == 1 && mounts.get(0).source() == source;
+    }
+
     boolean excludesKey(K key) {
         return excludedKeyType != null && key != null && key.getClass() == excludedKeyType;
     }

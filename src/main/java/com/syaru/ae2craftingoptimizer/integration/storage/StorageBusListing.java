@@ -132,10 +132,18 @@ public final class StorageBusListing {
     }
 
     boolean observePrecise(PreciseRead read, StorageBusReadSet<AEKey> child, StorageBusReadSet<AEKey> destination) {
-        if (read.owner() != this || !read.isStillConfigured().getAsBoolean()
-                || !canObserve(read.delegate()) || !child.stayedPublished()) return false;
-        var view = projectedView != null && sameProjectedKeys(read.filter(), projectedView.filter())
-                ? projectedView.advance(child) : null;
+        if (read.owner() != this || !read.isStillConfigured().getAsBoolean() || !child.stayedPublished()) return false;
+        FilteredBusProjection view;
+        if (InfinityStorageReadSet.provesEmptyProjection(child)) {
+            var filter = projectedKeys(read.filter());
+            if (filter == null) return false;
+            bindDelegate(read.delegate());
+            view = new FilteredBusProjection(child, List.copyOf(filter), List.of());
+        } else {
+            if (!canObserve(read.delegate())) return false;
+            view = projectedView != null && sameProjectedKeys(read.filter(), projectedView.filter())
+                    ? projectedView.advance(child) : null;
+        }
         if (view == null && !child.projectionOnly()) view = projectNativeRows(read.filter(), child);
         if (view == null) return false;
 

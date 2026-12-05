@@ -49,6 +49,10 @@ public final class InfinityStorageReadSet {
 
     private InfinityStorageReadSet() {}
 
+    static boolean provesEmptyProjection(StorageBusReadSet<AEKey> set) {
+        return set.hasOnlySource(EMPTY);
+    }
+
     public static boolean enabled() { return ENABLED || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage(); }
 
     static boolean isSmall(Object value) { return value instanceof SmallStockEndpoint && OrderedStockOwners.knownSmallOwner(value.getClass()); }
@@ -193,9 +197,12 @@ public final class InfinityStorageReadSet {
             var composite = StorageBusListing.observeComposite(read.delegate(), read.filter());
             StorageBusReadSet<AEKey> child = null;
             if (composite == null) {
-                if (!read.owner().canObserve(read.delegate())) return false;
-                child = observeMixed(read.delegate(), path, depth + 1, StorageBusListing.projectionKeys(read.filter()), false);
-                if (child == null) return false;
+                var keys = StorageBusListing.projectionKeys(read.filter());
+                if (keys.isEmpty()) return false;
+                child = observeMixed(read.delegate(), path, depth + 1, keys, false);
+                if (child == null || !read.owner().canObserve(read.delegate()) && !provesEmptyProjection(child)) {
+                    return false;
+                }
             }
             if (projections == null) projections = new HashMap<>();
             projections.put(size(), new ProjectedMount(read, child, composite));
