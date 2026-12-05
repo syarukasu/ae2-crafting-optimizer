@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.optimization;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.parts.IPart;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
@@ -12,6 +13,7 @@ import appeng.blockentity.misc.InterfaceBlockEntity;
 import appeng.blockentity.networking.CableBusBlockEntity;
 import appeng.capabilities.Capabilities;
 import appeng.helpers.InterfaceLogic;
+import appeng.helpers.InterfaceLogicHost;
 import appeng.parts.misc.InterfacePart;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.integration.ForgeCapabilityAbsence;
@@ -25,11 +27,11 @@ import net.minecraftforge.common.capabilities.CapabilityProvider;
 final class AeInterfaceDirectSink implements DirectPushRouter.Sink {
     private final BlockEntity host;
     private final Direction side;
-    private final InterfacePart part;
+    private final IPart part;
     private final InterfaceLogic logic;
     private final MEStorage inventory;
 
-    private AeInterfaceDirectSink(BlockEntity host, Direction side, InterfacePart part,
+    private AeInterfaceDirectSink(BlockEntity host, Direction side, IPart part,
             InterfaceLogic logic, MEStorage inventory) {
         this.host = host;
         this.side = side;
@@ -39,14 +41,14 @@ final class AeInterfaceDirectSink implements DirectPushRouter.Sink {
     }
 
     static AeInterfaceDirectSink bind(BlockEntity host, Direction side) {
-        InterfacePart part = null;
+        IPart part = null;
         InterfaceLogic logic;
         if (host.getClass() == InterfaceBlockEntity.class) {
             if (!Owners.BLOCK || !DirectPushMachineLookupWitness.verifiedInterface(host.getClass(), null)) return null;
             logic = ((InterfaceBlockEntity) host).getInterfaceLogic();
         } else if (host.getClass() == CableBusBlockEntity.class) {
             var receiver = ((CableBusBlockEntity) host).getPart(side);
-            if (receiver == null || receiver.getClass() != InterfacePart.class) {
+            if (!(receiver instanceof InterfaceLogicHost interfacePart) || !knownPart(receiver.getClass())) {
                 InfinityRefreshTrace.decline("directPush.nonInterfaceCableFace", receiver);
                 return null;
             }
@@ -54,14 +56,19 @@ final class AeInterfaceDirectSink implements DirectPushRouter.Sink {
                 DirectPushRouter.count("directPush.interfaceMethodsUnproven");
                 return null;
             }
-            part = (InterfacePart) receiver;
-            logic = part.getInterfaceLogic();
+            part = receiver;
+            logic = interfacePart.getInterfaceLogic();
         } else {
             return null;
         }
         if (logic.getClass() != InterfaceLogic.class || !excludesCraftingMachine(host)) return null;
         var inventory = logic.getInventory();
         return inventory == null ? null : new AeInterfaceDirectSink(host, side, part, logic, inventory);
+    }
+
+    private static boolean knownPart(Class<?> type) {
+        return type == InterfacePart.class || type.getName().equals("com.glodblock.github.extendedae.common.parts.PartExInterface")
+                || type.getName().equals("com.glodblock.github.extendedae.common.parts.PartOversizeInterface");
     }
 
     private static boolean excludesCraftingMachine(BlockEntity host) {

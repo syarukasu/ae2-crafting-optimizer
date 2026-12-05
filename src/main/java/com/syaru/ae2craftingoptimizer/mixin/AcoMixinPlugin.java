@@ -164,12 +164,23 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             if (!Boolean.getBoolean("aco.measure.directPushRouter") || !isPinnedAe2() || !isPinnedForge()
                     || isUelmLoadedDuringBootstrap()) return false;
             if (simpleName.equals("DirectPushChunkGenerationMixin")) return true;
-            if (simpleName.equals("DirectPushGtLookupMixin")) return matchesClass("gtceu",
-                    "com/gregtechceu/gtceu/api/blockentity/MetaMachineBlockEntity.class",
-                    "c064409d7d2c12da965155b652e5388ca15bc45bcd1a90e4c77697b88e1be9cc");
+            if (simpleName.equals("DirectPushGtLookupMixin")) return switch (targetClassName) {
+                case "com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity" -> matchesClass("gtceu",
+                        targetClassName.replace('.', '/') + ".class", "c064409d7d2c12da965155b652e5388ca15bc45bcd1a90e4c77697b88e1be9cc");
+                case "com.gregtechceu.gtceu.api.machine.trait.NotifiableItemStackHandler" -> matchesClass("gtceu",
+                        targetClassName.replace('.', '/') + ".class", "76a00f847d5b9bf59216aa24bedec791cdd104e4a0c1776fb3cae9f1b4554446");
+                default -> false;
+            };
             if (simpleName.equals("DirectPushAirMachineLookupMixin")) return matchesClass("ae2",
                     "appeng/api/implementations/blockentities/ICraftingMachine.class",
                     "145343d8cb604eb8c3faad0aca4feec28ea8a6059970aea357f7554aa6f7cab5");
+            if (simpleName.equals("DirectPushExtendedInterfaceLookupMixin")) return switch (targetClassName) {
+                case "com.glodblock.github.extendedae.common.parts.PartExInterface" -> matchesClass("expatternprovider",
+                        targetClassName.replace('.', '/') + ".class", "0add6a96124c01c426afb52c4067fa07bdc2b16fcc2a00ddb155f364b7aaa83e");
+                case "com.glodblock.github.extendedae.common.parts.PartOversizeInterface" -> matchesClass("expatternprovider",
+                        targetClassName.replace('.', '/') + ".class", "a75efb418e4c79e5316fc9e66ac20790edfcc10693830ea3a34d9385c8436e29");
+                default -> false;
+            };
             if (simpleName.equals("DirectPushInterfaceLookupMixin")) return switch (targetClassName) {
                 case "appeng.blockentity.misc.InterfaceBlockEntity" -> matchesClass("ae2", targetClassName.replace('.', '/') + ".class",
                         "44a0d265b0ac3ac4a2c5901072b8aa8975350e9c6d3a955b3512df214c82a4f1");
@@ -1007,7 +1018,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (name.equals("DirectPushGtLookupMixin")) {
             com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness.observeGt(targetClass);
         }
-        if (name.equals("DirectPushInterfaceLookupMixin")) {
+        if (name.equals("DirectPushInterfaceLookupMixin") || name.equals("DirectPushExtendedInterfaceLookupMixin")) {
             com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness.observeInterface(targetClass);
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()

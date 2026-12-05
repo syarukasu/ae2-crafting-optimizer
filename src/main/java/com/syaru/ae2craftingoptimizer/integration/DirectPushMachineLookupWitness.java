@@ -21,20 +21,28 @@ public final class DirectPushMachineLookupWitness {
     private static final List<String> GT_PORTS = List.of(
             "getItemHandlerCap(Lnet/minecraft/core/Direction;Z)Lnet/minecraftforge/items/IItemHandlerModifiable;",
             "getFluidHandlerCap(Lnet/minecraft/core/Direction;Z)Lcom/gregtechceu/gtceu/api/transfer/fluid/IFluidHandlerModifiable;");
+    private static final String GT_ITEM_HANDLER = "com/gregtechceu/gtceu/api/machine/trait/NotifiableItemStackHandler";
+    private static final List<String> GT_INSERT = List.of(
+            "insertItem(ILnet/minecraft/world/item/ItemStack;Z)Lnet/minecraft/world/item/ItemStack;", "getSlots()I");
     private static final String INTERFACE_LOGIC = "appeng/helpers/InterfaceLogic";
     private static final String GET_LOGIC = "getInterfaceLogic()L" + INTERFACE_LOGIC + ";";
+    private static final String PART_CAP = "getCapability(Lnet/minecraftforge/common/capabilities/Capability;)"
+            + "Lnet/minecraftforge/common/util/LazyOptional;";
+    private static final String EXT_PART = "com/glodblock/github/extendedae/common/parts/PartExInterface";
+    private static final String OVERSIZE = "com/glodblock/github/extendedae/common/parts/PartOversizeInterface";
     private static final Map<String, List<String>> AE_INTERFACES = Map.of(
             INTERFACE_LOGIC, List.of("getInventory()Lappeng/api/storage/MEStorage;",
                     "getLocalInventory()Lappeng/api/storage/MEStorage;", "getCapability(" + CAPABILITY_ARGUMENTS),
             "appeng/blockentity/misc/InterfaceBlockEntity", List.of(GET_LOGIC, "getCapability(" + CAPABILITY_ARGUMENTS),
-            "appeng/parts/misc/InterfacePart", List.of(GET_LOGIC,
-                    "getCapability(Lnet/minecraftforge/common/capabilities/Capability;)Lnet/minecraftforge/common/util/LazyOptional;"),
+            "appeng/parts/misc/InterfacePart", List.of(GET_LOGIC, PART_CAP),
+            EXT_PART, List.of(GET_LOGIC, PART_CAP), OVERSIZE, List.of(PART_CAP),
             "appeng/blockentity/networking/CableBusBlockEntity", List.of("getCapability(" + CAPABILITY_ARGUMENTS,
                     "getPart(Lnet/minecraft/core/Direction;)Lappeng/api/parts/IPart;"));
     private static final Set<String> VERIFIED_INTERFACES = ConcurrentHashMap.newKeySet();
     private static volatile boolean nativeNullLookup;
     private static volatile boolean nativeGtLookup;
     private static volatile boolean nativeGtPorts;
+    private static volatile boolean nativeGtItemHandler;
 
     private DirectPushMachineLookupWitness() {}
 
@@ -43,7 +51,8 @@ public final class DirectPushMachineLookupWitness {
     }
 
     public static void observeGt(ClassNode woven) {
-        nativeGtLookup = matches(woven, "gtceu", GT_LOOKUP);
+        if (woven.name.equals(GT_ITEM_HANDLER)) nativeGtItemHandler = matches(woven, "gtceu", GT_INSERT);
+        else nativeGtLookup = matches(woven, "gtceu", GT_LOOKUP);
     }
 
     public static void observeGtPorts(ClassNode woven) {
@@ -52,7 +61,8 @@ public final class DirectPushMachineLookupWitness {
 
     public static void observeInterface(ClassNode woven) {
         var methods = AE_INTERFACES.get(woven.name);
-        if (methods != null && matches(woven, "ae2", methods)) VERIFIED_INTERFACES.add(woven.name);
+        String mod = woven.name.startsWith("appeng/") ? "ae2" : "expatternprovider";
+        if (methods != null && matches(woven, mod, methods)) VERIFIED_INTERFACES.add(woven.name);
     }
 
     private static boolean matches(ClassNode woven, String mod, List<String> methods) {
@@ -70,9 +80,14 @@ public final class DirectPushMachineLookupWitness {
     public static boolean verified() { return nativeNullLookup; }
     public static boolean verifiedGt() { return nativeGtLookup; }
     public static boolean verifiedGtPorts() { return nativeGtPorts; }
+    public static boolean verifiedGtItemHandler() { return nativeGtItemHandler; }
 
     public static boolean verifiedInterface(Class<?> host, Class<?> part) {
-        return VERIFIED_INTERFACES.contains(INTERFACE_LOGIC) && VERIFIED_INTERFACES.contains(host.getName().replace('.', '/'))
-                && (part == null || VERIFIED_INTERFACES.contains(part.getName().replace('.', '/')));
+        if (!VERIFIED_INTERFACES.contains(INTERFACE_LOGIC) || !VERIFIED_INTERFACES.contains(host.getName().replace('.', '/'))) {
+            return false;
+        }
+        if (part == null) return true;
+        String name = part.getName().replace('.', '/');
+        return VERIFIED_INTERFACES.contains(name) && (!OVERSIZE.equals(name) || VERIFIED_INTERFACES.contains(EXT_PART));
     }
 }

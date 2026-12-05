@@ -191,7 +191,8 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
                 && nativeGt("machine.WorkableTieredMachine", "ce34ece71e8c51467b78de41cb66293c20eaaa3d2fd1379c05eb25c906671bfb")
                 && (DirectPushMachineLookupWitness.verifiedGtPorts()
                     || nativeGt("machine.MetaMachine", "d2849fb247b95c8b1b28151671c4ec9bff3e905156f31918e438d38ef6873ab6"))
-                && nativeGt("machine.trait.NotifiableItemStackHandler", "76a00f847d5b9bf59216aa24bedec791cdd104e4a0c1776fb3cae9f1b4554446")
+                && (DirectPushMachineLookupWitness.verifiedGtItemHandler()
+                    || nativeGt("machine.trait.NotifiableItemStackHandler", "76a00f847d5b9bf59216aa24bedec791cdd104e4a0c1776fb3cae9f1b4554446"))
                 && nativeGt("machine.trait.NotifiableFluidTank", "2eed5767fcb8e01cd6b2df7dcfe90bda9af19b3b4087d818cb7c5c982dfa7cc4");
 
         private static boolean nativeGt(String member, String hash) {
