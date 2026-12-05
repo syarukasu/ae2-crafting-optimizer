@@ -27,21 +27,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = {"appeng.helpers.patternprovider.PatternProviderLogic",
         "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic"}, remap = false, priority = 850)
 public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
-    @Shadow @Final private IManagedGridNode mainNode;
-    @Shadow @Final private List<IPatternDetails> patterns;
-    @Shadow @Final private List<GenericStack> sendList;
-    @Shadow @Final private IActionSource actionSource;
-    @Shadow private Direction sendDirection;
-    @Shadow private int roundRobinIndex;
-    @Shadow public abstract LockCraftingMode getCraftingLockedReason();
-    @Shadow private Set<Direction> getActiveSides() { throw new AssertionError(); }
-    @Shadow private void onPushPatternSuccess(IPatternDetails pattern) { throw new AssertionError(); }
-    @Shadow private void addToSendList(AEKey key, long amount) { throw new AssertionError(); }
-    @Shadow private boolean sendStacksOut() { throw new AssertionError(); }
+    @Shadow(remap = false) @Final private IManagedGridNode mainNode;
+    @Shadow(remap = false) @Final private List<IPatternDetails> patterns;
+    @Shadow(remap = false) @Final private List<GenericStack> sendList;
+    @Shadow(remap = false) @Final private IActionSource actionSource;
+    @Shadow(remap = false) private Direction sendDirection;
+    @Shadow(remap = false) private int roundRobinIndex;
+    @Shadow(remap = false) public abstract LockCraftingMode getCraftingLockedReason();
+    @Shadow(remap = false) private Set<Direction> getActiveSides() { throw new AssertionError(); }
+    @Shadow(remap = false) private void onPushPatternSuccess(IPatternDetails pattern) { throw new AssertionError(); }
+    @Shadow(remap = false) private void addToSendList(AEKey key, long amount) { throw new AssertionError(); }
+    @Shadow(remap = false) private boolean sendStacksOut() { throw new AssertionError(); }
 
     @Unique private ProviderSideTable aco$directSides;
 
-    @Inject(method = "pushPattern", at = @At("HEAD"), cancellable = true, require = 1)
+    @Inject(method = "pushPattern", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void aco$pushThroughDirectRouter(IPatternDetails pattern, KeyCounter[] inputs,
             CallbackInfoReturnable<Boolean> ci) {
         if (aco$directSides == null) aco$directSides = new ProviderSideTable();
@@ -49,7 +49,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
         if (result != DirectPushRouter.FALLBACK) ci.setReturnValue(result == DirectPushRouter.ACCEPTED);
     }
 
-    @Inject(method = "sendStacksOut", at = @At("HEAD"), cancellable = true, require = 1)
+    @Inject(method = "sendStacksOut", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void aco$sendThroughDirectRouter(CallbackInfoReturnable<Boolean> ci) {
         if (aco$directSides == null) return;
         int result = DirectPushRouter.send(this, aco$directSides);
