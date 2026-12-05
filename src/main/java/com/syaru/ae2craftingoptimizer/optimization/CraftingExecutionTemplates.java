@@ -83,8 +83,7 @@ public final class CraftingExecutionTemplates {
 
     /** Return a selected template or exhaustion, or the original iterable for other input shapes. */
     public static Object selectForCpu(ICraftingInventory inventory, IPatternDetails.IInput input, Level level,
-            IPatternDetails pattern, ICraftingInventory source, Level world, KeyCounter expected, KeyCounter containers) {
-        var extraction = CraftingInputObservations.current(pattern, source, expected);
+            CraftingInputObservations.Extraction extraction) {
         if (extraction == null && !ACOConfig.enableNativeExecutionQueries()) {
             return CraftingCpuHelper.getValidItemTemplates(inventory, input, level);
         }

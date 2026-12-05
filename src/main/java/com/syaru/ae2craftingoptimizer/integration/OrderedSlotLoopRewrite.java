@@ -14,6 +14,9 @@ public final class OrderedSlotLoopRewrite {
     private static final String TEMPLATE = "appeng/crafting/execution/InputTemplate";
     private static final String ROWS = "com/syaru/ae2craftingoptimizer/optimization/OrderedProcessingSlots";
     private static final String SELECTION = "com/syaru/ae2craftingoptimizer/optimization/CraftingExecutionTemplates";
+    private static final String OBSERVATIONS = "com/syaru/ae2craftingoptimizer/optimization/CraftingInputObservations";
+    private static final String EXTRACTION = OBSERVATIONS + "$Extraction";
+    private static final String CONTEXT = "L" + EXTRACTION + ";";
     private static final String PATTERN = "Lappeng/api/crafting/IPatternDetails;";
     private static final String INPUT = "Lappeng/api/crafting/IPatternDetails$IInput;";
     private static final String INV = "Lappeng/crafting/inv/ICraftingInventory;";
@@ -22,7 +25,7 @@ public final class OrderedSlotLoopRewrite {
     private static final String CPU_DESC = "(" + PATTERN + INV + LEVEL + KEYS + KEYS + ")[" + KEYS;
     private static final String QUERY_ARGS = "(" + INV + INPUT + LEVEL + PATTERN + INV + LEVEL + KEYS + KEYS + ")";
     private static final String QUERY_DESC = QUERY_ARGS + "Ljava/lang/Iterable;";
-    private static final String SELECT_DESC = "(" + PATTERN + INV + LEVEL + KEYS + "[" + INPUT + "I)Ljava/lang/Object;";
+    private static final String SELECT_DESC = "(" + PATTERN + INV + LEVEL + "[" + INPUT + "I" + CONTEXT + ")Ljava/lang/Object;";
     private static final String OWNER = "com/syaru/ae2craftingoptimizer/mixin/CraftingCpuHelperExecutionMixin";
     private static final MethodNode EXPECTED_QUERY = originalQuery();
     private OrderedSlotLoopRewrite() {}
@@ -49,16 +52,19 @@ public final class OrderedSlotLoopRewrite {
         FrameNode locals = previousFrame(mirror.loopHead);
         FrameNode originalFrame = previousFrame(site.loopHead);
         if (locals == null || originalFrame == null || locals.type != F_NEW || !locals.stack.isEmpty()
-                || locals.local.stream().anyMatch(LabelNode.class::isInstance)) return false;
+                || locals.local.stream().anyMatch(LabelNode.class::isInstance)
+                || !preservesContextArguments(method)) return false;
         if (originalFrame.type != F_NEW && !normalizeFrames(method, copy)) return false;
+        int extraction = bindExtraction(method, locals, originalFrame);
 
         LabelNode narrowSelection = new LabelNode(), selected = new LabelNode(), iterable = new LabelNode();
         LabelNode empty = new LabelNode(), commit = new LabelNode();
         var bridge = new InsnList();
         bridge.add(new InsnNode(ACONST_NULL));
         bridge.add(new VarInsnNode(ASTORE, 12));
-        for (int arg : new int[]{0, 1, 2, 3, 5}) bridge.add(new VarInsnNode(ALOAD, arg));
+        for (int arg : new int[]{0, 1, 2, 5}) bridge.add(new VarInsnNode(ALOAD, arg));
         bridge.add(new VarInsnNode(ILOAD, 8));
+        bridge.add(new VarInsnNode(ALOAD, extraction));
         bridge.add(new MethodInsnNode(INVOKESTATIC, ROWS, "select", SELECT_DESC, false));
         bridge.add(new InsnNode(DUP));
         bridge.add(new JumpInsnNode(IFNONNULL, selected));
@@ -69,8 +75,12 @@ public final class OrderedSlotLoopRewrite {
 
         // The verified redirect either yields the same iterable or consumes an exact result
         // without allocating a SingleCandidate and its iterator.
+        for (int arg = 4; arg >= 0; arg--) {
+            method.instructions.remove(previousOpcode(site.query));
+        }
+        method.instructions.insertBefore(site.query, new VarInsnNode(ALOAD, extraction));
         var query = new MethodInsnNode(INVOKESTATIC, SELECTION, "selectForCpu",
-                QUERY_ARGS + "Ljava/lang/Object;", false);
+                "(" + INV + INPUT + LEVEL + CONTEXT + ")Ljava/lang/Object;", false);
         method.instructions.set(site.query, query);
         var consume = new InsnList();
         consume.add(new InsnNode(DUP));
@@ -105,6 +115,39 @@ public final class OrderedSlotLoopRewrite {
         return true;
     }
 
+    private static boolean preservesContextArguments(MethodNode method) {
+        for (var instruction : method.instructions) {
+            if (instruction instanceof VarInsnNode var && (var.var == 0 || var.var == 1 || var.var == 3)
+                    && instruction.getOpcode() >= ISTORE && instruction.getOpcode() <= ASTORE) return false;
+        }
+        return true;
+    }
+
+    private static int bindExtraction(MethodNode method, FrameNode locals, FrameNode originalFrame) {
+        int index = method.maxLocals++;
+        for (var instruction : method.instructions) {
+            if (instruction instanceof FrameNode frame) appendExtraction(frame, index);
+        }
+        // Synthetic branch frames use the expanded mirror's local types.
+        if (locals != originalFrame) appendExtraction(locals, index);
+        var bind = new InsnList();
+        bind.add(new VarInsnNode(ALOAD, 0));
+        bind.add(new VarInsnNode(ALOAD, 1));
+        bind.add(new VarInsnNode(ALOAD, 3));
+        bind.add(new MethodInsnNode(INVOKESTATIC, OBSERVATIONS, "current", "(" + PATTERN + INV + KEYS + ")" + CONTEXT, false));
+        bind.add(new VarInsnNode(ASTORE, index));
+        method.instructions.insert(bind);
+        return index;
+    }
+
+    private static void appendExtraction(FrameNode frame, int index) {
+        if (frame.local == null) frame.local = new ArrayList<>();
+        int slots = 0;
+        for (var local : frame.local) slots += local == LONG || local == DOUBLE ? 2 : 1;
+        while (slots++ < index) frame.local.add(TOP);
+        frame.local.add(EXTRACTION);
+    }
+
     private static FrameNode frame(FrameNode expanded, FrameNode original, String stackType) {
         return new FrameNode(original.type == F_NEW ? F_NEW : F_FULL, expanded.local.size(), expanded.local.toArray(),
                 1, new Object[]{stackType});
@@ -123,8 +166,8 @@ public final class OrderedSlotLoopRewrite {
         for (int i = 0; i < oldFrames.size(); i++) {
             var frame = oldFrames.get(i);
             frame.type = F_FULL;
-            frame.local = newFrames.get(i).local;
-            frame.stack = newFrames.get(i).stack;
+            frame.local = new ArrayList<>(newFrames.get(i).local);
+            frame.stack = new ArrayList<>(newFrames.get(i).stack);
         }
         return true;
     }
@@ -217,6 +260,11 @@ public final class OrderedSlotLoopRewrite {
 
     private static AbstractInsnNode next(AbstractInsnNode n) {
         do { n = n.getNext(); } while (n != null && n.getOpcode() < 0);
+        return n;
+    }
+
+    private static AbstractInsnNode previousOpcode(AbstractInsnNode n) {
+        do { n = n.getPrevious(); } while (n != null && n.getOpcode() < 0);
         return n;
     }
 }

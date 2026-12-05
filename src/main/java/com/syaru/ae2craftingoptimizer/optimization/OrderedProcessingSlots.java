@@ -60,12 +60,12 @@ public final class OrderedProcessingSlots {
     }
 
     /** null delegates before validation; EXHAUSTED takes the original no-further-candidate branch. */
-    public static Object select(IPatternDetails pattern, ICraftingInventory source, Level level, KeyCounter expected,
-                                IPatternDetails.IInput[] inputs, int slot) {
+    public static Object select(IPatternDetails pattern, ICraftingInventory source, Level level,
+            IPatternDetails.IInput[] inputs, int slot, CraftingInputObservations.Extraction extraction) {
         if (!OrderedExecutionFeatures.crafting()
                 || !(source instanceof ListCraftingInventory nativeInventory) || source.getClass() != ListCraftingInventory.class
                 || !(level instanceof ServerLevel server)
-                || !server.getServer().isSameThread() || CraftingInputObservations.current(pattern, source, expected) != null
+                || !server.getServer().isSameThread() || extraction != null
                 || source instanceof ExactCraftingInventoryAccess exact && exact.aco$hasExactCounts()) {
             return null;
         }

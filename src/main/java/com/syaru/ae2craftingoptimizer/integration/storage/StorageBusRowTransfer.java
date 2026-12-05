@@ -10,6 +10,7 @@ import appeng.util.prioritylist.IPartitionList;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.ArrayList;
@@ -90,7 +91,7 @@ public final class StorageBusRowTransfer implements LiveFilterFold.FreshTransfer
             var records = plainRecords(group);
             int slot = -1;
             if (records == null) {
-                if (group != null || !isColdFluid(key) || !distinct.add(primary)) return false;
+                if (group != null || !canCreatePrimary(key) || !distinct.add(primary)) return false;
             } else {
                 if (!distinct.add(records)) return false;
                 slot = records.aco$planExistingPrimaryAdd(key);
@@ -98,8 +99,8 @@ public final class StorageBusRowTransfer implements LiveFilterFold.FreshTransfer
             }
             plan.add(new RowWrite(records, slot, row));
         }
-        // Independent records survive a resize of the outer primary table. A new native fluid
-        // group calls only AEKey's constant fuzzy limit and the attested AEFluidKey methods.
+        // Independent records survive a resize of the outer primary table. New fluid and
+        // chemical groups use the pinned, callback-free key methods during native add.
         for (var write : plan) {
             var row = write.row();
             if (write.records() == null) target.add(row.key(), row.amount());
@@ -118,12 +119,12 @@ public final class StorageBusRowTransfer implements LiveFilterFold.FreshTransfer
         return FilteredStockMerge.isNativeRecord(records) ? records : null;
     }
 
-    private static boolean isColdFluid(AEKey key) {
-        return key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag()
-                && ResidentStockOwners.plainKey(AEFluidKey.class) && ColdFluid.BASE_VERIFIED;
+    private static boolean canCreatePrimary(AEKey key) {
+        return ColdPrimary.BASE_VERIFIED && (key instanceof AEFluidKey fluid && !fluid.hasTag()
+                && ResidentStockOwners.plainKey(fluid.getClass()) || VerifiedChemicalKey.matchesDirectDebit(key));
     }
 
-    private static final class ColdFluid {
+    private static final class ColdPrimary {
         private static final boolean BASE_VERIFIED = StorageWatcherSparseProof.matches(AEKey.class.getClassLoader(),
                 Map.of(AEKey.class.getName(), "d92a48b5d62fc5edf3fba3593e32bb86b8a653aa5d404375d622518e5de727f6"))
                 && ScopedTransformOwners.matchesPhysical(AEKey.class.getName(), Set.of(), Set.of());
