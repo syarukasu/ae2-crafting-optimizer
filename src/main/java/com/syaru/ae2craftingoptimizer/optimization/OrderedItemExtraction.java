@@ -112,7 +112,7 @@ public final class OrderedItemExtraction {
         // With the existing-group redirect enabled, native remove(amount) also bypasses
         // the item durability hook and adds a negative amount to the same existing row.
         if (canWriteRow(table, key)) {
-            long copies = FixedItemHashPositions.takePartial(table, key, hint, unit, maximum);
+            long copies = FixedItemHashPositions.take(table, key, hint, unit, maximum, stock);
             if (copies != NativeCraftingExtractionAccess.NOT_HANDLED) return copies;
         }
         return takeFromCount(stock, key, unit, maximum, FixedItemHashPositions.read(table, key, hint));

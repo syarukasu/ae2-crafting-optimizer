@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import it.unimi.dsi.fastutil.HashCommon;
@@ -91,7 +92,12 @@ final class FixedItemHashPositions {
     }
 
     /** No structural write or foreign equality callback. Exhaustion goes to native remove. */
-    static long takePartial(Object2LongOpenHashMap<?> table, Object actual, int hint, long unit, long maximum) {
+    static long takePartial(Object2LongOpenHashMap<?> table, AEKey actual, int hint, long unit, long maximum) {
+        return take(table, actual, hint, unit, maximum, null);
+    }
+
+    /** Completes a certified read even when exhaustion requires the native structural removal. */
+    static long take(Object2LongOpenHashMap<?> table, AEKey actual, int hint, long unit, long maximum, KeyCounter stock) {
         if (unit <= 0 || maximum <= 0 || table.defaultReturnValue() != 0)
             return NativeCraftingExtractionAccess.NOT_HANDLED;
         Object[] keys = keys(table);
@@ -101,19 +107,19 @@ final class FixedItemHashPositions {
         int slot = hint >= 0 && hint <= mask && keys[hint] == actual
                 ? hint : HashCommon.mix(actual.hashCode()) & mask;
         if (keys[slot] != actual) return NativeCraftingExtractionAccess.NOT_HANDLED;
-        return takePartialValue(table, keys.length, slot, unit, maximum);
-    }
-
-    private static long takePartialValue(Object2LongOpenHashMap<?> table, int keyCount, int slot, long unit,
-            long maximum) {
         long[] values = (long[]) FIELDS.values.get(table);
-        if (values.length != keyCount) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        if (values.length != keys.length) return NativeCraftingExtractionAccess.NOT_HANDLED;
         long stored = values[slot];
-        if (stored <= 0) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        if (stored < 0) return NativeCraftingExtractionAccess.NOT_HANDLED;
         long copies = Math.min(maximum, stored / unit);
+        if (copies == 0) return stock == null ? NativeCraftingExtractionAccess.NOT_HANDLED : 0;
         long extracted = copies * unit;
-        if (copies == 0 || extracted == stored) return NativeCraftingExtractionAccess.NOT_HANDLED;
-        values[slot] = stored - extracted;
+        if (extracted == stored) {
+            if (stock == null) return NativeCraftingExtractionAccess.NOT_HANDLED;
+            stock.remove(actual);
+        } else {
+            values[slot] = stored - extracted;
+        }
         return copies;
     }
 
