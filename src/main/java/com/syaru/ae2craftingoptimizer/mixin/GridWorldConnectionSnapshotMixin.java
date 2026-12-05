@@ -44,8 +44,7 @@ public abstract class GridWorldConnectionSnapshotMixin {
                 || !(callback.getReturnValue() instanceof EnumMap<Direction, IGridConnection> result)) {
             return;
         }
-        Class<?> type = getClass();
-        if ((type != GridNode.class && type != InWorldGridNode.class) || !aco$ownsConnections()) {
+        if (getClass() != InWorldGridNode.class || connections.isEmpty()) {
             return;
         }
         for (var connection : connections) {
@@ -53,7 +52,9 @@ public abstract class GridWorldConnectionSnapshotMixin {
                 return;
             }
         }
-        aco$worldConnections = result.clone();
+        if (aco$ownsConnections()) {
+            aco$worldConnections = result.clone();
+        }
     }
 
     @Inject(method = { "addConnection", "removeConnection" }, at = @At("HEAD"), require = 0)
