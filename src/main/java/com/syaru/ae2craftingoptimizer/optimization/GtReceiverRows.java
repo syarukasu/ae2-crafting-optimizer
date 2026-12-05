@@ -182,7 +182,8 @@ public final class GtReceiverRows {
     }
 
     static long limit(long offered, long amount, long units) {
-        return offered <= 0 || amount <= 0 || units <= 0 ? 0 : Math.min(offered, (Long.MAX_VALUE - amount) / units);
+        // A resolved zero-quantity row still owns its slot and can be updated in place.
+        return offered <= 0 || amount < 0 || units <= 0 ? 0 : Math.min(offered, (Long.MAX_VALUE - amount) / units);
     }
 
     private static Object2LongMap.Entry<ItemStack> itemRow(Object2LongOpenCustomHashMap<ItemStack> map, Item item) {
