@@ -145,10 +145,20 @@ public final class InfinityStorageReadSet {
             }
             var registry = REGISTRY.get(leaf.getClass()).orElse(null);
             if (registry == null
-                    || !(leaf instanceof ExtendedAePlusBigIntegerCellInventoryAccess access)
-                    || !OrderedStockOwners.nativeRead(leaf.getClass()) || registry.existingOwner(access) == null
-                    || !registry.addObservation(access, result, true)) {
-                InfinityRefreshTrace.decline("mixed.infinityPublication", leaf);
+                    || !(leaf instanceof ExtendedAePlusBigIntegerCellInventoryAccess access)) {
+                InfinityRefreshTrace.decline("mixed.infinityRegistryAccess", leaf);
+                return null;
+            }
+            if (!OrderedStockOwners.nativeRead(leaf.getClass())) {
+                InfinityRefreshTrace.decline("mixed.infinityListingOwner", leaf);
+                return null;
+            }
+            if (registry.existingOwner(access) == null) {
+                InfinityRefreshTrace.decline("mixed.infinityCellOwner", leaf);
+                return null;
+            }
+            if (!registry.addObservation(access, result, true)) {
+                InfinityRefreshTrace.decline("mixed.infinityJournal", leaf);
                 return null;
             }
         }

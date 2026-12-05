@@ -260,18 +260,30 @@ public final class StorageBusListing {
     // per primary key, and an empty blacklist permits every row.
     static List<AEKey> exclusionKeys(PrecisePriorityList partition) {
         var groups = filterGroups(partition);
-        if (groups == null) return null;
+        if (groups == null) {
+            InfinityRefreshTrace.count(NativeFilter.STOCK == null ? "bus.exclusion.filterOwner" : "bus.exclusion.counter", 1);
+            return null;
+        }
         var keys = new ArrayList<AEKey>(groups.size());
         for (var entry : groups.entrySet()) {
-            if (!(entry.getValue() instanceof FilteredStockMerge.Group group)) return null;
+            if (!(entry.getValue() instanceof FilteredStockMerge.Group group)) {
+                InfinityRefreshTrace.decline("bus.exclusion.groupOwner", entry.getValue());
+                return null;
+            }
             var nativeRecords = group.aco$plainListingRecords();
             if (!FilteredStockMerge.isNativeRecord(nativeRecords)
                     || !(nativeRecords instanceof Object2LongOpenHashMap<?> records)
-                    || records.defaultReturnValue() != 0) return null;
+                    || records.defaultReturnValue() != 0) {
+                InfinityRefreshTrace.decline("bus.exclusion.recordsOwner", nativeRecords);
+                return null;
+            }
             for (var row : records.object2LongEntrySet()) {
                 if (row.getLongValue() <= 0) continue;
-                if (!(row.getKey() instanceof AEKey key) || key.getPrimaryKey() != entry.getKey()
-                        || !CompositeStockLayout.hasPureFilterLookup(key)) return null;
+                if (!(row.getKey() instanceof AEKey key) || !CompositeStockLayout.hasPureFilterLookup(key)
+                        || key.getPrimaryKey() != entry.getKey()) {
+                    InfinityRefreshTrace.decline("bus.exclusion.keyOwner", row.getKey());
+                    return null;
+                }
                 keys.add(key);
             }
         }
