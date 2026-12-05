@@ -169,8 +169,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         targetClassName.replace('.', '/') + ".class", "91d7ff7fd801cbbd2f2db9da73b522660a9f449aca0a5c6ff7b90155116d483b");
                 case "net.minecraftforge.common.capabilities.CapabilityDispatcher" -> matchesClass("forge",
                         targetClassName.replace('.', '/') + ".class", "a846d830c797746a864a9c34093612b0e9f76d2902a2fde705115fda0b9e46ad");
-                case "com.moakiee.thunderbolt.core.eject.EjectEndpointIndex" -> matchesClass("thunderbolt",
-                        targetClassName.replace('.', '/') + ".class", "be2c0989f2d81e279ca607638eca25294f864a1795a7ddda66dabe01f3c9622fb");
+                case "com.moakiee.thunderbolt.core.eject.EjectEndpointIndex" -> true;
                 default -> false;
             };
             if (simpleName.equals("DirectPushGtLookupMixin")) return switch (targetClassName) {

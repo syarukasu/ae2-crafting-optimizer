@@ -84,17 +84,18 @@ public final class ForgeCapabilityAbsence {
         private static final MethodHandle EMPTY = locate();
 
         static boolean matches(Class<?> owner, String hash) {
+            if (EMPTY == null) return false;
+            if (ForgeCapabilityLookupWitness.verifiedEjectRoute()) return true;
             var mixins = Set.of("ending_library.mixins.json:capability.CapabilityProviderMixin",
                     "thunderbolt.mixins.json:platform.eject.EjectCapabilityMixin");
-            return EMPTY != null && OptionalAddonMixinContracts.matchesClass("forge", owner.getName().replace('.', '/') + ".class", hash)
+            return OptionalAddonMixinContracts.matchesClass("forge", owner.getName().replace('.', '/') + ".class", hash)
                     && OptionalAddonMixinContracts.matchesClass("ending_library",
                             "com/mega/endinglib/mixin/capability/CapabilityProviderMixin.class",
                             "0826c04ac98677e617fc45cb42d586cda7b4ac11a8274b312e14bcb9ca81daef")
                     && OptionalAddonMixinContracts.matchesClass("thunderbolt",
                             "com/moakiee/thunderbolt/mixin/platform/eject/EjectCapabilityMixin.class",
                             "80891fc2cb94abf0ee5a08202e0e26a642a26f708364d0edc991fda31bd917c2")
-                    && (ForgeCapabilityLookupWitness.verifiedEjectRoute()
-                        || ScopedTransformOwners.matchesExactWovenMixins(owner.getName(), mixins));
+                    && ScopedTransformOwners.matchesExactWovenMixins(owner.getName(), mixins);
         }
 
         static boolean noEndpoints() {
@@ -106,12 +107,12 @@ public final class ForgeCapabilityAbsence {
         }
 
         private static MethodHandle locate() {
-            if (!OptionalAddonMixinContracts.matchesClass("thunderbolt", INDEX.replace('.', '/') + ".class",
-                    "be2c0989f2d81e279ca607638eca25294f864a1795a7ddda66dabe01f3c9622fb")) return null;
             try {
                 var type = Class.forName(INDEX, false, ForgeCapabilityAbsence.class.getClassLoader());
                 if (!ForgeCapabilityLookupWitness.verifiedEjectIndex()
-                        && !ScopedTransformOwners.matchesPhysical(INDEX, Set.of(), Set.of())) return null;
+                        && !(OptionalAddonMixinContracts.matchesClass("thunderbolt", INDEX.replace('.', '/') + ".class",
+                                "be2c0989f2d81e279ca607638eca25294f864a1795a7ddda66dabe01f3c9622fb")
+                            && ScopedTransformOwners.matchesPhysical(INDEX, Set.of(), Set.of()))) return null;
                 var instance = type.getField("INSTANCE").get(null);
                 return MethodHandles.publicLookup().findVirtual(type, "isEmpty", MethodType.methodType(boolean.class)).bindTo(instance);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {

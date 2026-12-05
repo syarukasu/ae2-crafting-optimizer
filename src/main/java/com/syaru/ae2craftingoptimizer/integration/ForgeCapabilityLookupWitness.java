@@ -53,16 +53,16 @@ public final class ForgeCapabilityLookupWitness {
     static boolean verifiedModernDispatcher() { return modernDispatcher; }
 
     private static boolean unchangedEjectIndex(ClassNode woven) {
-        try {
-            var physical = new ClassNode();
-            new ClassReader(OptionalAddonMixinContracts.classBytes("thunderbolt", EJECT_INDEX + ".class")).accept(
-                    physical, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-            var methods = List.of("isEmpty()Z");
-            var known = ProviderRouteOwnership.digest(physical, methods);
-            return !known.isEmpty() && known.equals(ProviderRouteOwnership.digest(woven, methods));
-        } catch (IOException | RuntimeException | LinkageError unavailable) {
-            return false;
+        for (var method : woven.methods) {
+            if (!(method.name + method.desc).equals("isEmpty()Z") || !method.tryCatchBlocks.isEmpty()) continue;
+            var body = code(method);
+            return body.size() == 4 && load(body.get(0), 0)
+                    && body.get(1) instanceof FieldInsnNode map && map.getOpcode() == Opcodes.GETFIELD
+                    && map.owner.equals(EJECT_INDEX) && map.name.equals("registrations") && map.desc.equals("Ljava/util/Map;")
+                    && call(body.get(2), "java/util/Map", "isEmpty", "()Z")
+                    && body.get(3).getOpcode() == Opcodes.IRETURN;
         }
+        return false;
     }
 
     private static boolean forwardsToModernDispatcher(ClassNode target) {
