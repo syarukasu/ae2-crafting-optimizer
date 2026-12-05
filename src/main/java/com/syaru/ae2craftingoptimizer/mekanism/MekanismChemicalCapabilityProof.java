@@ -10,6 +10,7 @@ import mekanism.common.tile.base.CapabilityTileEntity;
 import mekanism.common.tile.base.TileEntityUpdateable;
 import mekanism.common.lib.transmitter.TransmissionType;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityDispatcher;
 import net.minecraftforge.common.capabilities.CapabilityProvider;
@@ -30,6 +31,10 @@ public final class MekanismChemicalCapabilityProof {
     };
 
     private MekanismChemicalCapabilityProof() {}
+
+    public static boolean noForgeAttachment(BlockEntity receiver, Capability<?> capability) {
+        return ForgeProvider.excludes(receiver, capability);
+    }
 
     public static boolean isAbsent(TileEntityUpdateable receiver, MekanismRegistrationRoutes.Access index,
             Capability<?> capability) {
@@ -80,7 +85,7 @@ public final class MekanismChemicalCapabilityProof {
     private static final class ForgeProvider {
         private static final ProviderFields PROVIDER = providerFields();
 
-        static boolean excludes(TileEntityUpdateable tile, Capability<?> capability) {
+        static boolean excludes(BlockEntity tile, Capability<?> capability) {
             var current = PROVIDER;
             if (current == null || (boolean) current.lazy().get(tile) && !(boolean) current.initialized().get(tile)) {
                 return false;
