@@ -138,6 +138,7 @@ public final class MekanismSlotMethodWitness {
         for (var instruction : copy.instructions.toArray()) {
             if (instruction.getOpcode() < 0 && !labels.contains(instruction)) copy.instructions.remove(instruction);
         }
+        copy.parameters = null;
         copy.localVariables = null;
         return copy;
     }
