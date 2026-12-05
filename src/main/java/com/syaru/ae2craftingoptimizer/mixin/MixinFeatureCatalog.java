@@ -84,6 +84,7 @@ public final class MixinFeatureCatalog {
             entry("EnergyProviderIteratorMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("ProviderTargetDirectionsMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("GridWorldConnectionSnapshotMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("GridConnectionRouteObservationMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("PatternProviderInputTypeSetMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("ProviderBlockApiLookupMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("ProviderBlockEntityAbsenceMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),

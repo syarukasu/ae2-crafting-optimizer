@@ -4,6 +4,8 @@ import appeng.api.networking.IGridConnection;
 import appeng.me.GridConnection;
 import appeng.me.GridNode;
 import appeng.me.InWorldGridNode;
+import com.syaru.ae2craftingoptimizer.access.GridConnectionRouteObserved;
+import com.syaru.ae2craftingoptimizer.access.GridConnectionSnapshotAccess;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import java.util.EnumMap;
@@ -22,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = GridNode.class, remap = false)
-public abstract class GridWorldConnectionSnapshotMixin {
+public abstract class GridWorldConnectionSnapshotMixin implements GridConnectionSnapshotAccess {
     @Shadow @Final protected List<GridConnection> connections;
     @Shadow @Final private ServerLevel level;
     @Unique private EnumMap<Direction, IGridConnection> aco$worldConnections;
@@ -44,11 +46,12 @@ public abstract class GridWorldConnectionSnapshotMixin {
                 || !(callback.getReturnValue() instanceof EnumMap<Direction, IGridConnection> result)) {
             return;
         }
-        if (getClass() != InWorldGridNode.class || connections.isEmpty()) {
+        Class<?> nodeType = getClass();
+        if (nodeType != InWorldGridNode.class || connections.isEmpty()) {
             return;
         }
         for (var connection : connections) {
-            if (connection.getClass() != GridConnection.class) {
+            if (connection.getClass() != GridConnection.class || !(connection instanceof GridConnectionRouteObserved)) {
                 return;
             }
         }
@@ -87,12 +90,22 @@ public abstract class GridWorldConnectionSnapshotMixin {
         return level != null && level.getServer().isSameThread();
     }
 
+    @Override
+    public void aco$rejectForeignRouteMutation() {
+        // A native server-thread swap preserves the direction at each endpoint. A foreign
+        // read/write can interleave with the individual field stores, so disable reuse first.
+        if (!aco$serverThread()) {
+            aco$foreignMutation = true;
+        }
+    }
+
     @Unique
     private static boolean aco$ownsConnections() {
         byte verdict = aco$ownership;
         if (verdict == 0) {
             try {
-                verdict = ScopedTransformOwners.matchesPhysical("appeng.me.GridConnection", Set.of(), Set.of())
+                verdict = ScopedTransformOwners.matchesSingleWovenMixin("appeng.me.GridConnection",
+                        "ae2_crafting_optimizer.mixins.json:GridConnectionRouteObservationMixin")
                         && ScopedTransformOwners.matchesPhysical("appeng.me.InWorldGridNode", Set.of(), Set.of())
                         && ScopedTransformOwners.matchesSingleWovenMixin("appeng.me.GridNode",
                                 "ae2_crafting_optimizer.mixins.json:GridWorldConnectionSnapshotMixin")

@@ -472,7 +472,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return isPinnedForge() && matchesClass("ae2_overclocked", "moakiee/support/EnergyCardRuntime.class",
                     "8f1fda35f3ad704b6bd998cf58a7430013bd226939048d31de72c0fe93bf90dc");
         }
-        if (simpleName.equals("GridWorldConnectionSnapshotMixin")) {
+        if (simpleName.equals("GridWorldConnectionSnapshotMixin")
+                || simpleName.equals("GridConnectionRouteObservationMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedForge() && isPinnedAe2()
                     && matchesClass("ae2", "appeng/me/GridNode.class",

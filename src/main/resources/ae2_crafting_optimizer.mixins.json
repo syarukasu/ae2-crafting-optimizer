@@ -89,6 +89,7 @@
     "EnergyProviderIteratorMixin",
     "ProviderTargetDirectionsMixin",
     "GridWorldConnectionSnapshotMixin",
+    "GridConnectionRouteObservationMixin",
     "GTBufferItemTotalMixin",
     "GTBufferFluidTotalMixin",
     "CraftingCpuLogicCountedTransferMixin",
