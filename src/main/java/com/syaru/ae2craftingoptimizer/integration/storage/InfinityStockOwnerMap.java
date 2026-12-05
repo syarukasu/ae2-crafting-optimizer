@@ -35,6 +35,7 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
     private static final int MAX_RETAINED_EXACT_CHANGES = 256;
     private final transient Thread owner = Thread.currentThread();
     private transient volatile boolean unavailable;
+    private transient String publicationDecline;
     private transient volatile State state;
     private transient boolean writing;
     private transient Map<Object, AEKey> chemicalRows;
@@ -47,13 +48,19 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
 
     /** A consumer must seed from the original listing on its first observation or after a gap. */
     public Observation observe() {
-        if (unavailable || owner != Thread.currentThread() || writing) return null;
+        if (unavailable || owner != Thread.currentThread() || writing) {
+            if (InfinityRefreshTrace.TICKS > 0) {
+                String reason = unavailable ? publicationDecline : owner != Thread.currentThread() ? "readerThread" : "activeWrite";
+                InfinityRefreshTrace.count("journal.unavailable." + reason, 1);
+            }
+            return null;
+        }
         if (chemicalRows != null) {
             for (var row : chemicalRows.entrySet()) {
                 // AppMek exposes the wrapped stack. An alias can change its primary key
                 // (e.g. emptying the stack) without calling an owner map writer.
                 if (row.getValue().getPrimaryKey() != row.getKey()) {
-                    revokePublication();
+                    revokePublication("chemicalAlias");
                     return null;
                 }
             }
@@ -100,7 +107,7 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
         if (!(key instanceof AEKey aeKey) || !stableKey(aeKey)
                 || !(value instanceof BigInteger amount) || value.getClass() != BigInteger.class || amount.signum() <= 0
                 || owner != Thread.currentThread() || writing) {
-            revokePublication();
+            revokeRejectedWrite(key, value);
             return super.put(key, value);
         }
         var current = beginWrite();
@@ -138,7 +145,7 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
         if (unavailable) return super.remove(key);
         if (!(key instanceof AEKey aeKey) || !stableKey(aeKey)
                 || owner != Thread.currentThread() || writing) {
-            revokePublication();
+            revokeRejectedWrite(key, null);
             return super.remove(key);
         }
         var current = beginWrite();
@@ -166,11 +173,11 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
             var primary = key.getPrimaryKey();
             if (before == null && after != null) {
                 if (chemicalRows == null) chemicalRows = new IdentityHashMap<>();
-                if (chemicalRows.put(primary, key) != null) revokePublication();
+                if (chemicalRows.put(primary, key) != null) revokePublication("duplicateChemicalPrimary");
             } else if (before != null) {
                 var resident = chemicalRows == null ? null : chemicalRows.get(primary);
                 if (resident == null || resident.getPrimaryKey() != primary || !key.equals(resident)) {
-                    revokePublication();
+                    revokePublication("missingChemicalRepresentative");
                     return;
                 }
                 if (after == null) chemicalRows.remove(primary);
@@ -205,7 +212,7 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
 
     private void revoke() {
         if (InfinitySourceRows.ENABLED) disableSourceRows();
-        revokePublication();
+        revokePublication("untrackedMapOperation");
     }
 
     private void disableSourceRows() {
@@ -213,7 +220,22 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
         sourceRows = null;
     }
 
-    private void revokePublication() {
+    private void revokeRejectedWrite(Object key, Object value) {
+        String reason = "untrackedWrite";
+        if (InfinityRefreshTrace.TICKS > 0) {
+            if (owner != Thread.currentThread()) reason = "writerThread";
+            else if (writing) reason = "reentrantWrite";
+            else if (!(key instanceof AEKey aeKey) || !stableKey(aeKey)) {
+                reason = "key." + (key == null ? "null" : key.getClass().getName());
+            } else {
+                reason = "quantity." + (value == null ? "null" : value.getClass().getName());
+            }
+        }
+        revokePublication(reason);
+    }
+
+    private void revokePublication(String reason) {
+        if (InfinityRefreshTrace.TICKS > 0 && !unavailable) publicationDecline = reason;
         unavailable = true;
         var current = state;
         if (current != null) current.longSource.revoke();
