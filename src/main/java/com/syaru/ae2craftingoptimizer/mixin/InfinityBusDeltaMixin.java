@@ -66,6 +66,20 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
                         && wrapper.aco$getDelegateStorage() == delegate);
     }
 
+    @Override public StorageBusListing.ExclusionRead aco$openExclusionPublication() {
+        if (!filterAvailableContents || !allowExtraction || gettingAvailableContent
+                || InfinityFilteredStock.enabled() || !StorageBusRowTransfer.onServerThread()
+                || partitionListMode != IncludeExclude.BLACKLIST
+                || !(partitionList instanceof PrecisePriorityList filter) || filter.getClass() != PrecisePriorityList.class
+                || !(this instanceof DelegatingMEInventoryAccess wrapper)) return null;
+        var delegate = LiveBusEmptyInput.actualDelegate(wrapper.aco$getDelegateStorage());
+        if (delegate == null || delegate.getClass() != appeng.me.storage.CompositeStorage.class) return null;
+        return new StorageBusListing.ExclusionRead(delegate, filter,
+                () -> filterAvailableContents && allowExtraction && !gettingAvailableContent
+                        && partitionListMode == IncludeExclude.BLACKLIST && partitionList == filter
+                        && LiveBusEmptyInput.actualDelegate(wrapper.aco$getDelegateStorage()) == delegate);
+    }
+
     @Override public MEStorage aco$defaultFilteredDelegate() {
         if (!filterAvailableContents || !allowExtraction || gettingAvailableContent
                 || InfinityFilteredStock.enabled() || !StorageBusRowTransfer.onServerThread()

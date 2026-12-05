@@ -27,11 +27,15 @@ public final class StorageBusListing {
         boolean aco$tryPreciseBusListing(KeyCounter source, KeyCounter destination);
 
         default PreciseRead aco$openPrecisePublication() { return null; }
+        default ExclusionRead aco$openExclusionPublication() { return null; }
         default boolean aco$hasEmptyFilteredPublication() { return false; }
         default MEStorage aco$defaultFilteredDelegate() { return null; }
     }
 
     public record PreciseRead(StorageBusListing owner, MEStorage delegate, PrecisePriorityList filter,
+            BooleanSupplier isStillConfigured) {}
+
+    public record ExclusionRead(MEStorage delegate, PrecisePriorityList filter,
             BooleanSupplier isStillConfigured) {}
 
     private static final class NativeFilter {
@@ -252,7 +256,7 @@ public final class StorageBusListing {
         return keys == null ? List.of() : keys;
     }
 
-    private static boolean sameProjectedKeys(PrecisePriorityList partition, List<AEKey> keys) {
+    static boolean sameProjectedKeys(PrecisePriorityList partition, List<AEKey> keys) {
         var groups = filterGroups(partition);
         if (groups == null || groups.size() != keys.size()) return false;
         for (var key : keys) {

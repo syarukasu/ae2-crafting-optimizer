@@ -107,7 +107,8 @@ public final class InfinityStorageReadSet {
         for (int i = 0; i < leaves.size(); i++) {
             var filteredNetwork = leaves.filteredNetworks == null ? null : leaves.filteredNetworks.get(i);
             if (filteredNetwork != null) {
-                if (!result.addFilteredNetwork(filteredNetwork)) return null;
+                var excluded = leaves.filteredExclusions == null ? null : leaves.filteredExclusions.get(i);
+                if (!result.addFilteredNetwork(filteredNetwork, excluded == null ? List.of() : excluded)) return null;
                 continue;
             }
             var projected = leaves.projections == null ? null : leaves.projections.get(i);
@@ -171,6 +172,7 @@ public final class InfinityStorageReadSet {
         private final List<StorageBusReadSet.ExcludedMount> excludedMounts = new ArrayList<>();
         private HashMap<Integer, ProjectedMount> projections;
         private HashMap<Integer, StorageBusReadSet<AEKey>> filteredNetworks;
+        private HashMap<Integer, List<AEKey>> filteredExclusions;
         private Class<?> excludedKeyType;
         private MEStorage chargedFlux;
 
@@ -231,6 +233,24 @@ public final class InfinityStorageReadSet {
                 filteredNetworks.put(size(), nested);
                 guards.add(() -> filter.aco$defaultFilteredDelegate() == unpartitioned);
                 if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("bus.defaultNetwork", 1);
+                return add(bus);
+            }
+            var excluded = filter.aco$openExclusionPublication();
+            if (excluded != null) {
+                var keys = List.copyOf(StorageBusListing.projectionKeys(excluded.filter()));
+                if (keys.isEmpty() || !keys.stream().allMatch(key -> StorageBusNetworkTotals.plainPreciseKey(key)
+                        && CompositeStockLayout.hasPureFilterLookup(key))) {
+                    return InfinityRefreshTrace.decline("mixed.busExclusionKeys", bus);
+                }
+                var nested = observeMixed(excluded.delegate(), path, depth + 1, List.of(), false);
+                if (nested == null) return InfinityRefreshTrace.decline("mixed.busExclusionOwner", excluded.delegate());
+                if (filteredNetworks == null) filteredNetworks = new HashMap<>();
+                if (filteredExclusions == null) filteredExclusions = new HashMap<>();
+                filteredNetworks.put(size(), nested);
+                filteredExclusions.put(size(), keys);
+                guards.add(() -> excluded.isStillConfigured().getAsBoolean()
+                        && StorageBusListing.sameProjectedKeys(excluded.filter(), keys));
+                if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("bus.preciseExclusion", 1);
                 return add(bus);
             }
             var read = filter.aco$openPrecisePublication();

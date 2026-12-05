@@ -271,6 +271,9 @@ public final class StorageBusNetworkTotals {
                     // their membership and representatives remain in place, so update the existing
                     // network representative instead of treating a source alias as a new row.
                     var slot = publishedOrder.get(key);
+                    if (slot == null && current.hasFilteredNetworks() && readExact
+                            && appliedMounts.exactAmount(key).signum() == 0
+                            && current.exactAmount(key).signum() == 0) return true;
                     if (slot == null || slot.key().getClass() != key.getClass()
                             || slot.key().getPrimaryKey() != key.getPrimaryKey()) return false;
                     key = slot.key();

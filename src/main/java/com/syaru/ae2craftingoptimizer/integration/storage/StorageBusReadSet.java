@@ -17,7 +17,7 @@ public final class StorageBusReadSet<K> {
     private Class<?> excludedKeyType;
     private List<ExcludedMount> excludedMounts;
     private FluxCellListing.LiveRow liveFlux;
-    private java.util.Map<Integer, StorageBusReadSet<K>> foldedChildren;
+    private java.util.Map<Integer, FilteredNetwork<K>> foldedChildren;
 
     void setLiveFlux(FluxCellListing.LiveRow row) { liveFlux = row; }
     FluxCellListing.LiveRow liveFlux() { return liveFlux; }
@@ -87,16 +87,21 @@ public final class StorageBusReadSet<K> {
 
     /** A filtered bus contributes one native counter. Observe every child journal, but add its sum once. */
     boolean addFilteredNetwork(StorageBusReadSet<K> child) {
+        return addFilteredNetwork(child, List.of());
+    }
+
+    boolean addFilteredNetwork(StorageBusReadSet<K> child, List<K> excluded) {
         if (!child.hasExactAmounts() || child.projectionOnly() || !child.stayedPublished()
-                || child.mounts.isEmpty() || liveFlux != null && child.liveFlux != null) return false;
+                || child.mounts.isEmpty() || liveFlux != null && child.liveFlux != null
+                || child.liveFlux != null && !excluded.isEmpty()) return false;
         int first = mounts.size();
         if (foldedChildren == null) foldedChildren = new java.util.HashMap<>();
-        foldedChildren.put(first, child);
+        foldedChildren.put(first, new FilteredNetwork<>(child, excluded));
         if (exactAmounts == null) exactAmounts = new ArrayList<>();
         if (ordinaryLeaves == null) ordinaryLeaves = new java.util.BitSet();
         mounts.addAll(child.mounts);
         var childFlux = child.liveFlux;
-        exactAmounts.add(key -> childFlux != null && childFlux.key().equals(key)
+        exactAmounts.add(key -> excluded.contains(key) || childFlux != null && childFlux.key().equals(key)
                 ? BigInteger.ZERO : child.exactAmount(key).min(NATIVE_MAX));
         for (int i = first + 1; i < mounts.size(); i++) exactAmounts.add(key -> BigInteger.ZERO);
         ordinaryLeaves.set(first, mounts.size());
@@ -104,6 +109,8 @@ public final class StorageBusReadSet<K> {
         guard(child::stayedPublished);
         return true;
     }
+
+    private record FilteredNetwork<K>(StorageBusReadSet<K> read, List<K> excluded) {}
 
     public boolean hasExactAmounts() {
         return exactAmounts != null && exactAmounts.size() == mounts.size();
@@ -259,7 +266,9 @@ public final class StorageBusReadSet<K> {
         }
         if (!foldedChildren.keySet().equals(previous.foldedChildren.keySet())) return false;
         for (var entry : foldedChildren.entrySet()) {
-            if (!entry.getValue().sameFold(previous.foldedChildren.get(entry.getKey()))) return false;
+            var current = entry.getValue();
+            var before = previous.foldedChildren.get(entry.getKey());
+            if (!current.excluded().equals(before.excluded()) || !current.read().sameFold(before.read())) return false;
         }
         return true;
     }
