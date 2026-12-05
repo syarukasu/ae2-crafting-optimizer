@@ -60,12 +60,14 @@ public final class ProcessingExecutionProgram {
 
     public static final class Slot {
         private final IPatternDetails.IInput input;
+        private final GenericStack[] alternatives;
         private final GenericStack template;
         private final long copies;
         private volatile RowHint rowHint;
 
-        private Slot(IPatternDetails.IInput input, GenericStack template, long copies) {
+        private Slot(IPatternDetails.IInput input, GenericStack[] alternatives, GenericStack template, long copies) {
             this.input = input;
+            this.alternatives = alternatives;
             this.template = template;
             this.copies = copies;
         }
@@ -75,9 +77,9 @@ public final class ProcessingExecutionProgram {
         public long copies() { return copies; }
 
         public boolean stillDeclared(IPatternDetails.IInput live) {
-            if (live != input) return false;
-            var alternatives = live.getPossibleInputs();
-            return alternatives.length == 1 && alternatives[0] == template;
+            // The physical AE2 Input getter returns its final array. Its entry can still
+            // be edited by callers, so check the live value each time.
+            return live == input && alternatives[0] == template;
         }
 
         RowHint rowHint() { return rowHint; }
@@ -114,13 +116,21 @@ public final class ProcessingExecutionProgram {
             if (!(key instanceof AEItemKey) && (!(key instanceof AEFluidKey fluid) || fluid.hasTag())
                     && !VerifiedChemicalKey.matches(key)) return null;
             if (stack.amount() <= 0 || copies <= 0 || copies > Long.MAX_VALUE / stack.amount()) return null;
-            slots[i] = new Slot(input, stack, copies);
+            slots[i] = new Slot(input, options, stack, copies);
         }
         return new ProcessingExecutionProgram(inputs, slots);
     }
 
     boolean covers(IPatternDetails.IInput[] inputs) {
         return declarationArray == inputs;
+    }
+
+    boolean stillDeclared(IPatternDetails.IInput[] inputs) {
+        if (!covers(inputs)) return false;
+        for (int i = 0; i < slots.length; i++) {
+            if (!slots[i].stillDeclared(inputs[i])) return false;
+        }
+        return true;
     }
 
     public Slot liveSlot(int index, IPatternDetails.IInput input) {

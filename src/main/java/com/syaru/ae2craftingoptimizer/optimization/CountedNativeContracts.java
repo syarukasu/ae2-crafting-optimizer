@@ -48,10 +48,13 @@ public final class CountedNativeContracts {
 
         public Map<AEKey, BigInteger> requirements(IPatternDetails.IInput[] inputs) {
             var previous = requirements;
+            if (previous != null && previous.program() != null && previous.program().stillDeclared(inputs)) {
+                return Collections.unmodifiableMap(previous.totals());
+            }
             var previousTotals = previous == null ? null : previous.totals();
             var current = readProcessingRequirements(inputs, previous);
-            if (current != previousTotals) {
-                requirements = reusableKeys(current) ? DeclaredRequirements.from(current) : null;
+            if (current != previousTotals || previous != null && previous.program() != null) {
+                requirements = reusableKeys(current) ? DeclaredRequirements.from(current, inputs) : null;
             }
             // A target gets a fresh read-only map identity on each public offer.
             return current == null ? null : Collections.unmodifiableMap(current);
@@ -66,8 +69,9 @@ public final class CountedNativeContracts {
         }
     }
 
-    private record DeclaredRequirements(Map<AEKey, BigInteger> totals, AEKey[] keys, long[] amounts) {
-        static DeclaredRequirements from(Map<AEKey, BigInteger> totals) {
+    private record DeclaredRequirements(Map<AEKey, BigInteger> totals, AEKey[] keys, long[] amounts,
+            ProcessingExecutionProgram program) {
+        static DeclaredRequirements from(Map<AEKey, BigInteger> totals, IPatternDetails.IInput[] inputs) {
             var keys = new AEKey[totals.size()];
             var amounts = new long[keys.length];
             int slot = 0;
@@ -75,7 +79,18 @@ public final class CountedNativeContracts {
                 keys[slot] = entry.getKey();
                 amounts[slot++] = entry.getValue().longValueExact();
             }
-            return new DeclaredRequirements(totals, keys, amounts);
+            var program = ProcessingExecutionProgram.compile(inputs);
+            if (program != null) {
+                for (int i = 0; i < keys.length; i++) {
+                    var row = program.liveSlot(i, inputs[i]);
+                    if (row == null || row.template().what() != keys[i] || row.template().amount() != 1
+                            || row.copies() != amounts[i]) {
+                        program = null;
+                        break;
+                    }
+                }
+            }
+            return new DeclaredRequirements(totals, keys, amounts, program);
         }
 
         boolean matches(int slot, AEKey key, long amount) {

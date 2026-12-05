@@ -7,6 +7,7 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.inv.ICraftingInventory;
@@ -143,7 +144,7 @@ public final class CountedProcessingTransfers {
         if (produced == null) {
             return exact == null ? decline(continuation, perSlot, singleOutputs, singleContainers) : null;
         }
-        if (exact != null) {
+        if (exact != null && (continuation != null || !canSkipScratchOutputWrites(declaredOutputs))) {
             for (var output : declaredOutputs) singleOutputs.add(output.what(), output.amount());
         }
         if (produced.isEmpty()) return decline(continuation, perSlot, fixedInputs, singleOutputs, singleContainers);
@@ -249,6 +250,14 @@ public final class CountedProcessingTransfers {
     private static Result decline(CraftingProviderAttempt.Route continuation, KeyCounter[] inputs,
             KeyCounter outputs, KeyCounter containers) {
         return decline(continuation, inputs, null, outputs, containers);
+    }
+
+    private static boolean canSkipScratchOutputWrites(GenericStack[] outputs) {
+        for (var output : outputs) {
+            if (!(output.what() instanceof AEFluidKey fluid) || fluid.hasTag()) return false;
+        }
+        return CraftingMaterialFlowOwnership.orderedItemMutationConfirmed()
+                && CraftingMaterialFlowOwnership.orderedFluidKeyConfirmed();
     }
 
     private static Result decline(CraftingProviderAttempt.Route continuation, KeyCounter[] inputs, NativePreview fixed,

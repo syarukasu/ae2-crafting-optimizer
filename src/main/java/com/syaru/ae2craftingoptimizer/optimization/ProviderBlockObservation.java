@@ -93,6 +93,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     private EmptyEndpoint initialEmpty;
     private LiveReceiver firstWrapperReceiver;
     private LiveReceiver wrapperReceiver;
+    private LiveReceiver initialDirectReceiver;
     private LiveReceiver directReceiver;
     private boolean directReceiverExcluded;
     private boolean liveStorageHandoff;
@@ -437,10 +438,14 @@ public final class ProviderBlockObservation implements AutoCloseable {
             var closed = attempt.closedReceiver;
             attempt.closedReceiver = null;
             if (closed != null && closed.face() == side
-                    && AbsentWrapper.ClosedRoute.matches(cache, closed.level(), closed.pos())
-                    && closed.receiver().aco$hasNoProviderCapability(Capabilities.STORAGE)) {
-                if (handoff) attempt.firstWrapperReceiver = closed.live();
-                return null;
+                    && AbsentWrapper.ClosedRoute.matches(cache, closed.level(), closed.pos())) {
+                // The preceding machine probe proved that it did not enter a capability callback.
+                // Reuse only its world read. BlockApiCache still resolves STORAGE in the original place.
+                if (InitialWorldOwner.VERIFIED) attempt.initialDirectReceiver = closed.live();
+                if (closed.receiver().aco$hasNoProviderCapability(Capabilities.STORAGE)) {
+                    if (handoff) attempt.firstWrapperReceiver = closed.live();
+                    return null;
+                }
             }
             C result = cache.find(side);
             if (result == null && attempt.directReceiverExcluded) attempt.firstWrapperReceiver = attempt.directReceiver;
@@ -450,6 +455,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
             throw failure;
         } finally {
             attempt.expected = null;
+            attempt.initialDirectReceiver = null;
             attempt.directReceiver = null;
             attempt.directReceiverExcluded = false;
             attempt.liveStorageHandoff = false;
@@ -748,6 +754,14 @@ public final class ProviderBlockObservation implements AutoCloseable {
             return level.getBlockEntity(pos);
         }
         if (attempt.external) attempt.expectedRead = true;
+        var direct = attempt.initialDirectReceiver;
+        attempt.initialDirectReceiver = null;
+        if (direct != null && !attempt.external && !attempt.readInterrupted && direct.level() == level
+                && direct.face() == side && pos.getClass() == BlockPos.class && pos.equals(direct.pos())
+                && !direct.entity().isRemoved()) {
+            if (attempt.liveStorageHandoff && isProviderStorageProbe(cache)) attempt.directReceiver = direct;
+            return direct.entity();
+        }
         var receiver = attempt.wrapperReceiver;
         attempt.wrapperReceiver = null;
         if (receiver != null && attempt.external && !attempt.readInterrupted && cache.getClass() == BlockApiCache.class
@@ -941,6 +955,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
     void invalidate() {
         firstWrapperReceiver = null;
         wrapperReceiver = null;
+        initialDirectReceiver = null;
         directReceiver = null;
         directReceiverExcluded = false;
         chemicalReceiver = null;
@@ -972,6 +987,7 @@ public final class ProviderBlockObservation implements AutoCloseable {
         initialEmpty = null;
         firstWrapperReceiver = null;
         wrapperReceiver = null;
+        initialDirectReceiver = null;
         directReceiver = null;
         directReceiverExcluded = false;
         liveStorageHandoff = false;
