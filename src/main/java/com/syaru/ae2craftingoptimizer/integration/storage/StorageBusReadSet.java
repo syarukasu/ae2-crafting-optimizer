@@ -174,21 +174,26 @@ public final class StorageBusReadSet<K> {
         }
         // Validate every mount first, including repeated instances, before exposing any delta.
         List<BridgedChange<K>> bridged = null;
+        int firstCandidate = mounts.size();
         for (int i = 0; i < mounts.size(); i++) {
             var current = mounts.get(i);
             var last = previous.mounts.get(i);
             if (!current.retainsLayout(last)) return false;
-            if (current != last && current.previousGeneration() != last.generation()) {
+            if (current == last) continue;
+            if (current.previousGeneration() == last.generation()) {
+                firstCandidate = Math.min(firstCandidate, i);
+            } else {
                 var changes = current.source().changesSince(current, last);
                 if (changes == null) return false;
                 if (!changes.isEmpty()) {
+                    firstCandidate = Math.min(firstCandidate, i);
                     if (bridged == null) bridged = new ArrayList<>();
                     bridged.add(new BridgedChange<>(i, changes));
                 }
             }
         }
         int bridge = 0;
-        for (int i = 0; i < mounts.size(); i++) {
+        for (int i = firstCandidate; i < mounts.size(); i++) {
             var current = mounts.get(i);
             var last = previous.mounts.get(i);
             if (current == last) continue;

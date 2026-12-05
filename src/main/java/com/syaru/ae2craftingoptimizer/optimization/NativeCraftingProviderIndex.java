@@ -52,7 +52,7 @@ public final class NativeCraftingProviderIndex extends HashMap<IPatternDetails, 
         Binding binding = slot.aco$registeredProviderRoute();
         if (!revoked && mutations == 0 && binding != null && binding.network == network && !binding.retired) {
             Iterable<ICraftingProvider> route = binding.get();
-            if (route != null && !revoked && !binding.retired && binding.network == network && mutations == 0) return route;
+            if (route != null && !revoked && !binding.retired && mutations == 0) return route;
         }
         if (revoked) releaseBindings();
         long before = generation;
