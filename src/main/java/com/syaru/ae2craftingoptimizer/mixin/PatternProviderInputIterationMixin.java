@@ -12,6 +12,7 @@ import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.Iterator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -38,9 +39,21 @@ public abstract class PatternProviderInputIterationMixin {
         return entries != null ? entries : counter.iterator();
     }
 
-    @Redirect(method = {"adapterAcceptsAll", "adapterAcceptsItem"},
+    @Redirect(method = "adapterAcceptsAll",
             at = @At(value = "INVOKE", target = "Lappeng/helpers/patternprovider/PatternProviderTarget;"
                     + "insert(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;)J"), require = 0, allow = 1)
+    private long aco$simulateAllAdmission(PatternProviderTarget target, AEKey key, long amount, Actionable mode) {
+        return aco$simulateProviderAdmission(target, key, amount, mode);
+    }
+
+    @Redirect(method = "adapterAcceptsItem",
+            at = @At(value = "INVOKE", target = "Lappeng/helpers/patternprovider/PatternProviderTarget;"
+                    + "insert(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;)J"), require = 0, allow = 1)
+    private long aco$simulateItemAdmission(PatternProviderTarget target, AEKey key, long amount, Actionable mode) {
+        return aco$simulateProviderAdmission(target, key, amount, mode);
+    }
+
+    @Unique
     private long aco$simulateProviderAdmission(PatternProviderTarget target, AEKey key, long amount, Actionable mode) {
         long accepted = ProviderAdmission.simulate(target, key, amount, mode);
         if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.insert(this, target, key, amount, accepted, "simulate");
