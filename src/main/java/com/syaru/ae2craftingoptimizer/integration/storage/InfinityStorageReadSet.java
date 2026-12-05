@@ -105,6 +105,11 @@ public final class InfinityStorageReadSet {
         // requested keys. Publish zero with the same layout and exclusion guards.
         if (leaves.isEmpty() && !result.addExact(EMPTY, key -> BigInteger.ZERO)) return null;
         for (int i = 0; i < leaves.size(); i++) {
+            var filteredNetwork = leaves.filteredNetworks == null ? null : leaves.filteredNetworks.get(i);
+            if (filteredNetwork != null) {
+                if (!result.addFilteredNetwork(filteredNetwork)) return null;
+                continue;
+            }
             var projected = leaves.projections == null ? null : leaves.projections.get(i);
             if (projected != null) {
                 var read = projected.read();
@@ -147,12 +152,15 @@ public final class InfinityStorageReadSet {
             }
         }
         if (leaves.chargedFlux != null) {
+            if (result.liveFlux() != null) return null;
             var flux = FluxCellListing.forCell(leaves.chargedFlux).readPositive(leaves.chargedFlux);
             // The published FE row has exactly one owner. A folded zero from a known positive
             // mount is impossible: exactAmount declines native wrap and unknown contributions.
             if (flux == null || !result.hasExactAmounts() || result.exactAmount(flux.key()).signum() != 0) return null;
             result.setLiveFlux(flux);
         }
+        var liveFlux = result.liveFlux();
+        if (liveFlux != null && result.exactJournalAmount(liveFlux.key()).signum() != 0) return null;
         return result;
     }
 
@@ -162,6 +170,7 @@ public final class InfinityStorageReadSet {
         private final boolean publishLiveFlux;
         private final List<StorageBusReadSet.ExcludedMount> excludedMounts = new ArrayList<>();
         private HashMap<Integer, ProjectedMount> projections;
+        private HashMap<Integer, StorageBusReadSet<AEKey>> filteredNetworks;
         private Class<?> excludedKeyType;
         private MEStorage chargedFlux;
 
@@ -205,13 +214,24 @@ public final class InfinityStorageReadSet {
                 guards.add(filter::aco$hasEmptyFilteredPublication);
                 return true;
             }
-            var unpartitioned = filter.aco$defaultFilteredComposite();
-            if (unpartitioned != null) {
+            var unpartitioned = filter.aco$defaultFilteredDelegate();
+            if (unpartitioned != null && unpartitioned.getClass() == appeng.me.storage.CompositeStorage.class) {
                 // The stock read set uses the composite's native front-buffer quantities.
                 // The parent still seeds its final key identities and order from a native read.
-                guards.add(() -> filter.aco$defaultFilteredComposite() == unpartitioned);
+                guards.add(() -> filter.aco$defaultFilteredDelegate() == unpartitioned);
                 if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("bus.defaultComposite", 1);
                 return collect(unpartitioned, this, path, depth + 1, true);
+            }
+            if (unpartitioned != null && unpartitioned.getClass() == NetworkStorage.class) {
+                var nested = observeMixed(unpartitioned, path, depth + 1, projectedKeys, publishLiveFlux);
+                if (nested == null || nested.projectionOnly()) {
+                    return InfinityRefreshTrace.decline("mixed.defaultNetworkProof", unpartitioned);
+                }
+                if (filteredNetworks == null) filteredNetworks = new HashMap<>();
+                filteredNetworks.put(size(), nested);
+                guards.add(() -> filter.aco$defaultFilteredDelegate() == unpartitioned);
+                if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("bus.defaultNetwork", 1);
+                return add(bus);
             }
             var read = filter.aco$openPrecisePublication();
             if (read == null) return InfinityRefreshTrace.decline("mixed.busFilter", bus);

@@ -28,7 +28,7 @@ public final class StorageBusListing {
 
         default PreciseRead aco$openPrecisePublication() { return null; }
         default boolean aco$hasEmptyFilteredPublication() { return false; }
-        default MEStorage aco$defaultFilteredComposite() { return null; }
+        default MEStorage aco$defaultFilteredDelegate() { return null; }
     }
 
     public record PreciseRead(StorageBusListing owner, MEStorage delegate, PrecisePriorityList filter,

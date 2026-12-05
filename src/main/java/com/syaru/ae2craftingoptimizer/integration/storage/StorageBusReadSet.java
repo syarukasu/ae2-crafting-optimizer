@@ -8,6 +8,7 @@ import java.util.function.Predicate;
 
 /** The ordered mount contributions observed around one original network read. */
 public final class StorageBusReadSet<K> {
+    private static final BigInteger NATIVE_MAX = BigInteger.valueOf(Long.MAX_VALUE);
     private final List<CompositeStoragePublication.Delta<K>> mounts = new ArrayList<>();
     private List<Function<K, BigInteger>> exactAmounts;
 
@@ -16,6 +17,7 @@ public final class StorageBusReadSet<K> {
     private Class<?> excludedKeyType;
     private List<ExcludedMount> excludedMounts;
     private FluxCellListing.LiveRow liveFlux;
+    private java.util.Map<Integer, StorageBusReadSet<K>> foldedChildren;
 
     void setLiveFlux(FluxCellListing.LiveRow row) { liveFlux = row; }
     FluxCellListing.LiveRow liveFlux() { return liveFlux; }
@@ -81,14 +83,38 @@ public final class StorageBusReadSet<K> {
         return true;
     }
 
+    /** A filtered bus contributes one native counter. Observe every child journal, but add its sum once. */
+    boolean addFilteredNetwork(StorageBusReadSet<K> child) {
+        if (!child.hasExactAmounts() || child.projectionOnly() || !child.stayedPublished()
+                || child.mounts.isEmpty() || liveFlux != null && child.liveFlux != null) return false;
+        int first = mounts.size();
+        if (foldedChildren == null) foldedChildren = new java.util.HashMap<>();
+        foldedChildren.put(first, child);
+        if (exactAmounts == null) exactAmounts = new ArrayList<>();
+        if (ordinaryLeaves == null) ordinaryLeaves = new java.util.BitSet();
+        mounts.addAll(child.mounts);
+        var childFlux = child.liveFlux;
+        exactAmounts.add(key -> childFlux != null && childFlux.key().equals(key)
+                ? BigInteger.ZERO : child.exactAmount(key).min(NATIVE_MAX));
+        for (int i = first + 1; i < mounts.size(); i++) exactAmounts.add(key -> BigInteger.ZERO);
+        ordinaryLeaves.set(first, mounts.size());
+        if (childFlux != null) liveFlux = childFlux;
+        guard(child::stayedPublished);
+        return true;
+    }
+
     public boolean hasExactAmounts() {
         return exactAmounts != null && exactAmounts.size() == mounts.size();
     }
 
     public java.math.BigInteger exactAmount(K key) {
-        java.math.BigInteger invalid = java.math.BigInteger.valueOf(-1L);
-        if (!includesProjectedKey(key)) return invalid;
+        if (!includesProjectedKey(key)) return BigInteger.valueOf(-1L);
         if (liveFlux != null && liveFlux.key().equals(key)) return BigInteger.valueOf(liveFlux.amount());
+        return exactJournalAmount(key);
+    }
+
+    BigInteger exactJournalAmount(K key) {
+        BigInteger invalid = BigInteger.valueOf(-1L);
         if (exactAmounts == null) return java.math.BigInteger.ZERO;
         if (ordinaryLeaves == null) {
             java.math.BigInteger sum = java.math.BigInteger.ZERO;
@@ -221,7 +247,19 @@ public final class StorageBusReadSet<K> {
                 && orderedMixed == previous.orderedMixed && hasExactAmounts() == previous.hasExactAmounts()
                 && excludedKeyType == previous.excludedKeyType && sameProjection(previous)
                 && (liveFlux == null ? previous.liveFlux == null : liveFlux.follows(previous.liveFlux))
-                && java.util.Objects.equals(ordinaryLeaves, previous.ordinaryLeaves);
+                && java.util.Objects.equals(ordinaryLeaves, previous.ordinaryLeaves)
+                && sameFilteredNetworks(previous);
+    }
+
+    private boolean sameFilteredNetworks(StorageBusReadSet<K> previous) {
+        if (foldedChildren == null || previous.foldedChildren == null) {
+            return foldedChildren == previous.foldedChildren;
+        }
+        if (!foldedChildren.keySet().equals(previous.foldedChildren.keySet())) return false;
+        for (var entry : foldedChildren.entrySet()) {
+            if (!entry.getValue().sameFold(previous.foldedChildren.get(entry.getKey()))) return false;
+        }
+        return true;
     }
 
     private boolean sameProjection(StorageBusReadSet<K> previous) {
