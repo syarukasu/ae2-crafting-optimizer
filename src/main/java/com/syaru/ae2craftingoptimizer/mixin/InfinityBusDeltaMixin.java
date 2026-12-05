@@ -33,8 +33,11 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
     @Unique private StorageBusListing aco$orderedFilteredListing;
 
     @Override public boolean aco$hasEmptyFilteredPublication() {
-        return filterAvailableContents && !allowExtraction && !gettingAvailableContent
-                && !InfinityFilteredStock.enabled() && StorageBusRowTransfer.onServerThread();
+        if (!filterAvailableContents || gettingAvailableContent
+                || InfinityFilteredStock.enabled() || !StorageBusRowTransfer.onServerThread()) return false;
+        // The native filter is only evaluated for rows returned by the temporary listing.
+        return !allowExtraction || this instanceof DelegatingMEInventoryAccess wrapper
+                && StorageBusListing.hasEmptyComposite(wrapper.aco$getDelegateStorage());
     }
 
     @Override public StorageBusListing.PreciseRead aco$openPrecisePublication() {

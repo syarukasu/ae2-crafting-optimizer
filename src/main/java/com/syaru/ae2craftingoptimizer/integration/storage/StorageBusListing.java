@@ -68,6 +68,12 @@ public final class StorageBusListing {
         }
     }
 
+    public static boolean hasEmptyComposite(MEStorage delegate) {
+        return delegate != null && delegate.getClass() == appeng.me.storage.CompositeStorage.class
+                && delegate instanceof CompositeStoragePublicationAccess composite
+                && FreshListing.OWNERS.get(delegate.getClass()) && composite.aco$orderedcompletelyEmpty();
+    }
+
     static CompositeProjection observeComposite(MEStorage delegate, PrecisePriorityList filter) {
         if (delegate.getClass() != appeng.me.storage.CompositeStorage.class
                 || !(delegate instanceof CompositeStoragePublicationAccess composite)
