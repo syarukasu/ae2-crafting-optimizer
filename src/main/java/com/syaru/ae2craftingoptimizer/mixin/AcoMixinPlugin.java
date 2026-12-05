@@ -611,6 +611,15 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("megacells", "gripe/_90/megacells/integration/appmek/item/RadioactiveCellInventory.class",
                             "ece1db62cd413562acf8122cc3cb75616f6758f43f58c973f2b2f5680f70d543");
         }
+        if (simpleName.equals("PreciseStockFilterAccessor")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()
+                    && !Boolean.getBoolean("aco.measure.infinityBusDelta")
+                    && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap()
+                    && matchesClass("ae2", "appeng/util/prioritylist/PrecisePriorityList.class",
+                            "2565c2f2baa8c1021e348d3aae9656d19a934d16e50ed94ccdac4b290a4988ea")
+                    && matchesClass("ae2", "appeng/util/prioritylist/IPartitionList.class",
+                            "81d55cb11bd4511a8c00cd03e190d2784061d3e89721c7c63e12aa95aec4393d");
+        }
         if (simpleName.equals("InfinityBusDeltaMixin")) {
             if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()
                     && !Boolean.getBoolean("aco.measure.infinityBusDelta")) {

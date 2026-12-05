@@ -5,6 +5,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.util.prioritylist.PrecisePriorityList;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.access.PreciseStockFilterAccess;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
@@ -312,15 +313,27 @@ public final class StorageBusListing {
 
     /** The filter's own native counter; null when the pinned layout is unavailable. */
     private static KeyCounter filterCounter(PrecisePriorityList partition) {
-        var field = NativeFilter.STOCK;
-        if (field == null || partition == null || partition.getClass() != PrecisePriorityList.class) return null;
+        if (partition == null || partition.getClass() != PrecisePriorityList.class) return null;
         try {
-            var counter = (KeyCounter) field.get(partition);
+            KeyCounter counter;
+            if (partition instanceof PreciseStockFilterAccess accessor) {
+                if (!PreciseAccessOwner.VERIFIED) return null;
+                counter = accessor.aco$getFilterCounter();
+            } else {
+                var field = NativeFilter.STOCK;
+                if (field == null) return null;
+                counter = (KeyCounter) field.get(partition);
+            }
             return counter != null && counter.getClass() == KeyCounter.class
                     && (Object) counter instanceof FilteredStockMerge.Counter ? counter : null;
         } catch (IllegalAccessException | RuntimeException unavailable) {
             return null;
         }
+    }
+
+    private static final class PreciseAccessOwner {
+        private static final boolean VERIFIED = ScopedTransformOwners.matchesSingleWovenMixin(
+                PrecisePriorityList.class.getName(), "ae2_crafting_optimizer.mixins.json:PreciseStockFilterAccessor");
     }
 
     public boolean tryPrecise(KeyCounter source, KeyCounter destination, PrecisePriorityList partition) {
