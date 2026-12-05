@@ -82,6 +82,23 @@ public final class StorageBusRowTransfer implements LiveFilterFold.FreshTransfer
     boolean tryTransferPreciseRows(List<StorageBusNetworkTotals.Amount> rows) {
         if (rows.isEmpty()) return true;
         if (!ACOConfig.enableCountedProcessingTransfers()) return false;
+        if (rows.size() == 1) {
+            // Same lookup, plan and commit as one iteration of the general loop; a single row
+            // cannot collide in the distinct set, and every decline happens before any write.
+            var row = rows.get(0);
+            var key = row.key();
+            var group = groups.get(key.getPrimaryKey());
+            var records = plainRecords(group);
+            if (records == null) {
+                if (group != null || !canCreatePrimary(key)) return false;
+                target.add(key, row.amount());
+                return true;
+            }
+            int slot = records.aco$planExistingPrimaryAdd(key);
+            if (slot < 0) return false;
+            records.aco$commitExistingPrimaryAdd(slot, key, row.amount());
+            return true;
+        }
         var distinct = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
         var plan = new ArrayList<RowWrite>(rows.size());
         for (var row : rows) {
