@@ -87,6 +87,13 @@ public final class CraftingMachineAdmission {
             ProviderBlockObservation.offerClosedReceiver(provider, level, pos, side, receiver);
             return null;
         }
+        if (provider != null && provider.getClass() == PatternProviderLogic.class
+                && OrderedBalmDispatch.currentScope().isMachineLookup()
+                && target != null
+                && target.getClass() == appeng.blockentity.crafting.MolecularAssemblerBlockEntity.class
+                && FactoryOwner.VERIFIED && AssemblerOwner.VERIFIED) {
+            return (ICraftingMachine) target;
+        }
         var machine = ICraftingMachine.of(level, pos, side, target);
         if (target == null && machine == null && OrderedExecutionFeatures.craftingRequested()
                 && ProviderReceiverContinuation.connectsInitialEmptyBlock() && FactoryOwner.VERIFIED) {
@@ -99,6 +106,13 @@ public final class CraftingMachineAdmission {
         private static final String TYPE = "appeng.api.implementations.blockentities.ICraftingMachine";
         private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("ae2", TYPE.replace('.', '/') + ".class",
                 "145343d8cb604eb8c3faad0aca4feec28ea8a6059970aea357f7554aa6f7cab5")
+                && ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of());
+    }
+
+    private static final class AssemblerOwner {
+        private static final String TYPE = appeng.blockentity.crafting.MolecularAssemblerBlockEntity.class.getName();
+        private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("ae2", TYPE.replace('.', '/') + ".class",
+                "1c8433e1573c7e3d51f72526ef47b70eee252b1629df4fe9084f36877c5d64ec")
                 && ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of());
     }
 

@@ -2,10 +2,17 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.optimization.UnorderedCraftingCandidates;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import it.unimi.dsi.fastutil.objects.ObjectSet;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(targets = "appeng.api.stacks.VariantCounter", remap = false)
 public abstract class NativeVariantCounterStockMixin implements NativeStockCounterAccess.Variant, FilteredStockMerge.Group {
@@ -17,6 +24,23 @@ public abstract class NativeVariantCounterStockMixin implements NativeStockCount
     @Shadow public abstract long get(AEKey key);
     @Shadow public abstract void add(AEKey key, long amount);
     @Shadow public abstract void set(AEKey key, long amount);
+
+    @Redirect(method = "addAll", at = @At(value = "INVOKE",
+            target = "Lit/unimi/dsi/fastutil/objects/ObjectSet;iterator()Lit/unimi/dsi/fastutil/objects/ObjectIterator;"),
+            require = 0, allow = 1)
+    private ObjectIterator<Object2LongMap.Entry<AEKey>> aco$iterateNativeSource(
+            ObjectSet<Object2LongMap.Entry<AEKey>> entries) {
+        if ((OrderedExecutionFeatures.crafting() || OrderedExecutionFeatures.storage())
+                && entries instanceof Object2LongMap.FastEntrySet<AEKey> nativeEntries
+                && entries.getClass().getClassLoader() == Object2LongOpenHashMap.class.getClassLoader()
+                && entries.getClass().getName().equals(
+                        "it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap$MapEntrySet")
+                && NativeStockCounterAccess.hasPinnedOpenHashTable()) {
+            // AE2 reads the key and quantity before calling add, so the reused entry never escapes.
+            return nativeEntries.fastIterator();
+        }
+        return entries.iterator();
+    }
 
     @Override public void aco$addPositiveStoredAmount(AEKey key, long amount) {
         if (aco$tryMergeNativeTable(key, amount, false)) return;

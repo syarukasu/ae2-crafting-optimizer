@@ -468,6 +468,24 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("ae2", "appeng/api/stacks/AEItemKey$InternedTag.class",
                             "141b897cfc4661be4e4bf2a498b97a6615b2f9f185c8b483a4ebb3cab40606d1");
         }
+        if (simpleName.equals("Ae2OverclockEnergyRuntimeCacheMixin")) {
+            return isPinnedForge() && matchesClass("ae2_overclocked", "moakiee/support/EnergyCardRuntime.class",
+                    "8f1fda35f3ad704b6bd998cf58a7430013bd226939048d31de72c0fe93bf90dc");
+        }
+        if (simpleName.equals("ServerGridRepoIdleUpdateMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && isPinnedAe2()
+                    && matchesClass("ae2", "appeng/hooks/ticking/ServerGridRepo.class",
+                            "0c18464280abfe9a73917b0db237d9a4eaab9662dd9463a3d1120ccd3dddea68");
+        }
+        if (simpleName.equals("NativeInventoryIteratorMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && isPinnedAe2()
+                    && matchesClass("ae2", "appeng/api/inventories/InternalInventoryIterator.class",
+                            "9f1d98f1144111d98e187af4585ae66762e8e27df1ef56ad5070b58774a0e4ac")
+                    && matchesClass("ae2", "appeng/util/inv/AppEngInternalInventory.class",
+                            "1db8a46597116bdc96bff34f79462e657b80368eded980f9c74d8aead086af0b");
+        }
         if (simpleName.equals("ProviderBulkMembershipMixin")) {
             return hasPinnedProviderMembership() && (hasPinnedInsaneProviderScan() || hasPinnedFactoryProviderScan());
         }
