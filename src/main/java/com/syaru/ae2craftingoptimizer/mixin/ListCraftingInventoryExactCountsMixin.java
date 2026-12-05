@@ -89,29 +89,32 @@ public abstract class ListCraftingInventoryExactCountsMixin
             Map<AEKey, BigInteger> counts) {
         Map<AEKey, BigInteger> checked =
                 aco$checkedCounts(counts);
-        // 同じ絶対Snapshotの再照合ではKeyCounter再構築も差分通知も行わない。
-        if (aco$exactCounts != null
-                && aco$exactCounts.equals(checked)) {
-            return;
-        }
+        Map<AEKey, BigInteger> previous = aco$exactCounts;
         Set<AEKey> changed = new LinkedHashSet<>();
         // 初回有効化では既存long投影とExact正本の全キーを再通知対象にする。
-        if (aco$exactCounts == null) {
+        if (previous == null) {
             changed.addAll(list.keySet());
+            for (var entry : checked.entrySet()) {
+                changed.add(entry.getKey());
+            }
         } else {
             // 前後で正確な値が変わったキーだけを既存差分同期へ流す。
-            for (var entry : aco$exactCounts.entrySet()) {
+            for (var entry : previous.entrySet()) {
                 if (!entry.getValue().equals(
                         checked.get(entry.getKey()))) {
                     changed.add(entry.getKey());
                 }
             }
-        }
-        for (var entry : checked.entrySet()) {
-            if (aco$exactCounts == null
-                    || !entry.getValue().equals(
-                            aco$exactCounts.get(entry.getKey()))) {
-                changed.add(entry.getKey());
+            // 旧キーが全て同値で件数も同じならMap.equalsと同値の同一Snapshot。
+            // KeyCounter再構築も差分通知も行わない。
+            if (changed.isEmpty() && previous.size() == checked.size()) {
+                return;
+            }
+            // 値が変わった旧キーは追加済み。旧に無い新規キーだけをchecked順で足す。
+            for (var entry : checked.entrySet()) {
+                if (previous.get(entry.getKey()) == null) {
+                    changed.add(entry.getKey());
+                }
             }
         }
         aco$exactCounts = new LinkedHashMap<>(checked);
