@@ -53,9 +53,23 @@ public abstract class PatternProviderInputIterationMixin {
         return aco$simulateProviderAdmission(target, key, amount, mode);
     }
 
+    @Unique private Class<?> aco$admissionTargetClass;
+    @Unique private boolean aco$admissionTargetOwned;
+
     @Unique
     private long aco$simulateProviderAdmission(PatternProviderTarget target, AEKey key, long amount, Actionable mode) {
-        long accepted = ProviderAdmission.simulate(target, key, amount, mode);
+        // Ownership is a pure function of the target class (ClassValue), so consecutive rows against the
+        // same target class reuse it. Storage, lanes and the feature gate are still read on every row.
+        var type = target.getClass();
+        boolean owned;
+        if (type == aco$admissionTargetClass) {
+            owned = aco$admissionTargetOwned;
+        } else {
+            owned = ProviderAdmission.nativeOwned(type);
+            aco$admissionTargetOwned = owned;
+            aco$admissionTargetClass = type;
+        }
+        long accepted = ProviderAdmission.simulate(target, key, amount, mode, owned);
         if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.insert(this, target, key, amount, accepted, "simulate");
         return accepted;
     }

@@ -19,16 +19,37 @@ public final class ProviderAdmission {
     private ProviderAdmission() {}
 
     public static long simulate(PatternProviderTarget target, AEKey key, long amount, Actionable mode) {
-        if (mode == Actionable.SIMULATE && OrderedExecutionFeatures.crafting()
-                && target instanceof MekanismPatternReceipt.Target owner && NativeTarget.OWNED.get(target.getClass())) {
+        // Pure class-level predicates first; the live state is still read per row in simulateOwned.
+        if (mode == Actionable.SIMULATE && target instanceof MekanismPatternReceipt.Target
+                && NativeTarget.OWNED.get(target.getClass())) {
+            return simulateOwned(target, key, amount, mode);
+        }
+        return target.insert(key, amount, mode);
+    }
+
+    /** Class-level half of {@link #simulate}; the result depends only on the class and never changes. */
+    public static boolean nativeOwned(Class<?> targetClass) {
+        return MekanismPatternReceipt.Target.class.isAssignableFrom(targetClass) && NativeTarget.OWNED.get(targetClass);
+    }
+
+    /** Row path for callers that already resolved {@link #nativeOwned} for {@code target.getClass()}. */
+    public static long simulate(PatternProviderTarget target, AEKey key, long amount, Actionable mode,
+            boolean nativeOwned) {
+        if (nativeOwned && mode == Actionable.SIMULATE) return simulateOwned(target, key, amount, mode);
+        return target.insert(key, amount, mode);
+    }
+
+    private static long simulateOwned(PatternProviderTarget target, AEKey key, long amount, Actionable mode) {
+        if (OrderedExecutionFeatures.crafting()) {
+            var owner = (MekanismPatternReceipt.Target) target;
             if (owner.aco$privateExternalStorage() instanceof AdvancedAeDirectionalTargetStorage lanes) {
                 return lanes.simulateAdmission(key, amount, owner.aco$receiptSource());
             }
             var storage = owner.aco$traceStorage();
-            if (storage != null && storage.getClass() == CompositeStorage.class && amount > 0 && key != null
+            if (amount > 0 && key != null && storage != null && storage.getClass() == CompositeStorage.class
+                    && CompositeLanes.OWNED
                     && (key.getClass() == AEItemKey.class && CraftingMaterialFlowOwnership.orderedItemKeyConfirmed()
                         || VerifiedChemicalKey.matchesDirectDebit(key))
-                    && CompositeLanes.OWNED
                     && storage instanceof MekanismPatternReceipt.Lanes lanes
                     && lanes.aco$receiptLanes() instanceof IdentityHashMap<?, ?> observed
                     && observed.getClass() == IdentityHashMap.class) {

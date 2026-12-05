@@ -32,11 +32,13 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
     @Unique private int aco$adapterCandidate;
 
     @Unique
-    private PatternProviderTarget aco$orderedFind(PatternProviderLogic provider, IPatternDetails pattern, Direction side) {
-        if (!OrderedExecutionFeatures.craftingRequested()) return findAdapter(side);
-        boolean authorized = aco$authorizedProvider(provider)
-            && pattern != null
+    private PatternProviderTarget aco$orderedFind(boolean requested, PatternProviderLogic provider,
+            IPatternDetails pattern, Direction side) {
+        // `requested` is the value the caller already read for this same lookup.
+        if (!requested) return findAdapter(side);
+        boolean authorized = pattern != null
             && pattern.getClass() == AEProcessingPattern.class
+            && aco$authorizedProvider(provider)
             && OrderedExecutionFeatures.crafting();
         return aco$findWithBalmScope(side, authorized);
     }
@@ -116,7 +118,7 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
         boolean requested = OrderedExecutionFeatures.craftingRequested();
         var closed = requested ? ProviderBlockObservation.takeClosedReceiver(provider, side) : null;
         var empty = requested ? ProviderBlockObservation.takeEmptyEndpoint(provider, side) : null;
-        if (!ACOConfig.enableCountedProcessingTransfers()) return aco$orderedFind(provider, pattern, side);
+        if (!ACOConfig.enableCountedProcessingTransfers()) return aco$orderedFind(requested, provider, pattern, side);
         if ((closed != null || empty != null) && !ProviderBlockObservation.admitsClosedReceiver(pattern)) {
             // A foreign supportsPushInputsToExternalInventory callback can replace the receiver.
             closed = null;
@@ -131,10 +133,10 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
                 observation.setClosedReceiver(closed);
                 observation.setInitialEmpty(empty);
             }
-            if (!filter) return aco$orderedFind(provider, pattern, side);
+            if (!filter) return aco$orderedFind(requested, provider, pattern, side);
             // #245: retain native find/insert and close even when an addon callback throws.
             try (var scope = GTCountedInputPush.openTargetQuery(provider, pattern, inputs, patternInputs)) {
-                return aco$orderedFind(provider, pattern, side);
+                return aco$orderedFind(requested, provider, pattern, side);
             }
         }
     }
