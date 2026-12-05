@@ -65,6 +65,18 @@ public final class MekanismChemicalCapabilityProof {
                 && ForgeProvider.excludes(receiver, capability);
     }
 
+    public static boolean isDirectProviderCapabilityAbsent(TileEntityUpdateable receiver,
+            MekanismRegistrationRoutes.Access index, Capability<?> capability, Direction side) {
+        var routes = index.aco$currentRegistrations();
+        if (routes == null || !NATIVE_DISPATCH.get(receiver.getClass())) return false;
+        var route = routes.route(capability);
+        if (!capability.isRegistered() || route.disabled()) return true;
+        // Read the native config on this face instead of requiring a separate
+        // lookup scope to have published Mekanism's whole energy registry.
+        return !route.guarded() && (index.aco$disabledByCurrentConfig(capability, side, route.type())
+                || route.resolver() == null && ForgeProvider.excludes(receiver, capability));
+    }
+
     public static boolean isForgeStorageAbsent(TileEntityUpdateable receiver, MekanismRegistrationRoutes.Access index,
             Capability<?> capability) {
         var routes = index.aco$currentRegistrations();

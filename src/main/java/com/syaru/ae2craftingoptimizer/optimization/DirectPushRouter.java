@@ -58,27 +58,41 @@ public final class DirectPushRouter {
         if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread())
             return FALLBACK;
         var destinations = host.aco$directActiveSides();
-        if (destinations.size() != 1) {
-            count("directPush.multipleOrNoSides");
-            return FALLBACK;
+        Direction side = null;
+        Sink sink = null;
+        int emptyFaces = 0;
+        for (var direction : destinations) {
+            var route = sides.route(level, block.getBlockPos(), direction, inputs);
+            if (route == null) {
+                count("directPush.unregisteredFace");
+                return FALLBACK;
+            }
+            if (route == ProviderSideTable.EmptySink.INSTANCE) {
+                emptyFaces++;
+            } else {
+                if (sink != null) return FALLBACK;
+                side = direction;
+                sink = route;
+            }
         }
-        var side = destinations.iterator().next();
-        var sink = sides.route(level, block.getBlockPos(), side, inputs);
         if (sink == null) {
-            count("directPush.unregisteredFace");
-            return FALLBACK;
+            if (emptyFaces == 0) return FALLBACK;
+            count("directPush.emptyFaces", emptyFaces);
+            return REJECTED;
         }
         int admission = sink.preview(pattern, inputs);
         if (admission == FALLBACK) return FALLBACK;
+        count("directPush.emptyFaces", emptyFaces);
         host.aco$directRoundRobinIndex(0);
         if (admission == REJECTED) {
             count("directPush.rejected");
             return REJECTED;
         }
         var source = host.aco$directSource();
+        var receiver = sink;
         // Preserve the pattern's sparse slot delivery order and the provider's native remainder callback.
         pattern.pushInputsToExternalInventory(inputs, (key, amount) -> {
-            long inserted = sink.insert(key, amount, Actionable.MODULATE, source);
+            long inserted = receiver.insert(key, amount, Actionable.MODULATE, source);
             if (inserted < amount) host.aco$directQueue(key, amount - inserted);
         });
         host.aco$directOnSuccess(pattern);
@@ -97,6 +111,7 @@ public final class DirectPushRouter {
             return FALLBACK;
         var sink = sides.residual(level, block.getBlockPos(), side);
         if (sink == null) return FALLBACK;
+        if (sink == ProviderSideTable.EmptySink.INSTANCE) return REJECTED;
         var pending = host.aco$directSendList();
         for (var row : pending) {
             if (!sink.supports(row.what())) return FALLBACK;
@@ -121,6 +136,10 @@ public final class DirectPushRouter {
     }
 
     public static void count(String event) {
-        if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count(event, 1);
+        count(event, 1);
+    }
+
+    private static void count(String event, int amount) {
+        if (InfinityRefreshTrace.TICKS > 0 && amount > 0) InfinityRefreshTrace.count(event, amount);
     }
 }

@@ -373,6 +373,18 @@ public final class ProviderBlockObservation implements AutoCloseable {
                 && AbsentWrapper.Energy.unchangedDependencies();
     }
 
+    static boolean provesAirLookupFactory(String nestOwner) {
+        return switch (nestOwner) {
+            case "appeng.parts.automation.StackWorldBehaviors" ->
+                WovenAbsence.FORGE || AbsentWrapper.Forge.VERIFIED;
+            case "me.ramidzkh.mekae2.AppliedMekanistics" ->
+                WovenAbsence.CHEMICAL || AbsentWrapper.Chemical.VERIFIED;
+            case "com.glodblock.github.appflux.common.AFRegistryHandler" ->
+                WovenAbsence.ENERGY || AbsentWrapper.Energy.VERIFIED;
+            default -> false;
+        };
+    }
+
     public static boolean isChemicalCapability(Capability<?> capability) {
         return ModList.get().isLoaded("mekanism") && ChemicalCapabilities.matches(capability);
     }

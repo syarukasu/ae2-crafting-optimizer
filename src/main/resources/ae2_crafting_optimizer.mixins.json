@@ -82,6 +82,7 @@
     "ProviderBlockEntityAbsenceMixin",
     "DirectPushChunkGenerationMixin",
     "DirectPushRouterMixin",
+    "DirectPushStorageFactoriesMixin",
     "ProviderLevelChunkLookupMixin",
     "ProviderFullChunkCacheMixin",
     "ForgeExternalStrategyCacheAccessor",

@@ -92,6 +92,7 @@ public final class MixinFeatureCatalog {
             entry("ProviderBlockEntityAbsenceMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("DirectPushChunkGenerationMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("DirectPushRouterMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
+            entry("DirectPushStorageFactoriesMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("ProviderLevelChunkLookupMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("ProviderFullChunkCacheMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("ForgeExternalStrategyCacheAccessor", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),

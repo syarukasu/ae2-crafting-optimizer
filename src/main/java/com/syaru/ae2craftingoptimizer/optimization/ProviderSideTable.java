@@ -1,23 +1,71 @@
 package com.syaru.ae2craftingoptimizer.optimization;
 
+import appeng.api.behaviors.ExternalStorageStrategy;
+import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
+import appeng.util.CowMap;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectSink;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 /** One owned route per provider face. An unavailable route is retried through the native provider. */
 public final class ProviderSideTable {
+    private static volatile CowMap<AEKeyType, ExternalStorageStrategy.Factory> factories;
+    private static volatile FactoryProof lastFactories;
+
     public interface ChunkGeneration {
         long aco$beGeneration();
     }
 
+    private record FactoryProof(Map<AEKeyType, ExternalStorageStrategy.Factory> entries, boolean owned) {}
+
     private record Entry(LevelChunk chunk, BlockPos position, BlockEntity entity,
-            DirectPushRouter.Sink sink) {}
+            DirectPushRouter.Sink sink, long generation) {}
+
+    enum EmptySink implements DirectPushRouter.Sink {
+        INSTANCE;
+
+        @Override public boolean isLive() { return true; }
+        @Override public boolean matches(KeyCounter[] inputs) { return true; }
+        @Override public boolean supports(AEKey key) { return false; }
+        @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) { return 0; }
+        @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs) { return DirectPushRouter.REJECTED; }
+    }
 
     private final Entry[] faces = new Entry[Direction.values().length];
+
+    public static void publishFactories(CowMap<AEKeyType, ExternalStorageStrategy.Factory> registry) {
+        factories = registry;
+    }
+
+    private static boolean ownsAirLookups() {
+        var registry = factories;
+        if (registry == null || !CraftingMachineAdmission.usesNativeMachineLookup()) return false;
+        var entries = registry.getMap();
+        var proof = lastFactories;
+        if (proof == null || proof.entries() != entries) {
+            boolean owned = !entries.isEmpty();
+            for (var factory : entries.values()) {
+                var owner = factory.getClass().getNestHost().getName();
+                if (!ProviderBlockObservation.provesAirLookupFactory(owner)) {
+                    DirectPushRouter.count("directPush.emptyFactoryUnproven:" + owner);
+                    owned = false;
+                    break;
+                }
+            }
+            lastFactories = proof = new FactoryProof(entries, owned);
+        }
+        return proof.owned();
+    }
 
     DirectPushRouter.Sink route(ServerLevel level, BlockPos provider, Direction direction, KeyCounter[] inputs) {
         var pos = provider.relative(direction);
@@ -28,6 +76,9 @@ public final class ProviderSideTable {
         // unrelated block updates or an active-state toggle in this chunk.
         var entity = chunk.getBlockEntities().get(pos);
         var known = faces[side];
+        if (entity == null) {
+            return empty(level, chunk, pos, side, known);
+        }
         if (known != null && known.chunk == chunk && known.position.equals(pos) && entity == known.entity
                 && known.sink.isLive()) {
             if (!known.sink.matches(inputs)) return null;
@@ -35,15 +86,12 @@ public final class ProviderSideTable {
             return known.sink;
         }
         // This map read cannot create a block entity or load a chunk before delegation.
-        DirectPushRouter.Sink sink = null;
-        if (entity != null) {
-            var receiverSide = direction.getOpposite();
-            sink = entity.getClass().getName().equals(GtMachineDirectSink.BLOCK_ENTITY)
-                    ? GtMachineDirectSink.bind(entity, receiverSide, inputs)
-                    : MekanismDirectSink.bind(entity, receiverSide, inputs);
-        }
+        var receiverSide = direction.getOpposite();
+        DirectPushRouter.Sink sink = entity.getClass().getName().equals(GtMachineDirectSink.BLOCK_ENTITY)
+                ? GtMachineDirectSink.bind(entity, receiverSide, inputs)
+                : MekanismDirectSink.bind(entity, receiverSide, inputs);
         faces[side] = sink == null || level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != chunk
-                || chunk.getBlockEntities().get(pos) != entity ? null : new Entry(chunk, pos, entity, sink);
+                || chunk.getBlockEntities().get(pos) != entity ? null : new Entry(chunk, pos, entity, sink, 0);
         if (faces[side] != null) DirectPushRouter.count("directPush.boundFaceCreated");
         return faces[side] == null ? null : sink;
     }
@@ -53,8 +101,29 @@ public final class ProviderSideTable {
         if (known == null) return null;
         var pos = provider.relative(direction);
         var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-        if (known.chunk != chunk || !known.position.equals(pos)
-                || chunk.getBlockEntities().get(pos) != known.entity || !known.sink.isLive()) return null;
+        if (known.chunk != chunk || !known.position.equals(pos)) return null;
+        if (known.sink == EmptySink.INSTANCE) return empty(level, chunk, pos, direction.ordinal(), known);
+        if (chunk.getBlockEntities().get(pos) != known.entity
+                || !known.sink.isLive()) return null;
         return known.sink;
+    }
+
+    private DirectPushRouter.Sink empty(ServerLevel level, LevelChunk chunk, BlockPos pos, int side, Entry known) {
+        if (level.getClass() != ServerLevel.class || chunk.getClass() != LevelChunk.class
+                || !(chunk instanceof ChunkGeneration versions) || !ownsAirLookups()
+                || chunk.getBlockEntities().containsKey(pos) || chunk.getBlockEntityNbt(pos) != null) {
+            faces[side] = null;
+            return null;
+        }
+        long generation = versions.aco$beGeneration();
+        if (known != null && known.sink == EmptySink.INSTANCE && known.chunk == chunk
+                && known.position.equals(pos) && known.generation == generation) return EmptySink.INSTANCE;
+        var block = chunk.getBlockState(pos).getBlock();
+        if (block != Blocks.AIR && block != Blocks.CAVE_AIR && block != Blocks.VOID_AIR) {
+            faces[side] = null;
+            return null;
+        }
+        faces[side] = new Entry(chunk, pos, null, EmptySink.INSTANCE, generation);
+        return EmptySink.INSTANCE;
     }
 }

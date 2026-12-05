@@ -109,6 +109,8 @@ public final class CraftingMachineAdmission {
                 && ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of());
     }
 
+    static boolean usesNativeMachineLookup() { return FactoryOwner.VERIFIED; }
+
     private static final class AssemblerOwner {
         private static final String TYPE = appeng.blockentity.crafting.MolecularAssemblerBlockEntity.class.getName();
         private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("ae2", TYPE.replace('.', '/') + ".class",

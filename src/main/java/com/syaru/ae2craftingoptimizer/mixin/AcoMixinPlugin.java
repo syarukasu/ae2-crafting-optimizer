@@ -160,10 +160,14 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return Boolean.getBoolean("aco.measure.providerTransferTrace") && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap();
         }
-        if (simpleName.equals("DirectPushChunkGenerationMixin") || simpleName.equals("DirectPushRouterMixin")) {
+        if (simpleName.equals("DirectPushChunkGenerationMixin") || simpleName.equals("DirectPushRouterMixin")
+                || simpleName.equals("DirectPushStorageFactoriesMixin")) {
             if (!Boolean.getBoolean("aco.measure.directPushRouter") || !isPinnedAe2() || !isPinnedForge()
                     || isUelmLoadedDuringBootstrap()) return false;
             if (simpleName.equals("DirectPushChunkGenerationMixin")) return true;
+            if (simpleName.equals("DirectPushStorageFactoriesMixin")) return matchesClass("ae2",
+                    "appeng/parts/automation/StackWorldBehaviors.class",
+                    "78333cce98b932c9fd2113df3fe7a8510e0ed0573f86ff5ea151f69bd426c01e");
             return switch (targetClassName) {
                 case "appeng.helpers.patternprovider.PatternProviderLogic" ->
                     matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderLogic.class",

@@ -81,9 +81,14 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
             InfinityRefreshTrace.decline("directPush.noReceiverRegistrationPublication", this);
             return null;
         }
-        if (!aco$hasNoProviderCapability(appeng.capabilities.Capabilities.CRAFTING_MACHINE)
-                || !aco$hasNoProviderCapability(appeng.capabilities.Capabilities.STORAGE)) {
-            InfinityRefreshTrace.decline("directPush.receiverAe2CapabilityUnproven", this);
+        if (!MekanismChemicalCapabilityProof.isDirectProviderCapabilityAbsent(
+                this, index, appeng.capabilities.Capabilities.CRAFTING_MACHINE, face)) {
+            InfinityRefreshTrace.decline("directPush.receiverCraftingCapabilityUnproven", this);
+            return null;
+        }
+        if (!MekanismChemicalCapabilityProof.isDirectProviderCapabilityAbsent(
+                this, index, appeng.capabilities.Capabilities.STORAGE, face)) {
+            InfinityRefreshTrace.decline("directPush.receiverStorageCapabilityUnproven", this);
             return null;
         }
         var item = routes.route(ForgeCapabilities.ITEM_HANDLER);
@@ -121,8 +126,10 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
                 && (face.chemicalCapability() == null || aco$directAllows(index,
                         face.routes().route(face.chemicalCapability()), face.chemicalCapability(), face.side()))
                 && index.aco$currentRegistrations() == face.routes()
-                && aco$hasNoProviderCapability(appeng.capabilities.Capabilities.STORAGE)
-                && aco$hasNoProviderCapability(appeng.capabilities.Capabilities.CRAFTING_MACHINE);
+                && MekanismChemicalCapabilityProof.isDirectProviderCapabilityAbsent(
+                        this, index, appeng.capabilities.Capabilities.STORAGE, face.side())
+                && MekanismChemicalCapabilityProof.isDirectProviderCapabilityAbsent(
+                        this, index, appeng.capabilities.Capabilities.CRAFTING_MACHINE, face.side());
     }
 
     @Unique
