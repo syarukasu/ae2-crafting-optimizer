@@ -80,6 +80,8 @@
     "PatternProviderInputTypeSetMixin",
     "ProviderBlockApiLookupMixin",
     "ProviderBlockEntityAbsenceMixin",
+    "DirectPushChunkGenerationMixin",
+    "DirectPushRouterMixin",
     "ProviderLevelChunkLookupMixin",
     "ProviderFullChunkCacheMixin",
     "ForgeExternalStrategyCacheAccessor",

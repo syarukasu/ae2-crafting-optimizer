@@ -1,0 +1,125 @@
+package com.syaru.ae2craftingoptimizer.optimization;
+
+import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
+import java.util.List;
+import java.util.Set;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.entity.BlockEntity;
+
+/** Owns an ordinary single-face offer from preflight through AE2's original accounting boundary. */
+public final class DirectPushRouter {
+    public static final boolean ENABLED = Boolean.getBoolean("aco.measure.directPushRouter");
+    public static final int FALLBACK = -1;
+    public static final int REJECTED = 0;
+    public static final int ACCEPTED = 1;
+
+    public interface Sink {
+        boolean isLive();
+        boolean matches(KeyCounter[] inputs);
+        boolean supports(AEKey key);
+        long insert(AEKey key, long amount, Actionable mode, IActionSource source);
+        long preview(AEKey key, long amount, IActionSource source);
+    }
+
+    public interface Host {
+        boolean aco$directSupportsMode();
+        BlockEntity aco$directHostBlock();
+        Set<Direction> aco$directActiveSides();
+        boolean aco$directCanPush(IPatternDetails pattern);
+        IActionSource aco$directSource();
+        void aco$directRoundRobinIndex(int index);
+        void aco$directAdvanceRoundRobin();
+        void aco$directOnSuccess(IPatternDetails pattern);
+        void aco$directQueue(AEKey key, long amount);
+        void aco$directSetSendDirection(Direction direction);
+        Direction aco$directSendDirection();
+        List<GenericStack> aco$directSendList();
+        void aco$directSend();
+    }
+
+    private DirectPushRouter() {}
+
+    public static int push(Host host, ProviderSideTable sides, IPatternDetails pattern, KeyCounter[] inputs) {
+        if (pattern == null || pattern.getClass() != AEProcessingPattern.class || !host.aco$directSupportsMode())
+            return FALLBACK;
+        if (!host.aco$directCanPush(pattern)) return REJECTED;
+        var block = host.aco$directHostBlock();
+        if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread())
+            return FALLBACK;
+        var destinations = host.aco$directActiveSides();
+        if (destinations.size() != 1) {
+            count("directPush.multipleOrNoSides");
+            return FALLBACK;
+        }
+        var side = destinations.iterator().next();
+        var sink = sides.route(level, block.getBlockPos(), side, inputs);
+        if (sink == null) {
+            count("directPush.unregisteredFace");
+            return FALLBACK;
+        }
+        host.aco$directRoundRobinIndex(0);
+        var source = host.aco$directSource();
+        for (var slot : inputs) {
+            for (var row : slot) {
+                if (sink.preview(row.getKey(), row.getLongValue(), source) == 0) {
+                    count("directPush.rejected");
+                    return REJECTED;
+                }
+            }
+        }
+        // Preserve the pattern's sparse slot delivery order and the provider's native remainder callback.
+        pattern.pushInputsToExternalInventory(inputs, (key, amount) -> {
+            long inserted = sink.insert(key, amount, Actionable.MODULATE, source);
+            if (inserted < amount) host.aco$directQueue(key, amount - inserted);
+        });
+        host.aco$directOnSuccess(pattern);
+        host.aco$directSetSendDirection(side);
+        host.aco$directSend();
+        host.aco$directAdvanceRoundRobin();
+        count("directPush.success");
+        return ACCEPTED;
+    }
+
+    public static int send(Host host, ProviderSideTable sides) {
+        var side = host.aco$directSendDirection();
+        if (side == null || !host.aco$directSupportsMode()) return FALLBACK;
+        var block = host.aco$directHostBlock();
+        if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread())
+            return FALLBACK;
+        var sink = sides.residual(level, block.getBlockPos(), side);
+        if (sink == null) return FALLBACK;
+        var pending = host.aco$directSendList();
+        for (var row : pending) {
+            if (!sink.supports(row.what())) return FALLBACK;
+        }
+        boolean moved = false;
+        var iterator = pending.listIterator();
+        var source = host.aco$directSource();
+        while (iterator.hasNext()) {
+            var row = iterator.next();
+            long inserted = sink.insert(row.what(), row.amount(), Actionable.MODULATE, source);
+            if (inserted >= row.amount()) {
+                iterator.remove();
+                moved = true;
+            } else if (inserted > 0) {
+                iterator.set(new GenericStack(row.what(), row.amount() - inserted));
+                moved = true;
+            }
+        }
+        if (pending.isEmpty()) host.aco$directSetSendDirection(null);
+        count("directPush.residualReused");
+        return moved ? ACCEPTED : REJECTED;
+    }
+
+    public static void count(String event) {
+        if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count(event, 1);
+    }
+}

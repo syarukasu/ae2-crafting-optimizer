@@ -6,6 +6,7 @@ import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectIngress;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
+import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import mekanism.api.Action;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.inventory.slot.BasicInventorySlot;
@@ -73,13 +74,21 @@ public abstract class MekanismNativeSlotProxyMixin
 
     @Override
     public boolean aco$hasNativeSlotReader() {
-        return !ACO_LEGACY_SLOT_DISPATCH && aco$slotThread == Thread.currentThread();
+        return !ACO_LEGACY_SLOT_DISPATCH && (aco$slotThread == Thread.currentThread()
+                || DirectPushRouter.ENABLED && aco$slotThread == null && aco$slotHolder != null && aco$verifySlotOwner());
     }
 
     @Override
     public Object aco$inspectNativeSlot(int slot, ItemStack stack) {
         if (ACO_LEGACY_SLOT_DISPATCH) return MekanismPatternReceipt.Receiver.NATIVE_SLOT;
         var target = aco$inspectionSlot(slot);
+        if (target == MekanismNativeSlotAccess.USE_NATIVE_PERMISSION && DirectPushRouter.ENABLED
+                && aco$slotThread == Thread.currentThread()
+                && aco$slotHolder instanceof MekanismNativeSlotAccess.Face face
+                && OrderedExecutionFeatures.crafting()) {
+            // The optional factory path declined before the holder permission callback.
+            target = face.aco$selectInputSlot(aco$slotFace, slot);
+        }
         if (target == MekanismNativeSlotAccess.USE_NATIVE_PERMISSION) return MekanismPatternReceipt.Receiver.NATIVE_SLOT;
         return MekanismNativeSlotAccess.insertThroughOwnedSlot((IInventorySlot) target, stack, Action.SIMULATE);
     }

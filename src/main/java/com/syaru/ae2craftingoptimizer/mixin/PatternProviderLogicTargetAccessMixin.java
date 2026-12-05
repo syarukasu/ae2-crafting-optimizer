@@ -26,6 +26,9 @@ public abstract class PatternProviderLogicTargetAccessMixin
     public abstract boolean isBlocking();
 
     @Override
+    public Object aco$getProviderHost() { return host; }
+
+    @Override
     public BlockEntity aco$getProviderBlockEntity() {
         return host.getBlockEntity();
     }

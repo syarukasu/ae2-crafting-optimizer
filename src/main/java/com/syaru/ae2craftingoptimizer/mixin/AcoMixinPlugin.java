@@ -160,6 +160,20 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return Boolean.getBoolean("aco.measure.providerTransferTrace") && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap();
         }
+        if (simpleName.equals("DirectPushChunkGenerationMixin") || simpleName.equals("DirectPushRouterMixin")) {
+            if (!Boolean.getBoolean("aco.measure.directPushRouter") || !isPinnedAe2() || !isPinnedForge()
+                    || isUelmLoadedDuringBootstrap()) return false;
+            if (simpleName.equals("DirectPushChunkGenerationMixin")) return true;
+            return switch (targetClassName) {
+                case "appeng.helpers.patternprovider.PatternProviderLogic" ->
+                    matchesClass("ae2", "appeng/helpers/patternprovider/PatternProviderLogic.class",
+                            "77132116b776d1ac237759986878758f5083d6ddfaec6cd163b71c7886c3fff6");
+                case "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic" ->
+                    matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvPatternProviderLogic.class",
+                            "7b15bd2f31481cc10e2ac70ba72a62130dda38b5d2d38d2defae8f53493c5946");
+                default -> false;
+            };
+        }
         if (simpleName.equals("PatternProviderEmptyLaneExitMixin")) {
             return Boolean.getBoolean("aco.measure.providerEmptyLaneExit")
                     && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()

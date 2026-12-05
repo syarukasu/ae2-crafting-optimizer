@@ -30,6 +30,37 @@ public final class MekanismChemicalAdmission {
 
     private MekanismChemicalAdmission() {}
 
+    static int keyForm(AEKey key) {
+        if (key == null || !key.getClass().getName().equals(KEY)) return -1;
+        var access = AppMek.ACCESS;
+        if (access == null || key.getClass() != access.key) return -1;
+        try {
+            return (byte) access.form.invokeExact(key);
+        } catch (UnsupportedOperationException unsupported) {
+            return -1;
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    static MEStorage directLane(int form, Object handler) {
+        if (form < 0 || form > 1 || !(handler instanceof IChemicalHandler<?, ?> chemical)
+                || !(handler instanceof Proxy) || !ProxyOwner.VERIFIED.get(handler.getClass())) return null;
+        var access = AppMek.ACCESS;
+        if (access == null) return null;
+        var handlers = new IChemicalHandler<?, ?>[4];
+        handlers[form] = chemical;
+        try {
+            return (MEStorage) access.constructor.invokeExact(handlers, false, (Runnable) () -> {});
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
     public interface Proxy {
         boolean aco$ownsChemicalPreview();
         long aco$previewChemical(ChemicalStack<?> stack);
@@ -96,7 +127,8 @@ public final class MekanismChemicalAdmission {
         return tank.insert(offered, Action.SIMULATE, side == null ? AutomationType.INTERNAL : AutomationType.EXTERNAL).getAmount();
     }
 
-    private record Access(Class<?> facade, Class<?> key, MethodHandle handlers, MethodHandle form, MethodHandle withAmount) {}
+    private record Access(Class<?> facade, Class<?> key, MethodHandle handlers, MethodHandle form,
+            MethodHandle withAmount, MethodHandle constructor) {}
 
     private static final class AppMek {
         private static final Access ACCESS = find();
@@ -121,7 +153,10 @@ public final class MekanismChemicalAdmission {
                         access.findVirtual(key, "getForm", MethodType.methodType(byte.class))
                                 .asType(MethodType.methodType(byte.class, AEKey.class)),
                         access.findVirtual(key, "withAmount", MethodType.methodType(ChemicalStack.class, long.class))
-                                .asType(MethodType.methodType(ChemicalStack.class, AEKey.class, long.class)));
+                                .asType(MethodType.methodType(ChemicalStack.class, AEKey.class, long.class)),
+                        access.findConstructor(facade, MethodType.methodType(void.class, IChemicalHandler[].class,
+                                boolean.class, Runnable.class)).asType(MethodType.methodType(MEStorage.class,
+                                        IChemicalHandler[].class, boolean.class, Runnable.class)));
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
                 return null;
             }
