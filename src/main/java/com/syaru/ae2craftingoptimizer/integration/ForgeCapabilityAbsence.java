@@ -93,7 +93,8 @@ public final class ForgeCapabilityAbsence {
                     && OptionalAddonMixinContracts.matchesClass("thunderbolt",
                             "com/moakiee/thunderbolt/mixin/platform/eject/EjectCapabilityMixin.class",
                             "80891fc2cb94abf0ee5a08202e0e26a642a26f708364d0edc991fda31bd917c2")
-                    && ScopedTransformOwners.matchesExactWovenMixins(owner.getName(), mixins);
+                    && (ForgeCapabilityLookupWitness.verifiedEjectRoute()
+                        || ScopedTransformOwners.matchesExactWovenMixins(owner.getName(), mixins));
         }
 
         static boolean noEndpoints() {
@@ -109,7 +110,8 @@ public final class ForgeCapabilityAbsence {
                     "be2c0989f2d81e279ca607638eca25294f864a1795a7ddda66dabe01f3c9622fb")) return null;
             try {
                 var type = Class.forName(INDEX, false, ForgeCapabilityAbsence.class.getClassLoader());
-                if (!ScopedTransformOwners.matchesPhysical(INDEX, Set.of(), Set.of())) return null;
+                if (!ForgeCapabilityLookupWitness.verifiedEjectIndex()
+                        && !ScopedTransformOwners.matchesPhysical(INDEX, Set.of(), Set.of())) return null;
                 var instance = type.getField("INSTANCE").get(null);
                 return MethodHandles.publicLookup().findVirtual(type, "isEmpty", MethodType.methodType(boolean.class)).bindTo(instance);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
@@ -142,7 +144,8 @@ public final class ForgeCapabilityAbsence {
                             "org/embeddedt/modernfix/common/mixin/perf/faster_capabilities/CapabilityDispatcherMixin.class",
                             "d21d83d0e9695d59b0937fa8056731293e963bd3d6f6578f56fd8fc2a1f3fd52")
                         && OptionalAddonMixinContracts.matchesClass("forge", owner.getName().replace('.', '/') + ".class", HASH)
-                        && ScopedTransformOwners.matchesSingleWovenMixin(owner.getName(), modern)) {
+                        && (ForgeCapabilityLookupWitness.verifiedModernDispatcher()
+                            || ScopedTransformOwners.matchesSingleWovenMixin(owner.getName(), modern))) {
                     return new DispatcherFields(null, access.findVarHandle(owner, "mfix$turboDispatcher", ICapabilityProvider.class));
                 }
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {

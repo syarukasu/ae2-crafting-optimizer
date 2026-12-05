@@ -1,0 +1,10 @@
+package com.syaru.ae2craftingoptimizer.mixin;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+
+@Pseudo
+@Mixin(targets = {"net.minecraftforge.common.capabilities.CapabilityProvider",
+        "net.minecraftforge.common.capabilities.CapabilityDispatcher",
+        "com.moakiee.thunderbolt.core.eject.EjectEndpointIndex"}, remap = false)
+public abstract class DirectPushForgeLookupMixin {}

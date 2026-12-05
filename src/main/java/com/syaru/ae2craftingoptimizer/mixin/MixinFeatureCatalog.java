@@ -99,6 +99,7 @@ public final class MixinFeatureCatalog {
             entry("DirectPushGtLookupMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("DirectPushInterfaceLookupMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("DirectPushExtendedInterfaceLookupMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
+            entry("DirectPushForgeLookupMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("DirectPushRouterMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("DirectPushStorageFactoriesMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("ProviderLevelChunkLookupMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),

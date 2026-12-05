@@ -85,6 +85,7 @@
     "DirectPushAirMachineLookupMixin",
     "DirectPushChunkGenerationMixin",
     "DirectPushExtendedInterfaceLookupMixin",
+    "DirectPushForgeLookupMixin",
     "DirectPushGtLookupMixin",
     "DirectPushInterfaceLookupMixin",
     "DirectPushRouterMixin",
