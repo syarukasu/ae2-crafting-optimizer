@@ -136,7 +136,10 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             return decline("directPush.unownedPreview");
         }
         for (var slot : slots) {
-            if (!MekanismNativeSlotAccess.ownsLiveSlot(slot)) return decline("directPush.unownedItemSlot");
+            if (!MekanismNativeSlotAccess.ownsLiveSlot(slot)) {
+                InfinityRefreshTrace.decline("directPush.unownedItemSlot", slot);
+                return DirectPushRouter.FALLBACK;
+            }
         }
         if (itemRows == 1) {
             for (var input : inputs) {
@@ -187,7 +190,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         int offeredCount = offered.getCount();
         long remaining = offeredCount;
         for (int i = 0; i < slots.size() && remaining > 0; i++) {
-            int room = ((MekanismNativeSlotAccess.Admission) slots.get(i)).aco$liveInputRoom(offered);
+            int room = ((MekanismNativeSlotAccess.Admission) slots.get(i)).aco$directInputRoom(offered);
             long accepted = reservation == null ? Math.min(remaining, room) : reservation.take(i, key, remaining, room);
             if (accepted > 0) {
                 remaining -= accepted;

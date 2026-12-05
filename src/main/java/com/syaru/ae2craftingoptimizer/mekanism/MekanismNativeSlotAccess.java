@@ -18,6 +18,7 @@ import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.common.tile.base.TileEntityMekanism;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.common.ForgeConfigSpec;
 
 public final class MekanismNativeSlotAccess {
     public static final Object USE_NATIVE_PERMISSION = new Object();
@@ -48,7 +49,7 @@ public final class MekanismNativeSlotAccess {
 
     public interface Admission {
         ItemStack aco$inspectInsertion(ItemStack stack);
-        int aco$liveInputRoom(ItemStack stack);
+        int aco$directInputRoom(ItemStack stack);
     }
 
     public interface DirectSlots {
@@ -57,6 +58,24 @@ public final class MekanismNativeSlotAccess {
 
     public static boolean ownsLiveSlot(IInventorySlot slot) {
         return slot instanceof Admission && DirectSlotOwners.OWNED.get(slot.getClass());
+    }
+
+    public static boolean optimizerEnabled() {
+        return MekanismSlotMethodWitness.usesOptimizer() && OptimizerConfig.ENABLED.get();
+    }
+
+    private static final class OptimizerConfig {
+        static final ForgeConfigSpec.BooleanValue ENABLED = read();
+
+        private static ForgeConfigSpec.BooleanValue read() {
+            try {
+                var owner = Class.forName("com.mekanismoptimizer.core.MekanismOptimizerConfig");
+                var field = owner.getField("ENABLE_ADDON_OPTIMIZATIONS");
+                return field.get(null) instanceof ForgeConfigSpec.BooleanValue value ? value : null;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
     }
 
     public static ItemStack insertThroughOwnedSlot(IInventorySlot slot, ItemStack stack, Action action) {
@@ -78,7 +97,8 @@ public final class MekanismNativeSlotAccess {
         private static final ClassValue<Boolean> OWNED = new ClassValue<>() {
             @Override protected Boolean computeValue(Class<?> type) {
                 try {
-                    return MekanismSlotMethodWitness.verified() && inheritsBasicAdmission(type);
+                    return MekanismSlotMethodWitness.verified() && inheritsBasicAdmission(type)
+                            && (!MekanismSlotMethodWitness.usesOptimizer() || OptimizerConfig.ENABLED != null);
                 } catch (NoSuchMethodException | RuntimeException | LinkageError unavailable) {
                     return false;
                 }

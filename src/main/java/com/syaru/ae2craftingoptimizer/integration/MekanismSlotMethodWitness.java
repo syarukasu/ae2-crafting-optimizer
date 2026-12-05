@@ -6,12 +6,18 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.LookupSwitchInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TableSwitchInsnNode;
+import org.objectweb.asm.tree.TypeInsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 /** Compare the live-reader contract with the installed BasicInventorySlot. */
 public final class MekanismSlotMethodWitness {
@@ -19,7 +25,11 @@ public final class MekanismSlotMethodWitness {
             + "Lmekanism/api/AutomationType;)Lnet/minecraft/world/item/ItemStack;";
     private static final Set<String> METHODS = Set.of("insertItem" + INSERT,
             "isItemValid(Lnet/minecraft/world/item/ItemStack;)Z");
-    private static volatile boolean observed;
+    private static final String OPTIMIZER = "com.mekanismoptimizer.mixin.BasicInventorySlotMixin";
+    private static final String CALLBACK = "org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable";
+    private static final String MERGED = "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;";
+    private static final String ITEM_STACK = "net/minecraft/world/item/ItemStack";
+    private static volatile int observed;
 
     private MekanismSlotMethodWitness() {}
 
@@ -29,45 +39,135 @@ public final class MekanismSlotMethodWitness {
             var physical = new ClassNode();
             var bytes = OptionalAddonMixinContracts.classBytes("mekanism", woven.name + ".class");
             new ClassReader(bytes).accept(physical, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-            var expected = digest(physical);
-            observed = !expected.isEmpty() && expected.equals(digest(woven));
+            var expected = digest(physical, null);
+            observed = !expected.isEmpty() && expected.equals(digest(woven, null)) ? 1 : 0;
+            if (observed == 0 && !expected.isEmpty()) {
+                var hook = optimizerHook(woven);
+                if (hook != null && expected.equals(digest(woven, hook))) observed = 2;
+            }
         } catch (IOException | RuntimeException | LinkageError unavailable) {
-            observed = false;
+            observed = 0;
         }
         if (Integer.getInteger("aco.measure.infinityRefreshTraceTicks", 0) > 0) {
-            org.apache.logging.log4j.LogManager.getLogger("ACO").info("Direct push item slot methods verified={}", observed);
+            org.apache.logging.log4j.LogManager.getLogger("ACO").info("Direct push item slot contract={}",
+                    switch (observed) { case 1 -> "native"; case 2 -> "mekanism_optimizer"; default -> "unverified"; });
         }
     }
 
-    public static boolean verified() { return observed; }
+    public static boolean verified() { return observed != 0; }
+    public static boolean usesOptimizer() { return observed == 2; }
 
-    private static String digest(ClassNode owner) {
+    private static MethodNode optimizerHook(ClassNode woven) throws IOException {
+        String path = OPTIMIZER.replace('.', '/') + ".class";
+        if (!OptionalAddonMixinContracts.matchesClass("mekanism_optimizer", path,
+                "6e7f6a8488c67a93faaf4fa534ad46730bc50a01eb277c985383e31ddc9b7160")) return null;
+        var physical = new ClassNode();
+        new ClassReader(OptionalAddonMixinContracts.classBytes("mekanism_optimizer", path)).accept(
+                physical, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        var source = physical.methods.stream().filter(method -> method.name.equals("onInsertItemFast")).findFirst().orElse(null);
+        if (source == null) return null;
+        for (var method : woven.methods) {
+            if (!method.name.endsWith("$onInsertItemFast") || !method.desc.equals(source.desc)
+                    || method.visibleAnnotations == null) continue;
+            for (var annotation : method.visibleAnnotations) {
+                if (annotation.desc.equals(MERGED) && annotation.values != null) {
+                    int key = annotation.values.indexOf("mixin");
+                    if (key >= 0 && key + 1 < annotation.values.size() && OPTIMIZER.equals(annotation.values.get(key + 1))) {
+                        var moved = new MethodNode(source.access, method.name, source.desc, source.signature, null);
+                        source.accept(new org.objectweb.asm.commons.MethodRemapper(moved, new org.objectweb.asm.commons.Remapper() {
+                            @Override public String map(String owner) {
+                                return owner.equals(physical.name) ? woven.name : owner;
+                            }
+                        }));
+                        if (methodDigest(woven, moved).equals(methodDigest(woven, method))) return method;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String methodDigest(ClassNode owner, MethodNode method) {
+        var projection = projection(owner);
+        var body = body(method);
+        body.access &= ~Opcodes.ACC_SYNTHETIC;
+        body.signature = null;
+        body.visibleAnnotations = null;
+        body.invisibleAnnotations = null;
+        projection.methods.add(body);
+        return ProviderLookupWitness.digest(projection);
+    }
+
+    private static ClassNode projection(ClassNode owner) {
         var projection = new ClassNode();
         projection.visit(owner.version, owner.access, owner.name, null, owner.superName, null);
+        return projection;
+    }
+
+    private static String digest(ClassNode owner, MethodNode hook) {
+        var projection = projection(owner);
         for (var method : owner.methods) {
             if (!METHODS.contains(method.name + method.desc)) continue;
-            var copy = new MethodNode(method.access, method.name, method.desc, method.signature,
-                    method.exceptions.toArray(String[]::new));
-            method.accept(copy);
-            var labels = Collections.newSetFromMap(new IdentityHashMap<LabelNode, Boolean>());
-            for (var instruction : copy.instructions) {
-                if (instruction instanceof JumpInsnNode jump) labels.add(jump.label);
-                if (instruction instanceof TableSwitchInsnNode table) {
-                    labels.add(table.dflt);
-                    labels.addAll(table.labels);
-                }
-                if (instruction instanceof LookupSwitchInsnNode lookup) {
-                    labels.add(lookup.dflt);
-                    labels.addAll(lookup.labels);
-                }
+            var copy = body(method);
+            if (hook != null && method.name.equals("insertItem")) {
+                if (!removeOptimizerEntry(owner.name, copy, hook)) return "";
+                copy = body(copy);
             }
-            for (var handler : copy.tryCatchBlocks) labels.addAll(List.of(handler.start, handler.end, handler.handler));
-            for (var instruction : copy.instructions.toArray()) {
-                if (instruction.getOpcode() < 0 && !labels.contains(instruction)) copy.instructions.remove(instruction);
-            }
-            copy.localVariables = null;
             projection.methods.add(copy);
         }
         return projection.methods.size() == METHODS.size() ? ProviderLookupWitness.digest(projection) : "";
+    }
+
+    private static MethodNode body(MethodNode method) {
+        var copy = new MethodNode(method.access, method.name, method.desc, method.signature,
+                method.exceptions.toArray(String[]::new));
+        method.accept(copy);
+        var labels = Collections.newSetFromMap(new IdentityHashMap<LabelNode, Boolean>());
+        for (var instruction : copy.instructions) {
+            if (instruction instanceof JumpInsnNode jump) labels.add(jump.label);
+            if (instruction instanceof TableSwitchInsnNode table) {
+                labels.add(table.dflt);
+                labels.addAll(table.labels);
+            }
+            if (instruction instanceof LookupSwitchInsnNode lookup) {
+                labels.add(lookup.dflt);
+                labels.addAll(lookup.labels);
+            }
+        }
+        for (var handler : copy.tryCatchBlocks) labels.addAll(List.of(handler.start, handler.end, handler.handler));
+        for (var instruction : copy.instructions.toArray()) {
+            if (instruction.getOpcode() < 0 && !labels.contains(instruction)) copy.instructions.remove(instruction);
+        }
+        copy.localVariables = null;
+        return copy;
+    }
+
+    private static boolean removeOptimizerEntry(String owner, MethodNode insert, MethodNode hook) {
+        var insn = insert.instructions.toArray();
+        if (insn.length <= 19 || !(insn[0] instanceof TypeInsnNode allocation)
+                || allocation.getOpcode() != Opcodes.NEW || !allocation.desc.equals(CALLBACK)
+                || insn[1].getOpcode() != Opcodes.DUP || !(insn[2] instanceof LdcInsnNode name)
+                || !"insertItem".equals(name.cst) || insn[3].getOpcode() != Opcodes.ICONST_1
+                || !call(insn[4], CALLBACK, "<init>", "(Ljava/lang/String;Z)V")
+                || !(insn[5] instanceof VarInsnNode callback) || callback.getOpcode() != Opcodes.ASTORE
+                || callback.var < 4 || !load(insn[6], 0) || !load(insn[7], 1) || !load(insn[8], 2)
+                || !load(insn[9], 3) || !load(insn[10], callback.var)
+                || !call(insn[11], owner, hook.name, hook.desc) || !load(insn[12], callback.var)
+                || !call(insn[13], CALLBACK, "isCancelled", "()Z") || !(insn[14] instanceof JumpInsnNode jump)
+                || jump.getOpcode() != Opcodes.IFEQ || jump.label != insn[19] || !load(insn[15], callback.var)
+                || !call(insn[16], CALLBACK, "getReturnValue", "()Ljava/lang/Object;")
+                || !(insn[17] instanceof TypeInsnNode cast) || cast.getOpcode() != Opcodes.CHECKCAST
+                || !cast.desc.equals(ITEM_STACK) || insn[18].getOpcode() != Opcodes.ARETURN) return false;
+        for (int i = 0; i < 19; i++) insert.instructions.remove(insn[i]);
+        return true;
+    }
+
+    private static boolean load(AbstractInsnNode node, int index) {
+        return node instanceof VarInsnNode var && var.getOpcode() == Opcodes.ALOAD && var.var == index;
+    }
+
+    private static boolean call(AbstractInsnNode node, String owner, String name, String desc) {
+        return node instanceof MethodInsnNode call && call.getOpcode() != Opcodes.INVOKESTATIC
+                && call.owner.equals(owner) && call.name.equals(name) && call.desc.equals(desc);
     }
 }
