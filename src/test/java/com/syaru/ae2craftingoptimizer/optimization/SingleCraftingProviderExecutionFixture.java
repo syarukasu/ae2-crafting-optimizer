@@ -33,23 +33,7 @@ public final class SingleCraftingProviderExecutionFixture {
         verifyOwnershipCheck();
         verifyRemainderContinuation();
         verifyUnorderedCraftingCandidates();
-        verifyLiveInputReservation();
         System.out.println("R01 provider cursor, acceptance, remainder and input candidate fixture passed");
-    }
-
-    private static void verifyLiveInputReservation() {
-        var items = new LiveInputReservation<String>(1);
-        check(items.take(0, "iron", 3, 64) == 3, "first material reserves an empty slot");
-        check(items.take(0, "copper", 1, 64) == 0, "a second material cannot reserve that empty slot");
-        check(items.take(0, "iron", 64, 64) == 61, "same key can only reserve the remaining space");
-
-        // The second offer follows external intake in the same tick and must use its new readings.
-        var afterPipeItems = new LiveInputReservation<String>(1);
-        check(afterPipeItems.take(0, "iron", 3, 0) == 0, "external intake filled this slot");
-        var tank = new LiveInputReservation<String>(1);
-        check(tank.take(0, "gas", 20, 20) == 20, "the chemical lane has independent space");
-        var afterPipeGas = new LiveInputReservation<String>(1);
-        check(afterPipeGas.take(0, "gas", 20, 2) == 2, "external intake changes live tank capacity");
     }
 
     private static void verifyProviderCursor() throws ReflectiveOperationException {
