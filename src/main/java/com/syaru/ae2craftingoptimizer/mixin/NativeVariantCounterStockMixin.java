@@ -25,9 +25,9 @@ public abstract class NativeVariantCounterStockMixin implements NativeStockCount
     @Shadow public abstract void add(AEKey key, long amount);
     @Shadow public abstract void set(AEKey key, long amount);
 
-    @Redirect(method = "addAll", at = @At(value = "INVOKE",
+    @Redirect(method = { "addAll", "removeAll", "invert" }, at = @At(value = "INVOKE",
             target = "Lit/unimi/dsi/fastutil/objects/ObjectSet;iterator()Lit/unimi/dsi/fastutil/objects/ObjectIterator;"),
-            require = 0, allow = 1)
+            require = 0, allow = 3)
     private ObjectIterator<Object2LongMap.Entry<AEKey>> aco$iterateNativeSource(
             ObjectSet<Object2LongMap.Entry<AEKey>> entries) {
         if ((OrderedExecutionFeatures.crafting() || OrderedExecutionFeatures.storage())
@@ -36,7 +36,7 @@ public abstract class NativeVariantCounterStockMixin implements NativeStockCount
                 && entries.getClass().getName().equals(
                         "it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap$MapEntrySet")
                 && NativeStockCounterAccess.hasPinnedOpenHashTable()) {
-            // AE2 reads the key and quantity before calling add, so the reused entry never escapes.
+            // Add/remove take the key and quantity by value; invert only writes the current entry.
             return nativeEntries.fastIterator();
         }
         return entries.iterator();

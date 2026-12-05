@@ -472,6 +472,24 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return isPinnedForge() && matchesClass("ae2_overclocked", "moakiee/support/EnergyCardRuntime.class",
                     "8f1fda35f3ad704b6bd998cf58a7430013bd226939048d31de72c0fe93bf90dc");
         }
+        if (simpleName.equals("ProviderTargetDirectionsMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && isPinnedAe2() && switch (targetClassName) {
+                        case "appeng.blockentity.crafting.PatternProviderBlockEntity" ->
+                                matchesClass("ae2", "appeng/blockentity/crafting/PatternProviderBlockEntity.class",
+                                        "dee14c15b54ada1fccc257b186217a4e6bba2b67b74505072a0c655c1cfab71b");
+                        case "appeng.parts.crafting.PatternProviderPart" ->
+                                matchesClass("ae2", "appeng/parts/crafting/PatternProviderPart.class",
+                                        "2ece63d564152663ff0bd71b07d2628a1f33521de55ad15f56a1f49cecf89ad4");
+                        default -> false;
+                    };
+        }
+        if (simpleName.equals("EnergyProviderIteratorMixin")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedForge() && isPinnedAe2()
+                    && matchesClass("ae2", "appeng/me/service/EnergyService.class",
+                            "a14a36cd900c075bac9dd22427f091e9d179e221db6b41a5866644fb558e0a9b");
+        }
         if (simpleName.equals("ServerGridRepoIdleUpdateMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedForge() && isPinnedAe2()

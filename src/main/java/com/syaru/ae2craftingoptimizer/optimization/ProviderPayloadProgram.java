@@ -317,8 +317,15 @@ public final class ProviderPayloadProgram {
                         groups.put(primary, group);
                     }
                     var records = (Object2LongMap<AEKey>) UnorderedCraftingCandidates.unorderedRecords(group);
-                    if (records.containsKey(key)) return null;
-                    records.put(key, bindings[i].amount());
+                    long amount = bindings[i].amount();
+                    if (records.defaultReturnValue() == 0 && (key instanceof AEItemKey item && !item.hasTag()
+                            || key instanceof AEFluidKey fluid && !fluid.hasTag())) {
+                        // Only positive rows enter this private snapshot, so zero denotes an absent binding.
+                        if (records.putIfAbsent(key, amount) != 0) return null;
+                    } else {
+                        if (records.containsKey(key)) return null;
+                        records.put(key, amount);
+                    }
                 }
             } catch (VirtualMachineError fatal) {
                 throw fatal;

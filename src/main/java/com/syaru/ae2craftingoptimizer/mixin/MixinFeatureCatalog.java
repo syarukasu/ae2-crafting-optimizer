@@ -81,6 +81,8 @@ public final class MixinFeatureCatalog {
             entry("PatternProviderInputIterationMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("NativeInventoryIteratorMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("ServerGridRepoIdleUpdateMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("EnergyProviderIteratorMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("ProviderTargetDirectionsMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("PatternProviderInputTypeSetMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("ProviderBlockApiLookupMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
             entry("ProviderBlockEntityAbsenceMixin", OptimizationFeature.COUNTED_PROCESSING_TRANSFER),
