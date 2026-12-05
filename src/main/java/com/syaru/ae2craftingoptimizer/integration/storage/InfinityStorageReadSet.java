@@ -237,9 +237,8 @@ public final class InfinityStorageReadSet {
             }
             var excluded = filter.aco$openExclusionPublication();
             if (excluded != null) {
-                var keys = List.copyOf(StorageBusListing.projectionKeys(excluded.filter()));
-                if (keys.isEmpty() || !keys.stream().allMatch(key -> StorageBusNetworkTotals.plainPreciseKey(key)
-                        && CompositeStockLayout.hasPureFilterLookup(key))) {
+                var keys = StorageBusListing.exclusionKeys(excluded.filter());
+                if (keys == null) {
                     return InfinityRefreshTrace.decline("mixed.busExclusionKeys", bus);
                 }
                 var nested = observeMixed(excluded.delegate(), path, depth + 1, List.of(), false);
@@ -249,7 +248,7 @@ public final class InfinityStorageReadSet {
                 filteredNetworks.put(size(), nested);
                 filteredExclusions.put(size(), keys);
                 guards.add(() -> excluded.isStillConfigured().getAsBoolean()
-                        && StorageBusListing.sameProjectedKeys(excluded.filter(), keys));
+                        && keys.equals(StorageBusListing.exclusionKeys(excluded.filter())));
                 if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("bus.preciseExclusion", 1);
                 return add(bus);
             }

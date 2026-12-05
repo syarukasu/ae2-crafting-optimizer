@@ -256,6 +256,28 @@ public final class StorageBusListing {
         return keys == null ? List.of() : keys;
     }
 
+    // A blacklist is a set of exact, positive native rows. It can contain multiple variants
+    // per primary key, and an empty blacklist permits every row.
+    static List<AEKey> exclusionKeys(PrecisePriorityList partition) {
+        var groups = filterGroups(partition);
+        if (groups == null) return null;
+        var keys = new ArrayList<AEKey>(groups.size());
+        for (var entry : groups.entrySet()) {
+            if (!(entry.getValue() instanceof FilteredStockMerge.Group group)) return null;
+            var nativeRecords = group.aco$plainListingRecords();
+            if (!FilteredStockMerge.isNativeRecord(nativeRecords)
+                    || !(nativeRecords instanceof Object2LongOpenHashMap<?> records)
+                    || records.defaultReturnValue() != 0) return null;
+            for (var row : records.object2LongEntrySet()) {
+                if (row.getLongValue() <= 0) continue;
+                if (!(row.getKey() instanceof AEKey key) || key.getPrimaryKey() != entry.getKey()
+                        || !CompositeStockLayout.hasPureFilterLookup(key)) return null;
+                keys.add(key);
+            }
+        }
+        return List.copyOf(keys);
+    }
+
     static boolean sameProjectedKeys(PrecisePriorityList partition, List<AEKey> keys) {
         var groups = filterGroups(partition);
         if (groups == null || groups.size() != keys.size()) return false;

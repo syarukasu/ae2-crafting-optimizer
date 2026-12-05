@@ -291,6 +291,10 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             return false;
         }
 
+        if (com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.TICKS > 0) {
+            com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.count("network.deltaApplied", 1);
+            com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.count("network.changedRows", published.size());
+        }
         aco$collectedPublications = observed;
         if (observed.refreshesRepresentative()) {
             // Watcher history must be rebuilt in the native order even for an unchanged FE amount.
