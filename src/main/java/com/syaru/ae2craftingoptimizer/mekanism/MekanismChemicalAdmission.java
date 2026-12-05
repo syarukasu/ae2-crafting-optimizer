@@ -64,6 +64,7 @@ public final class MekanismChemicalAdmission {
     public interface Proxy {
         boolean aco$ownsChemicalPreview();
         long aco$previewChemical(ChemicalStack<?> stack);
+        long aco$liveChemicalRoom(ChemicalStack<?> stack);
     }
 
     public interface Permission {
@@ -83,6 +84,14 @@ public final class MekanismChemicalAdmission {
     }
 
     public static long preview(MEStorage lane, AEKey key, long amount) {
+        return preview(lane, key, amount, false);
+    }
+
+    static long previewLive(MEStorage lane, AEKey key, long amount) {
+        return preview(lane, key, amount, true);
+    }
+
+    private static long preview(MEStorage lane, AEKey key, long amount, boolean liveOnly) {
         if (amount <= 0 || !lane.getClass().getName().equals(FACADE)
                 || !key.getClass().getName().equals(KEY)) return NATIVE;
         var access = AppMek.ACCESS;
@@ -94,6 +103,7 @@ public final class MekanismChemicalAdmission {
                     || !ProxyOwner.VERIFIED.get(handlers[form].getClass())
                     || !proxy.aco$ownsChemicalPreview() || !VerifiedChemicalKey.matchesDirectDebit(key)) return NATIVE;
             var offered = (ChemicalStack<?>) access.withAmount.invokeExact(key, amount);
+            if (liveOnly) return proxy.aco$liveChemicalRoom(offered);
             return amount - proxy.aco$previewChemical(offered);
         } catch (RuntimeException | Error failure) {
             throw failure;
@@ -125,6 +135,22 @@ public final class MekanismChemicalAdmission {
                     side == null ? AutomationType.INTERNAL : AutomationType.EXTERNAL);
         }
         return tank.insert(offered, Action.SIMULATE, side == null ? AutomationType.INTERNAL : AutomationType.EXTERNAL).getAmount();
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <C extends Chemical<C>, S extends ChemicalStack<C>> long readLive(
+            ISidedChemicalHandler<C, S> handler, S offered, Direction side) {
+        if (handler.getTanks(side) != 1) return NATIVE;
+        var tank = ((IMekanismChemicalHandler<C, S, ?>) handler).getChemicalTank(0, side);
+        if (!(tank instanceof Tank<?> preview) || !TankOwner.VERIFIED || !TankOwner.TYPES.get(tank.getClass())) {
+            return NATIVE;
+        }
+        if (!((Permission) handler).aco$allowsChemicalInput(0, side)) return 0;
+        // Permissions can change which tank the side exposes. Read it again before using it.
+        if (((IMekanismChemicalHandler<C, S, ?>) handler).getChemicalTank(0, side) != tank) return NATIVE;
+        long remaining = ((Tank<S>) preview).aco$remainingAfterPreview(offered,
+                side == null ? AutomationType.INTERNAL : AutomationType.EXTERNAL);
+        return offered.getAmount() - remaining;
     }
 
     private record Access(Class<?> facade, Class<?> key, MethodHandle handlers, MethodHandle form,

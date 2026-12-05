@@ -47,6 +47,15 @@ public final class MekanismNativeSlotAccess {
 
     public interface Admission {
         ItemStack aco$inspectInsertion(ItemStack stack);
+        int aco$liveInputRoom(ItemStack stack);
+    }
+
+    public interface DirectSlots {
+        List<IInventorySlot> aco$liveInputSlots();
+    }
+
+    public static boolean ownsLiveSlot(IInventorySlot slot) {
+        return slot instanceof Admission && AdmissionOwners.OWNED.get(slot.getClass());
     }
 
     public static ItemStack insertThroughOwnedSlot(IInventorySlot slot, ItemStack stack, Action action) {
@@ -74,6 +83,7 @@ public final class MekanismNativeSlotAccess {
                 try {
                     return type.getMethod("insertItem", ItemStack.class, Action.class, AutomationType.class)
                             .getDeclaringClass() == BasicInventorySlot.class
+                            && type.getMethod("isItemValid", ItemStack.class).getDeclaringClass() == BasicInventorySlot.class
                             && (type == BasicInventorySlot.class
                             || ScopedTransformOwners.matchesPhysical(type.getName(), Set.of(), Set.of()));
                 } catch (NoSuchMethodException | RuntimeException | LinkageError unavailable) {
@@ -85,6 +95,7 @@ public final class MekanismNativeSlotAccess {
 
     public interface Face {
         IInventorySlot aco$selectInputSlot(Direction side, int index);
+        List<IInventorySlot> aco$directInputSlots(Direction side);
         default Object aco$tryFactoryInputSlot(TileEntityMekanism factory, Direction side, int index) {
             return USE_NATIVE_PERMISSION;
         }

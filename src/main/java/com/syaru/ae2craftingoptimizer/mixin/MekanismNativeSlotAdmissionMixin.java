@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import mekanism.api.AutomationType;
 import mekanism.common.inventory.slot.BasicInventorySlot;
 import net.minecraft.world.item.ItemStack;
@@ -13,6 +14,7 @@ import org.spongepowered.asm.mixin.Shadow;
 @Mixin(value = BasicInventorySlot.class, remap = false)
 public abstract class MekanismNativeSlotAdmissionMixin implements MekanismNativeSlotAccess.Admission {
     @Shadow @Final private BiPredicate<ItemStack, AutomationType> canInsert;
+    @Shadow @Final private Predicate<ItemStack> validator;
     @Shadow protected ItemStack current;
     @Shadow public abstract boolean isItemValid(ItemStack stack);
     @Shadow public abstract int getLimit(ItemStack stack);
@@ -21,12 +23,17 @@ public abstract class MekanismNativeSlotAdmissionMixin implements MekanismNative
 
     @Override
     public ItemStack aco$inspectInsertion(ItemStack stack) {
-        // The predicates and remainder creation are observable. Run them just as the
-        // native simulated branch does, without entering the slot's mutation dispatch.
-        if (stack.isEmpty() || !isItemValid(stack) || !canInsert.test(stack, AutomationType.EXTERNAL)) return stack;
-        int room = getLimit(stack) - getCount();
-        if (room <= 0 || !isEmpty() && !ItemHandlerHelper.canItemStacksStack(current, stack)) return stack;
+        int room = aco$liveInputRoom(stack);
+        if (room <= 0) return stack;
         int inserted = Math.min(stack.getCount(), room);
         return stack.copyWithCount(stack.getCount() - inserted);
+    }
+
+    @Override
+    public int aco$liveInputRoom(ItemStack stack) {
+        if (stack.isEmpty() || validator != BasicInventorySlot.alwaysTrue && !isItemValid(stack)
+                || !canInsert.test(stack, AutomationType.EXTERNAL)) return 0;
+        int room = getLimit(stack) - getCount();
+        return room <= 0 || !isEmpty() && !ItemHandlerHelper.canItemStacksStack(current, stack) ? 0 : room;
     }
 }

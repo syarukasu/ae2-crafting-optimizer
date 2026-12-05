@@ -41,6 +41,15 @@ public abstract class MekanismNativeSlotFaceMixin implements MekanismNativeSlotA
     }
 
     @Override
+    public List<IInventorySlot> aco$directInputSlots(Direction side) {
+        var info = getSlotInfo(side);
+        if (info == NO_CONFIG) return slots;
+        if (info == null) return List.of();
+        if (info.getClass() != InventorySlotInfo.class) return null;
+        return info.canInput() ? ((InventorySlotInfo) info).getSlots() : List.of();
+    }
+
+    @Override
     public Object aco$tryFactoryInputSlot(TileEntityMekanism tile, Direction side, int index) {
         if (side == null || ((Object) this).getClass() != ConfigInventorySlotHolder.class
                 || !(facingSupplier instanceof MekanismNativeSlotAccess.FactoryFacing facing) || facing.factory() != tile

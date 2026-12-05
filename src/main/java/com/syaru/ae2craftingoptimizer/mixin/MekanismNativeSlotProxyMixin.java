@@ -7,6 +7,7 @@ import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectIngress;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
+import java.util.List;
 import mekanism.api.Action;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.inventory.slot.BasicInventorySlot;
@@ -31,7 +32,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Pseudo
 @Mixin(targets = "mekanism.common.capabilities.proxy.ProxyItemHandler", remap = false)
 public abstract class MekanismNativeSlotProxyMixin
-        implements MekanismPatternReceipt.Receiver, MekanismDirectIngress.Receiver {
+        implements MekanismPatternReceipt.Receiver, MekanismDirectIngress.Receiver, MekanismNativeSlotAccess.DirectSlots {
     @Unique private static final boolean ACO_LEGACY_SLOT_DISPATCH =
             Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch") || Boolean.getBoolean("aco.measure.ownedCraftingFlow");
     @Unique private ISidedItemHandler aco$slotInventory;
@@ -70,6 +71,13 @@ public abstract class MekanismNativeSlotProxyMixin
                         (IInventorySlot) target, stack, Action.get(!simulate)));
             }
         }
+    }
+
+    @Override
+    public List<IInventorySlot> aco$liveInputSlots() {
+        if (ACO_LEGACY_SLOT_DISPATCH || !aco$hasNativeSlotReader()
+                || !(aco$slotHolder instanceof MekanismNativeSlotAccess.Face face)) return null;
+        return face.aco$directInputSlots(aco$slotFace);
     }
 
     @Override

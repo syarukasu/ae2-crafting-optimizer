@@ -1,13 +1,19 @@
 package com.syaru.ae2craftingoptimizer.mekanism;
 
 import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.ExternalStorageFacade;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
+import com.syaru.ae2craftingoptimizer.optimization.LiveInputReservation;
+import com.google.common.primitives.Ints;
+import mekanism.api.inventory.IInventorySlot;
+import java.util.List;
 import mekanism.common.capabilities.Capabilities;
 import mekanism.common.capabilities.proxy.ProxyItemHandler;
 import net.minecraft.core.Direction;
@@ -30,20 +36,26 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     private final int chemicalForm;
     private final MEStorage item;
     private final MEStorage chemical;
+    private final MekanismNativeSlotAccess.DirectSlots itemSlots;
 
-    private MekanismDirectSink(Owner owner, Face face, int chemicalForm, MEStorage item, MEStorage chemical) {
+    private MekanismDirectSink(Owner owner, Face face, int chemicalForm, ProxyItemHandler item, MEStorage chemical,
+            MekanismNativeSlotAccess.DirectSlots itemSlots) {
         this.owner = owner;
         this.face = face;
         this.chemicalForm = chemicalForm;
-        this.item = item;
+        this.item = ExternalStorageFacade.of(item);
         this.chemical = chemical;
+        this.itemSlots = itemSlots;
     }
 
     public static MekanismDirectSink bind(BlockEntity entity, Direction side, KeyCounter[] inputs) {
         int form = inputForm(inputs);
-        if (form < 0) return null;
+        if (form < 0) {
+            InfinityRefreshTrace.decline("directPush.unsupportedMaterials", entity);
+            return null;
+        }
         if (!(entity instanceof Owner owner)) {
-            DirectPushRouter.count("directPush.noMekanismOwner");
+            InfinityRefreshTrace.decline("directPush.noMekanismOwner", entity);
             return null;
         }
         var capability = form == 0 ? Capabilities.GAS_HANDLER : Capabilities.INFUSION_HANDLER;
@@ -51,11 +63,12 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         if (face == null) return null;
         Object item = face.item().orElse(null);
         var chemical = MekanismChemicalAdmission.directLane(form, face.chemical().orElse(null));
-        if (!(item instanceof ProxyItemHandler handler) || item.getClass() != ProxyItemHandler.class || chemical == null) {
+        if (!(item instanceof ProxyItemHandler handler) || item.getClass() != ProxyItemHandler.class
+                || !(item instanceof MekanismNativeSlotAccess.DirectSlots slots) || chemical == null) {
             DirectPushRouter.count("directPush.unownedLane");
             return null;
         }
-        return new MekanismDirectSink(owner, face, form, ExternalStorageFacade.of(handler), chemical);
+        return new MekanismDirectSink(owner, face, form, handler, chemical, slots);
     }
 
     private static int inputForm(KeyCounter[] inputs) {
@@ -83,15 +96,79 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         return key instanceof AEItemKey || MekanismChemicalAdmission.keyForm(key) == chemicalForm;
     }
 
-    @Override public long preview(AEKey key, long amount, IActionSource source) {
-        var storage = lane(key);
-        long read = MekanismPatternReceipt.inspectLiveLane(storage, key, amount);
-        if (read != MekanismPatternReceipt.USE_NATIVE_LANE) {
-            DirectPushRouter.count(key instanceof AEItemKey ? "directPush.itemLiveRead" : "directPush.chemicalLiveRead");
-            return read;
+    @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs) {
+        int itemRows = 0;
+        int chemicalRows = 0;
+        for (var input : inputs) {
+            for (var row : input) {
+                if (row.getKey() instanceof AEItemKey) itemRows++;
+                else chemicalRows++;
+            }
         }
-        DirectPushRouter.count("directPush.nativeSimulation");
-        return storage.insert(key, amount, Actionable.SIMULATE, source);
+        var slots = itemSlots.aco$liveInputSlots();
+        if (slots == null || chemicalRows != 1) return decline("directPush.unownedPreview");
+        for (var slot : slots) {
+            if (!MekanismNativeSlotAccess.ownsLiveSlot(slot)) return decline("directPush.unownedItemSlot");
+        }
+        if (itemRows == 1) {
+            for (var input : inputs) {
+                for (var row : input) {
+                    if (row.getKey() instanceof AEItemKey key) {
+                        if (!reserveItems(slots, null, key, row.getLongValue())) return DirectPushRouter.REJECTED;
+                    } else {
+                        long accepted = readChemical(row.getKey(), row.getLongValue());
+                        if (accepted < 0) return decline("directPush.unownedChemicalTank");
+                        if (accepted == 0) return DirectPushRouter.REJECTED;
+                    }
+                }
+            }
+            return DirectPushRouter.ACCEPTED;
+        }
+
+        // Multi-item offers provisionally occupy slots in the pattern's actual delivery order.
+        var reservation = new LiveInputReservation<AEItemKey>(slots.size());
+        int[] result = {DirectPushRouter.ACCEPTED};
+        pattern.pushInputsToExternalInventory(inputs, (key, amount) -> {
+            if (result[0] != DirectPushRouter.ACCEPTED) return;
+            if (key instanceof AEItemKey itemKey) {
+                if (!reserveItems(slots, reservation, itemKey, amount)) result[0] = DirectPushRouter.FALLBACK;
+            } else if (readChemical(key, amount) <= 0) {
+                result[0] = DirectPushRouter.FALLBACK;
+            }
+        });
+        // Native AE2 tests materials independently and may intentionally queue one of them.
+        // An infeasible reservation leaves that behavior with the native provider.
+        return result[0] == DirectPushRouter.FALLBACK ? decline("directPush.combinedReservation") : result[0];
+    }
+
+    private long readChemical(AEKey key, long amount) {
+        long accepted = MekanismChemicalAdmission.previewLive(chemical, key, amount);
+        if (accepted >= 0) DirectPushRouter.count("directPush.chemicalLiveRead");
+        return accepted;
+    }
+
+    private static boolean reserveItems(List<IInventorySlot> slots, LiveInputReservation<AEItemKey> reservation,
+            AEItemKey key, long amount) {
+        var offered = key.toStack(Ints.saturatedCast(amount));
+        if (offered.isEmpty()) return false;
+        int offeredCount = offered.getCount();
+        long remaining = offeredCount;
+        for (int i = 0; i < slots.size() && remaining > 0; i++) {
+            int room = ((MekanismNativeSlotAccess.Admission) slots.get(i)).aco$liveInputRoom(offered);
+            long accepted = reservation == null ? Math.min(remaining, room) : reservation.take(i, key, remaining, room);
+            if (accepted > 0) {
+                remaining -= accepted;
+                if (reservation == null) break;
+                offered = offered.copyWithCount((int) remaining);
+            }
+        }
+        DirectPushRouter.count("directPush.itemLiveRead");
+        return remaining < offeredCount;
+    }
+
+    private static int decline(String counter) {
+        DirectPushRouter.count(counter);
+        return DirectPushRouter.FALLBACK;
     }
 
     @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {

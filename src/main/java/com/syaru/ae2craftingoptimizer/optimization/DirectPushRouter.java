@@ -26,7 +26,7 @@ public final class DirectPushRouter {
         boolean matches(KeyCounter[] inputs);
         boolean supports(AEKey key);
         long insert(AEKey key, long amount, Actionable mode, IActionSource source);
-        long preview(AEKey key, long amount, IActionSource source);
+        int preview(IPatternDetails pattern, KeyCounter[] inputs);
     }
 
     public interface Host {
@@ -48,8 +48,10 @@ public final class DirectPushRouter {
     private DirectPushRouter() {}
 
     public static int push(Host host, ProviderSideTable sides, IPatternDetails pattern, KeyCounter[] inputs) {
-        if (pattern == null || pattern.getClass() != AEProcessingPattern.class || !host.aco$directSupportsMode())
+        if (pattern == null || pattern.getClass() != AEProcessingPattern.class || !host.aco$directSupportsMode()) {
+            InfinityRefreshTrace.decline("directPush.modeOrPattern", host);
             return FALLBACK;
+        }
         if (!host.aco$directCanPush(pattern)) return REJECTED;
         var block = host.aco$directHostBlock();
         if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread())
@@ -65,16 +67,14 @@ public final class DirectPushRouter {
             count("directPush.unregisteredFace");
             return FALLBACK;
         }
+        int admission = sink.preview(pattern, inputs);
+        if (admission == FALLBACK) return FALLBACK;
         host.aco$directRoundRobinIndex(0);
-        var source = host.aco$directSource();
-        for (var slot : inputs) {
-            for (var row : slot) {
-                if (sink.preview(row.getKey(), row.getLongValue(), source) == 0) {
-                    count("directPush.rejected");
-                    return REJECTED;
-                }
-            }
+        if (admission == REJECTED) {
+            count("directPush.rejected");
+            return REJECTED;
         }
+        var source = host.aco$directSource();
         // Preserve the pattern's sparse slot delivery order and the provider's native remainder callback.
         pattern.pushInputsToExternalInventory(inputs, (key, amount) -> {
             long inserted = sink.insert(key, amount, Actionable.MODULATE, source);

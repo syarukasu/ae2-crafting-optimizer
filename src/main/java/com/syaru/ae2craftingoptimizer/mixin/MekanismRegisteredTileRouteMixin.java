@@ -6,6 +6,7 @@ import com.syaru.ae2craftingoptimizer.mekanism.MekanismChemicalCapabilityProof;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectSink;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import mekanism.common.capabilities.Capabilities;
 import mekanism.common.capabilities.CapabilityCache;
 import mekanism.common.capabilities.resolver.manager.ChemicalHandlerManager;
@@ -71,13 +72,17 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
             default -> false;
         };
         if (!supported || isRemoved() || !(capabilityCache instanceof MekanismRegistrationRoutes.Access index)) {
-            DirectPushRouter.count("directPush.unknownReceiver");
+            InfinityRefreshTrace.decline("directPush.unknownReceiver", this);
             return null;
         }
         var routes = index.aco$publishRegistrations();
-        if (routes == null || !aco$hasNoProviderCapability(appeng.capabilities.Capabilities.CRAFTING_MACHINE)
+        if (routes == null) {
+            InfinityRefreshTrace.decline("directPush.noReceiverRegistrationPublication", this);
+            return null;
+        }
+        if (!aco$hasNoProviderCapability(appeng.capabilities.Capabilities.CRAFTING_MACHINE)
                 || !aco$hasNoProviderCapability(appeng.capabilities.Capabilities.STORAGE)) {
-            DirectPushRouter.count("directPush.receiverRegistrationProof");
+            InfinityRefreshTrace.decline("directPush.receiverAe2CapabilityUnproven", this);
             return null;
         }
         var item = routes.route(ForgeCapabilities.ITEM_HANDLER);
@@ -89,7 +94,7 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
                 || !aco$directAllows(index, item, ForgeCapabilities.ITEM_HANDLER, face)
                 || !aco$directAllows(index, tank, chemical, face)
                 || index.aco$currentRegistrations() != routes) {
-            DirectPushRouter.count("directPush.receiverSideProof");
+            InfinityRefreshTrace.decline("directPush.receiverSideProof", this);
             return null;
         }
         return new MekanismDirectSink.Face(routes, face, chemical,

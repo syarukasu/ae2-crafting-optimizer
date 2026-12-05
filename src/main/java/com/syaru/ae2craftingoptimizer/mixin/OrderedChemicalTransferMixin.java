@@ -38,6 +38,13 @@ public abstract class OrderedChemicalTransferMixin<C extends Chemical<C>, S exte
                 : MekanismChemicalAdmission.remaining(sidedHandler, (S) stack, side);
     }
 
+    @Override
+    @SuppressWarnings("unchecked")
+    public long aco$liveChemicalRoom(ChemicalStack<?> stack) {
+        return readOnly || readOnlyInsert.getAsBoolean() ? 0
+                : MekanismChemicalAdmission.readLive(sidedHandler, (S) stack, side);
+    }
+
     @Redirect(method = "insertChemical(Lmekanism/api/chemical/ChemicalStack;Lmekanism/api/Action;)"
             + "Lmekanism/api/chemical/ChemicalStack;", at = @At(value = "INVOKE", target =
             "Lmekanism/api/chemical/ISidedChemicalHandler;insertChemical("
