@@ -57,6 +57,11 @@ public final class StorageBusListing {
     private int retry;
     /** Resident cell rows for this bus's fresh listings; dropped with the delegate. */
     private ResidentInfinityRows.Cache residentRows;
+    /** One delta advanced by a declined writeCachedFilter, consumed by read() in the same redirect only. */
+    private Handoff handoff;
+
+    private record Handoff(MEStorage delegate, FilteredBusProjection base,
+            StorageBusReadSet<AEKey> observed, FilteredBusProjection view) {}
 
     private static final class ProjectedStock {
         private List<SmallStock.Row> rows = List.of();
@@ -103,6 +108,7 @@ public final class StorageBusListing {
 
     /** Replays only the attested visible rows at the native filter site. */
     public boolean writeCachedFilter(MEStorage current, PrecisePriorityList filter, KeyCounter target) {
+        handoff = null;
         var cached = projectedView;
         if (current != delegate || cached == null || !sameProjectedKeys(filter, cached.filter())
                 || isFilterCounter(target, filter)) return false;
@@ -111,8 +117,12 @@ public final class StorageBusListing {
         var observed = InfinityStorageReadSet.observeMixed(current, cached.filter());
         if (observed == null) return false;
         var advanced = cached.advance(observed);
-        if (advanced == null || !sameProjectedKeys(filter, cached.filter()) || !observed.stayedPublished()
-                || !transfer.tryTransferPreciseRows(advanced.rows())) return false;
+        if (advanced == null || !sameProjectedKeys(filter, cached.filter()) || !observed.stayedPublished()) return false;
+        if (!transfer.tryTransferPreciseRows(advanced.rows())) {
+            // Declined before any commit: the native site adds this same delta via read() and KeyCounter.add.
+            if (advanced.rows().size() <= 1) handoff = new Handoff(current, cached, observed, advanced);
+            return false;
+        }
         projectedView = advanced;
         return true;
     }
@@ -316,6 +326,8 @@ public final class StorageBusListing {
     }
 
     public KeyCounter read(MEStorage current, PrecisePriorityList seedFilter) {
+        var pending = handoff;
+        handoff = null;
         if (!NativeStockCounterAccess.hasPinnedOpenHashTable() || !FilteredStockMerge.nativeOwners()
                 || !FreshListing.OWNERS.get(current.getClass())) {
             return current.getAvailableStacks();
@@ -326,18 +338,24 @@ public final class StorageBusListing {
             return freshListing(current);
         }
 
+        if (pending != null && seedFilter != null && pending.delegate() == current
+                && pending.base() == projectedView && pending.view().rows().size() <= 1
+                && sameProjectedKeys(seedFilter, pending.view().filter())
+                && pending.observed().stayedPublished()) {
+            // Same generation as writeCachedFilter observed; no second observation or delta.
+            projectedView = pending.view();
+            return visibleRows(pending.view());
+        }
+
         var observed = InfinityStorageReadSet.observeMixed(current, projectionKeys(seedFilter));
         if (observed != null && seedFilter != null && projectedView != null
-                && projectedView.filter().size() == 1
                 && sameProjectedKeys(seedFilter, projectedView.filter())) {
+            boolean single = projectedView.filter().size() == 1;
             var advanced = projectedView.advance(observed);
-            if (advanced != null) {
-                var visible = new KeyCounter();
-                for (var row : advanced.rows()) {
-                    visible.add(row.key(), row.amount());
-                }
+            // A multi-key filter with at most one visible row has no row order to preserve.
+            if (advanced != null && (single || advanced.rows().size() <= 1 && observed.stayedPublished())) {
                 projectedView = advanced;
-                return visible;
+                return visibleRows(advanced);
             }
         }
 
@@ -377,6 +395,17 @@ public final class StorageBusListing {
         projectedView = null;
         retry = 0;
         residentRows = null;
+        handoff = null;
+    }
+
+    private static KeyCounter visibleRows(FilteredBusProjection view) {
+        var visible = new KeyCounter();
+        for (var row : view.rows()) visible.add(row.key(), row.amount());
+        return visible;
+    }
+
+    public void discardHandoff() {
+        handoff = null;
     }
 
     private KeyCounter freshListing(MEStorage current) {
