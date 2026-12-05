@@ -1,12 +1,16 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
+import appeng.api.storage.MEStorage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 
 /** Identity and priority order of one native NetworkStorage listing. */
-final class OrderedMountLayout<N> {
+public final class OrderedMountLayout<N> {
+    public interface Owner {
+        OrderedMountLayout<MEStorage> aco$orderedMountLayout(NavigableMap<Integer, List<MEStorage>> priorities);
+    }
     private record Group<N>(int priority, List<N> list, Object[] mounts) {}
 
     private final NavigableMap<Integer, List<N>> source;
@@ -17,7 +21,7 @@ final class OrderedMountLayout<N> {
         this.groups = groups;
     }
 
-    static <N> OrderedMountLayout<N> capture(NavigableMap<Integer, List<N>> source) {
+    public static <N> OrderedMountLayout<N> capture(NavigableMap<Integer, List<N>> source) {
         if (source == null || source.getClass() != TreeMap.class) return null;
         List<Group<N>> groups = new ArrayList<>(source.size());
         for (var entry : source.entrySet()) {
@@ -28,7 +32,7 @@ final class OrderedMountLayout<N> {
         return new OrderedMountLayout<>(source, groups);
     }
 
-    boolean matches(NavigableMap<Integer, List<N>> current) {
+    public boolean matches(NavigableMap<Integer, List<N>> current) {
         if (current != source || current.size() != groups.size()) return false;
         int index = 0;
         for (var entry : current.entrySet()) {

@@ -59,10 +59,9 @@ public abstract class NativeKeyCounterStockMixin implements NativeStockCounterAc
             return true;
         }
         if (!(group instanceof NativeStockCounterAccess.Variant variant)) return false;
-        String name = group.getClass().getName();
-        if (!nativeKey && !name.equals("appeng.api.stacks.VariantCounter$UnorderedVariantMap")) return false;
-        if (!name.equals("appeng.api.stacks.VariantCounter$UnorderedVariantMap")
-                && !name.equals("appeng.api.stacks.VariantCounter$FuzzyVariantMap")) return false;
+        Class<?> type = group.getClass();
+        if (type != NativeStockCounterAccess.NativeVariants.UNORDERED
+                && (!nativeKey || type != NativeStockCounterAccess.NativeVariants.FUZZY)) return false;
         if (saturateNegative) return variant.aco$tryProjectPositiveStoredAmount(key, amount);
         variant.aco$addPositiveStoredAmount(key, amount);
         return true;

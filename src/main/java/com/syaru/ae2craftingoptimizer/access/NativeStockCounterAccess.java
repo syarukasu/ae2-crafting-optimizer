@@ -43,6 +43,21 @@ public interface NativeStockCounterAccess {
         boolean aco$mergePositiveStoredAmount(AEKey key, long amount, boolean saturateNegative);
     }
 
+    final class NativeVariants {
+        public static final Class<?> UNORDERED = find("UnorderedVariantMap");
+        public static final Class<?> FUZZY = find("FuzzyVariantMap");
+
+        private NativeVariants() {}
+
+        private static Class<?> find(String name) {
+            try {
+                return Class.forName("appeng.api.stacks.VariantCounter$" + name, false, KeyCounter.class.getClassLoader());
+            } catch (ClassNotFoundException | LinkageError | SecurityException unavailable) {
+                return null;
+            }
+        }
+    }
+
     /** Both native long projections use addition, with different treatment of a negative prior value. */
     static long mergePositive(long previous, long amount, boolean saturateNegative) {
         long combined = previous + amount;

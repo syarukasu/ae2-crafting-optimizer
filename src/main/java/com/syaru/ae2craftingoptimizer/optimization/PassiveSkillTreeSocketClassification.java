@@ -2,7 +2,9 @@ package com.syaru.ae2craftingoptimizer.optimization;
 
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
-import java.lang.reflect.Field;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Modifier;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -78,12 +80,16 @@ public final class PassiveSkillTreeSocketClassification {
 
     public static Integer liveDefaultSockets(Category category) {
         if (category == Category.NONE) return 0;
-        var field = SocketConfig.FIELDS[category.ordinal()];
-        if (field == null) return null;
+        var read = SocketConfig.GETTERS[category.ordinal()];
+        if (read == null) return null;
         try {
-            return field.getInt(null);
-        } catch (IllegalAccessException | LinkageError unavailable) {
+            return (int) read.invokeExact();
+        } catch (LinkageError unavailable) {
             return null;
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable impossible) {
+            throw new IllegalStateException(impossible);
         }
     }
 
@@ -128,21 +134,26 @@ public final class PassiveSkillTreeSocketClassification {
     }
 
     private static final class SocketConfig {
-        private static final Field[] FIELDS = fields();
+        private static final MethodHandle[] GETTERS = getters();
 
-        private static Field[] fields() {
+        private static MethodHandle[] getters() {
             var categories = Category.values();
-            var fields = new Field[categories.length];
+            var getters = new MethodHandle[categories.length];
             try {
                 var config = Class.forName("daripher.skilltree.config.Config", false,
                         PassiveSkillTreeSocketClassification.class.getClassLoader());
+                var lookup = MethodHandles.lookup();
                 for (var category : categories) {
-                    if (category.configField != null) fields[category.ordinal()] = config.getField(category.configField);
+                    if (category.configField == null) continue;
+                    var field = config.getField(category.configField);
+                    if (field.getType() == int.class && Modifier.isStatic(field.getModifiers())) {
+                        getters[category.ordinal()] = lookup.unreflectGetter(field);
+                    }
                 }
             } catch (ReflectiveOperationException | LinkageError | SecurityException unavailable) {
-                return new Field[categories.length];
+                return new MethodHandle[categories.length];
             }
-            return fields;
+            return getters;
         }
     }
 }

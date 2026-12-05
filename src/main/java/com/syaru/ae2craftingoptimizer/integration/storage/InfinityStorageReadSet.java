@@ -199,7 +199,9 @@ public final class InfinityStorageReadSet {
         }
 
         boolean observeLayout(NetworkStorageMountsAccess owner, NavigableMap<Integer, List<MEStorage>> priorities) {
-            var layout = OrderedMountLayout.capture(priorities);
+            var layout = owner instanceof OrderedMountLayout.Owner cached
+                    ? cached.aco$orderedMountLayout(priorities)
+                    : OrderedMountLayout.capture(priorities);
             if (layout == null) return false;
             guards.add(() -> !owner.aco$areMountsInUse() && layout.matches(owner.aco$getPriorityInventory()));
             return true;
