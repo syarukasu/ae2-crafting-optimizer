@@ -3,7 +3,9 @@ package com.syaru.ae2craftingoptimizer.mekanism;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.MekanismSlotMethodWitness;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -11,6 +13,7 @@ import java.lang.invoke.MethodType;
 import java.util.Set;
 import mekanism.api.Action;
 import mekanism.api.AutomationType;
+import mekanism.api.chemical.BasicChemicalTank;
 import mekanism.api.chemical.Chemical;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.IChemicalHandler;
@@ -73,6 +76,7 @@ public final class MekanismChemicalAdmission {
 
     public interface Tank<S extends ChemicalStack<?>> {
         long aco$remainingAfterPreview(S offered, AutomationType automation);
+        long aco$remainingAfterLivePreview(S offered, AutomationType automation);
     }
 
     public static boolean canInstall(String target) {
@@ -100,8 +104,15 @@ public final class MekanismChemicalAdmission {
             var handlers = (IChemicalHandler<?, ?>[]) access.handlers.invokeExact(lane);
             byte form = (byte) access.form.invokeExact(key);
             if (form < 0 || form > 1 || form >= handlers.length || !(handlers[form] instanceof Proxy proxy)
-                    || !ProxyOwner.VERIFIED.get(handlers[form].getClass())
-                    || !proxy.aco$ownsChemicalPreview() || !VerifiedChemicalKey.matchesDirectDebit(key)) return NATIVE;
+                    || !ProxyOwner.VERIFIED.get(handlers[form].getClass())) return NATIVE;
+            if (!proxy.aco$ownsChemicalPreview()) {
+                if (liveOnly) InfinityRefreshTrace.decline("directPush.unownedChemicalProxy", proxy);
+                return NATIVE;
+            }
+            if (!VerifiedChemicalKey.matchesDirectDebit(key)) {
+                if (liveOnly) InfinityRefreshTrace.decline("directPush.unownedChemicalKey", key);
+                return NATIVE;
+            }
             var offered = (ChemicalStack<?>) access.withAmount.invokeExact(key, amount);
             if (liveOnly) return proxy.aco$liveChemicalRoom(offered);
             return amount - proxy.aco$previewChemical(offered);
@@ -140,15 +151,22 @@ public final class MekanismChemicalAdmission {
     @SuppressWarnings("unchecked")
     public static <C extends Chemical<C>, S extends ChemicalStack<C>> long readLive(
             ISidedChemicalHandler<C, S> handler, S offered, Direction side) {
-        if (handler.getTanks(side) != 1) return NATIVE;
+        int count = handler.getTanks(side);
+        if (count == 0) return 0;
+        if (count != 1) {
+            InfinityRefreshTrace.decline("directPush.multipleChemicalTanks", handler);
+            return NATIVE;
+        }
         var tank = ((IMekanismChemicalHandler<C, S, ?>) handler).getChemicalTank(0, side);
-        if (!(tank instanceof Tank<?> preview) || !TankOwner.VERIFIED || !TankOwner.TYPES.get(tank.getClass())) {
+        if (!(tank instanceof Tank<?> preview) || !MekanismSlotMethodWitness.verifiedTank()
+                || !DirectTankOwner.TYPES.get(tank.getClass())) {
+            InfinityRefreshTrace.decline("directPush.unownedChemicalTank", tank);
             return NATIVE;
         }
         if (!((Permission) handler).aco$allowsChemicalInput(0, side)) return 0;
         // Permissions can change which tank the side exposes. Read it again before using it.
         if (((IMekanismChemicalHandler<C, S, ?>) handler).getChemicalTank(0, side) != tank) return NATIVE;
-        long remaining = ((Tank<S>) preview).aco$remainingAfterPreview(offered,
+        long remaining = ((Tank<S>) preview).aco$remainingAfterLivePreview(offered,
                 side == null ? AutomationType.INTERNAL : AutomationType.EXTERNAL);
         return offered.getAmount() - remaining;
     }
@@ -226,6 +244,19 @@ public final class MekanismChemicalAdmission {
                     case BUILDER + "$BasicInfusionTank" -> pinnedNative(type, "1a77908cc74a4bc519743aaa05162f091f412fef1f48ffb1079267a1fd73f875");
                     default -> false;
                 };
+            }
+        };
+    }
+
+    private static final class DirectTankOwner {
+        private static final ClassValue<Boolean> TYPES = new ClassValue<>() {
+            @Override protected Boolean computeValue(Class<?> type) {
+                try {
+                    return type.getMethod("insert", ChemicalStack.class, Action.class, AutomationType.class)
+                            .getDeclaringClass() == BasicChemicalTank.class;
+                } catch (NoSuchMethodException | RuntimeException | LinkageError unavailable) {
+                    return false;
+                }
             }
         };
     }

@@ -194,8 +194,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             long accepted = reservation == null ? Math.min(remaining, room) : reservation.take(i, key, remaining, room);
             if (accepted > 0) {
                 remaining -= accepted;
-                if (reservation == null) break;
-                offered = offered.copyWithCount((int) remaining);
+                if (remaining > 0) offered = offered.copyWithCount((int) remaining);
             }
         }
         DirectPushRouter.count("directPush.itemLiveRead");

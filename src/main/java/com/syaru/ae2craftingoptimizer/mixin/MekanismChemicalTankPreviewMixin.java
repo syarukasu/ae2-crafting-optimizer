@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import com.syaru.ae2craftingoptimizer.integration.MekanismSlotMethodWitness;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismChemicalAdmission;
 import java.util.function.BiPredicate;
 import mekanism.api.AutomationType;
@@ -17,6 +18,14 @@ public abstract class MekanismChemicalTankPreviewMixin<C extends Chemical<C>, S 
         implements IChemicalTank<C, S>, MekanismChemicalAdmission.Tank<S> {
     @Shadow @Final protected BiPredicate<C, AutomationType> canInsert;
     @Shadow protected abstract long getRate(AutomationType type);
+
+    @Override
+    public long aco$remainingAfterLivePreview(S offered, AutomationType automation) {
+        if (MekanismSlotMethodWitness.usesTankOptimizer() && (offered.isEmpty() || getNeeded() <= 0)) {
+            return offered.getAmount();
+        }
+        return aco$remainingAfterPreview(offered, automation);
+    }
 
     @Override
     public long aco$remainingAfterPreview(S offered, AutomationType automation) {
