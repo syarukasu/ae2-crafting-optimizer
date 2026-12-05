@@ -145,13 +145,15 @@ public final class StorageBusNetworkTotals {
     }
 
     boolean canProjectPrecise(AEKey wanted) {
-        return plainPreciseKey(wanted)
-                && (frozenSorted == null || !frozenSorted.contains(wanted.getPrimaryKey()));
+        return plainPreciseKey(wanted) && !frozen(wanted);
     }
 
     boolean canProjectBusFilter(AEKey wanted) {
-        return canProjectPrecise(wanted) || VerifiedChemicalKey.matches(wanted)
-                && (frozenSorted == null || !frozenSorted.contains(wanted.getPrimaryKey()));
+        return (plainPreciseKey(wanted) || VerifiedChemicalKey.matches(wanted)) && !frozen(wanted);
+    }
+
+    private boolean frozen(AEKey key) {
+        return frozenSorted != null && frozenSorted.contains(key.getPrimaryKey());
     }
 
     /** Resolves a whitelist key to the representative AE2 would deliver in the native loop. */
@@ -260,7 +262,7 @@ public final class StorageBusNetworkTotals {
         boolean readExact = appliedMounts.hasExactAmounts() && current.hasExactAmounts();
         try {
             if (!current.collectChangesSince(appliedMounts, change -> {
-                if (frozenSorted != null && frozenSorted.contains(change.key().getPrimaryKey())) return false;
+                if (frozen(change.key())) return false;
                 if (!isStockKey(change.key(), readExact)
                         // A mount can change the representative or order when its membership changes.
                         || change.before() <= 0 || change.after() <= 0) return false;

@@ -34,12 +34,17 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
     @Unique
     private PatternProviderTarget aco$orderedFind(PatternProviderLogic provider, IPatternDetails pattern, Direction side) {
         if (!OrderedExecutionFeatures.craftingRequested()) return findAdapter(side);
-        boolean authorized = provider != null
-            && provider.getClass() == PatternProviderLogic.class
+        boolean authorized = aco$authorizedProvider(provider)
             && pattern != null
             && pattern.getClass() == AEProcessingPattern.class
             && OrderedExecutionFeatures.crafting();
         return aco$findWithBalmScope(side, authorized);
+    }
+
+    @Unique
+    private static boolean aco$authorizedProvider(PatternProviderLogic provider) {
+        // Shared by the initial and residual lookups; subclasses keep the unscoped original lookup.
+        return provider != null && provider.getClass() == PatternProviderLogic.class;
     }
 
     @Unique
@@ -108,10 +113,9 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
             IPatternDetails pattern, KeyCounter[] inputs) {
         int candidate = aco$adapterCandidate;
         aco$adapterCandidate = 0;
-        var closed = OrderedExecutionFeatures.craftingRequested()
-                ? ProviderBlockObservation.takeClosedReceiver(provider, side) : null;
-        var empty = OrderedExecutionFeatures.craftingRequested()
-                ? ProviderBlockObservation.takeEmptyEndpoint(provider, side) : null;
+        boolean requested = OrderedExecutionFeatures.craftingRequested();
+        var closed = requested ? ProviderBlockObservation.takeClosedReceiver(provider, side) : null;
+        var empty = requested ? ProviderBlockObservation.takeEmptyEndpoint(provider, side) : null;
         if (!ACOConfig.enableCountedProcessingTransfers()) return aco$orderedFind(provider, pattern, side);
         if ((closed != null || empty != null) && !ProviderBlockObservation.admitsClosedReceiver(pattern)) {
             // A foreign supportsPushInputsToExternalInventory callback can replace the receiver.
@@ -146,7 +150,7 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
     @Unique
     private PatternProviderTarget aco$findLiveResidualTarget(PatternProviderLogic provider, Direction side) {
         if (!OrderedExecutionFeatures.craftingRequested()) return findAdapter(side);
-        boolean authorized = provider.getClass() == PatternProviderLogic.class && OrderedExecutionFeatures.crafting();
+        boolean authorized = aco$authorizedProvider(provider) && OrderedExecutionFeatures.crafting();
         // Start after the real insert and its callbacks. Never carry a receiver or capability into this lookup.
         try (var observation = authorized && ProviderBlockObservation.hasConnectedLookup()
                 ? ProviderBlockObservation.open() : null) {

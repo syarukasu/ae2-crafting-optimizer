@@ -245,14 +245,24 @@ public final class StorageBusListing {
     }
 
     private static Map<Object, ?> filterGroups(PrecisePriorityList partition) {
+        var counter = filterCounter(partition);
+        if (counter == null) return null;
+        try {
+            var groups = ((FilteredStockMerge.Counter) (Object) counter).aco$storageGroups();
+            return groups != null && groups.getClass() == Reference2ObjectOpenHashMap.class ? groups : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    /** The filter's own native counter; null when the pinned layout is unavailable. */
+    private static KeyCounter filterCounter(PrecisePriorityList partition) {
         var field = NativeFilter.STOCK;
         if (field == null || partition == null || partition.getClass() != PrecisePriorityList.class) return null;
         try {
             var counter = (KeyCounter) field.get(partition);
-            if (counter == null || counter.getClass() != KeyCounter.class
-                    || !((Object) counter instanceof FilteredStockMerge.Counter access)) return null;
-            var groups = access.aco$storageGroups();
-            return groups != null && groups.getClass() == Reference2ObjectOpenHashMap.class ? groups : null;
+            return counter != null && counter.getClass() == KeyCounter.class
+                    && (Object) counter instanceof FilteredStockMerge.Counter ? counter : null;
         } catch (IllegalAccessException | RuntimeException unavailable) {
             return null;
         }
@@ -262,17 +272,9 @@ public final class StorageBusListing {
         if (source == destination || source != listing || totals == null || !totals.hasPreciseOrder(source)) {
             return false;
         }
-        var field = NativeFilter.STOCK;
-        if (field == null || partition.getClass() != PrecisePriorityList.class) return false;
-        KeyCounter counter;
-        try {
-            counter = (KeyCounter) field.get(partition);
-        } catch (IllegalAccessException | RuntimeException unavailable) {
-            return false;
-        }
-        if (counter == null || counter == destination || counter == source || counter.getClass() != KeyCounter.class
-                || !((Object) counter instanceof FilteredStockMerge.Counter owner)) return false;
-        var groups = owner.aco$storageGroups();
+        var counter = filterCounter(partition);
+        if (counter == null || counter == destination || counter == source) return false;
+        var groups = ((FilteredStockMerge.Counter) (Object) counter).aco$storageGroups();
         if (groups.size() == 1) return trySoleGroup(source, destination, groups.values().iterator().next());
         // Larger filters still use the complete native loop. This branch only saves a larger stock scan.
         if (groups.isEmpty() || groups.size() > 32 || totals.publishedSize() <= groups.size()) return false;
