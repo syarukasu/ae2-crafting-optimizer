@@ -68,7 +68,9 @@ public final class CompositeStockLayout {
     }
 
     private record Group(Object primary, int capacity, List<AEKey> keys) {}
+    private record ChemicalRow(AEKey key, Object primary) {}
     private final List<Group> groups;
+    private final List<ChemicalRow> chemicals;
 
     private static final class FreshPrimaryTable {
         private static final boolean PINNED = StorageWatcherSparseProof.matches(KeyCounter.class.getClassLoader(), Map.of(
@@ -97,8 +99,9 @@ public final class CompositeStockLayout {
         }
     }
 
-    private CompositeStockLayout(List<Group> groups) {
+    private CompositeStockLayout(List<Group> groups, List<ChemicalRow> chemicals) {
         this.groups = groups;
+        this.chemicals = chemicals;
     }
 
     public static CompositeStockLayout capture(KeyCounter current, CompositeStockLayout previous) {
@@ -106,6 +109,7 @@ public final class CompositeStockLayout {
                 || !(counter.aco$storageGroups() instanceof Reference2ObjectOpenHashMap<?, ?> nativeGroups)) return null;
         if (previous != null && previous.matches(nativeGroups)) return previous;
         var groups = new ArrayList<Group>(nativeGroups.size());
+        var chemicals = new ArrayList<ChemicalRow>();
         var entries = Reference2ObjectMaps.fastIterator(nativeGroups);
         while (entries.hasNext()) {
             var entry = entries.next();
@@ -120,14 +124,15 @@ public final class CompositeStockLayout {
                 var key = rowKey(rows.next(), primary);
                 if (key == null) return null;
                 keys.add(key);
+                if (!StorageBusNetworkTotals.plainPreciseKey(key)) chemicals.add(new ChemicalRow(key, primary));
             }
             groups.add(new Group(primary, capacity, keys));
         }
-        return new CompositeStockLayout(groups);
+        return new CompositeStockLayout(groups, List.copyOf(chemicals));
     }
 
     private boolean matches(Reference2ObjectOpenHashMap<?, ?> nativeGroups) {
-        if (nativeGroups.size() != groups.size()) return false;
+        if (nativeGroups.size() != groups.size() || !chemicalIdentitiesStillMatch()) return false;
         int index = 0;
         var entries = Reference2ObjectMaps.fastIterator(nativeGroups);
         while (entries.hasNext()) {
@@ -148,9 +153,16 @@ public final class CompositeStockLayout {
     }
 
     public static BigInteger readAmount(KeyCounter published, AEKey key) {
-        // Only untagged native item and fluid rows can be present in this publication.
-        return StorageBusNetworkTotals.plainPreciseKey(key)
+        return StorageBusNetworkTotals.plainPreciseKey(key) || VerifiedChemicalKey.matchesStockKey(key)
                 ? BigInteger.valueOf(published.get(key)) : BigInteger.ZERO;
+    }
+
+    public boolean chemicalIdentitiesStillMatch() {
+        // A foreign reference can empty an AppMek stack without touching this counter.
+        for (var chemical : chemicals) {
+            if (chemical.key().getPrimaryKey() != chemical.primary()) return false;
+        }
+        return true;
     }
 
     /** The precise filter can read these keys in its private counter without invoking mod callbacks. */
@@ -239,9 +251,13 @@ public final class CompositeStockLayout {
     }
 
     private static AEKey rowKey(Object2LongMap.Entry<?> row, Object primary) {
-        if (!(row.getKey() instanceof AEKey key) || !StorageBusNetworkTotals.plainPreciseKey(key)
-                || !ResidentStockOwners.plainKey(key.getClass()) || key.getPrimaryKey() != primary
+        if (!(row.getKey() instanceof AEKey key) || !isPublishedKey(key) || key.getPrimaryKey() != primary
                 || row.getLongValue() <= 0) return null;
         return key;
+    }
+
+    private static boolean isPublishedKey(AEKey key) {
+        return StorageBusNetworkTotals.plainPreciseKey(key) && ResidentStockOwners.plainKey(key.getClass())
+                || VerifiedChemicalKey.matchesStockKey(key);
     }
 }

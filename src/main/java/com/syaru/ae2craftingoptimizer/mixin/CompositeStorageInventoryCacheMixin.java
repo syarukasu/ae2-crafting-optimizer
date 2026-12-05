@@ -65,8 +65,9 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
         BooleanSupplier canRead = () -> aco$publishingThread == Thread.currentThread() && !aco$unownedListing
                 && aco$publishedRows == rows && frontBuffer == front && publication.latest() == snapshot
                 && stillMounted.getAsBoolean();
-        return target.addNativeExact(publication, key -> canRead.getAsBoolean()
-                ? CompositeStockLayout.readAmount(front, key) : BigInteger.valueOf(-1L), canRead);
+        BooleanSupplier valid = () -> canRead.getAsBoolean() && rows.chemicalIdentitiesStillMatch();
+        return valid.getAsBoolean() && target.addNativeExact(publication, key -> canRead.getAsBoolean()
+                ? CompositeStockLayout.readAmount(front, key) : BigInteger.valueOf(-1L), valid);
     }
 
     @Override
