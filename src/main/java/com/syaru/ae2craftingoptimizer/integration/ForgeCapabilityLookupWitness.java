@@ -111,7 +111,9 @@ public final class ForgeCapabilityLookupWitness {
 
     private static boolean exitsBeforeEjectionWithEmptyIndex(MethodNode hook) {
         var body = code(hook);
-        return hook.tryCatchBlocks.isEmpty() && body.size() > 13
+        if (body.size() <= 13) return false;
+        int guard = hook.instructions.indexOf(body.get(12));
+        return hook.tryCatchBlocks.stream().noneMatch(handler -> hook.instructions.indexOf(handler.start) <= guard)
                 && load(body.get(0), 0) && stored(body.get(1), 5) && load(body.get(2), 5)
                 && type(body.get(3), Opcodes.INSTANCEOF, TILE)
                 && body.get(4) instanceof JumpInsnNode notTile && notTile.getOpcode() == Opcodes.IFEQ
