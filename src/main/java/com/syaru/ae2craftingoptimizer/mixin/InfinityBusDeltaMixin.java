@@ -6,6 +6,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.MEInventoryHandler;
 import appeng.me.storage.NetworkStorage;
+import appeng.util.prioritylist.DefaultPriorityList;
 import com.syaru.ae2craftingoptimizer.access.DelegatingMEInventoryAccess;
 import com.syaru.ae2craftingoptimizer.integration.storage.ObservedSelfBus;
 import appeng.util.prioritylist.IPartitionList;
@@ -63,6 +64,16 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
                 () -> filterAvailableContents && allowExtraction && !gettingAvailableContent
                         && partitionListMode == IncludeExclude.WHITELIST && partitionList == filter
                         && wrapper.aco$getDelegateStorage() == delegate);
+    }
+
+    @Override public MEStorage aco$defaultFilteredComposite() {
+        if (!filterAvailableContents || !allowExtraction || gettingAvailableContent
+                || InfinityFilteredStock.enabled() || !StorageBusRowTransfer.onServerThread()
+                || partitionList == null || partitionList.getClass() != DefaultPriorityList.class
+                || !StorageBusRowTransfer.ownsFilter(getClass())
+                || !(this instanceof DelegatingMEInventoryAccess wrapper)) return null;
+        var delegate = wrapper.aco$getDelegateStorage();
+        return delegate != null && delegate.getClass() == appeng.me.storage.CompositeStorage.class ? delegate : null;
     }
 
     @Override public boolean aco$stillReadsOwnGrid(NetworkStorage root) {

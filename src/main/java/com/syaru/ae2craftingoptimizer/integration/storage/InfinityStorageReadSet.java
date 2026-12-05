@@ -205,6 +205,14 @@ public final class InfinityStorageReadSet {
                 guards.add(filter::aco$hasEmptyFilteredPublication);
                 return true;
             }
+            var unpartitioned = filter.aco$defaultFilteredComposite();
+            if (unpartitioned != null) {
+                // The stock read set uses the composite's native front-buffer quantities.
+                // The parent still seeds its final key identities and order from a native read.
+                guards.add(() -> filter.aco$defaultFilteredComposite() == unpartitioned);
+                if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("bus.defaultComposite", 1);
+                return collect(unpartitioned, this, path, depth + 1, true);
+            }
             var read = filter.aco$openPrecisePublication();
             if (read == null) return InfinityRefreshTrace.decline("mixed.busFilter", bus);
             var composite = StorageBusListing.observeComposite(read.delegate(), read.filter());
