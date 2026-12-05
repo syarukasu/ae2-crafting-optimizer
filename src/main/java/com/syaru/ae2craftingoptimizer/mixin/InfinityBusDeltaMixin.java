@@ -29,6 +29,8 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
     @Shadow private boolean filterAvailableContents;
     @Shadow private boolean allowExtraction;
     @Shadow private boolean gettingAvailableContent;
+    @Unique private MEStorage aco$lastEmptyDelegate;
+    @Unique private NetworkStorage aco$lastEmptyRoot;
     @Unique private StorageBusListing aco$orderedFilteredListing;
 
     @Override public boolean aco$hasEmptyFilteredPublication() {
@@ -84,8 +86,15 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
 
     @Unique private KeyCounter aco$observeNativeEmptyRead(MEStorage delegate) {
         // Called inside the actual MEInventoryHandler listing, after its original getDelegate().
-        return LiveBusEmptyInput.activeGrid(delegate) == null
-                ? aco$readPrivateBusListing(delegate) : delegate.getAvailableStacks();
+        var root = LiveBusEmptyInput.activeGrid(delegate);
+        aco$lastEmptyDelegate = null;
+        aco$lastEmptyRoot = null;
+        var result = root == null ? aco$readPrivateBusListing(delegate) : delegate.getAvailableStacks();
+        if (root != null && LiveBusEmptyInput.isEmptyView(result) && LiveBusEmptyInput.activeGrid(delegate) == root) {
+            aco$lastEmptyDelegate = delegate;
+            aco$lastEmptyRoot = root;
+        }
+        return result;
     }
 
     @Unique private KeyCounter aco$readPrivateBusListing(MEStorage delegate) {
