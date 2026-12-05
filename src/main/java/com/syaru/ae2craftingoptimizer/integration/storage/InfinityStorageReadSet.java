@@ -87,13 +87,17 @@ public final class InfinityStorageReadSet {
     private static StorageBusReadSet<AEKey> observeMixed(MEStorage root,
             IdentityHashMap<NetworkStorage, Boolean> path, int depth, List<AEKey> projectedKeys, boolean publishLiveFlux) {
         OrderedMounts leaves = new OrderedMounts(projectedKeys, publishLiveFlux);
-        if (!collect(root, leaves, path, depth, true) || leaves.isEmpty()) return null;
+        if (!collect(root, leaves, path, depth, true)
+                || leaves.isEmpty() && projectedKeys.isEmpty()) return null;
         StorageBusReadSet<AEKey> result = new StorageBusReadSet<>();
         result.requirePublishedTarget();
         if (leaves.excludedKeyType != null) {
             result.restrictTo(projectedKeys, leaves.excludedKeyType, leaves.excludedMounts);
         }
         result.guard(leaves::stillValid);
+        // All mounts in this filtered subtree are proven empty or disjoint from the
+        // requested keys. Publish zero with the same layout and exclusion guards.
+        if (leaves.isEmpty() && !result.addExact(EMPTY, key -> BigInteger.ZERO)) return null;
         for (int i = 0; i < leaves.size(); i++) {
             var projected = leaves.projections == null ? null : leaves.projections.get(i);
             if (projected != null) {
