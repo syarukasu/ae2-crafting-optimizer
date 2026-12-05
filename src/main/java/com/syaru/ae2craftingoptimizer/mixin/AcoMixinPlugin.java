@@ -170,6 +170,17 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             if (simpleName.equals("DirectPushAirMachineLookupMixin")) return matchesClass("ae2",
                     "appeng/api/implementations/blockentities/ICraftingMachine.class",
                     "145343d8cb604eb8c3faad0aca4feec28ea8a6059970aea357f7554aa6f7cab5");
+            if (simpleName.equals("DirectPushInterfaceLookupMixin")) return switch (targetClassName) {
+                case "appeng.blockentity.misc.InterfaceBlockEntity" -> matchesClass("ae2", targetClassName.replace('.', '/') + ".class",
+                        "44a0d265b0ac3ac4a2c5901072b8aa8975350e9c6d3a955b3512df214c82a4f1");
+                case "appeng.blockentity.networking.CableBusBlockEntity" -> matchesClass("ae2", targetClassName.replace('.', '/') + ".class",
+                        "1d337aa870ca3cb2d0d7835654cd72753e36a88b46892cee88bf3da9958c38f2");
+                case "appeng.helpers.InterfaceLogic" -> matchesClass("ae2", targetClassName.replace('.', '/') + ".class",
+                        "41033ac70cdf2c5f1f263293ec17d2adb00577215ee7696dbc22d610c1fbdbc6");
+                case "appeng.parts.misc.InterfacePart" -> matchesClass("ae2", targetClassName.replace('.', '/') + ".class",
+                        "42c5b24a2516c498d842cdf8ec069b1586140f0f8c752dfb7c38c080a807a667");
+                default -> false;
+            };
             if (simpleName.equals("DirectPushStorageFactoriesMixin")) return matchesClass("ae2",
                     "appeng/parts/automation/StackWorldBehaviors.class",
                     "78333cce98b932c9fd2113df3fe7a8510e0ed0573f86ff5ea151f69bd426c01e");
@@ -323,7 +334,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && com.syaru.ae2craftingoptimizer.mekanism.OrderedChemicalTransfer.proxyClassMatches(targetClassName);
         }
         if (simpleName.equals("MekanismChemicalAdmissionPermissionMixin") || simpleName.equals("MekanismChemicalTankPreviewMixin")) {
-            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested() && isPinnedForge()
+            return Boolean.getBoolean("aco.measure.directPushRouter")
+                    && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested() && isPinnedForge()
                     && com.syaru.ae2craftingoptimizer.mekanism.MekanismChemicalAdmission.canInstall(targetClassName);
         }
         if (simpleName.equals("MekanismNativeSlotFactoryMixin")) {
@@ -994,6 +1006,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (name.equals("DirectPushGtLookupMixin")) {
             com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness.observeGt(targetClass);
+        }
+        if (name.equals("DirectPushInterfaceLookupMixin")) {
+            com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness.observeInterface(targetClass);
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                 && !name.equals("PatternProviderTargetQueryCacheMixin")) {

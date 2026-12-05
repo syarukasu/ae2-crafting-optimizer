@@ -1,0 +1,94 @@
+package com.syaru.ae2craftingoptimizer.integration;
+
+import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.util.Set;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.CapabilityDispatcher;
+import net.minecraftforge.common.capabilities.CapabilityProvider;
+import net.minecraftforge.common.capabilities.ICapabilityProvider;
+
+/** Checks the existing Forge attachments without invoking capability suppliers. */
+public final class ForgeCapabilityAbsence {
+    private ForgeCapabilityAbsence() {}
+
+    public static boolean excludes(BlockEntity entity, Capability<?> capability) {
+        return ForgeProvider.excludes(entity, capability);
+    }
+
+    private record ProviderFields(VarHandle lazy, VarHandle initialized, VarHandle valid, VarHandle dispatcher) {}
+    private record DispatcherFields(VarHandle providers, VarHandle compiled) {}
+
+    private static final class ForgeProvider {
+        private static final ProviderFields PROVIDER = providerFields();
+
+        static boolean excludes(BlockEntity tile, Capability<?> capability) {
+            var current = PROVIDER;
+            if (current == null || (boolean) current.lazy().get(tile) && !(boolean) current.initialized().get(tile)) {
+                return false;
+            }
+            Object dispatcher = current.dispatcher().get(tile);
+            if (dispatcher == null || !(boolean) current.valid().get(tile)) return true;
+            return ForgeDispatcher.excludes((CapabilityDispatcher) dispatcher, capability);
+        }
+
+        private static ProviderFields providerFields() {
+            try {
+                var owner = CapabilityProvider.class;
+                // Verify the actual inherited fallback. Other methods woven into BlockEntity are irrelevant here.
+                if (BlockEntity.class.getMethod("getCapability", Capability.class, Direction.class)
+                                .getDeclaringClass() != owner
+                        || !nativeForge(owner, "91d7ff7fd801cbbd2f2db9da73b522660a9f449aca0a5c6ff7b90155116d483b")) return null;
+                var access = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
+                return new ProviderFields(access.findVarHandle(owner, "isLazy", boolean.class),
+                        access.findVarHandle(owner, "initialized", boolean.class),
+                        access.findVarHandle(owner, "valid", boolean.class),
+                        access.findVarHandle(owner, "capabilities", CapabilityDispatcher.class));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
+    }
+
+    private static final class ForgeDispatcher {
+        private static final String HASH = "a846d830c797746a864a9c34093612b0e9f76d2902a2fde705115fda0b9e46ad";
+        private static final DispatcherFields DISPATCHER = dispatcherFields();
+
+        static boolean excludes(CapabilityDispatcher dispatcher, Capability<?> capability) {
+            var current = DISPATCHER;
+            if (current == null) return false;
+            if (current.compiled() == null) return ((ICapabilityProvider[]) current.providers().get(dispatcher)).length == 0;
+            var compiled = (ICapabilityProvider) current.compiled().get(dispatcher);
+            return compiled != null && OrderedBalmDispatch.excludesFromExistingDispatcher(compiled, capability);
+        }
+
+        private static DispatcherFields dispatcherFields() {
+            var owner = CapabilityDispatcher.class;
+            String modern = "modernfix-modernfix.mixins.json:perf.faster_capabilities.CapabilityDispatcherMixin";
+            try {
+                var access = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
+                if (nativeForge(owner, HASH)) {
+                    return new DispatcherFields(access.findVarHandle(owner, "caps", ICapabilityProvider[].class), null);
+                }
+                if (OptionalAddonMixinContracts.matchesClass("modernfix",
+                            "org/embeddedt/modernfix/common/mixin/perf/faster_capabilities/CapabilityDispatcherMixin.class",
+                            "d21d83d0e9695d59b0937fa8056731293e963bd3d6f6578f56fd8fc2a1f3fd52")
+                        && OptionalAddonMixinContracts.matchesClass("forge", owner.getName().replace('.', '/') + ".class", HASH)
+                        && ScopedTransformOwners.matchesSingleWovenMixin(owner.getName(), modern)) {
+                    return new DispatcherFields(null, access.findVarHandle(owner, "mfix$turboDispatcher", ICapabilityProvider.class));
+                }
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+            return null;
+        }
+    }
+
+    private static boolean nativeForge(Class<?> type, String hash) {
+        return OptionalAddonMixinContracts.matchesClass("forge", type.getName().replace('.', '/') + ".class", hash)
+                && ScopedTransformOwners.matchesPhysical(type.getName(), Set.of(), Set.of());
+    }
+}

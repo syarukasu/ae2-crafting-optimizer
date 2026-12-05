@@ -39,7 +39,9 @@ public final class ProviderSideTable {
         @Override public boolean matches(KeyCounter[] inputs) { return true; }
         @Override public boolean supports(AEKey key) { return false; }
         @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) { return 0; }
-        @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs) { return DirectPushRouter.REJECTED; }
+        @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs, IActionSource source) {
+            return DirectPushRouter.REJECTED;
+        }
     }
 
     private final Entry[] faces = new Entry[Direction.values().length];
@@ -95,9 +97,12 @@ public final class ProviderSideTable {
         }
         // This map read cannot create a block entity or load a chunk before delegation.
         var receiverSide = direction.getOpposite();
-        DirectPushRouter.Sink sink = entity.getClass().getName().equals(GtMachineDirectSink.BLOCK_ENTITY)
-                ? GtMachineDirectSink.bind(entity, receiverSide, inputs)
-                : MekanismDirectSink.bind(entity, receiverSide, inputs);
+        DirectPushRouter.Sink sink = AeInterfaceDirectSink.bind(entity, receiverSide);
+        if (sink == null) {
+            sink = entity.getClass().getName().equals(GtMachineDirectSink.BLOCK_ENTITY)
+                    ? GtMachineDirectSink.bind(entity, receiverSide, inputs)
+                    : MekanismDirectSink.bind(entity, receiverSide, inputs);
+        }
         faces[side] = sink == null || level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != chunk
                 || chunk.getBlockEntities().get(pos) != entity ? null : new Entry(chunk, pos, entity, sink, 0);
         if (faces[side] != null) DirectPushRouter.count("directPush.boundFaceCreated");

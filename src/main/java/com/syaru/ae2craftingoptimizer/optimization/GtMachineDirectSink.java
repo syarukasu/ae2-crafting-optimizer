@@ -131,7 +131,7 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
         return key instanceof AEItemKey && item != null || key instanceof AEFluidKey && fluid != null;
     }
 
-    @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs) {
+    @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs, IActionSource source) {
         int slots = item == null ? 0 : item.getSlots();
         var reservation = new LiveInputReservation<AEKey>(slots + (fluid == null ? 0 : 1));
         boolean[] accepted = {true};

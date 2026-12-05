@@ -26,7 +26,7 @@ public final class DirectPushRouter {
         boolean matches(KeyCounter[] inputs);
         boolean supports(AEKey key);
         long insert(AEKey key, long amount, Actionable mode, IActionSource source);
-        int preview(IPatternDetails pattern, KeyCounter[] inputs);
+        int preview(IPatternDetails pattern, KeyCounter[] inputs, IActionSource source);
     }
 
     public interface Host {
@@ -81,7 +81,8 @@ public final class DirectPushRouter {
             return REJECTED;
         }
         if (!pattern.supportsPushInputsToExternalInventory()) return REJECTED;
-        int admission = sink.preview(pattern, inputs);
+        var source = host.aco$directSource();
+        int admission = sink.preview(pattern, inputs, source);
         if (admission == FALLBACK) return FALLBACK;
         count("directPush.emptyFaces", emptyFaces);
         host.aco$directRoundRobinIndex(0);
@@ -89,7 +90,6 @@ public final class DirectPushRouter {
             count("directPush.rejected");
             return REJECTED;
         }
-        var source = host.aco$directSource();
         var receiver = sink;
         // Preserve the pattern's sparse slot delivery order and the provider's native remainder callback.
         pattern.pushInputsToExternalInventory(inputs, (key, amount) -> {

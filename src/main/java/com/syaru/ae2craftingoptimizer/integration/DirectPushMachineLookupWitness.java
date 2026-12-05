@@ -2,6 +2,9 @@ package com.syaru.ae2craftingoptimizer.integration;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 
@@ -15,6 +18,17 @@ public final class DirectPushMachineLookupWitness {
             + "Lnet/minecraft/core/Direction;)Lnet/minecraftforge/common/util/LazyOptional;";
     private static final List<String> GT_LOOKUP = List.of("getMetaMachine()" + GT_MACHINE,
             "getCapability(" + CAPABILITY_ARGUMENTS, "getCapability(" + GT_MACHINE + CAPABILITY_ARGUMENTS);
+    private static final String INTERFACE_LOGIC = "appeng/helpers/InterfaceLogic";
+    private static final String GET_LOGIC = "getInterfaceLogic()L" + INTERFACE_LOGIC + ";";
+    private static final Map<String, List<String>> AE_INTERFACES = Map.of(
+            INTERFACE_LOGIC, List.of("getInventory()Lappeng/api/storage/MEStorage;",
+                    "getLocalInventory()Lappeng/api/storage/MEStorage;", "getCapability(" + CAPABILITY_ARGUMENTS),
+            "appeng/blockentity/misc/InterfaceBlockEntity", List.of(GET_LOGIC, "getCapability(" + CAPABILITY_ARGUMENTS),
+            "appeng/parts/misc/InterfacePart", List.of(GET_LOGIC,
+                    "getCapability(Lnet/minecraftforge/common/capabilities/Capability;)Lnet/minecraftforge/common/util/LazyOptional;"),
+            "appeng/blockentity/networking/CableBusBlockEntity", List.of("getCapability(" + CAPABILITY_ARGUMENTS,
+                    "getPart(Lnet/minecraft/core/Direction;)Lappeng/api/parts/IPart;"));
+    private static final Set<String> VERIFIED_INTERFACES = ConcurrentHashMap.newKeySet();
     private static volatile boolean nativeNullLookup;
     private static volatile boolean nativeGtLookup;
 
@@ -26,6 +40,11 @@ public final class DirectPushMachineLookupWitness {
 
     public static void observeGt(ClassNode woven) {
         nativeGtLookup = matches(woven, "gtceu", GT_LOOKUP);
+    }
+
+    public static void observeInterface(ClassNode woven) {
+        var methods = AE_INTERFACES.get(woven.name);
+        if (methods != null && matches(woven, "ae2", methods)) VERIFIED_INTERFACES.add(woven.name);
     }
 
     private static boolean matches(ClassNode woven, String mod, List<String> methods) {
@@ -42,4 +61,9 @@ public final class DirectPushMachineLookupWitness {
 
     public static boolean verified() { return nativeNullLookup; }
     public static boolean verifiedGt() { return nativeGtLookup; }
+
+    public static boolean verifiedInterface(Class<?> host, Class<?> part) {
+        return VERIFIED_INTERFACES.contains(INTERFACE_LOGIC) && VERIFIED_INTERFACES.contains(host.getName().replace('.', '/'))
+                && (part == null || VERIFIED_INTERFACES.contains(part.getName().replace('.', '/')));
+    }
 }

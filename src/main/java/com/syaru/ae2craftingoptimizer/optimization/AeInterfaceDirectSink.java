@@ -1,0 +1,107 @@
+package com.syaru.ae2craftingoptimizer.optimization;
+
+import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.MEStorage;
+import appeng.blockentity.AEBaseBlockEntity;
+import appeng.blockentity.grid.AENetworkBlockEntity;
+import appeng.blockentity.misc.InterfaceBlockEntity;
+import appeng.blockentity.networking.CableBusBlockEntity;
+import appeng.capabilities.Capabilities;
+import appeng.helpers.InterfaceLogic;
+import appeng.parts.misc.InterfacePart;
+import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
+import com.syaru.ae2craftingoptimizer.integration.ForgeCapabilityAbsence;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.CapabilityProvider;
+
+/** Binds an AE2 Interface without building the external target wrapper for each attempt. */
+final class AeInterfaceDirectSink implements DirectPushRouter.Sink {
+    private final BlockEntity host;
+    private final Direction side;
+    private final InterfacePart part;
+    private final InterfaceLogic logic;
+    private final MEStorage inventory;
+
+    private AeInterfaceDirectSink(BlockEntity host, Direction side, InterfacePart part,
+            InterfaceLogic logic, MEStorage inventory) {
+        this.host = host;
+        this.side = side;
+        this.part = part;
+        this.logic = logic;
+        this.inventory = inventory;
+    }
+
+    static AeInterfaceDirectSink bind(BlockEntity host, Direction side) {
+        InterfacePart part = null;
+        InterfaceLogic logic;
+        if (host.getClass() == InterfaceBlockEntity.class) {
+            if (!Owners.BLOCK || !DirectPushMachineLookupWitness.verifiedInterface(host.getClass(), null)) return null;
+            logic = ((InterfaceBlockEntity) host).getInterfaceLogic();
+        } else if (host.getClass() == CableBusBlockEntity.class) {
+            var receiver = ((CableBusBlockEntity) host).getPart(side);
+            if (receiver == null || receiver.getClass() != InterfacePart.class) return null;
+            if (!Owners.PART || !DirectPushMachineLookupWitness.verifiedInterface(host.getClass(), receiver.getClass())) {
+                DirectPushRouter.count("directPush.interfaceMethodsUnproven");
+                return null;
+            }
+            part = (InterfacePart) receiver;
+            logic = part.getInterfaceLogic();
+        } else {
+            return null;
+        }
+        if (logic.getClass() != InterfaceLogic.class || !excludesCraftingMachine(host)) return null;
+        var inventory = logic.getInventory();
+        return inventory == null ? null : new AeInterfaceDirectSink(host, side, part, logic, inventory);
+    }
+
+    private static boolean excludesCraftingMachine(BlockEntity host) {
+        if (ForgeCapabilityAbsence.excludes(host, Capabilities.CRAFTING_MACHINE)) return true;
+        DirectPushRouter.count("directPush.interfaceAttachmentUnproven");
+        return false;
+    }
+
+    @Override public boolean isLive() {
+        return !host.isRemoved() && (part == null || ((CableBusBlockEntity) host).getPart(side) == part)
+                && excludesCraftingMachine(host) && logic.getInventory() == inventory;
+    }
+
+    @Override public boolean matches(KeyCounter[] inputs) { return true; }
+    @Override public boolean supports(AEKey key) { return true; }
+
+    @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs, IActionSource source) {
+        for (var input : inputs) {
+            for (var row : input) {
+                if (inventory.insert(row.getKey(), row.getLongValue(), Actionable.SIMULATE, source) == 0) {
+                    DirectPushRouter.count("directPush.interfaceRejected");
+                    return DirectPushRouter.REJECTED;
+                }
+            }
+        }
+        DirectPushRouter.count("directPush.interfaceAccepted");
+        return DirectPushRouter.ACCEPTED;
+    }
+
+    @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {
+        return inventory.insert(key, amount, mode, source);
+    }
+
+    private static final class Owners {
+        static final boolean BLOCK = inheritsForgeCapability(AENetworkBlockEntity.class);
+        static final boolean PART = inheritsForgeCapability(AEBaseBlockEntity.class);
+
+        private static boolean inheritsForgeCapability(Class<?> type) {
+            try {
+                return type.getMethod("getCapability", Capability.class, Direction.class)
+                        .getDeclaringClass() == CapabilityProvider.class;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return false;
+            }
+        }
+    }
+}

@@ -120,7 +120,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
                 || chemical != null && MekanismChemicalAdmission.keyForm(key) == chemicalForm;
     }
 
-    @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs) {
+    @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs, IActionSource source) {
         int itemRows = 0;
         int chemicalRows = 0;
         int fluidRows = 0;
