@@ -33,6 +33,8 @@ public abstract class MekanismRegistrationCacheMixin implements MekanismRegistra
 
     @Unique private volatile MekanismRegistrationRoutes aco$registrations;
     @Unique private int aco$registrationWriters;
+    @Unique private volatile long aco$directRevision;
+    @Unique private long aco$completedRevisions;
 
     @Inject(method = {
             "addCapabilityResolver(Lmekanism/common/capabilities/resolver/ICapabilityResolver;)V",
@@ -44,6 +46,7 @@ public abstract class MekanismRegistrationCacheMixin implements MekanismRegistra
         synchronized (this) {
             aco$registrationWriters++;
             aco$registrations = null;
+            aco$directRevision = -1;
         }
     }
 
@@ -56,6 +59,7 @@ public abstract class MekanismRegistrationCacheMixin implements MekanismRegistra
     private void aco$endRegistration(CallbackInfo ci) {
         synchronized (this) {
             aco$registrationWriters--;
+            if (aco$registrationWriters == 0) aco$directRevision = ++aco$completedRevisions;
         }
     }
 
@@ -64,6 +68,8 @@ public abstract class MekanismRegistrationCacheMixin implements MekanismRegistra
         var routes = aco$registrations;
         return routes != null && routes.onOwnerThread() ? routes : null;
     }
+
+    @Override public long aco$directRegistrationRevision() { return aco$directRevision; }
 
     @Override
     public synchronized MekanismRegistrationRoutes aco$publishRegistrations() {

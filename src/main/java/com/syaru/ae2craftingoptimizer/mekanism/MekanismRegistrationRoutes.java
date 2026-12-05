@@ -19,6 +19,7 @@ public final class MekanismRegistrationRoutes {
         boolean aco$disabledByCurrentConfig(Capability<?> capability, Direction face, TransmissionType type);
         default boolean aco$hasNoChemicalConfig(TransmissionType type) { return false; }
         default boolean aco$hasNoProviderConfig(Capability<?> capability) { return false; }
+        default long aco$directRegistrationRevision() { return -1; }
     }
 
     public record Route(boolean guarded, boolean disabled, ICapabilityResolver resolver, TransmissionType type) {}

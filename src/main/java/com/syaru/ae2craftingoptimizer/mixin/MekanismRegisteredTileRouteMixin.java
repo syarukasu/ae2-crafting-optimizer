@@ -7,10 +7,7 @@ import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectSink;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
-import mekanism.common.capabilities.Capabilities;
 import mekanism.common.capabilities.CapabilityCache;
-import mekanism.common.capabilities.resolver.manager.ChemicalHandlerManager;
-import mekanism.common.capabilities.resolver.manager.ItemHandlerManager;
 import mekanism.common.registration.impl.TileEntityTypeRegistryObject;
 import mekanism.common.tile.base.TileEntityUpdateable;
 import net.minecraft.core.BlockPos;
@@ -64,79 +61,62 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
     }
 
     @Override
-    public MekanismDirectSink.Face aco$openDirectFace(Direction face, Capability<?> chemical) {
+    public MekanismDirectSink.Face aco$openDirectFace(Direction face, Capability<?> chemical, boolean fluid) {
         boolean supported = switch (getClass().getName()) {
             case "mekanism.common.tile.machine.TileEntityMetallurgicInfuser",
-                    "mekanism.common.tile.factory.TileEntityMetallurgicInfuserFactory",
-                    "mekanism.common.tile.machine.TileEntityPressurizedReactionChamber" -> true;
-            case "mekanism.common.tile.factory.TileEntityItemStackToItemStackFactory" -> chemical == null;
+                    "mekanism.common.tile.factory.TileEntityMetallurgicInfuserFactory" -> !fluid;
+            case "mekanism.common.tile.machine.TileEntityPressurizedReactionChamber" -> true;
+            case "mekanism.common.tile.factory.TileEntityItemStackToItemStackFactory",
+                    "com.jerry.mekanism_extras.common.tile.factory.TileEntityItemStackToItemStackExtraFactory" ->
+                    chemical == null && !fluid;
             default -> false;
         };
         if (!supported || isRemoved() || !(capabilityCache instanceof MekanismRegistrationRoutes.Access index)) {
             InfinityRefreshTrace.decline("directPush.unknownReceiver", this);
             return null;
         }
-        var routes = index.aco$publishRegistrations();
-        if (routes == null) {
-            InfinityRefreshTrace.decline("directPush.noReceiverRegistrationPublication", this);
+        long revision = index.aco$directRegistrationRevision();
+        if (revision < 0 || !aco$checkAlternatePaths(index, face)) {
             return null;
         }
-        if (!MekanismChemicalCapabilityProof.isDirectProviderCapabilityAbsent(
-                this, index, appeng.capabilities.Capabilities.CRAFTING_MACHINE, face)) {
-            InfinityRefreshTrace.decline("directPush.receiverCraftingCapabilityUnproven", this);
-            return null;
-        }
-        if (!MekanismChemicalCapabilityProof.isDirectProviderCapabilityAbsent(
-                this, index, appeng.capabilities.Capabilities.STORAGE, face)) {
-            InfinityRefreshTrace.decline("directPush.receiverStorageCapabilityUnproven", this);
-            return null;
-        }
-        var item = routes.route(ForgeCapabilities.ITEM_HANDLER);
-        if (item.resolver() == null || item.resolver().getClass() != ItemHandlerManager.class
-                || !aco$directAllows(index, item, ForgeCapabilities.ITEM_HANDLER, face)
-                || index.aco$currentRegistrations() != routes) {
-            InfinityRefreshTrace.decline("directPush.receiverSideProof", this);
-            return null;
-        }
-        MekanismRegistrationRoutes.Route tank = null;
-        if (chemical != null) {
-            tank = routes.route(chemical);
-            Class<?> expected = chemical == Capabilities.GAS_HANDLER
-                    ? ChemicalHandlerManager.GasHandlerManager.class : ChemicalHandlerManager.InfusionHandlerManager.class;
-            if (tank.resolver() == null || tank.resolver().getClass() != expected
-                    || !aco$directAllows(index, tank, chemical, face)
-                    || index.aco$currentRegistrations() != routes) {
-                InfinityRefreshTrace.decline("directPush.receiverChemicalSide", this);
-                return null;
-            }
-        }
-        return new MekanismDirectSink.Face(routes, face, chemical,
-                item.resolver().resolve(ForgeCapabilities.ITEM_HANDLER, face),
-                tank == null ? LazyOptional.empty() : tank.resolver().resolve(chemical, face));
+        // Bind the real, sided native handlers once. Keep their LazyOptionals as the
+        // invalidation boundary; initial registration publication is optional.
+        var item = getCapability(ForgeCapabilities.ITEM_HANDLER, face);
+        var tank = chemical == null ? LazyOptional.empty() : getCapability(chemical, face);
+        var fluidPort = fluid ? getCapability(ForgeCapabilities.FLUID_HANDLER, face) : LazyOptional.empty();
+        return index.aco$directRegistrationRevision() == revision && item.isPresent()
+                && (chemical == null || tank.isPresent()) && (!fluid || fluidPort.isPresent())
+                ? new MekanismDirectSink.Face(revision, face, chemical, item, tank, fluidPort, fluid) : null;
     }
 
     @Override
     public boolean aco$directFaceLive(MekanismDirectSink.Face face) {
         if (isRemoved() || !face.item().isPresent()
                 || face.chemicalCapability() != null && !face.chemical().isPresent()
+                || face.hasFluid() && !face.fluid().isPresent()
                 || !(capabilityCache instanceof MekanismRegistrationRoutes.Access index)
-                || index.aco$currentRegistrations() != face.routes()) return false;
-        return aco$directAllows(index, face.routes().route(ForgeCapabilities.ITEM_HANDLER),
-                        ForgeCapabilities.ITEM_HANDLER, face.side())
-                && (face.chemicalCapability() == null || aco$directAllows(index,
-                        face.routes().route(face.chemicalCapability()), face.chemicalCapability(), face.side()))
-                && index.aco$currentRegistrations() == face.routes()
-                && MekanismChemicalCapabilityProof.isDirectProviderCapabilityAbsent(
-                        this, index, appeng.capabilities.Capabilities.STORAGE, face.side())
-                && MekanismChemicalCapabilityProof.isDirectProviderCapabilityAbsent(
-                        this, index, appeng.capabilities.Capabilities.CRAFTING_MACHINE, face.side());
+                || index.aco$directRegistrationRevision() != face.revision()) return false;
+        return !index.aco$disabledByCurrentConfig(ForgeCapabilities.ITEM_HANDLER, face.side(), null)
+                && (face.chemicalCapability() == null || !index.aco$disabledByCurrentConfig(
+                        face.chemicalCapability(), face.side(), null))
+                && (!face.hasFluid() || !index.aco$disabledByCurrentConfig(ForgeCapabilities.FLUID_HANDLER, face.side(), null))
+                && aco$checkAlternatePaths(index, face.side())
+                && index.aco$directRegistrationRevision() == face.revision();
     }
 
     @Unique
-    private static boolean aco$directAllows(MekanismRegistrationRoutes.Access index,
-            MekanismRegistrationRoutes.Route route, Capability<?> cap, Direction face) {
-        return !route.guarded() && cap.isRegistered()
-                && !index.aco$disabledByCurrentConfig(cap, face, route.type());
+    private boolean aco$checkAlternatePaths(MekanismRegistrationRoutes.Access index, Direction face) {
+        var crafting = appeng.capabilities.Capabilities.CRAFTING_MACHINE;
+        var storage = appeng.capabilities.Capabilities.STORAGE;
+        if (!MekanismChemicalCapabilityProof.isDirectProviderCapabilityAbsent(this, index, crafting, face)
+                && getCapability(crafting, face).isPresent()) {
+            return InfinityRefreshTrace.decline("directPush.alternateCraftingMachine", this);
+        }
+        if (!MekanismChemicalCapabilityProof.isDirectProviderCapabilityAbsent(this, index, storage, face)
+                && getCapability(storage, face).isPresent()) {
+            return InfinityRefreshTrace.decline("directPush.alternateStorage", this);
+        }
+        return true;
     }
 
     @Inject(method = "getCapability", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)

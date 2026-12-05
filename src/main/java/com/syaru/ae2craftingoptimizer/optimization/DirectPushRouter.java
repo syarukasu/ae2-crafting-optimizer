@@ -80,6 +80,7 @@ public final class DirectPushRouter {
             count("directPush.emptyFaces", emptyFaces);
             return REJECTED;
         }
+        if (!pattern.supportsPushInputsToExternalInventory()) return REJECTED;
         int admission = sink.preview(pattern, inputs);
         if (admission == FALLBACK) return FALLBACK;
         count("directPush.emptyFaces", emptyFaces);

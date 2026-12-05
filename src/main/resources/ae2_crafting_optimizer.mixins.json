@@ -45,6 +45,8 @@
     "MekanismNativeSlotFactoryMixin",
     "OrderedChemicalTransferMixin",
     "OrderedFluidTransferMixin",
+    "MekanismFluidInputPermissionMixin",
+    "MekanismFluidTankReadMixin",
     "MekanismChemicalAdmissionPermissionMixin",
     "MekanismChemicalTankPreviewMixin",
     "MekanismNativeSlotManagerMixin",

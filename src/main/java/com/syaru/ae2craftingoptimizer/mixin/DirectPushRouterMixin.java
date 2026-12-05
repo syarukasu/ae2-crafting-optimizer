@@ -47,6 +47,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Shadow(remap = false) private boolean sendStacksOut() { throw new AssertionError(); }
 
     @Unique private ProviderSideTable aco$directSides;
+    @Unique private boolean aco$directPushActive;
     @Unique private PatternIntentExtractor aco$directIntentDescriptions;
     @Unique private static final ClassValue<Boolean> ACO$EXTENDED_PROVIDER_HOST = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
@@ -73,11 +74,16 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Inject(method = "pushPattern", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void aco$pushThroughDirectRouter(IPatternDetails pattern, KeyCounter[] inputs,
             CallbackInfoReturnable<Boolean> ci) {
-        if (ProviderTransferTrace.REQUESTED) return;
+        if (ProviderTransferTrace.REQUESTED || aco$directPushActive) return;
         if (aco$directSides == null) aco$directSides = new ProviderSideTable();
-        int result = DirectPushRouter.push(this, aco$directSides, pattern, inputs);
-        if (result == DirectPushRouter.ACCEPTED) aco$captureDirectIntent(pattern, inputs);
-        if (result != DirectPushRouter.FALLBACK) ci.setReturnValue(result == DirectPushRouter.ACCEPTED);
+        aco$directPushActive = true;
+        try {
+            int result = DirectPushRouter.push(this, aco$directSides, pattern, inputs);
+            if (result == DirectPushRouter.ACCEPTED) aco$captureDirectIntent(pattern, inputs);
+            if (result != DirectPushRouter.FALLBACK) ci.setReturnValue(result == DirectPushRouter.ACCEPTED);
+        } finally {
+            aco$directPushActive = false;
+        }
     }
 
     @Unique

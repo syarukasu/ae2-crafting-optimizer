@@ -37,6 +37,7 @@ public abstract class MekanismNativeSlotProxyMixin
             Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch") || Boolean.getBoolean("aco.measure.ownedCraftingFlow");
     @Unique private ISidedItemHandler aco$slotInventory;
     @Unique private IHolder aco$slotHolder;
+    @Unique private MekanismNativeSlotAccess.Face aco$directSlotHolder;
     @Unique private Direction aco$slotFace;
     @Unique private Thread aco$slotThread;
     @Unique private String aco$traceRefusal;
@@ -51,6 +52,9 @@ public abstract class MekanismNativeSlotProxyMixin
             aco$slotInventory = inventory;
             aco$slotHolder = holder;
             aco$slotFace = side;
+            if (DirectPushRouter.ENABLED && holder instanceof MekanismNativeSlotAccess.Face direct) {
+                aco$directSlotHolder = direct;
+            }
         } else if (MekanismPatternReceipt.TRACE) {
             aco$traceRefusal = "constructor inventory=" + aco$typeName(inventory)
                     + " holder=" + aco$typeName(holder) + " side=" + side;
@@ -75,28 +79,20 @@ public abstract class MekanismNativeSlotProxyMixin
 
     @Override
     public List<IInventorySlot> aco$liveInputSlots() {
-        if (ACO_LEGACY_SLOT_DISPATCH || !aco$hasNativeSlotReader()
-                || !(aco$slotHolder instanceof MekanismNativeSlotAccess.Face face)) return null;
-        return face.aco$directInputSlots(aco$slotFace);
+        if (aco$directSlotHolder == null || ACO_LEGACY_SLOT_DISPATCH
+                || !MekanismNativeSlotAccess.usesNativeInsert(aco$slotInventory.getClass())) return null;
+        return aco$directSlotHolder.aco$directInputSlots(aco$slotFace);
     }
 
     @Override
     public boolean aco$hasNativeSlotReader() {
-        return !ACO_LEGACY_SLOT_DISPATCH && (aco$slotThread == Thread.currentThread()
-                || DirectPushRouter.ENABLED && aco$slotThread == null && aco$slotHolder != null && aco$verifySlotOwner());
+        return !ACO_LEGACY_SLOT_DISPATCH && aco$slotThread == Thread.currentThread();
     }
 
     @Override
     public Object aco$inspectNativeSlot(int slot, ItemStack stack) {
         if (ACO_LEGACY_SLOT_DISPATCH) return MekanismPatternReceipt.Receiver.NATIVE_SLOT;
         var target = aco$inspectionSlot(slot);
-        if (target == MekanismNativeSlotAccess.USE_NATIVE_PERMISSION && DirectPushRouter.ENABLED
-                && aco$slotThread == Thread.currentThread()
-                && aco$slotHolder instanceof MekanismNativeSlotAccess.Face face
-                && OrderedExecutionFeatures.crafting()) {
-            // The optional factory path declined before the holder permission callback.
-            target = face.aco$selectInputSlot(aco$slotFace, slot);
-        }
         if (target == MekanismNativeSlotAccess.USE_NATIVE_PERMISSION) return MekanismPatternReceipt.Receiver.NATIVE_SLOT;
         return MekanismNativeSlotAccess.insertThroughOwnedSlot((IInventorySlot) target, stack, Action.SIMULATE);
     }

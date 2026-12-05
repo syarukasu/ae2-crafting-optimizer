@@ -305,6 +305,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && isPinnedForge()
                     && com.syaru.ae2craftingoptimizer.mekanism.OrderedFluidTransfer.proxyClassMatches(targetClassName);
         }
+        if (simpleName.equals("MekanismFluidInputPermissionMixin") || simpleName.equals("MekanismFluidTankReadMixin")) {
+            String hash = simpleName.equals("MekanismFluidTankReadMixin")
+                    ? "08b9e5bc55f26f1685c684e37715552f3e13c6fef882266e123c2234da9544c0"
+                    : "efb58c9e5be82fe1885b2a63a326ff1771d6c98fc246ec273d68538ff7444bf9";
+            return Boolean.getBoolean("aco.measure.directPushRouter") && isPinnedForge()
+                    && matchesClass("mekanism", targetClassName.replace('.', '/') + ".class", hash);
+        }
         if (simpleName.equals("OrderedChemicalTransferMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedForge()

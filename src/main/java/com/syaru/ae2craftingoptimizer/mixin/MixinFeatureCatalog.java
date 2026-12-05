@@ -52,6 +52,8 @@ public final class MixinFeatureCatalog {
             entry("MekanismNativeSlotFactoryMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("OrderedChemicalTransferMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("OrderedFluidTransferMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("MekanismFluidInputPermissionMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
+            entry("MekanismFluidTankReadMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismNativeSlotManagerMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismNativeSlotReceiverMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismNativeSlotProxyMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
