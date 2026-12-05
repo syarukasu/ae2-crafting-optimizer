@@ -134,7 +134,8 @@ public final class StorageBusListing {
     boolean observePrecise(PreciseRead read, StorageBusReadSet<AEKey> child, StorageBusReadSet<AEKey> destination) {
         if (read.owner() != this || !read.isStillConfigured().getAsBoolean() || !child.stayedPublished()) return false;
         FilteredBusProjection view;
-        if (InfinityStorageReadSet.provesEmptyProjection(child)) {
+        boolean empty = InfinityStorageReadSet.provesEmptyProjection(child);
+        if (empty) {
             var filter = projectedKeys(read.filter());
             if (filter == null) return false;
             bindDelegate(read.delegate());
@@ -159,6 +160,7 @@ public final class StorageBusListing {
 
         if (!publishProjected(rows, () -> read.isStillConfigured().getAsBoolean()
                 && sameProjectedKeys(read.filter(), filter) && child.stayedPublished(), destination)) return false;
+        if (empty && InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("bus.emptyProjection", 1);
         projectedView = view;
         return true;
     }

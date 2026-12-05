@@ -23,6 +23,8 @@ import org.spongepowered.asm.mixin.Mixins;
 /** Read proof for networks whose mounted stock and recursive empty reads have known owners. */
 public final class InfinityStorageReadSet {
     private static final boolean ENABLED = Boolean.getBoolean("aco.measure.infinityStockOwner");
+    private static final boolean COLD_FILTERED_PUBLICATION =
+            !Boolean.getBoolean("aco.measure.disableColdFilteredPublication");
     private static final String CELL = "com.extendedae_plus.api.storage.InfinityBigIntegerCellInventory";
     private static final String TRACKING = "net.oktawia.crazyae2addons.tracking.TrackingMEStorage";
     private static final String CRAFTING_SINK = "appeng.me.service.helpers.CraftingServiceStorage$1";
@@ -50,7 +52,7 @@ public final class InfinityStorageReadSet {
     private InfinityStorageReadSet() {}
 
     static boolean provesEmptyProjection(StorageBusReadSet<AEKey> set) {
-        return set.hasOnlySource(EMPTY);
+        return COLD_FILTERED_PUBLICATION && set.hasOnlySource(EMPTY);
     }
 
     public static boolean enabled() { return ENABLED || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage(); }
@@ -197,10 +199,12 @@ public final class InfinityStorageReadSet {
             var composite = StorageBusListing.observeComposite(read.delegate(), read.filter());
             StorageBusReadSet<AEKey> child = null;
             if (composite == null) {
+                boolean seeded = read.owner().canObserve(read.delegate());
+                if (!seeded && !COLD_FILTERED_PUBLICATION) return false;
                 var keys = StorageBusListing.projectionKeys(read.filter());
-                if (keys.isEmpty()) return false;
+                if (!seeded && keys.isEmpty()) return false;
                 child = observeMixed(read.delegate(), path, depth + 1, keys, false);
-                if (child == null || !read.owner().canObserve(read.delegate()) && !provesEmptyProjection(child)) {
+                if (child == null || !seeded && !provesEmptyProjection(child)) {
                     return false;
                 }
             }

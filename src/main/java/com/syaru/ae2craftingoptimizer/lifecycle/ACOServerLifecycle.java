@@ -86,6 +86,8 @@ public final class ACOServerLifecycle {
     private static void onServerTick(TickEvent.ServerTickEvent event) {
         // STARTでは共有tick番号だけを進め、重い処理を実行しない。
         if (event.phase == TickEvent.Phase.START) {
+            if (com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.TICKS > 0)
+                com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.start(event.getServer().getTickCount());
             ServerTickClock.advance();
             return;
         }
@@ -97,6 +99,8 @@ public final class ACOServerLifecycle {
         RecipeIntentRegistry.cleanupExpired(gameTime);
         BatchTransactionRecovery.tick(event.getServer(), gameTime);
         Ae2BigCraftingExecutionManager.tick(event.getServer());
+        if (com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.TICKS > 0)
+            com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.end(event.getServer().getTickCount());
     }
 
     private static void onDatapackSync(OnDatapackSyncEvent event) {
