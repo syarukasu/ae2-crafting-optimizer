@@ -125,7 +125,7 @@ public final class StorageBusNetworkTotals {
         }
         var changes = positiveQuantityChanges(current);
         if (changes == null || !current.stayedPublished()) return false;
-        changes.forEach(totals::set);
+        changes.forEach((key, pending) -> totals.set(key, pending.after));
         target.addAll(totals);
         rememberExactAmounts(current, changes);
         appliedMounts = current;
@@ -207,14 +207,15 @@ public final class StorageBusNetworkTotals {
         var ordered = new ArrayList<Amount>(changes.size());
         for (var change : changes.entrySet()) {
             var key = change.getKey();
-            var slot = publishedOrder.get(key);
-            long before = totals.get(key);
-            long after = change.getValue();
-            if (slot == null || slot.key() != key || target.get(key) != before
+            var pending = change.getValue();
+            // key is already pending.slot.key(); before was read once from the unchanged totals.
+            long before = pending.before;
+            long after = pending.after;
+            if (target.get(key) != before
                     || (previous != null && previous.getLong(key) != before)) return null;
             if (before != after) {
                 if (!hasNoWatcher.test(key)) return null;
-                ordered.add(new Amount(key, after, slot.index()));
+                ordered.add(new Amount(key, after, pending.slot.index()));
             }
         }
         ordered.sort(Comparator.comparingInt(Amount::index));
@@ -254,8 +255,8 @@ public final class StorageBusNetworkTotals {
                 ? new FluxReplacement((Object2LongOpenHashMap<AEKey>) table, prior.index()) : null;
     }
 
-    private Map<AEKey, Long> positiveQuantityChanges(StorageBusReadSet<AEKey> current) {
-        Map<AEKey, Long> changes = new HashMap<>();
+    private Map<AEKey, Pending> positiveQuantityChanges(StorageBusReadSet<AEKey> current) {
+        Map<AEKey, Pending> changes = new HashMap<>();
         boolean readExact = appliedMounts.hasExactAmounts() && current.hasExactAmounts();
         try {
             if (!current.collectChangesSince(appliedMounts, change -> {
@@ -264,36 +265,42 @@ public final class StorageBusNetworkTotals {
                         // A mount can change the representative or order when its membership changes.
                         || change.before() <= 0 || change.after() <= 0) return false;
                 AEKey key = change.key();
+                Slot slot = null;
                 if (publishedOrder != null) {
                     // Different mounts can hold distinct, equal keys. The mount journals guarantee that
                     // their membership and representatives remain in place, so update the existing
                     // network representative instead of treating a source alias as a new row.
-                    var slot = publishedOrder.get(key);
+                    slot = publishedOrder.get(key);
                     if (slot == null || slot.key().getClass() != key.getClass()
                             || slot.key().getPrimaryKey() != key.getPrimaryKey()) return false;
                     key = slot.key();
                 }
+                long delta;
                 if (readExact) {
-                    long delta = isPositiveBounded(change.before()) && isPositiveBounded(change.after())
+                    delta = isPositiveBounded(change.before()) && isPositiveBounded(change.after())
                             ? change.after() - change.before() : Long.MIN_VALUE;
-                    changes.merge(key, delta, StorageBusNetworkTotals::combineExactDelta);
                 } else {
                     if (!isPositiveBounded(change.before()) || !isPositiveBounded(change.after())) return false;
-                    changes.merge(key, Math.subtractExact(change.after(), change.before()), Math::addExact);
+                    delta = Math.subtractExact(change.after(), change.before());
                 }
+                var pending = changes.get(key);
+                if (pending == null) changes.put(key, new Pending(slot, delta));
+                else pending.delta = readExact ? combineExactDelta(pending.delta, delta)
+                        : Math.addExact(pending.delta, delta);
                 return true;
             })) {
                 return null;
             }
             for (var change : changes.entrySet()) {
+                var pending = change.getValue();
                 long before = totals.get(change.getKey());
                 long after;
                 if (readExact) {
                     boolean verified = boundedExactKeys != null && boundedExactKeys.contains(change.getKey());
-                    after = verified ? boundedExactSum(before, change.getValue()) : Long.MIN_VALUE;
+                    after = verified ? boundedExactSum(before, pending.delta) : Long.MIN_VALUE;
                     if (after == Long.MIN_VALUE) after = current.exactAmount(change.getKey()).min(MAX).longValueExact();
                 } else {
-                    after = Math.addExact(before, change.getValue());
+                    after = Math.addExact(before, pending.delta);
                 }
                 // A new or removed key can change watcher order. Boundary quantities use
                 // AE2's existing collection; the separate BigInteger snapshot owns exact values.
@@ -301,7 +308,8 @@ public final class StorageBusNetworkTotals {
                         || (!readExact && (!isPositiveBounded(before) || !isPositiveBounded(after)))) {
                     return null;
                 }
-                change.setValue(after);
+                pending.before = before;
+                pending.after = after;
             }
         } catch (ArithmeticException overflow) {
             return null;
@@ -309,7 +317,7 @@ public final class StorageBusNetworkTotals {
         return changes;
     }
 
-    private void rememberExactAmounts(StorageBusReadSet<AEKey> current, Map<AEKey, Long> changes) {
+    private void rememberExactAmounts(StorageBusReadSet<AEKey> current, Map<AEKey, Pending> changes) {
         if (!appliedMounts.hasExactAmounts() || !current.hasExactAmounts()) {
             boundedExactKeys = null;
             return;
@@ -317,7 +325,7 @@ public final class StorageBusNetworkTotals {
         // A native long seed can already have wrapped on ordinary mounts. A dirty row gains proof
         // only after the ordered fold (or a continuation of that proof) has committed its new total.
         for (var change : changes.entrySet()) {
-            if (isPositiveBounded(change.getValue())) {
+            if (isPositiveBounded(change.getValue().after)) {
                 if (boundedExactKeys == null) boundedExactKeys = new HashSet<>();
                 boundedExactKeys.add(change.getKey());
             } else if (boundedExactKeys != null) {
@@ -345,6 +353,14 @@ public final class StorageBusNetworkTotals {
     private record Slot(AEKey key, int index) {}
     private record FluxReplacement(Object2LongOpenHashMap<AEKey> records, int index) {}
     public record Amount(AEKey key, long amount, int index) {}
+
+    /** Fold state per network representative; slot and prior total are reused by advance. */
+    private static final class Pending {
+        final Slot slot;
+        long delta, before, after;
+
+        Pending(Slot slot, long delta) { this.slot = slot; this.delta = delta; }
+    }
 
     private static boolean isStockKey(AEKey key, boolean verifiedExactSource) {
         return key.getClass() == AEItemKey.class
