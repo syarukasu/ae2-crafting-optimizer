@@ -34,6 +34,11 @@ public final class OrderedItemExtraction {
         }
 
         default AEKey aco$unchangedFluidRoundTrip(AEFluidKey key, long amount) { return null; }
+
+        /** Positive-remainder partial extract only; anything else returns NOT_HANDLED without writing. */
+        default long aco$takePartialExtract(AEKey key, long amount) {
+            return NativeCraftingExtractionAccess.NOT_HANDLED;
+        }
     }
 
     public static boolean supportsFixedKey(AEKey key) {
@@ -111,6 +116,29 @@ public final class OrderedItemExtraction {
             if (copies != NativeCraftingExtractionAccess.NOT_HANDLED) return copies;
         }
         return takeFromCount(stock, key, unit, maximum, FixedItemHashPositions.read(table, key, hint));
+    }
+
+    /**
+     * ListCraftingInventory.extract MODULATE: writes the same existing row only when the
+     * remainder stays positive. Never falls back to stock.remove; no removal or resize.
+     */
+    public static long takePartialExtract(Reference2ObjectMap<Object, ?> groups, AEKey key, int hint, long amount) {
+        if (amount <= 0 || groups.getClass() != Reference2ObjectOpenHashMap.class
+                || (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class)
+                || !supportsFixedKey(key)) {
+            return NativeCraftingExtractionAccess.NOT_HANDLED;
+        }
+        Object group = groups.get(key.getPrimaryKey());
+        if (group == null) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        Object records = UnorderedCraftingCandidates.unorderedRecords(group);
+        if (records == null || !stockClass(records)
+                || records.getClass().getClassLoader() != KeyCounter.class.getClassLoader()
+                || !CraftingMaterialFlowOwnership.orderedItemRecordsConfirmed()) {
+            return NativeCraftingExtractionAccess.NOT_HANDLED;
+        }
+        var table = (Object2LongOpenHashMap<?>) records;
+        if (!canWriteRow(table, key)) return NativeCraftingExtractionAccess.NOT_HANDLED;
+        return FixedItemHashPositions.takePartial(table, key, hint, 1, amount);
     }
 
     /** The compiled native input admits only equality against this one declaration. */

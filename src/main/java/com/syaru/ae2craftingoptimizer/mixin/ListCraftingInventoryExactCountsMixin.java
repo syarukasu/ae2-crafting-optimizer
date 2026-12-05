@@ -189,6 +189,7 @@ public abstract class ListCraftingInventoryExactCountsMixin
             CallbackInfoReturnable<Long> cir) {
         // 通常在庫はAE2本来のlong処理へそのまま渡す。
         if (aco$exactCounts == null) {
+            aco$extractPartialRow(key, amount, mode, cir);
             return;
         }
         Objects.requireNonNull(key, "key");
@@ -217,6 +218,21 @@ public abstract class ListCraftingInventoryExactCountsMixin
             listener.onChange(key);
         }
         cir.setReturnValue(extracted.longValueExact());
+    }
+
+    /**
+     * AE2のget→min→remove(key,amount)→onChange(key)のうち、残量が正の部分抽出だけを
+     * 認定済み既存行への単一書込みで置き換える。それ以外は書込み前に原処理へ戻る。
+     */
+    @Unique
+    private void aco$extractPartialRow(AEKey key, long amount, Actionable mode, CallbackInfoReturnable<Long> cir) {
+        if (mode != Actionable.MODULATE || amount <= 0L || key == null
+                || list.getClass() != KeyCounter.class
+                || !((Object) list instanceof OrderedItemExtraction.Source source)) return;
+        long taken = source.aco$takePartialExtract(key, amount);
+        if (taken != amount) return;
+        listener.onChange(key);
+        cir.setReturnValue(taken);
     }
 
     @Inject(

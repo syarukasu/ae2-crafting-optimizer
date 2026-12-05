@@ -55,6 +55,12 @@ public abstract class KeyCounterEntryIterationMixin
     }
 
     @Override
+    public long aco$takePartialExtract(AEKey key, long amount) {
+        int hint = this instanceof OrderedProcessingSlots.Lookup lookup ? lookup.aco$itemPosition() : -1;
+        return OrderedItemExtraction.takePartialExtract(lists, key, hint, amount);
+    }
+
+    @Override
     public FixedTake aco$takeFixedProcessingInput(KeyCounter stock, ProcessingExecutionProgram.Slot slot, Level level) {
         return OrderedItemExtraction.takeFixedProcessingInput(lists, stock, slot, level);
     }
