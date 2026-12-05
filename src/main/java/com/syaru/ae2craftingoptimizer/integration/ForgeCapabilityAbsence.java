@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.integration;
 
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -13,6 +14,7 @@ import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityDispatcher;
 import net.minecraftforge.common.capabilities.CapabilityProvider;
 import net.minecraftforge.common.capabilities.ICapabilityProvider;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
 
 /** Checks the existing Forge attachments without invoking capability suppliers. */
 public final class ForgeCapabilityAbsence {
@@ -49,7 +51,7 @@ public final class ForgeCapabilityAbsence {
             }
             Object dispatcher = current.dispatcher().get(tile);
             if (dispatcher == null || !(boolean) current.valid().get(tile)) return true;
-            boolean excluded = ForgeDispatcher.excludes((CapabilityDispatcher) dispatcher, capability);
+            boolean excluded = ForgeDispatcher.excludes((CapabilityDispatcher) dispatcher, capability, direct);
             if (direct && !excluded) DirectPushRouter.count("directPush.forgeDispatcherUndeclared");
             return excluded;
         }
@@ -125,12 +127,26 @@ public final class ForgeCapabilityAbsence {
         private static final String HASH = "a846d830c797746a864a9c34093612b0e9f76d2902a2fde705115fda0b9e46ad";
         private static final DispatcherFields DISPATCHER = dispatcherFields();
 
-        static boolean excludes(CapabilityDispatcher dispatcher, Capability<?> capability) {
+        static boolean excludes(CapabilityDispatcher dispatcher, Capability<?> capability, boolean direct) {
             var current = DISPATCHER;
             if (current == null) return false;
             if (current.compiled() == null) return ((ICapabilityProvider[]) current.providers().get(dispatcher)).length == 0;
             var compiled = (ICapabilityProvider) current.compiled().get(dispatcher);
-            return compiled != null && OrderedBalmDispatch.excludesFromExistingDispatcher(compiled, capability);
+            if (compiled == null) return false;
+            if (!direct) return OrderedBalmDispatch.excludesFromExistingDispatcher(compiled, capability);
+            if (OrderedBalmDispatch.excludesFromDirectRouteDispatcher(compiled, capability)) return true;
+            if (!ForgeCapabilityLookupWitness.verifiedModernDispatcher()) return false;
+            for (var provider : (ICapabilityProvider[]) current.providers().get(dispatcher)) {
+                if (ForgeCapabilityLookupWitness.verifiedAeExternalStorageProvider()
+                        && provider.getClass().getName().equals("appeng.init.InitCapabilities$1")
+                        && capability != ForgeCapabilities.ITEM_HANDLER && capability != ForgeCapabilities.FLUID_HANDLER) continue;
+                var declared = RouteWitness.eligible(provider);
+                if (declared == null || declared == capability) {
+                    InfinityRefreshTrace.decline("directPush.unknownAttachment", provider);
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static DispatcherFields dispatcherFields() {
@@ -147,7 +163,8 @@ public final class ForgeCapabilityAbsence {
                         && OptionalAddonMixinContracts.matchesClass("forge", owner.getName().replace('.', '/') + ".class", HASH)
                         && (ForgeCapabilityLookupWitness.verifiedModernDispatcher()
                             || ScopedTransformOwners.matchesSingleWovenMixin(owner.getName(), modern))) {
-                    return new DispatcherFields(null, access.findVarHandle(owner, "mfix$turboDispatcher", ICapabilityProvider.class));
+                    return new DispatcherFields(access.findVarHandle(owner, "caps", ICapabilityProvider[].class),
+                            access.findVarHandle(owner, "mfix$turboDispatcher", ICapabilityProvider.class));
                 }
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
                 return null;

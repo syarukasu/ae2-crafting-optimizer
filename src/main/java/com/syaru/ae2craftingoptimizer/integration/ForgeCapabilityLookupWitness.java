@@ -30,6 +30,7 @@ public final class ForgeCapabilityLookupWitness {
     private static volatile boolean installed;
     private static volatile boolean nativeEjectIndex;
     private static volatile boolean modernDispatcher;
+    private static volatile boolean aeExternalStorageProvider;
 
     private ForgeCapabilityLookupWitness() {}
 
@@ -42,6 +43,10 @@ public final class ForgeCapabilityLookupWitness {
             modernDispatcher = forwardsToModernDispatcher(target);
             return;
         }
+        if ("appeng/init/InitCapabilities$1".equals(target.name)) {
+            aeExternalStorageProvider = unchangedExternalStorageProvider(target);
+            return;
+        }
         installed = provesEjectLookup(target);
         if (Integer.getInteger("aco.measure.infinityRefreshTraceTicks", 0) > 0) {
             org.apache.logging.log4j.LogManager.getLogger("ACO").info("Direct push Forge capability lookup {}", installed);
@@ -51,6 +56,20 @@ public final class ForgeCapabilityLookupWitness {
     static boolean verifiedEjectRoute() { return installed; }
     static boolean verifiedEjectIndex() { return nativeEjectIndex; }
     static boolean verifiedModernDispatcher() { return modernDispatcher; }
+    static boolean verifiedAeExternalStorageProvider() { return aeExternalStorageProvider; }
+
+    private static boolean unchangedExternalStorageProvider(ClassNode woven) {
+        try {
+            var physical = new ClassNode();
+            new ClassReader(OptionalAddonMixinContracts.classBytes("ae2", woven.name + ".class"))
+                    .accept(physical, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            var methods = List.of(LOOKUP);
+            var expected = ProviderRouteOwnership.digest(physical, methods);
+            return !expected.isEmpty() && expected.equals(ProviderRouteOwnership.digest(woven, methods));
+        } catch (IOException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
 
     private static boolean unchangedEjectIndex(ClassNode woven) {
         for (var method : woven.methods) {
@@ -69,7 +88,7 @@ public final class ForgeCapabilityLookupWitness {
         for (var method : target.methods) {
             if (!(method.name + method.desc).equals(LOOKUP) || !method.tryCatchBlocks.isEmpty()) continue;
             var body = code(method);
-            return body.size() == 6
+            return usesOriginalProviders(target) && body.size() == 6
                     && load(body.get(0), 0)
                     && body.get(1) instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETFIELD
                     && field.owner.equals(target.name) && field.name.equals("mfix$turboDispatcher")
@@ -78,6 +97,28 @@ public final class ForgeCapabilityLookupWitness {
                     && body.get(4) instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKEINTERFACE
                     && call.owner.equals("net/minecraftforge/common/capabilities/ICapabilityProvider")
                     && (call.name + call.desc).equals(LOOKUP) && body.get(5).getOpcode() == Opcodes.ARETURN;
+        }
+        return false;
+    }
+
+    private static boolean usesOriginalProviders(ClassNode target) {
+        for (var candidate : target.methods) {
+            if (!candidate.name.endsWith("$createTurboDispatcher") || !candidate.tryCatchBlocks.isEmpty()) continue;
+            var body = code(candidate);
+            if (body.size() != 6 || !load(body.get(0), 0) || !load(body.get(1), 0)
+                    || !(body.get(2) instanceof FieldInsnNode input) || input.getOpcode() != Opcodes.GETFIELD
+                    || !input.owner.equals(target.name) || !input.name.equals("caps")
+                    || !(body.get(3) instanceof MethodInsnNode generator) || generator.getOpcode() != Opcodes.INVOKESTATIC
+                    || !generator.owner.equals("org/embeddedt/modernfix/forge/capability/CapabilityProviderDispatcherGenerator")
+                    || !generator.name.equals("getOrGenerateDispatcher")
+                    || !generator.desc.equals("([Lnet/minecraftforge/common/capabilities/ICapabilityProvider;)"
+                        + "Lnet/minecraftforge/common/capabilities/ICapabilityProvider;")
+                    || !(body.get(4) instanceof FieldInsnNode output) || output.getOpcode() != Opcodes.PUTFIELD
+                    || !output.owner.equals(target.name) || !output.name.equals("mfix$turboDispatcher")) continue;
+            if (body.get(5).getOpcode() != Opcodes.RETURN) return false;
+            return target.methods.stream().filter(method -> method != candidate).flatMap(method -> code(method).stream())
+                    .noneMatch(instruction -> instruction instanceof FieldInsnNode field && field.getOpcode() == Opcodes.PUTFIELD
+                            && field.owner.equals(target.name) && field.name.equals("mfix$turboDispatcher"));
         }
         return false;
     }

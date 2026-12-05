@@ -6,5 +6,6 @@ import org.spongepowered.asm.mixin.Pseudo;
 @Pseudo
 @Mixin(targets = {"net.minecraftforge.common.capabilities.CapabilityProvider",
         "net.minecraftforge.common.capabilities.CapabilityDispatcher",
+        "appeng.init.InitCapabilities$1",
         "com.moakiee.thunderbolt.core.eject.EjectEndpointIndex"}, remap = false)
 public abstract class DirectPushForgeLookupMixin {}

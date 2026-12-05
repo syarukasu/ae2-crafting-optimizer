@@ -28,6 +28,13 @@ public final class OrderedBalmDispatch {
         return declaration != null && declaration.excludes(cap);
     }
 
+    public static boolean excludesFromDirectRouteDispatcher(ICapabilityProvider dispatcher, Capability<?> cap) {
+        if (dispatcher instanceof DualDispatcher dual && currentScope().lookup == Lookup.NONE) {
+            return dual.nativeDeclaration != null && dual.nativeDeclaration.excludes(cap);
+        }
+        return excludesFromExistingDispatcher(dispatcher, cap);
+    }
+
     public enum Lookup {
         NONE, TARGET, MACHINE
     }

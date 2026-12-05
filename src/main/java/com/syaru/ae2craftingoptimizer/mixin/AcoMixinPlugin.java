@@ -169,6 +169,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         targetClassName.replace('.', '/') + ".class", "91d7ff7fd801cbbd2f2db9da73b522660a9f449aca0a5c6ff7b90155116d483b");
                 case "net.minecraftforge.common.capabilities.CapabilityDispatcher" -> matchesClass("forge",
                         targetClassName.replace('.', '/') + ".class", "a846d830c797746a864a9c34093612b0e9f76d2902a2fde705115fda0b9e46ad");
+                case "appeng.init.InitCapabilities$1" -> matchesClass("ae2", "appeng/init/InitCapabilities$1.class",
+                        "8a6ec9c9711121d335d94ebebcc26661006e697daef49b6e875673b60328476a");
                 case "com.moakiee.thunderbolt.core.eject.EjectEndpointIndex" -> true;
                 default -> false;
             };
