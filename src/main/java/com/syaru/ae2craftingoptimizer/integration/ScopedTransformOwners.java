@@ -44,8 +44,11 @@ public final class ScopedTransformOwners {
 
     /** Requires the already pinned native class and exactly the named Mixin. */
     public static boolean matchesSingleWovenMixin(String target, String mixin) {
-        var exact = Set.of(mixin);
-        return matchesWovenDefinition(target, exact, exact);
+        return matchesExactWovenMixins(target, Set.of(mixin));
+    }
+
+    static boolean matchesExactWovenMixins(String target, Set<String> expected) {
+        return matchesWovenDefinition(target, expected, expected);
     }
 
     /** Mixin 0.8.5 records every selected owner before running any postApply callback. */

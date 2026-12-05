@@ -78,7 +78,7 @@ public final class ForgeCapabilityAbsence {
                     && OptionalAddonMixinContracts.matchesClass("thunderbolt",
                             "com/moakiee/thunderbolt/mixin/platform/eject/EjectCapabilityMixin.class",
                             "80891fc2cb94abf0ee5a08202e0e26a642a26f708364d0edc991fda31bd917c2")
-                    && ScopedTransformOwners.matchesWovenDefinition(owner.getName(), mixins, mixins);
+                    && ScopedTransformOwners.matchesExactWovenMixins(owner.getName(), mixins);
         }
 
         static boolean noEndpoints() {
