@@ -208,14 +208,14 @@ public final class StorageBusNetworkTotals {
         for (var change : changes.entrySet()) {
             var key = change.getKey();
             var pending = change.getValue();
-            // key is already pending.slot.key(); before was read once from the unchanged totals.
-            long before = pending.before;
+            var slot = publishedOrder.get(key);
+            long before = totals.get(key);
             long after = pending.after;
-            if (target.get(key) != before
+            if (slot == null || slot.key() != key || target.get(key) != before
                     || (previous != null && previous.getLong(key) != before)) return null;
             if (before != after) {
                 if (!hasNoWatcher.test(key)) return null;
-                ordered.add(new Amount(key, after, pending.slot.index()));
+                ordered.add(new Amount(key, after, slot.index()));
             }
         }
         ordered.sort(Comparator.comparingInt(Amount::index));
@@ -265,12 +265,11 @@ public final class StorageBusNetworkTotals {
                         // A mount can change the representative or order when its membership changes.
                         || change.before() <= 0 || change.after() <= 0) return false;
                 AEKey key = change.key();
-                Slot slot = null;
                 if (publishedOrder != null) {
                     // Different mounts can hold distinct, equal keys. The mount journals guarantee that
                     // their membership and representatives remain in place, so update the existing
                     // network representative instead of treating a source alias as a new row.
-                    slot = publishedOrder.get(key);
+                    var slot = publishedOrder.get(key);
                     if (slot == null || slot.key().getClass() != key.getClass()
                             || slot.key().getPrimaryKey() != key.getPrimaryKey()) return false;
                     key = slot.key();
@@ -284,7 +283,7 @@ public final class StorageBusNetworkTotals {
                     delta = Math.subtractExact(change.after(), change.before());
                 }
                 var pending = changes.get(key);
-                if (pending == null) changes.put(key, new Pending(slot, delta));
+                if (pending == null) changes.put(key, new Pending(delta));
                 else pending.delta = readExact ? combineExactDelta(pending.delta, delta)
                         : Math.addExact(pending.delta, delta);
                 return true;
@@ -308,7 +307,6 @@ public final class StorageBusNetworkTotals {
                         || (!readExact && (!isPositiveBounded(before) || !isPositiveBounded(after)))) {
                     return null;
                 }
-                pending.before = before;
                 pending.after = after;
             }
         } catch (ArithmeticException overflow) {
@@ -354,12 +352,11 @@ public final class StorageBusNetworkTotals {
     private record FluxReplacement(Object2LongOpenHashMap<AEKey> records, int index) {}
     public record Amount(AEKey key, long amount, int index) {}
 
-    /** Fold state per network representative; slot and prior total are reused by advance. */
+    /** Fold state per network representative. */
     private static final class Pending {
-        final Slot slot;
-        long delta, before, after;
+        long delta, after;
 
-        Pending(Slot slot, long delta) { this.slot = slot; this.delta = delta; }
+        Pending(long delta) { this.delta = delta; }
     }
 
     private static boolean isStockKey(AEKey key, boolean verifiedExactSource) {
