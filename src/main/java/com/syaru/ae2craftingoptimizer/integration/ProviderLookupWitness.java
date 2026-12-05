@@ -36,7 +36,7 @@ public final class ProviderLookupWitness {
             "aco$reuseProvenAbsentTarget",
             "aco$reuseMappedAbsentTarget", "aco$probeChemicalReceiver", "aco$findLiveChemicalForm", "aco$findLiveEnergy",
             "aco$bindQuery", "aco$observeDirectBlock", "aco$skipUnrequestedType", "aco$finishEmptyLaneQuery",
-            "aco$deferExternalInventoryBuffers", "thunderbolt$interceptEjectCapability");
+            "aco$deferExternalInventoryBuffers");
 
     private record Pin(String mixin, String digest, String alternateDigest) {}
 

@@ -7,9 +7,13 @@ import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
 /** Only the capability lookup and its installed ejection hook determine whether the native lookup can be omitted. */
@@ -18,10 +22,12 @@ public final class ForgeCapabilityLookupWitness {
             + "Lnet/minecraft/core/Direction;)Lnet/minecraftforge/common/util/LazyOptional;";
     private static final String DISPATCHER = "getCapabilities()Lnet/minecraftforge/common/capabilities/CapabilityDispatcher;";
     private static final String HOOK = "$thunderbolt$interceptEjectCapability";
-    private static final String WOVEN_EJECT = "b6d2cea5914c3bb78975dd8816c576120ccb83f6e4f72e8ac049f68132477ec1";
     private static final String EJECT_INDEX = "com/moakiee/thunderbolt/core/eject/EjectEndpointIndex";
+    private static final String CALLBACK = "org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable";
+    private static final String LAZY_OPTIONAL = "net/minecraftforge/common/util/LazyOptional";
+    private static final String TILE = "net/minecraft/world/level/block/entity/BlockEntity";
     private static final Set<String> LOOKUPS = Set.of(LOOKUP, DISPATCHER);
-    private static volatile String installed = "";
+    private static volatile boolean installed;
     private static volatile boolean nativeEjectIndex;
     private static volatile boolean modernDispatcher;
 
@@ -36,13 +42,13 @@ public final class ForgeCapabilityLookupWitness {
             modernDispatcher = forwardsToModernDispatcher(target);
             return;
         }
-        installed = digest(target);
+        installed = provesEjectLookup(target);
         if (Integer.getInteger("aco.measure.infinityRefreshTraceTicks", 0) > 0) {
             org.apache.logging.log4j.LogManager.getLogger("ACO").info("Direct push Forge capability lookup {}", installed);
         }
     }
 
-    static boolean verifiedEjectRoute() { return WOVEN_EJECT.equals(installed); }
+    static boolean verifiedEjectRoute() { return installed; }
     static boolean verifiedEjectIndex() { return nativeEjectIndex; }
     static boolean verifiedModernDispatcher() { return modernDispatcher; }
 
@@ -62,7 +68,7 @@ public final class ForgeCapabilityLookupWitness {
     private static boolean forwardsToModernDispatcher(ClassNode target) {
         for (var method : target.methods) {
             if (!(method.name + method.desc).equals(LOOKUP) || !method.tryCatchBlocks.isEmpty()) continue;
-            var body = Arrays.stream(method.instructions.toArray()).filter(insn -> insn.getOpcode() >= 0).toList();
+            var body = code(method);
             return body.size() == 6
                     && load(body.get(0), 0)
                     && body.get(1) instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETFIELD
@@ -76,22 +82,90 @@ public final class ForgeCapabilityLookupWitness {
         return false;
     }
 
-    private static boolean load(org.objectweb.asm.tree.AbstractInsnNode instruction, int slot) {
+    private static boolean load(AbstractInsnNode instruction, int slot) {
         return instruction instanceof VarInsnNode var && var.getOpcode() == Opcodes.ALOAD && var.var == slot;
     }
 
-    static String digest(ClassNode target) {
+    private static boolean provesEjectLookup(ClassNode target) {
+        var lookup = target.methods.stream().filter(m -> (m.name + m.desc).equals(LOOKUP)).findFirst().orElse(null);
+        var hook = target.methods.stream().filter(m -> m.name.endsWith(HOOK)).findFirst().orElse(null);
+        if (lookup == null || hook == null || !exitsBeforeEjectionWithEmptyIndex(hook)) return false;
+        var nativeBody = new MethodNode(lookup.access, lookup.name, lookup.desc, lookup.signature, null);
+        lookup.accept(nativeBody);
+        if (!removeEjectCallback(target.name, nativeBody, hook)) return false;
         var projection = new ClassNode();
-        projection.visit(target.version, target.access, target.name, null, target.superName, null);
+        projection.methods.add(nativeBody);
         for (var method : target.methods) {
-            if (LOOKUPS.contains(method.name + method.desc) || method.name.endsWith(HOOK)) {
-                var copy = new MethodNode(method.access, method.name, method.desc, method.signature,
-                        method.exceptions.toArray(String[]::new));
-                method.accept(copy);
-                copy.parameters = null;
-                projection.methods.add(copy);
-            }
+            if ((method.name + method.desc).equals(DISPATCHER)) projection.methods.add(method);
         }
-        return projection.methods.size() == 3 ? ProviderLookupWitness.digest(projection) : "";
+        try {
+            var physical = new ClassNode();
+            new ClassReader(OptionalAddonMixinContracts.classBytes("forge", target.name + ".class"))
+                    .accept(physical, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            var expected = ProviderRouteOwnership.digest(physical, List.copyOf(LOOKUPS));
+            return !expected.isEmpty() && expected.equals(ProviderRouteOwnership.digest(projection, List.copyOf(LOOKUPS)));
+        } catch (IOException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static boolean exitsBeforeEjectionWithEmptyIndex(MethodNode hook) {
+        var body = code(hook);
+        return hook.tryCatchBlocks.isEmpty() && body.size() > 13
+                && load(body.get(0), 0) && stored(body.get(1), 5) && load(body.get(2), 5)
+                && type(body.get(3), Opcodes.INSTANCEOF, TILE)
+                && body.get(4) instanceof JumpInsnNode notTile && notTile.getOpcode() == Opcodes.IFEQ
+                && nextCode(notTile.label) == body.get(9) && load(body.get(5), 5)
+                && type(body.get(6), Opcodes.CHECKCAST, TILE) && stored(body.get(7), 4)
+                && body.get(8) instanceof JumpInsnNode enter && enter.getOpcode() == Opcodes.GOTO
+                && nextCode(enter.label) == body.get(10) && body.get(9).getOpcode() == Opcodes.RETURN
+                && body.get(10) instanceof FieldInsnNode index && index.getOpcode() == Opcodes.GETSTATIC
+                && index.owner.equals(EJECT_INDEX) && index.name.equals("INSTANCE")
+                && index.desc.equals("L" + EJECT_INDEX + ";")
+                && call(body.get(11), EJECT_INDEX, "isEmpty", "()Z")
+                && body.get(12) instanceof JumpInsnNode empty && empty.getOpcode() == Opcodes.IFNE
+                && nextCode(empty.label) != null && nextCode(empty.label).getOpcode() == Opcodes.RETURN;
+    }
+
+    private static boolean removeEjectCallback(String owner, MethodNode lookup, MethodNode hook) {
+        var body = code(lookup);
+        if (body.size() <= 18 || !type(body.get(0), Opcodes.NEW, CALLBACK)
+                || body.get(1).getOpcode() != Opcodes.DUP || !(body.get(2) instanceof LdcInsnNode name)
+                || !"getCapability".equals(name.cst) || body.get(3).getOpcode() != Opcodes.ICONST_1
+                || !call(body.get(4), CALLBACK, "<init>", "(Ljava/lang/String;Z)V")
+                || !(body.get(5) instanceof VarInsnNode local) || local.getOpcode() != Opcodes.ASTORE
+                || local.var < 3 || !load(body.get(6), 0) || !load(body.get(7), 1) || !load(body.get(8), 2)
+                || !load(body.get(9), local.var) || !call(body.get(10), owner, hook.name, hook.desc)
+                || !load(body.get(11), local.var) || !call(body.get(12), CALLBACK, "isCancelled", "()Z")
+                || !(body.get(13) instanceof JumpInsnNode resume) || resume.getOpcode() != Opcodes.IFEQ
+                || nextCode(resume.label) != body.get(18) || !load(body.get(14), local.var)
+                || !call(body.get(15), CALLBACK, "getReturnValue", "()Ljava/lang/Object;")
+                || !type(body.get(16), Opcodes.CHECKCAST, LAZY_OPTIONAL) || body.get(17).getOpcode() != Opcodes.ARETURN) {
+            return false;
+        }
+        for (int i = 0; i < 18; i++) lookup.instructions.remove(body.get(i));
+        return true;
+    }
+
+    private static List<AbstractInsnNode> code(MethodNode method) {
+        return Arrays.stream(method.instructions.toArray()).filter(insn -> insn.getOpcode() >= 0).toList();
+    }
+
+    private static AbstractInsnNode nextCode(AbstractInsnNode start) {
+        while (start != null && start.getOpcode() < 0) start = start.getNext();
+        return start;
+    }
+
+    private static boolean stored(AbstractInsnNode instruction, int index) {
+        return instruction instanceof VarInsnNode var && var.getOpcode() == Opcodes.ASTORE && var.var == index;
+    }
+
+    private static boolean type(AbstractInsnNode instruction, int opcode, String expected) {
+        return instruction instanceof TypeInsnNode type && type.getOpcode() == opcode && type.desc.equals(expected);
+    }
+
+    private static boolean call(AbstractInsnNode instruction, String owner, String name, String desc) {
+        return instruction instanceof MethodInsnNode method && method.getOpcode() != Opcodes.INVOKESTATIC
+                && method.owner.equals(owner) && method.name.equals(name) && method.desc.equals(desc);
     }
 }
