@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.integration.storage;
 import java.util.TreeMap;
 import com.syaru.ae2craftingoptimizer.AE2CraftingOptimizer;
 
-/** Optional server-tick diagnostics for the Infinity listing and publication paths. */
+/** Optional counters collected in the fixed server-tick diagnostic window. */
 public final class InfinityRefreshTrace {
     public static final int TICKS = Integer.getInteger("aco.measure.infinityRefreshTraceTicks", 0);
     private static final ThreadLocal<Trace> ACTIVE = new ThreadLocal<>();

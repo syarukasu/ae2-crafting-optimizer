@@ -14,7 +14,7 @@ import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.world.item.Item;
 
-/** Fixed instructions for one multi-input GT buffer pattern. A receiver or its amounts are never retained. */
+/** Fixed instructions for a GT buffer pattern. A receiver or its amounts are never retained. */
 public final class GtReceiverProgram {
     private final IPatternDetails pattern;
     private final IPatternDetails.IInput[] inputs;
@@ -37,7 +37,7 @@ public final class GtReceiverProgram {
         if (!OrderedExecutionFeatures.crafting() || pattern == null || pattern.getClass() != AEProcessingPattern.class) return null;
         if (previous != null && previous.matches(pattern)) return previous;
         var live = pattern.getInputs();
-        if (live.length < 2) return null;
+        if (live.length == 0) return null;
         var fixed = new GenericStack[live.length];
         var units = new long[live.length];
         var seen = new HashSet<>();

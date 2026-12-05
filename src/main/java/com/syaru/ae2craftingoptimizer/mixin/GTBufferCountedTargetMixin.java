@@ -11,6 +11,7 @@ import com.google.common.collect.HashBiMap;
 import com.syaru.ae2craftingoptimizer.access.CountedPatternBufferSlot;
 import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
 import com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedPatternBatchTarget;
 import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
 import com.syaru.ae2craftingoptimizer.optimization.GtReceiverProgram;
@@ -121,7 +122,13 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
             if (slot == null || !slot.aco$canUseReceiverProgram()) return offered;
             var prepared = program.prepare();
             if (!program.matches(pattern) || !program.matchesExtracted(single) || aco$liveBatchSlot(pattern) != slot) return offered;
-            return offered - slot.aco$acceptReceiverProgram(prepared, offered);
+            long accepted = slot.aco$acceptReceiverProgram(prepared, offered);
+            if (accepted > 0 && InfinityRefreshTrace.TICKS > 0) {
+                var scope = program.size() == 1 ? "craft.gtSingleInput" : "craft.gtMultiInput";
+                InfinityRefreshTrace.count(scope + ".acceptedPushes", 1);
+                InfinityRefreshTrace.count(scope + ".acceptedExecutions", accepted);
+            }
+            return offered - accepted;
         }
         if (offered <= 0 || key == null || single == null || single.length != 1 || single[0] == null
                 || single[0].getClass() != KeyCounter.class) return offered;
