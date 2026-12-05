@@ -8,6 +8,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
 import appeng.util.CowMap;
+import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectSink;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -49,7 +50,14 @@ public final class ProviderSideTable {
 
     private static boolean ownsAirLookups() {
         var registry = factories;
-        if (registry == null || !CraftingMachineAdmission.usesNativeMachineLookup()) return false;
+        if (registry == null) {
+            DirectPushRouter.count("directPush.emptyRegistryUnavailable");
+            return false;
+        }
+        if (!DirectPushMachineLookupWitness.verified() && !CraftingMachineAdmission.usesNativeMachineLookup()) {
+            DirectPushRouter.count("directPush.emptyMachineLookupUnproven");
+            return false;
+        }
         var entries = registry.getMap();
         var proof = lastFactories;
         if (proof == null || proof.entries() != entries) {
@@ -117,13 +125,17 @@ public final class ProviderSideTable {
         }
         long generation = versions.aco$beGeneration();
         if (known != null && known.sink == EmptySink.INSTANCE && known.chunk == chunk
-                && known.position.equals(pos) && known.generation == generation) return EmptySink.INSTANCE;
+                && known.position.equals(pos) && known.generation == generation) {
+            DirectPushRouter.count("directPush.emptyFaceReuse");
+            return EmptySink.INSTANCE;
+        }
         var block = chunk.getBlockState(pos).getBlock();
         if (block != Blocks.AIR && block != Blocks.CAVE_AIR && block != Blocks.VOID_AIR) {
             faces[side] = null;
             return null;
         }
         faces[side] = new Entry(chunk, pos, null, EmptySink.INSTANCE, generation);
+        DirectPushRouter.count("directPush.emptyFaceBound");
         return EmptySink.INSTANCE;
     }
 }

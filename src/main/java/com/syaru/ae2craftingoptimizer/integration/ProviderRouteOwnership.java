@@ -154,12 +154,17 @@ public final class ProviderRouteOwnership {
     }
     /** Fingerprints executable operands and jump destinations for the pinned pure paths. */
     static String digest(ClassNode n,List<String> wanted){
+        return digest(n, wanted, false);
+    }
+
+    static String digest(ClassNode n, List<String> wanted, boolean allowStatic) {
         StringBuilder s=new StringBuilder();
         for(String sig:wanted){
             var found=n.methods.stream().filter(m->(m.name+m.desc).equals(sig)).toList();
             if(found.size()!=1)return "";
             MethodNode m=found.get(0);
-            if((m.access&(Opcodes.ACC_NATIVE|Opcodes.ACC_ABSTRACT|Opcodes.ACC_SYNCHRONIZED|Opcodes.ACC_STATIC))!=0||!m.tryCatchBlocks.isEmpty())return "";
+            if ((m.access & (Opcodes.ACC_NATIVE | Opcodes.ACC_ABSTRACT | Opcodes.ACC_SYNCHRONIZED)) != 0
+                    || !allowStatic && (m.access & Opcodes.ACC_STATIC) != 0 || !m.tryCatchBlocks.isEmpty()) return "";
             s.append(sig).append('\n');
             IdentityHashMap<LabelNode,Integer> offsets=new IdentityHashMap<>();int op=0;
             for(var i:m.instructions){if(i instanceof LabelNode l)offsets.put(l,op);if(i.getOpcode()>=0)op++;}

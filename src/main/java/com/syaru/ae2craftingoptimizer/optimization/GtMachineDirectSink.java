@@ -17,6 +17,7 @@ import com.gregtechceu.gtceu.api.machine.trait.ICapabilityTrait;
 import com.gregtechceu.gtceu.api.machine.trait.MachineTrait;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableFluidTank;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableItemStackHandler;
+import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
@@ -180,7 +181,8 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
 
     private static final class Owners {
         private static final boolean VERIFIED =
-                nativeGt("blockentity.MetaMachineBlockEntity", "c064409d7d2c12da965155b652e5388ca15bc45bcd1a90e4c77697b88e1be9cc")
+                (DirectPushMachineLookupWitness.verifiedGt()
+                    || nativeGt("blockentity.MetaMachineBlockEntity", "c064409d7d2c12da965155b652e5388ca15bc45bcd1a90e4c77697b88e1be9cc"))
                 && nativeGt("blockentity.MetaMachineBlockEntity$AE2CallWrapper", "d50cd2d81be86893ee1b14d02f9dc04543ee4dbcb0af4e81802a4263c9b16e0c")
                 && nativeGt("machine.SimpleTieredMachine", "256d0b68172c07c2e76c60e948d921d1478c994e6a6f04527bbe1010eec531bf")
                 && nativeGt("machine.WorkableTieredMachine", "ce34ece71e8c51467b78de41cb66293c20eaaa3d2fd1379c05eb25c906671bfb")
@@ -190,10 +192,15 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
 
         private static boolean nativeGt(String member, String hash) {
             String name = "com.gregtechceu.gtceu.api." + member;
-            if (OptionalAddonMixinContracts.matchesClass("gtceu", name.replace('.', '/') + ".class", hash)
-                    && (ScopedTransformOwners.matchesPhysical(name, Set.of(), Set.of())
-                        || member.equals("machine.MetaMachine") && ScopedTransformOwners.matchesSingleWovenMixin(
-                                name, "ae2_crafting_optimizer.mixins.json:GtCapabilityTraitsMixin"))) return true;
+            try {
+                Class.forName(name, false, GtMachineDirectSink.class.getClassLoader());
+                if (OptionalAddonMixinContracts.matchesClass("gtceu", name.replace('.', '/') + ".class", hash)
+                        && (ScopedTransformOwners.matchesPhysical(name, Set.of(), Set.of())
+                            || member.equals("machine.MetaMachine") && ScopedTransformOwners.matchesSingleWovenMixin(
+                                    name, "ae2_crafting_optimizer.mixins.json:GtCapabilityTraitsMixin"))) return true;
+            } catch (ClassNotFoundException | LinkageError unavailable) {
+                // Only an installed and proven ordinary handler can enter this path.
+            }
             DirectPushRouter.count("directPush.gtOwnerDeclined:" + name);
             return false;
         }

@@ -160,11 +160,16 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return Boolean.getBoolean("aco.measure.providerTransferTrace") && isPinnedAe2() && isPinnedForge()
                     && !isUelmLoadedDuringBootstrap();
         }
-        if (simpleName.equals("DirectPushChunkGenerationMixin") || simpleName.equals("DirectPushRouterMixin")
-                || simpleName.equals("DirectPushStorageFactoriesMixin")) {
+        if (simpleName.startsWith("DirectPush")) {
             if (!Boolean.getBoolean("aco.measure.directPushRouter") || !isPinnedAe2() || !isPinnedForge()
                     || isUelmLoadedDuringBootstrap()) return false;
             if (simpleName.equals("DirectPushChunkGenerationMixin")) return true;
+            if (simpleName.equals("DirectPushGtLookupMixin")) return matchesClass("gtceu",
+                    "com/gregtechceu/gtceu/api/blockentity/MetaMachineBlockEntity.class",
+                    "c064409d7d2c12da965155b652e5388ca15bc45bcd1a90e4c77697b88e1be9cc");
+            if (simpleName.equals("DirectPushAirMachineLookupMixin")) return matchesClass("ae2",
+                    "appeng/api/implementations/blockentities/ICraftingMachine.class",
+                    "145343d8cb604eb8c3faad0aca4feec28ea8a6059970aea357f7554aa6f7cab5");
             if (simpleName.equals("DirectPushStorageFactoriesMixin")) return matchesClass("ae2",
                     "appeng/parts/automation/StackWorldBehaviors.class",
                     "78333cce98b932c9fd2113df3fe7a8510e0ed0573f86ff5ea151f69bd426c01e");
@@ -983,6 +988,12 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (name.equals("MekanismNativeSlotAdmissionMixin")) {
             com.syaru.ae2craftingoptimizer.integration.MekanismSlotMethodWitness.observe(targetClass);
+        }
+        if (name.equals("DirectPushAirMachineLookupMixin")) {
+            com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness.observe(targetClass);
+        }
+        if (name.equals("DirectPushGtLookupMixin")) {
+            com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness.observeGt(targetClass);
         }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                 && !name.equals("PatternProviderTargetQueryCacheMixin")) {
