@@ -190,10 +190,10 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
 
         private static boolean nativeGt(String member, String hash) {
             String name = "com.gregtechceu.gtceu.api." + member;
-            Set<String> allowed = member.equals("machine.MetaMachine")
-                    ? Set.of("ae2_crafting_optimizer.mixins.json:GtCapabilityTraitsMixin") : Set.of();
             if (OptionalAddonMixinContracts.matchesClass("gtceu", name.replace('.', '/') + ".class", hash)
-                    && ScopedTransformOwners.matchesPhysical(name, Set.of(), allowed)) return true;
+                    && (ScopedTransformOwners.matchesPhysical(name, Set.of(), Set.of())
+                        || member.equals("machine.MetaMachine") && ScopedTransformOwners.matchesSingleWovenMixin(
+                                name, "ae2_crafting_optimizer.mixins.json:GtCapabilityTraitsMixin"))) return true;
             DirectPushRouter.count("directPush.gtOwnerDeclined:" + name);
             return false;
         }

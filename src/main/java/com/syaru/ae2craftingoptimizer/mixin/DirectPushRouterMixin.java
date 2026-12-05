@@ -7,10 +7,15 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import com.syaru.ae2craftingoptimizer.access.PatternProviderTargetAccess;
+import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
+import com.syaru.ae2craftingoptimizer.intent.PatternIntentCapture;
+import com.syaru.ae2craftingoptimizer.intent.PatternIntentExtractor;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderSideTable;
 import java.util.List;
@@ -43,6 +48,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Shadow(remap = false) private boolean sendStacksOut() { throw new AssertionError(); }
 
     @Unique private ProviderSideTable aco$directSides;
+    @Unique private PatternIntentExtractor aco$directIntentDescriptions;
     @Unique private static final ClassValue<Boolean> ACO$EXTENDED_PROVIDER_HOST = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
             String name = type.getName();
@@ -53,19 +59,40 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
                         "4071c2112de559bc9515c278514ef9f7b7f604235a318ab903c3c79f1dd23270";
                 default -> null;
             };
-            return digest != null && OptionalAddonMixinContracts.matchesClass(
-                    "expatternprovider", name.replace('.', '/') + ".class", digest)
-                    && ScopedTransformOwners.matchesPhysical(name, Set.of(),
-                            Set.of("ae2_crafting_optimizer.mixins.json:ProviderTargetDirectionsMixin"));
+            if (digest == null) return false;
+            if (!OptionalAddonMixinContracts.matchesClass("expatternprovider", name.replace('.', '/') + ".class", digest)) {
+                DirectPushRouter.count("directPush.extendedJar:" + name);
+                return false;
+            }
+            if (ScopedTransformOwners.matchesPhysical(name, Set.of(), Set.of())
+                    || name.equals("com.glodblock.github.extendedae.common.parts.PartExPatternProvider")
+                    && ScopedTransformOwners.matchesSingleWovenMixin(name,
+                            "ae2_crafting_optimizer.mixins.json:ProviderTargetDirectionsMixin")) return true;
+            DirectPushRouter.count("directPush.extendedDefinition:" + name);
+            return false;
         }
     };
 
     @Inject(method = "pushPattern", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void aco$pushThroughDirectRouter(IPatternDetails pattern, KeyCounter[] inputs,
             CallbackInfoReturnable<Boolean> ci) {
+        if (ProviderTransferTrace.REQUESTED) return;
         if (aco$directSides == null) aco$directSides = new ProviderSideTable();
         int result = DirectPushRouter.push(this, aco$directSides, pattern, inputs);
+        if (result == DirectPushRouter.ACCEPTED) aco$captureDirectIntent(pattern, inputs);
         if (result != DirectPushRouter.FALLBACK) ci.setReturnValue(result == DirectPushRouter.ACCEPTED);
+    }
+
+    @Unique
+    private void aco$captureDirectIntent(IPatternDetails pattern, KeyCounter[] inputs) {
+        if (!ACOConfig.capturePatternProviderRecipeIntents()) return;
+        if (aco$directIntentDescriptions == null) aco$directIntentDescriptions = new PatternIntentExtractor();
+        Object host = ((PatternProviderTargetAccess) this).aco$getProviderHost();
+        if (host instanceof PatternProviderLogicHost standardHost) {
+            PatternIntentCapture.captureSuccessfulPush(standardHost, pattern, inputs, aco$directIntentDescriptions);
+        } else {
+            PatternIntentCapture.captureSuccessfulPushFromLogic(this, pattern, inputs, aco$directIntentDescriptions);
+        }
     }
 
     @Inject(method = "sendStacksOut", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
