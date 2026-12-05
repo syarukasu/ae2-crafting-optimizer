@@ -13,6 +13,7 @@ import appeng.util.prioritylist.PrecisePriorityList;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.storage.CanonicalEmptyRead;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityFilteredStock;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.integration.storage.LiveBusEmptyInput;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusRowTransfer;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusListing;
@@ -37,6 +38,16 @@ public abstract class InfinityBusDeltaMixin implements ObservedSelfBus, StorageB
     }
 
     @Override public StorageBusListing.PreciseRead aco$openPrecisePublication() {
+        if (InfinityRefreshTrace.TICKS > 0) {
+            if (aco$orderedFilteredListing == null) InfinityRefreshTrace.count("bus.filter.uninitialized", 1);
+            if (!filterAvailableContents) InfinityRefreshTrace.count("bus.filter.disabled", 1);
+            if (!allowExtraction) InfinityRefreshTrace.count("bus.filter.noExtraction", 1);
+            if (gettingAvailableContent) InfinityRefreshTrace.count("bus.filter.reentrant", 1);
+            if (partitionListMode != IncludeExclude.WHITELIST) InfinityRefreshTrace.count("bus.filter.nonWhitelist", 1);
+            if (partitionList == null || partitionList.getClass() != PrecisePriorityList.class) {
+                InfinityRefreshTrace.decline("bus.filter.partition", partitionList);
+            }
+        }
         if (InfinityFilteredStock.enabled() || !StorageBusRowTransfer.onServerThread()
                 || aco$orderedFilteredListing == null || !filterAvailableContents || !allowExtraction
                 || gettingAvailableContent || partitionListMode != IncludeExclude.WHITELIST
