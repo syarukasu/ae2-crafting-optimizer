@@ -34,10 +34,14 @@ public final class GtReceiverProgram {
     }
 
     public static GtReceiverProgram compile(IPatternDetails pattern, GtReceiverProgram previous) {
+        return compile(pattern, previous, 2);
+    }
+
+    public static GtReceiverProgram compile(IPatternDetails pattern, GtReceiverProgram previous, int minimumInputs) {
         if (!OrderedExecutionFeatures.crafting() || pattern == null || pattern.getClass() != AEProcessingPattern.class) return null;
-        if (previous != null && previous.matches(pattern)) return previous;
+        if (previous != null && previous.size() >= minimumInputs && previous.matches(pattern)) return previous;
         var live = pattern.getInputs();
-        if (live.length == 0) return null;
+        if (live.length < minimumInputs) return null;
         var fixed = new GenericStack[live.length];
         var units = new long[live.length];
         var seen = new HashSet<>();

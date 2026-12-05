@@ -52,6 +52,8 @@ public final class CraftingInputReadiness {
     public boolean canCombineBatchDebits(IPatternDetails pattern, ListCraftingInventory inventory, long copies) {
         if (revoked || Thread.currentThread() != owner || stock != (Object) inventory.list
                 || !unobserved.getAsBoolean()) return false;
+        // This hook runs before the receiver is known. Single-row GT receipt support
+        // must not change the extraction overload for other Thunderbolt receivers.
         batchProgram = GtReceiverProgram.compile(pattern, batchProgram);
         var program = batchProgram;
         if (program == null) return canCombineFixedRows(pattern, inventory, copies);

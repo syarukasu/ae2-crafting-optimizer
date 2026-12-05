@@ -66,7 +66,7 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
     }
 
     @Unique private GtReceiverProgram aco$compileReceiver(IPatternDetails pattern) {
-        return aco$receiverProgram = GtReceiverProgram.compile(pattern, aco$receiverProgram);
+        return aco$receiverProgram = GtReceiverProgram.compile(pattern, aco$receiverProgram, 1);
     }
 
     @Unique
