@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.engine;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -36,6 +37,8 @@ public final class BigCraftingJob<K> {
     private final String planningEpoch;
     private final String programFingerprint;
     private final Map<String, BigCraftingTaskProgress> tasks;
+    private Iterator<Map.Entry<String, BigCraftingTaskProgress>> scheduleOrder;
+    private Map.Entry<String, BigCraftingTaskProgress> nextRunnable;
     private final BigCraftingInventory<K> waitingFor;
     private BigInteger remainingExecutionTotal;
     private int remainingTaskTypes;
@@ -675,12 +678,15 @@ public final class BigCraftingJob<K> {
     }
 
     public synchronized String nextRunnableTaskId() {
-        for (var entry : tasks.entrySet()) {
-            if (!entry.getValue().isComplete()) {
-                return entry.getKey();
-            }
+        if (remainingTaskTypes == 0) return null;
+        if (scheduleOrder == null) scheduleOrder = tasks.entrySet().iterator();
+        // A task is retired only on completion. A partial commit or rollback keeps
+        // the same entry, and an explicitly completed later task is crossed only once.
+        while (nextRunnable == null || nextRunnable.getValue().isComplete()) {
+            if (!scheduleOrder.hasNext()) throw new IllegalStateException("missing unfinished crafting task");
+            nextRunnable = scheduleOrder.next();
         }
-        return null;
+        return nextRunnable.getKey();
     }
 
     public synchronized PreparedExecution preparedExecution() {

@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.intent;
 
 import com.syaru.ae2craftingoptimizer.AE2CraftingOptimizer;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -18,10 +19,11 @@ import net.minecraft.resources.ResourceLocation;
 
 public final class RecipeIntentRegistry {
     private static final Direction[] DIRECTIONS = Direction.values();
-    private static final Map<IntentLocation, ArrayDeque<StoredIntent>> INTENTS = new LinkedHashMap<>();
+    private static final Map<IntentLocation, LocationQueue> INTENTS = new LinkedHashMap<>();
     private static final Map<SpatialBucket, Set<IntentLocation>> SPATIAL_INDEX = new LinkedHashMap<>();
     private static int entryCount;
     private static long nextExpirationTick = Long.MAX_VALUE;
+    private static Object registryLifetime = new Object();
 
     private RecipeIntentRegistry() {
     }
@@ -32,16 +34,43 @@ public final class RecipeIntentRegistry {
                 intent.createdTick(), intent.expiresTick());
     }
 
-    static synchronized void recordCaptured(
+    static void recordCaptured(
             IntentLocation location, BlockPos providerPos, Direction providerSide, String definitionId,
             List<InputIntent> inputs, List<StackIntent> concreteInputs, List<StackIntent> outputs,
             long executions, long now, long expires) {
+        recordCaptured(null, location, providerPos, providerSide, definitionId, inputs, concreteInputs, outputs,
+                executions, now, expires);
+    }
+
+    static final class Binding {
+        final IntentLocation location;
+        private WeakReference<LocationQueue> entries;
+        private Object lifetime;
+
+        Binding(IntentLocation location) {
+            this.location = location;
+        }
+    }
+
+    static synchronized void recordCaptured(Binding binding, IntentLocation location, BlockPos providerPos,
+            Direction providerSide, String definitionId, List<InputIntent> inputs,
+            List<StackIntent> concreteInputs, List<StackIntent> outputs, long executions, long now, long expires) {
         cleanupExpired(now);
-        ArrayDeque<StoredIntent> entries = INTENTS.get(location);
-        if (entries == null) {
-            entries = new ArrayDeque<>();
-            INTENTS.put(location, entries);
-            addSpatialLocation(location);
+        LocationQueue entries = binding != null && binding.lifetime == registryLifetime
+                ? binding.entries.get() : null;
+        // An expiry or eviction may detach an entry during a reentrant addon comparison.
+        // A rotation leaves it attached. clear() revokes every binding at once.
+        if (entries == null || !entries.attached) {
+            entries = INTENTS.get(location);
+            if (entries == null) {
+                entries = new LocationQueue();
+                INTENTS.put(location, entries);
+                addSpatialLocation(location);
+            }
+            if (binding != null) {
+                binding.entries = new WeakReference<>(entries);
+                binding.lifetime = registryLifetime;
+            }
         }
 
         executions = Math.max(1L, executions);
@@ -207,6 +236,7 @@ public final class RecipeIntentRegistry {
                 nextExpiration = Math.min(nextExpiration, intent.expires);
             }
             if (entries.isEmpty()) {
+                entries.attached = false;
                 mapIterator.remove();
                 removeSpatialLocation(mapEntry.getKey());
             }
@@ -227,6 +257,7 @@ public final class RecipeIntentRegistry {
         }
         int removed = entryCount;
         INTENTS.clear();
+        registryLifetime = new Object();
         SPATIAL_INDEX.clear();
         entryCount = 0;
         if (ACOConfig.logRecipeIntentRegistryEvictions()) {
@@ -279,6 +310,7 @@ public final class RecipeIntentRegistry {
                 entryCount--;
             }
             if (entries.isEmpty()) {
+                entries.attached = false;
                 iterator.remove();
                 removeSpatialLocation(eldest.getKey());
             } else {
@@ -303,6 +335,10 @@ public final class RecipeIntentRegistry {
         if (locations.isEmpty()) {
             SPATIAL_INDEX.remove(bucket);
         }
+    }
+
+    private static final class LocationQueue extends ArrayDeque<StoredIntent> {
+        private boolean attached = true;
     }
 
     // Same-tick pushes update counts in place; readers still receive immutable snapshots.

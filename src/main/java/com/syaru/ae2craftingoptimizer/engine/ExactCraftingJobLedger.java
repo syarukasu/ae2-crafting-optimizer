@@ -19,6 +19,7 @@ public final class ExactCraftingJobLedger<T, K> {
     private Map<T, BigInteger> dispatchedTasks;
     private Map<K, BigInteger> introducedOutputs;
     private Map<K, BigInteger> creditedOutputs;
+    private Map<K, BigInteger> waitingFor;
     private final BigInteger requestedAmount;
     private BigInteger remainingOutput;
 
@@ -38,7 +39,7 @@ public final class ExactCraftingJobLedger<T, K> {
         this.creditedOutputs = checkedCounts(creditedOutputs, "creditedOutputs", true);
         this.requestedAmount = positive(requestedAmount, "requestedAmount");
         this.remainingOutput = nonNegative(remainingOutput, "remainingOutput");
-        validateSnapshot(
+        this.waitingFor = validatedWaitingFor(
                 this.dispatchedTasks,
                 this.introducedOutputs,
                 this.creditedOutputs,
@@ -77,11 +78,8 @@ public final class ExactCraftingJobLedger<T, K> {
                 checkedCounts(absoluteCreditedOutputs, "creditedOutputs", true);
         BigInteger checkedRemaining =
                 nonNegative(absoluteRemainingOutput, "remainingOutput");
-        validateSnapshot(
-                checkedDispatched,
-                checkedIntroduced,
-                checkedCredited,
-                checkedRemaining);
+        Map<K, BigInteger> checkedWaiting = validatedWaitingFor(
+                checkedDispatched, checkedIntroduced, checkedCredited, checkedRemaining);
 
         // 正常実行中のPattern配送、待機出力追加、出力受領、最終出力確定は巻き戻らない。
         for (var entry : dispatchedTasks.entrySet()) {
@@ -125,6 +123,7 @@ public final class ExactCraftingJobLedger<T, K> {
         dispatchedTasks = checkedDispatched;
         introducedOutputs = checkedIntroduced;
         creditedOutputs = checkedCredited;
+        waitingFor = checkedWaiting;
         remainingOutput = checkedRemaining;
     }
 
@@ -163,12 +162,7 @@ public final class ExactCraftingJobLedger<T, K> {
     }
 
     public synchronized Map<K, BigInteger> waitingFor() {
-        Map<K, BigInteger> available =
-                addCounts(initialWaiting, introducedOutputs);
-        return subtractCounts(
-                available,
-                creditedOutputs,
-                "creditedOutputs");
+        return waitingFor;
     }
 
     public BigInteger requestedAmount() {
@@ -182,7 +176,7 @@ public final class ExactCraftingJobLedger<T, K> {
     public synchronized boolean completeAndBalanced() {
         return remainingOutput.signum() == 0
                 && dispatchedTasks.equals(taskTotals)
-                && waitingFor().isEmpty();
+                && waitingFor.isEmpty();
     }
 
     public static long saturatedLong(BigInteger value) {
@@ -192,7 +186,7 @@ public final class ExactCraftingJobLedger<T, K> {
                 : checked.longValueExact();
     }
 
-    private void validateSnapshot(
+    private Map<K, BigInteger> validatedWaitingFor(
             Map<T, BigInteger> dispatched,
             Map<K, BigInteger> introduced,
             Map<K, BigInteger> credited,
@@ -209,7 +203,7 @@ public final class ExactCraftingJobLedger<T, K> {
         Map<K, BigInteger> available =
                 addCounts(initialWaiting, introduced);
         // 未投入Patternの出力や、現在までにwaitingForへ追加した量を超える受領を会計しない。
-        subtractCounts(
+        Map<K, BigInteger> waiting = subtractCounts(
                 available,
                 credited,
                 "creditedOutputs");
@@ -218,6 +212,7 @@ public final class ExactCraftingJobLedger<T, K> {
             throw new IllegalArgumentException(
                     "remaining exact output exceeds the requested amount");
         }
+        return waiting;
     }
 
     private static <K> Map<K, BigInteger> checkedCounts(

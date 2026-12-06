@@ -20,6 +20,16 @@ public final class ReflectionLookupCache {
     private ReflectionLookupCache() {
     }
 
+    public static boolean isKnownZeroArgPublicMethodMiss(Class<?> owner, String name) {
+        var result = CACHE.get(owner).zeroArgPublicMethods.get(name);
+        return result != null && result.member() == null;
+    }
+
+    public static boolean isKnownDeclaredFieldMiss(Class<?> owner, String name) {
+        var result = CACHE.get(owner).declaredFields.get(name);
+        return result != null && result.member() == null;
+    }
+
     public static Field getDeclaredField(Class<?> owner, String name) throws NoSuchFieldException {
         if (!ACOConfig.cacheAe2OverclockReflection()) {
             return owner.getDeclaredField(name);

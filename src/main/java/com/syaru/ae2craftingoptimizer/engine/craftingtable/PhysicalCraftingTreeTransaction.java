@@ -22,6 +22,8 @@ import com.syaru.ae2craftingoptimizer.util.StableFingerprint;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.TreeMap;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -65,6 +67,8 @@ public final class PhysicalCraftingTreeTransaction {
     private final Map<AEKey, BigInteger> expectedFinalOutputs;
     /** 物理所有開始前に固定し、live graph消失後も会計へ使うPattern正本。 */
     private final Map<String, PatternAccountingIdentity> patternIdentities;
+    /** 全identityが確定した時点の、Receiptの進捗に依存しない会計。 */
+    private PlannedAccounting plannedAccounting;
     private final ExactCraftingEscrow<AEKey> escrow;
     private final List<StepReceipt> steps;
     private State state;
@@ -96,6 +100,8 @@ public final class PhysicalCraftingTreeTransaction {
     private long statusRevision;
     private long cachedAccountingRevision = -1L;
     private AccountingSnapshot cachedAccountingSnapshot;
+    private ReceiptAccounting receiptAccounting;
+    private final BitSet changedAccountingReceipts = new BitSet();
     private long lastStepsScanned;
     private long lastActiveStepsProcessed;
     private long accountingSnapshotRebuilds;
@@ -681,70 +687,114 @@ public final class PhysicalCraftingTreeTransaction {
             return cachedAccountingSnapshot;
         }
         accountingSnapshotRebuilds++;
-        AccountingSnapshot result = accountingSnapshotFromPersistedIdentities();
+        PlannedAccounting planned = plannedAccounting();
+        try {
+            if (receiptAccounting == null) {
+                receiptAccounting = seedAccounting(planned);
+            } else {
+                for (int index = changedAccountingReceipts.nextSetBit(0); index >= 0;
+                        index = changedAccountingReceipts.nextSetBit(index + 1)) {
+                    receiptAccounting.update(planned, steps.get(index));
+                }
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            receiptAccounting = null;
+            throw failure;
+        }
+        changedAccountingReceipts.clear();
+        AccountingSnapshot result = accountingSnapshot(planned, receiptAccounting);
         cachedAccountingSnapshot = result;
         cachedAccountingRevision = accountingRevision;
         return result;
     }
 
     /**
-     * live graphへ触れず、Transactionが所有する不変Pattern identityだけから会計を再構築する。
-     *
-     * <p>package-privateなのは、再起動・Provider unloadの回帰試験で同じ本番経路を使うため。</p>
+     * Rebuilds from authoritative receipts without consulting a live provider.
+     * Kept for load/recovery comparisons.
      */
     AccountingSnapshot accountingSnapshotFromPersistedIdentities() {
+        PlannedAccounting planned = plannedAccounting();
+        return accountingSnapshot(planned, seedAccounting(planned));
+    }
+
+    private ReceiptAccounting seedAccounting(PlannedAccounting planned) {
+        var result = new ReceiptAccounting();
+        for (StepReceipt receipt : steps) {
+            result.update(planned, receipt);
+        }
+        return result;
+    }
+
+    private AccountingSnapshot accountingSnapshot(PlannedAccounting planned, ReceiptAccounting accounting) {
+        boolean finalOutputReturned = outputCursor == expectedFinalOutputs().size()
+                && (state == State.RETURNING_RESULTS || state == State.COMPLETE);
+        Map<AEItemKey, BigInteger> dispatched = new LinkedHashMap<>();
+        for (var entry : accounting.dispatched.values()) {
+            dispatched.put(entry.getKey(), entry.getValue());
+        }
+        return new AccountingSnapshot(planned.patternDefinitions(), Map.copyOf(dispatched),
+                planned.expectedOutputs(), accounting.introduced.orderedAmounts(),
+                accounting.credited.orderedAmounts(), finalOutputReturned);
+    }
+
+    private void noteReceiptAccounting(StepReceipt receipt) {
+        changedAccountingReceipts.set(receipt.index());
+        cachedAccountingSnapshot = null;
+    }
+
+    private final class ReceiptAccounting {
+        private final TreeMap<Integer, Map.Entry<AEItemKey, BigInteger>> dispatched = new TreeMap<>();
+        private final OrderedReceiptAmounts<AEKey> introduced = new OrderedReceiptAmounts<>();
+        private final OrderedReceiptAmounts<AEKey> credited = new OrderedReceiptAmounts<>();
+        private final BitSet creditedReceipts = new BitSet();
+
+        private void update(PlannedAccounting planned, StepReceipt receipt) {
+            int index = receipt.index();
+            var identity = planned.stepIdentities().get(index);
+            boolean nowDispatched = receipt.dispatched();
+            if (nowDispatched != dispatched.containsKey(index)) {
+                if (nowDispatched) {
+                    dispatched.put(index, Map.entry(identity.definition(), plan.craftingSteps().get(index).executions()));
+                } else {
+                    dispatched.remove(index);
+                }
+                introduced.apply(index, identity.expectedOutputs(), nowDispatched);
+            }
+            boolean nowCredited = receipt.outputCredited();
+            if (nowCredited != creditedReceipts.get(index)) {
+                credited.apply(index, identity.expectedOutputs(), nowCredited);
+                creditedReceipts.set(index, nowCredited);
+            }
+        }
+    }
+
+    private PlannedAccounting plannedAccounting() {
+        if (plannedAccounting != null) {
+            return plannedAccounting;
+        }
         if (!hasCompletePatternIdentities()) {
             throw new PatternUnavailableException(
                     "physical pattern accounting identity is not available yet");
         }
-        Map<String, BigInteger> plannedTasks = new LinkedHashMap<>();
-        Map<String, BigInteger> dispatchedTasks = new LinkedHashMap<>();
+        // 完備後は保存identityを差し替えない。定義の重複もここで一度だけ検査する。
+        var stepIdentities = new ArrayList<PatternAccountingIdentity>(steps.size());
+        Map<AEItemKey, BigInteger> definitions = new LinkedHashMap<>();
         Map<AEKey, BigInteger> expectedOutputs = new LinkedHashMap<>();
-        Map<AEKey, BigInteger> introducedOutputs = new LinkedHashMap<>();
-        Map<AEKey, BigInteger> creditedOutputs = new LinkedHashMap<>();
-        // 固有Pattern数だけを一巡し、注文数量ぶんの会計要素は作らない。
-        for (StepReceipt receipt : steps) {
-            ExactCraftingStep step = plan.craftingSteps().get(receipt.index());
+        for (ExactCraftingStep step : plan.craftingSteps()) {
             PatternAccountingIdentity identity = patternIdentities.get(step.patternId());
-            if (identity == null) {
-                throw new PatternUnavailableException(
-                        "saved accounting identity is not available for pattern "
-                                + step.patternId());
+            stepIdentities.add(identity);
+            if (definitions.putIfAbsent(identity.definition(), step.executions()) != null) {
+                throw new PatternIdentityConflictException(
+                        "exact accounting contains duplicate saved pattern definitions");
             }
-            BigInteger executions = step.executions();
-            mergePositive(
-                    plannedTasks,
-                    identity.patternId(),
-                    executions);
             identity.expectedOutputs().forEach((key, amount) ->
                     mergePositive(expectedOutputs, key, amount));
-            // Pattern Busが一度でも仕事を所有した段だけ、通常AE2のtask減算へ反映する。
-            if (receipt.dispatched()) {
-                mergePositive(
-                        dispatchedTasks,
-                        identity.patternId(),
-                        executions);
-                // 通常AE2と同じく、Pattern投入時点でだけそのPatternの全出力をwaitingForへ加える。
-                identity.expectedOutputs().forEach((key, amount) ->
-                        mergePositive(introducedOutputs, key, amount));
-            }
-            // 実出力をEscrowへ一度会計した段だけ、通常AE2のwaitingForから差し引く。
-            if (receipt.outputCredited()) {
-                identity.expectedOutputs().forEach((key, amount) ->
-                        mergePositive(creditedOutputs, key, amount));
-            }
         }
-        boolean finalOutputReturned =
-                outputCursor == expectedFinalOutputs().size()
-                        && (state == State.RETURNING_RESULTS
-                                || state == State.COMPLETE);
-        return new AccountingSnapshot(
-                patternDefinitions(plannedTasks),
-                patternDefinitions(dispatchedTasks),
-                expectedOutputs,
-                introducedOutputs,
-                creditedOutputs,
-                finalOutputReturned);
+        plannedAccounting = new PlannedAccounting(
+                List.copyOf(stepIdentities),
+                Map.copyOf(definitions),
+                Collections.unmodifiableMap(expectedOutputs));
+        return plannedAccounting;
     }
 
     /** GUIへ渡す進捗は、実BatchTargetの進捗と完了済み物理段から求める。 */
@@ -1052,6 +1102,7 @@ public final class PhysicalCraftingTreeTransaction {
             if (accepted
                     || alreadyOwned) {
                 receipt.accept();
+                noteReceiptAccounting(receipt);
                 detail =
                         "";
                 return StepAdvance.updated();
@@ -1116,6 +1167,7 @@ public final class PhysicalCraftingTreeTransaction {
                     escrow.credit(
                             receipt.observedOutputs());
                     receipt.creditOutput();
+                    noteReceiptAccounting(receipt);
                     /*
                      * acknowledge失敗時もOUTPUT_CREDITEDを保存する。
                      * 次tickは実Threadまたは終端Receiptへ冪等に再送する。
@@ -1142,6 +1194,7 @@ public final class PhysicalCraftingTreeTransaction {
                     escrow.credit(
                             receipt.observedOutputs());
                     receipt.creditOutput();
+                    noteReceiptAccounting(receipt);
                     yield StepAdvance.updated();
                 }
                 case CANCELLED -> {
@@ -1167,6 +1220,7 @@ public final class PhysicalCraftingTreeTransaction {
             escrow.credit(
                     receipt.observedOutputs());
             receipt.creditOutput();
+            noteReceiptAccounting(receipt);
             target.aco$acknowledgeCraftingTableBatch(
                     receipt.transactionId(),
                     receipt.payloadDigest());
@@ -1440,6 +1494,7 @@ public final class PhysicalCraftingTreeTransaction {
                 escrow.credit(
                         receipt.observedOutputs());
                 receipt.creditOutput();
+                noteReceiptAccounting(receipt);
                 target.aco$acknowledgeCraftingTableBatch(
                         receipt.transactionId(),
                         receipt.payloadDigest());
@@ -1494,6 +1549,7 @@ public final class PhysicalCraftingTreeTransaction {
                     escrow.credit(
                             receipt.observedOutputs());
                     receipt.creditOutput();
+                    noteReceiptAccounting(receipt);
                     // 生きたThreadなら、終端Receiptを残してから代表仕事を解放する。
                     if (physicalState.state()
                             == CraftingTableBatchSnapshot.State
@@ -1873,6 +1929,7 @@ public final class PhysicalCraftingTreeTransaction {
                     reserved);
         }
         receipt.cancel();
+        noteReceiptAccounting(receipt);
     }
 
     private boolean validateCompiledTree(
@@ -2174,6 +2231,7 @@ public final class PhysicalCraftingTreeTransaction {
                 escrow.credit(
                         receipt.observedOutputs());
                 receipt.creditOutput();
+                noteReceiptAccounting(receipt);
                 receipt.acknowledge();
                 detail =
                         "";
@@ -2216,6 +2274,7 @@ public final class PhysicalCraftingTreeTransaction {
                 escrow.credit(
                         receipt.observedOutputs());
                 receipt.creditOutput();
+                noteReceiptAccounting(receipt);
                 receipt.acknowledge();
                 yield StepAdvance.updated();
             }
@@ -2589,24 +2648,6 @@ public final class PhysicalCraftingTreeTransaction {
             throw new PatternIdentityConflictException(
                     "live crafting-table pattern identity changed: " + current.patternId());
         }
-    }
-
-    private Map<AEItemKey, BigInteger> patternDefinitions(
-            Map<String, BigInteger> patternExecutions) {
-        Map<AEItemKey, BigInteger> definitions = new LinkedHashMap<>();
-        // 安定IDをTransaction保存済みのencoded pattern itemへ一対一で変換する。
-        for (Map.Entry<String, BigInteger> entry : patternExecutions.entrySet()) {
-            PatternAccountingIdentity identity = patternIdentities.get(entry.getKey());
-            if (identity == null) {
-                throw new PatternUnavailableException(
-                        "saved accounting identity is not available for pattern " + entry.getKey());
-            }
-            if (definitions.putIfAbsent(identity.definition(), entry.getValue()) != null) {
-                throw new PatternIdentityConflictException(
-                        "exact accounting contains duplicate saved pattern definitions");
-            }
-        }
-        return Map.copyOf(definitions);
     }
 
     public static Map<String, PatternAccountingIdentity> capturePatternAccounting(
@@ -3769,6 +3810,12 @@ public final class PhysicalCraftingTreeTransaction {
         COMPLETE,
         CANCELLED,
         QUARANTINED
+    }
+
+    private record PlannedAccounting(
+            List<PatternAccountingIdentity> stepIdentities,
+            Map<AEItemKey, BigInteger> patternDefinitions,
+            Map<AEKey, BigInteger> expectedOutputs) {
     }
 
     public record AccountingSnapshot(

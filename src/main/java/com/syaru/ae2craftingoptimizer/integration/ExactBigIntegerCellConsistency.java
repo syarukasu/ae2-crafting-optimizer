@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.integration;
 
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityStockOwnerMap;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.math.BigInteger;
@@ -72,8 +73,9 @@ public final class ExactBigIntegerCellConsistency {
         BigInteger total =
                 BigInteger.ZERO;
         // 初回だけ全登録キーを加算し、第三者MODが保存したcached totalの不整合を修復する。
-        for (BigInteger amount :
-                amounts.values()) {
+        var values = amounts instanceof InfinityStockOwnerMap<?, BigInteger> owner
+                ? owner.readAmounts() : amounts.values();
+        for (BigInteger amount : values) {
             // 保存Mapにnullまたは非正数があれば、推測した総量で直接変更を続けない。
             if (amount == null
                     || amount.signum()

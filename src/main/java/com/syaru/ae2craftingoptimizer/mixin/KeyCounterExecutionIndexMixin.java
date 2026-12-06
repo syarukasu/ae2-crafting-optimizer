@@ -5,6 +5,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = KeyCounter.class, remap = false)
-public class KeyCounterExecutionIndexMixin {
+public class KeyCounterExecutionIndexMixin implements FilteredStockMerge.ExecutionIndex {
     @Shadow @Final private Reference2ObjectMap<Object, ?> lists;
 
     @Inject(method = "getSubIndex", at = @At("HEAD"), cancellable = true, require = 1)

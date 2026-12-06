@@ -7,16 +7,57 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.optimization.KeyCounterEntryIterator;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 
 public final class PatternIntentExtractor {
+    private static final boolean BIND_RECEIPTS = Boolean.getBoolean("aco.measure.ownerCraftingReceipt");
     private IPatternDetails lastPattern;
     private Description lastDescription;
     private List<StackIntent> lastConcreteInputs = List.of();
+    private ProviderRoutes routes;
 
     public PatternIntentExtractor() {
+    }
+
+    ProviderRoutes routes(ResourceLocation dimension, BlockPos providerPos) {
+        if ((!BIND_RECEIPTS && !OrderedExecutionFeatures.crafting()) || providerPos.getClass() != BlockPos.class
+                || dimension.getClass() != ResourceLocation.class) return null;
+        var current = routes;
+        if (current == null || current.dimension != dimension
+                || (current.pos != providerPos && !current.pos.equals(providerPos))) {
+            routes = current = new ProviderRoutes(dimension, providerPos);
+        }
+        return current;
+    }
+
+    /** Each face captures the address for this position. Reentrant pushes may use a different position. */
+    static final class ProviderRoutes {
+        private final ResourceLocation dimension;
+        private final BlockPos pos;
+        private final RecipeIntentRegistry.Binding[] faces = new RecipeIntentRegistry.Binding[6];
+
+        private ProviderRoutes(ResourceLocation dimension, BlockPos pos) {
+            this.dimension = dimension;
+            this.pos = pos;
+        }
+
+        RecipeIntentRegistry.Binding face(Direction side) {
+            var face = faces[side.ordinal()];
+            if (face == null) {
+                var location = new IntentLocation(dimension, pos.relative(side), side.getOpposite());
+                faces[side.ordinal()] = face = new RecipeIntentRegistry.Binding(location);
+            }
+            return face;
+        }
     }
 
     public Description describe(IPatternDetails pattern) {
@@ -88,7 +129,8 @@ public final class PatternIntentExtractor {
             if (counter == null || counter.isEmpty()) {
                 continue;
             }
-            for (Object2LongMap.Entry<AEKey> entry : counter) {
+            for (var entries = receiptEntries(counter); entries.hasNext();) {
+                var entry = entries.next();
                 inputs.add(StackIntent.of(entry.getKey(), entry.getLongValue()));
             }
         }
@@ -109,7 +151,8 @@ public final class PatternIntentExtractor {
                 if (counter == null || counter.isEmpty()) {
                     continue;
                 }
-                for (Object2LongMap.Entry<AEKey> entry : counter) {
+                for (var entries = receiptEntries(counter); entries.hasNext();) {
+                    var entry = entries.next();
                     if (index == previous.size()) {
                         return false;
                     }
@@ -117,15 +160,22 @@ public final class PatternIntentExtractor {
                     AEKey key = entry.getKey();
                     AEKey previousKey = expected.exactKey();
                     // Reuse only immutable native keys, checking the live amount and exact stack identity.
-                    if (key == null || (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class)
-                            || previousKey == null || key.getClass() != previousKey.getClass()
-                            || entry.getLongValue() != expected.amount()
-                            || (key != previousKey && !key.equals(previousKey))) {
+                    if (key == null || previousKey == null || key.getClass() != previousKey.getClass()
+                            || entry.getLongValue() != expected.amount()) {
+                        return false;
+                    }
+                    if (key.getClass() == AEItemKey.class || key.getClass() == AEFluidKey.class) {
+                        if (key != previousKey && !key.equals(previousKey)) return false;
+                    } else if (!BIND_RECEIPTS || key != previousKey || !VerifiedChemicalKey.matches(key)) {
                         return false;
                     }
                 }
             }
         }
         return index == previous.size();
+    }
+
+    private static Iterator<Object2LongMap.Entry<AEKey>> receiptEntries(KeyCounter counter) {
+        return BIND_RECEIPTS ? KeyCounterEntryIterator.forCrafting(counter) : counter.iterator();
     }
 }
