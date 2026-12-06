@@ -306,15 +306,31 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     private static final class ExtraFactoryInput {
         private static final String TYPE = "com.jerry.mekanism_extras.common.inventory.slot.AdvancedFactoryInputInventorySlot";
         private static final String PATH = TYPE.replace('.', '/');
-        private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("mekanism_extras",
-                    PATH + ".class", "53bdaba13adc771ca5a8b5a2d6f156e181ca4a59274981c4238ab1f8dee2a512")
-                && OptionalAddonMixinContracts.matchesClass("mekanism_extras", PATH + "$1.class",
-                    "066e78f2c1cdecc3aa68becb733eeb4c683ad4f78109ffd071ff24fc7bbc48b5")
-                && ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of())
-                && ScopedTransformOwners.matchesPhysical(TYPE + "$1", Set.of(), Set.of());
+        private static final boolean VERIFIED = verify();
 
         static boolean matches(Class<?> type) {
             return type.getName().equals(TYPE) && VERIFIED;
+        }
+
+        private static boolean verify() {
+            if (!OptionalAddonMixinContracts.matchesClass("mekanism_extras", PATH + ".class",
+                        "53bdaba13adc771ca5a8b5a2d6f156e181ca4a59274981c4238ab1f8dee2a512")
+                    || !OptionalAddonMixinContracts.matchesClass("mekanism_extras", PATH + "$1.class",
+                        "066e78f2c1cdecc3aa68becb733eeb4c683ad4f78109ffd071ff24fc7bbc48b5")) {
+                return InfinityRefreshTrace.decline("directPush.backoffExtraSource", null);
+            }
+            try {
+                // The nested tier-switch helper may not have been defined yet if the
+                // factory rejected the item before reaching its native limit read.
+                Class.forName(TYPE + "$1", false, MekanismDirectSink.class.getClassLoader());
+            } catch (ClassNotFoundException | LinkageError unavailable) {
+                return InfinityRefreshTrace.decline("directPush.backoffExtraTierUnavailable", null);
+            }
+            if (!ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of())) {
+                return InfinityRefreshTrace.decline("directPush.backoffExtraSlotOwner", null);
+            }
+            return ScopedTransformOwners.matchesPhysical(TYPE + "$1", Set.of(), Set.of())
+                    || InfinityRefreshTrace.decline("directPush.backoffExtraTierOwner", null);
         }
     }
 
