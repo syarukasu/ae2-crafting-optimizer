@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import mekanism.common.capabilities.CapabilityCache;
+import mekanism.common.lib.transmitter.TransmissionType;
 import mekanism.common.registration.impl.TileEntityTypeRegistryObject;
 import mekanism.common.tile.base.TileEntityUpdateable;
 import net.minecraft.core.BlockPos;
@@ -96,10 +97,13 @@ public abstract class MekanismRegisteredTileRouteMixin extends TileEntityUpdatea
                 || face.hasFluid() && !face.fluid().isPresent()
                 || !(capabilityCache instanceof MekanismRegistrationRoutes.Access index)
                 || index.aco$directRegistrationRevision() != face.revision()) return false;
-        return !index.aco$disabledByCurrentConfig(ForgeCapabilities.ITEM_HANDLER, face.side(), null)
+        TransmissionType chemicalType = face.chemicalCapability() == mekanism.common.capabilities.Capabilities.GAS_HANDLER
+                ? TransmissionType.GAS : TransmissionType.INFUSION;
+        return !index.aco$disabledByCurrentConfig(ForgeCapabilities.ITEM_HANDLER, face.side(), TransmissionType.ITEM)
                 && (face.chemicalCapability() == null || !index.aco$disabledByCurrentConfig(
-                        face.chemicalCapability(), face.side(), null))
-                && (!face.hasFluid() || !index.aco$disabledByCurrentConfig(ForgeCapabilities.FLUID_HANDLER, face.side(), null))
+                        face.chemicalCapability(), face.side(), chemicalType))
+                && (!face.hasFluid() || !index.aco$disabledByCurrentConfig(
+                        ForgeCapabilities.FLUID_HANDLER, face.side(), TransmissionType.FLUID))
                 && aco$checkAlternatePaths(index, face.side())
                 && index.aco$directRegistrationRevision() == face.revision();
     }
