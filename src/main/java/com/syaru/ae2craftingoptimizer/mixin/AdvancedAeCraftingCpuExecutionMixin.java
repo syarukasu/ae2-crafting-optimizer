@@ -74,6 +74,8 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
         }
         if (grant <= 1 || !OrderedExecutionFeatures.crafting() || !CountedProcessingTransfers.enabled()
                 || !(level instanceof ServerLevel server) || !server.getServer().isSameThread()
+                || cpu.getClass() != AdvCraftingCPU.class
+                || !getClass().getName().equals("net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic")
                 || listeners.getClass() != HashSet.class || !listeners.isEmpty()
                 || !CraftingMaterialFlowOwnership.closedAdvancedOrdinaryWaves() || !aco$ownsOrdinaryAaeWave()
                 || !((Object) job instanceof AdvancedAeExecutingJobAccessor access)) return;

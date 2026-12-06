@@ -111,19 +111,19 @@ public final class AdvancedAeCountedWaves {
         if (!stillOwnsJob.getAsBoolean() || !allCurrent(staged.receivers())) return -1;
         int waves = staged.window().waves();
         var debited = new LinkedHashMap<AEKey, Long>();
-        for (var row : staged.inputUnits().entrySet()) {
-            long requested = row.getValue() * waves;
-            long actual = source.extract(row.getKey(), requested, Actionable.MODULATE);
-            if (actual > 0) debited.put(row.getKey(), actual);
-            if (actual != requested) {
-                refund(source, debited);
-                return -1;
+        boolean reserved = false;
+        try {
+            for (var row : staged.inputUnits().entrySet()) {
+                long requested = row.getValue() * waves;
+                long actual = source.extract(row.getKey(), requested, Actionable.MODULATE);
+                if (actual > 0) debited.put(row.getKey(), actual);
+                if (actual != requested) return -1;
             }
-        }
-        if (!stillOwnsJob.getAsBoolean() || !allCurrent(staged.receivers())
-                || power.aco$ordinaryWaveEnergyLimit(staged.energyPerWave(), waves) != waves) {
-            refund(source, debited);
-            return -1;
+            reserved = stillOwnsJob.getAsBoolean() && allCurrent(staged.receivers())
+                    && power.aco$ordinaryWaveEnergyLimit(staged.energyPerWave(), waves) == waves;
+            if (!reserved) return -1;
+        } finally {
+            if (!reserved) refund(source, debited);
         }
 
         // All mutations below are owned and staged. Every skipped lap consumes one full

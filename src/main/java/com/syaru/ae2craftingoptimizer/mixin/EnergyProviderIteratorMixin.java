@@ -56,7 +56,7 @@ public abstract class EnergyProviderIteratorMixin implements OrdinaryWaveEnergyA
         } else if (first.getClass() != CreativeEnergyCellBlockEntity.class || !WavePowerOwners.CREATIVE) {
             return 0;
         }
-        return Math.min(offeredWaves, (long) (Math.max(0, exactHeadroom) / energyPerWave));
+        return Math.min(offeredWaves, (long) Math.max(0, exactHeadroom) / energyPerWave);
     }
 
     @Unique
