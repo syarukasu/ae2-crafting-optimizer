@@ -262,7 +262,9 @@ public final class StorageBusListing {
     static List<AEKey> exclusionKeys(PrecisePriorityList partition) {
         var groups = filterGroups(partition);
         if (groups == null) {
-            InfinityRefreshTrace.count(NativeFilter.STOCK == null ? "bus.exclusion.filterOwner" : "bus.exclusion.counter", 1);
+            boolean knownFilter = partition instanceof PreciseStockFilterAccess
+                    ? PreciseAccessOwner.VERIFIED : NativeFilter.STOCK != null;
+            InfinityRefreshTrace.count(knownFilter ? "bus.exclusion.counter" : "bus.exclusion.filterOwner", 1);
             return null;
         }
         var keys = new ArrayList<AEKey>(groups.size());
@@ -332,8 +334,14 @@ public final class StorageBusListing {
     }
 
     private static final class PreciseAccessOwner {
-        private static final boolean VERIFIED = ScopedTransformOwners.matchesSingleWovenMixin(
-                PrecisePriorityList.class.getName(), "ae2_crafting_optimizer.mixins.json:PreciseStockFilterAccessor");
+        private static final String ACCESS = "ae2_crafting_optimizer.mixins.json:PreciseStockFilterAccessor";
+        private static final String TYPES = "ae2_crafting_optimizer.mixins.json:NativeBusFilterTypesMixin";
+        private static final String TARGET = PrecisePriorityList.class.getName();
+        // The type metadata mixin only adds its own fields and methods. It does not change list, isListed or getItems.
+        private static final boolean VERIFIED = StorageWatcherSparseProof.matches(PrecisePriorityList.class.getClassLoader(),
+                Map.of(TARGET, "2565c2f2baa8c1021e348d3aae9656d19a934d16e50ed94ccdac4b290a4988ea"))
+                && (ScopedTransformOwners.matchesSingleWovenMixin(TARGET, ACCESS)
+                    || ScopedTransformOwners.matchesExactWovenMixins(TARGET, Set.of(ACCESS, TYPES)));
     }
 
     public boolean tryPrecise(KeyCounter source, KeyCounter destination, PrecisePriorityList partition) {

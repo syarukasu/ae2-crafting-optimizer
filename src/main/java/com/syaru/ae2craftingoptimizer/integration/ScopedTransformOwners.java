@@ -47,7 +47,7 @@ public final class ScopedTransformOwners {
         return matchesExactWovenMixins(target, Set.of(mixin));
     }
 
-    static boolean matchesExactWovenMixins(String target, Set<String> expected) {
+    public static boolean matchesExactWovenMixins(String target, Set<String> expected) {
         return matchesWovenDefinition(target, expected, expected);
     }
 
