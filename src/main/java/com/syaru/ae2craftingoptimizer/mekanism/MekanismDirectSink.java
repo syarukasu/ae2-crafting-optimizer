@@ -21,6 +21,7 @@ import com.google.common.primitives.Ints;
 import mekanism.api.inventory.IInventorySlot;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import mekanism.common.capabilities.Capabilities;
 import mekanism.common.capabilities.proxy.ProxyItemHandler;
 import mekanism.common.capabilities.proxy.ProxyFluidHandler;
@@ -49,6 +50,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     }
 
     private final Owner owner;
+    private final BlockEntity receiver;
     private final ServerLevel level;
     private final Runnable wakeProvider;
     private final Runnable contentsChanged = this::contentsChanged;
@@ -73,10 +75,11 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         }
     }
 
-    private MekanismDirectSink(Owner owner, ServerLevel level, Runnable wakeProvider, Face face, int shape,
-            ProxyItemHandler item, MEStorage chemical, MekanismNativeSlotAccess.DirectSlots itemSlots,
-            ProxyFluidHandler fluid) {
+    private MekanismDirectSink(Owner owner, BlockEntity receiver, ServerLevel level, Runnable wakeProvider,
+            Face face, int shape, ProxyItemHandler item, MEStorage chemical,
+            MekanismNativeSlotAccess.DirectSlots itemSlots, ProxyFluidHandler fluid) {
         this.owner = owner;
+        this.receiver = receiver;
         this.level = level;
         this.wakeProvider = wakeProvider;
         this.face = face;
@@ -119,7 +122,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             DirectPushRouter.count("directPush.unownedLane");
             return null;
         }
-        return new MekanismDirectSink(owner, level, wakeProvider, face, shape, handler, chemical, slots,
+        return new MekanismDirectSink(owner, entity, level, wakeProvider, face, shape, handler, chemical, slots,
                 (ProxyFluidHandler) fluidPort);
     }
 
@@ -273,7 +276,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         if (rejectedItems == null) return false;
         var rejection = rejectedItems.get(key, amount, ServerTickClock.currentTick());
         if (rejection == null) return false;
-        if (!rejection.stillFull(slots)) {
+        if (!isCurrentReceiver() || !rejection.stillFull(slots)) {
             rejectedItems.invalidate();
             return false;
         }
@@ -285,22 +288,28 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         var slots = itemSlots.aco$liveInputSlots();
         if (slots == null || slots.size() != 1) return;
         var slot = slots.get(0);
-        if (!ownsCapacity(slot)) return;
+        if (!MekanismNativeSlotAccess.ownsLiveSlot(slot) || !ownsCapacity(slot)) return;
         var offered = key.toStack(Ints.saturatedCast(amount));
         if (offered.isEmpty()) return;
         var rejection = new FullItemSlot(slot, offered);
-        if (!rejection.stillFull(slots)) return;
+        if (!isCurrentReceiver() || !rejection.stillFull(slots)) return;
         if (rejectedItems == null) rejectedItems = new DirectionInsertCache<>();
         rejectedItems.remember(key, amount, ServerTickClock.currentTick(), rejection);
         ((MekanismNativeSlotAccess.Admission) slot).aco$watchContents(contentsChanged);
         DirectPushRouter.count("directPush.recordedRejectedItem");
     }
 
+    private boolean isCurrentReceiver() {
+        if (!level.getServer().isSameThread() || receiver.isRemoved() || receiver.getLevel() != level) return false;
+        var pos = receiver.getBlockPos();
+        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        return chunk != null && chunk.getBlockEntities().get(pos) == receiver && isLive();
+    }
+
     private static boolean ownsCapacity(IInventorySlot slot) {
         var type = slot.getClass();
-        return (type == BasicInventorySlot.class || type == InputInventorySlot.class
-                || type == FactoryInputInventorySlot.class || ExtraFactoryInput.matches(type))
-                && MekanismNativeSlotAccess.ownsLiveSlot(slot);
+        return type == BasicInventorySlot.class || type == InputInventorySlot.class
+                || type == FactoryInputInventorySlot.class || ExtraFactoryInput.matches(type);
     }
 
     private static final class ExtraFactoryInput {
@@ -336,7 +345,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
 
     private boolean inBackoff(List<IInventorySlot> slots, AEItemKey key, long amount) {
         if (fullBackoff == null || !fullBackoff.blocks(key, amount, ServerTickClock.currentTick())) return false;
-        if (slots != blockedSlots) {
+        if (slots != blockedSlots || !isCurrentReceiver()) {
             resetRejections();
             return false;
         }
@@ -347,25 +356,9 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     private void recordFullFace(List<IInventorySlot> slots, AEItemKey key, long amount) {
         if (slots == null || slots.isEmpty() || amount <= 0) return;
         var offered = key.toStack(Ints.saturatedCast(amount));
-        if (offered.isEmpty()) return;
-        boolean hasInput = false;
-        for (var slot : slots) {
-            if (!MekanismNativeSlotAccess.ownsLiveSlot(slot)) return;
-            // A combined capability can expose output slots alongside its inputs.
-            // The native internal-only predicate never permits this external offer.
-            if (((MekanismNativeSlotAccess.Admission) slot).aco$internalOnly()) continue;
-            if (!ownsCapacity(slot)) {
-                InfinityRefreshTrace.decline("directPush.backoffUnknownSlot", slot);
-                return;
-            }
-            int limit = slot.getLimit(offered);
-            if (limit <= 0 || slot.getCount() < limit) {
-                DirectPushRouter.count("directPush.backoffHasRoom");
-                return;
-            }
-            hasInput = true;
-        }
-        if (!hasInput) return;
+        if (offered.isEmpty() || !allInputsFull(slots, offered,
+                MekanismNativeSlotAccess::ownsLiveSlot, MekanismDirectSink::ownsCapacity)
+                || !isCurrentReceiver()) return;
         if (fullBackoff == null) fullBackoff = new FullFaceBackoff<>();
         blockedSlots = slots;
         long deadline = fullBackoff.recordFull(key, amount, ServerTickClock.currentTick());
@@ -374,12 +367,31 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         // AE2's alert schedules the provider for its next opportunity. Queue it one tick
         // before our deadline so that a quiet receiver cannot extend the retry interval.
         ServerTickClock.wakeAt(deadline - 1, () -> {
-            if (fullBackoff.isCurrent(deadline, revision) && isLive()) {
+            if (fullBackoff.isCurrent(deadline, revision) && isCurrentReceiver()) {
                 DirectPushRouter.count("directPush.fullFaceDeadlineWake");
                 wakeProvider.run();
             }
         });
         DirectPushRouter.count("directPush.fullFaceBackoffArmed");
+    }
+
+    static boolean allInputsFull(List<IInventorySlot> slots, ItemStack offered,
+            Predicate<IInventorySlot> ownsSlot, Predicate<IInventorySlot> ownsCapacity) {
+        boolean hasInput = false;
+        for (var slot : slots) {
+            if (!ownsSlot.test(slot)) return false;
+            // A combined capability can expose output slots alongside its inputs.
+            // The native internal-only predicate never permits this external offer.
+            if (((MekanismNativeSlotAccess.Admission) slot).aco$internalOnly()) continue;
+            if (!ownsCapacity.test(slot)) return InfinityRefreshTrace.decline("directPush.backoffUnknownSlot", slot);
+            int limit = slot.getLimit(offered);
+            if (limit <= 0 || slot.getCount() < limit) {
+                DirectPushRouter.count("directPush.backoffHasRoom");
+                return false;
+            }
+            hasInput = true;
+        }
+        return hasInput;
     }
 
     private void contentsChanged() {
