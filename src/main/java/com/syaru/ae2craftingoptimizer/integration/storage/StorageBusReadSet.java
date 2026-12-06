@@ -123,41 +123,58 @@ public final class StorageBusReadSet<K> {
     }
 
     BigInteger exactJournalAmount(K key) {
-        BigInteger invalid = BigInteger.valueOf(-1L);
-        if (exactAmounts == null) return java.math.BigInteger.ZERO;
-        if (ordinaryLeaves == null) {
-            java.math.BigInteger sum = java.math.BigInteger.ZERO;
-            for (var source : exactAmounts) {
-                java.math.BigInteger value = source.apply(key);
-                if (value.signum() < 0) return invalid;
-                sum = sum.add(value);
-            }
-            return sum;
-        }
-        // The mixed read reproduces the native KeyCounter, separately from exact inventory snapshots.
-        long total = 0L;
-        int index = 0;
-        for (var source : exactAmounts) {
-            java.math.BigInteger value = source.apply(key);
-            if (value.signum() < 0) return invalid;
-            if (ordinaryLeaves.get(index++)) {
-                if (value.bitLength() > 63) return invalid;
-                long amount = value.longValue();
-                if (amount > java.lang.Long.MAX_VALUE - total) return invalid;
-                total += amount;
-            } else if (value.getClass() == BigInteger.class && total >= 0L) {
-                if (value.bitLength() > 63) {
-                    total = Long.MAX_VALUE;
-                } else {
-                    long amount = value.longValue();
-                    total = amount > Long.MAX_VALUE - total ? Long.MAX_VALUE : total + amount;
-                }
-            } else {
-                total = value.add(BigInteger.valueOf(total)).min(BigInteger.valueOf(Long.MAX_VALUE)).longValue();
-            }
-        }
-        return java.math.BigInteger.valueOf(total);
+        var amount = foldPoint(key);
+        if (amount == null) return BigInteger.valueOf(-1);
+        return ordinaryLeaves == null ? amount.exact() : BigInteger.valueOf(amount.nativeAmount());
     }
+
+    /** A live point fold from the owner's journals with no extra enumeration. */
+    PointAmount pointAmount(K key) {
+        if (!includesProjectedKey(key)) return null;
+        if (liveFlux != null && liveFlux.key().equals(key)) {
+            return new PointAmount(BigInteger.valueOf(liveFlux.amount()), liveFlux.amount());
+        }
+        return foldPoint(key);
+    }
+
+    private PointAmount foldPoint(K key) {
+        if (exactAmounts == null) return new PointAmount(BigInteger.ZERO, 0);
+        BigInteger truth = BigInteger.ZERO;
+        long nativeAmount = 0;
+        for (int index = 0; index < exactAmounts.size(); index++) {
+            var child = foldedChildren == null ? null : foldedChildren.get(index);
+            BigInteger exact;
+            BigInteger visible;
+            if (child != null) {
+                var flux = child.read().liveFlux;
+                if (child.excluded().contains(key) || flux != null && flux.key().equals(key)) continue;
+                var contribution = child.read().pointAmount(key);
+                if (contribution == null) return null;
+                exact = contribution.exact();
+                visible = BigInteger.valueOf(contribution.nativeAmount());
+            } else {
+                visible = exactAmounts.get(index).apply(key);
+                if (visible.signum() < 0) return null;
+                exact = ordinaryLeaves != null && ordinaryLeaves.get(index) && visible.equals(NATIVE_MAX)
+                        ? null : visible;
+            }
+            if (truth != null) truth = exact == null ? null : truth.add(exact);
+            if (ordinaryLeaves == null) continue;
+            if (ordinaryLeaves.get(index)) {
+                if (visible.bitLength() > 63 || visible.longValue() > Long.MAX_VALUE - nativeAmount) return null;
+                nativeAmount += visible.longValue();
+            } else if (visible.getClass() == BigInteger.class) {
+                nativeAmount = visible.bitLength() > 63 || visible.longValue() > Long.MAX_VALUE - nativeAmount
+                        ? Long.MAX_VALUE : nativeAmount + visible.longValue();
+            } else {
+                nativeAmount = visible.add(BigInteger.valueOf(nativeAmount)).min(NATIVE_MAX).longValueExact();
+            }
+        }
+        return new PointAmount(truth, ordinaryLeaves == null ? truth.min(NATIVE_MAX).longValueExact() : nativeAmount);
+    }
+
+    /** A null exact quantity means a native-only mount supplied a saturated value. */
+    record PointAmount(BigInteger exact, long nativeAmount) {}
 
     private boolean includesProjectedKey(K key) {
         if (projectedKeys == null) return true;

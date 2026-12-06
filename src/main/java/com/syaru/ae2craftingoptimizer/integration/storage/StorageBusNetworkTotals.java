@@ -299,7 +299,14 @@ public final class StorageBusNetworkTotals {
                     boolean verified = !current.hasFilteredNetworks()
                             && boundedExactKeys != null && boundedExactKeys.contains(key);
                     after = verified ? boundedExactSum(before, pending.amount) : Long.MIN_VALUE;
-                    if (after == Long.MIN_VALUE) after = current.exactAmount(key).min(MAX).longValueExact();
+                    if (after == Long.MIN_VALUE) {
+                        var point = current.pointAmount(key);
+                        if (point == null) return null;
+                        after = point.nativeAmount();
+                        pending.exact = point.exact();
+                    } else {
+                        pending.exact = BigInteger.valueOf(after);
+                    }
                 } else {
                     after = Math.addExact(before, pending.amount);
                 }
@@ -325,7 +332,9 @@ public final class StorageBusNetworkTotals {
         // A native long seed can already have wrapped on ordinary mounts. A dirty row gains proof
         // only after the ordered fold (or a continuation of that proof) has committed its new total.
         for (var change : changes.entrySet()) {
-            if (isPositiveBounded(change.getValue().amount)) {
+            var pending = change.getValue();
+            if (isPositiveBounded(pending.amount) && pending.exact != null
+                    && pending.exact.equals(BigInteger.valueOf(pending.amount))) {
                 if (boundedExactKeys == null) boundedExactKeys = new HashSet<>();
                 boundedExactKeys.add(change.getKey());
             } else if (boundedExactKeys != null) {
@@ -357,6 +366,7 @@ public final class StorageBusNetworkTotals {
     /** Accumulated delta during collection, replaced by the final amount before publication. */
     private static final class Pending {
         long amount;
+        BigInteger exact;
 
         Pending(long delta) { this.amount = delta; }
     }

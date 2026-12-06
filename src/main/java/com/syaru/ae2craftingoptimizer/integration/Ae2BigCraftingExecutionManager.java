@@ -119,6 +119,8 @@ public final class Ae2BigCraftingExecutionManager {
                 new ProgramFingerprintRevalidationCache();
         private PhysicalCraftingTreeTransaction transaction;
         private UUID transactionJobId;
+        private UUID reconciledTransactionId;
+        private long reconciledAccountingRevision = -1L;
         private ExactCraftingJobAccess lastExactJob;
         /** 直前にログへ出した待機理由のジョブ。理由が変わるまで同じ行を繰り返さない。 */
         private UUID lastReportedWaitingJobId;
@@ -240,7 +242,15 @@ public final class Ae2BigCraftingExecutionManager {
                     operationBudget);
             if (transaction.transactionRevision() != revisionBefore
                     || outcome.kind() != PhysicalCraftingTreeTransaction.Kind.WAITING) {
-                reconcile(context, graphSnapshot);
+                // A worker heartbeat or waiting reason changes the persisted receipt, but
+                // does not require another full projection into the CPU's job and inventory.
+                UUID receiptId = transaction.transactionId();
+                if (!receiptId.equals(reconciledTransactionId)
+                        || transaction.accountingRevision() != reconciledAccountingRevision) {
+                    reconcile(context, graphSnapshot);
+                    reconciledTransactionId = receiptId;
+                    reconciledAccountingRevision = transaction.accountingRevision();
+                }
                 state.updatePhysicalExecution(transaction.save());
                 cluster.markDirty();
             }
@@ -400,6 +410,7 @@ public final class Ae2BigCraftingExecutionManager {
                             "exact physical execution belongs to another AE2 job");
                 }
                 transactionJobId = context.jobId();
+                reconciledTransactionId = null;
                 reportLifecycle(context, "exact_restored", "restored from exact job NBT");
             }
             if (transaction != null) {
