@@ -113,9 +113,12 @@ public final class ProviderSideTable {
         }
         if (known != null && known.chunk == chunk && known.position.equals(pos) && entity == known.entity
                 && known.sink.isLive()) {
-            if (!known.sink.matches(inputs)) return null;
-            DirectPushRouter.count("directPush.boundFaceReuse");
-            return known.sink;
+            if (known.sink.matches(inputs)) {
+                DirectPushRouter.count("directPush.boundFaceReuse");
+                return known.sink;
+            }
+            // A Mekanism binding includes the chemical/fluid lanes of its input shape.
+            if (!(known.sink instanceof MekanismDirectSink)) return null;
         }
         // This map read cannot create a block entity or load a chunk before delegation.
         var receiverSide = direction.getOpposite();
