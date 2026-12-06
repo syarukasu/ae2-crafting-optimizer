@@ -98,11 +98,13 @@ public final class DirectPushRouter {
         }
         var directions = host.aco$directActiveSides();
         var position = block.getBlockPos();
-        boolean canOwn = false;
-        for (var direction : directions) {
-            if (sides.mayOwnFace(level, position, direction)) {
-                canOwn = true;
-                break;
+        boolean canOwn = sides.hasRememberedFace(directions);
+        if (!canOwn) {
+            for (var direction : directions) {
+                if (sides.mayOwnFace(level, position, direction)) {
+                    canOwn = true;
+                    break;
+                }
             }
         }
         if (!canOwn) {
@@ -170,7 +172,7 @@ public final class DirectPushRouter {
                     }
                     pattern.pushInputsToExternalInventory(inputs, (key, amount) ->
                             queueRemainder(host, key, amount, sink.insert(key, amount, Actionable.MODULATE, source)));
-                    finish(host, pattern, side, attempted + 1);
+                    finish(host, sides, pattern, side, attempted + 1, true);
                     count("directPush.success");
                     return ACCEPTED;
                 }
@@ -181,19 +183,21 @@ public final class DirectPushRouter {
             var nativeTarget = target instanceof PatternProviderTarget existing ? existing
                     : host.aco$directNativeTarget(side, pattern, inputs, false);
             if (nativeTarget == null || !host.aco$directNativeAccepts(nativeTarget, inputs, blocking)) continue;
-            sides.forget(side);
             pattern.pushInputsToExternalInventory(inputs, (key, amount) ->
                     queueRemainder(host, key, amount, nativeTarget.insert(key, amount, Actionable.MODULATE)));
-            finish(host, pattern, side, attempted + 1);
+            finish(host, sides, pattern, side, attempted + 1, false);
             count("directPush.nativeFaceSuccess");
             return ACCEPTED;
         }
         return REJECTED;
     }
 
-    private static void finish(Host host, IPatternDetails pattern, Direction side, int attempted) {
+    private static void finish(Host host, ProviderSideTable sides, IPatternDetails pattern, Direction side,
+            int attempted, boolean direct) {
         host.aco$directOnSuccess(pattern);
         host.aco$directSetSendDirection(side);
+        // Receipt ownership belongs to this send buffer, not to a remembered binding.
+        sides.directResidual(direct ? side : null);
         host.aco$directSend();
         host.aco$directAdvanceRoundRobin(attempted);
     }
@@ -225,14 +229,24 @@ public final class DirectPushRouter {
 
     public static int send(Host host, ProviderSideTable sides) {
         var side = host.aco$directSendDirection();
-        if (side == null || !host.aco$directSupportsMode()) return FALLBACK;
-        var block = host.aco$directHostBlock();
-        if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread())
+        if (!sides.ownsResidual(side) || !host.aco$directSupportsMode()) {
+            sides.directResidual(null);
             return FALLBACK;
+        }
+        var block = host.aco$directHostBlock();
+        if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) {
+            sides.directResidual(null);
+            return FALLBACK;
+        }
         var sink = sides.residual(level, block.getBlockPos(), side);
-        if (sink == null) return FALLBACK;
+        if (sink == null) {
+            sides.directResidual(null);
+            return FALLBACK;
+        }
         if (sink == ProviderSideTable.EmptySink.INSTANCE) return REJECTED;
-        return flushResidual(host, sink);
+        int result = flushResidual(host, sink);
+        if (result == FALLBACK || host.aco$directSendDirection() == null) sides.directResidual(null);
+        return result;
     }
 
     static int flushResidual(Host host, Sink sink) {
