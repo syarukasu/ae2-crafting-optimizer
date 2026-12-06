@@ -113,7 +113,9 @@ public final class GtThunderboltBridge {
         replacement.add(new JumpInsnNode(Opcodes.IFNULL, reject.label));
         body.insertBefore(provider, replacement);
         for (var node : matched) body.remove(node);
-        if (OrderedExecutionFeatures.craftingRequested()) finishEmptyBatchRoute(executor);
+        if (OrderedExecutionFeatures.craftingRequested() && OrderedExecutionFeatures.gtBufferBatchRequested()) {
+            finishEmptyBatchRoute(executor);
+        }
         try {
             installAdvancedEntry(target);
         } catch (RuntimeException | LinkageError unavailable) {
@@ -219,7 +221,8 @@ public final class GtThunderboltBridge {
     }
 
     public static <T> Iterator<T> newProviderCycle(Iterable<T> source) {
-        if (OrderedExecutionFeatures.crafting() && source != null && source.getClass() == ArrayList.class
+        if (OrderedExecutionFeatures.crafting() && OrderedExecutionFeatures.gtBufferBatchRequested()
+                && source != null && source.getClass() == ArrayList.class
                 && ProviderCycleOwner.VERIFIED && CycleSemantics.PINNED) {
             return new ThunderboltProviderCycle<>((ArrayList<T>) source, GtThunderboltBridge::canProvideBatch);
         }
@@ -232,6 +235,7 @@ public final class GtThunderboltBridge {
 
     public static Iterator<?> batchIterator(Iterable<?> providers) {
         if (providers instanceof ProviderCycleAccess route && OrderedExecutionFeatures.crafting()
+                && OrderedExecutionFeatures.gtBufferBatchRequested()
                 && providers.getClass().getName().equals(NATIVE_ROUTE_CLASS)
                 && providers.getClass().getClassLoader() == IPatternDetails.class.getClassLoader()
                 && ProviderCycleOwner.VERIFIED
@@ -297,7 +301,9 @@ public final class GtThunderboltBridge {
             copies.add(method);
             if (select != null) {
                 select.name = "advancedCandidate";
-                for (var copy : copies) bindBulkExtract(copy);
+                if (OrderedExecutionFeatures.gtBufferBatchRequested()) {
+                    for (var copy : copies) bindBulkExtract(copy);
+                }
                 target.methods.addAll(copies);
                 return;
             }
@@ -426,14 +432,16 @@ public final class GtThunderboltBridge {
     public static Object candidate(Object provider) {
         if (Api.TYPE == null) return null;
         if (Api.TYPE.isInstance(provider)) return provider;
-        if (!(provider instanceof Buffer buffer) || !inAdvancedWave()) return null;
+        if (!OrderedExecutionFeatures.gtBufferBatchRequested()
+                || !(provider instanceof Buffer buffer) || !inAdvancedWave()) return null;
         return viewCandidate(buffer);
     }
 
     public static Object advancedCandidate(Object provider) {
         if (Api.TYPE == null) return null;
         if (Api.TYPE.isInstance(provider)) return provider;
-        return provider instanceof Buffer buffer ? viewCandidate(buffer) : null;
+        return OrderedExecutionFeatures.gtBufferBatchRequested() && provider instanceof Buffer buffer
+                ? viewCandidate(buffer) : null;
     }
 
     private static Object viewCandidate(Buffer buffer) {
