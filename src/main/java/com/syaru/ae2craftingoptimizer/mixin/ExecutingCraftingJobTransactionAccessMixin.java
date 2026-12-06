@@ -37,19 +37,19 @@ public abstract class ExecutingCraftingJobTransactionAccessMixin
     @Unique
     private static final String ACO_EXACT_JOB_NBT = "acoExactCraftingJob";
 
-    @Shadow
+    @Shadow(remap = false)
     @Final
     private Map<IPatternDetails, Object> tasks;
 
-    @Shadow
+    @Shadow(remap = false)
     @Final
     private ListCraftingInventory waitingFor;
 
-    @Shadow
+    @Shadow(remap = false)
     @Final
     private CraftingLink link;
 
-    @Shadow
+    @Shadow(remap = false)
     private long remainingAmount;
 
     /** nullは通常AE2 Job、非nullは同じ実Jobへ付随するBigInteger正本。 */

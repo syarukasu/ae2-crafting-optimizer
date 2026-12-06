@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(value = {PrecisePriorityList.class, FuzzyPriorityList.class}, remap = false)
 public abstract class NativeBusFilterTypesMixin implements BusFilterTypeMetadata {
-    @Shadow public abstract Iterable<AEKey> getItems();
+    @Shadow(remap = false) public abstract Iterable<AEKey> getItems();
     @Unique private boolean aco$nativeBusFilter;
     @Unique private boolean aco$typesResolved;
     @Unique private List<AEKey> aco$typeRepresentatives;
