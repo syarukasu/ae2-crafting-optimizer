@@ -26,6 +26,7 @@ import net.minecraftforge.common.util.LazyOptional;
 /** Ordinary AE2 insertion against receiver-owned live lanes. */
 public final class MekanismDirectSink implements DirectPushRouter.Sink {
     private static final int HAS_FLUID = 4;
+    public static final int INPUT_SHAPE_COUNT = HAS_FLUID + 3;
     public record Face(long revision, Direction side, Capability<?> chemicalCapability,
             LazyOptional<?> item, LazyOptional<?> chemical, LazyOptional<?> fluid, boolean hasFluid) {}
 
@@ -58,8 +59,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         this.fluidSlots = fluid == null ? null : (MekanismFluidAdmission.Proxy) fluid;
     }
 
-    public static MekanismDirectSink bind(BlockEntity entity, Direction side, KeyCounter[] inputs) {
-        int shape = inputShape(inputs);
+    public static MekanismDirectSink bind(BlockEntity entity, Direction side, int shape) {
         if (shape < 0) {
             InfinityRefreshTrace.decline("directPush.unsupportedMaterials", entity);
             return null;
@@ -92,7 +92,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         return new MekanismDirectSink(owner, face, shape, handler, chemical, slots, (ProxyFluidHandler) fluidPort);
     }
 
-    private static int inputShape(KeyCounter[] inputs) {
+    public static int inputShape(KeyCounter[] inputs) {
         int form = -1;
         boolean item = false;
         boolean fluid = false;
@@ -115,6 +115,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     }
 
     @Override public boolean isLive() { return owner.aco$directFaceLive(face); }
+    public int shape() { return shape; }
     @Override public boolean matches(KeyCounter[] inputs) { return inputShape(inputs) == shape; }
     @Override public boolean supports(AEKey key) {
         return key instanceof AEItemKey || key instanceof AEFluidKey && fluid != null
