@@ -4,7 +4,6 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.CraftingLink;
-import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.crafting.inv.ICraftingInventory;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.access.CraftingJobTransactionAccess;
@@ -23,29 +22,34 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
 /** 標準AE2 Jobの通常取引Accessorと、Issue #115のexact Sidecarを同じ実Jobへ公開する。 */
-@Mixin(value = ExecutingCraftingJob.class, remap = false)
+@Pseudo
+@Mixin(targets = {
+        "appeng.crafting.execution.ExecutingCraftingJob",
+        "net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob"
+}, remap = false)
 public abstract class ExecutingCraftingJobTransactionAccessMixin
         implements CraftingJobTransactionAccess, ExactCraftingJobAccess {
     @Unique
     private static final String ACO_EXACT_JOB_NBT = "acoExactCraftingJob";
 
-    @Shadow
+    @Shadow(remap = false)
     @Final
     private Map<IPatternDetails, Object> tasks;
 
-    @Shadow
+    @Shadow(remap = false)
     @Final
     private ListCraftingInventory waitingFor;
 
-    @Shadow
+    @Shadow(remap = false)
     @Final
     private CraftingLink link;
 
-    @Shadow
+    @Shadow(remap = false)
     private long remainingAmount;
 
     /** nullは通常AE2 Job、非nullは同じ実Jobへ付随するBigInteger正本。 */

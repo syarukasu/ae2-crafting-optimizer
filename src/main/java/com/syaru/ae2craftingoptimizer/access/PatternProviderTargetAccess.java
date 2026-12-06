@@ -13,6 +13,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * {@code PatternBatchV2Api}で明示的に所有権を引き受ける。</p>
  */
 public interface PatternProviderTargetAccess {
+    default Object aco$getProviderHost() { return null; }
+    default boolean aco$hasDirectionalSend() { return false; }
+    default void aco$clearDirectionalSend() {}
+
     BlockEntity aco$getProviderBlockEntity();
 
     Collection<Direction> aco$getProviderTargets();

@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.entities.ReactionChamberEntity", remap = false)
 public abstract class AdvancedAeReactionChamberRecipeCacheMixin {
-    @Inject(method = "findRecipe", at = @At("RETURN"), require = 0)
+    @Inject(method = "findRecipe(Lnet/minecraft/world/level/Level;)Lnet/pedroksl/advanced_ae/recipes/ReactionChamberRecipe;", at = @At("RETURN"), require = 0)
     private void aco$rememberResolvedRecipe(CallbackInfoReturnable<Object> cir) {
         ReactionChamberRecipeCache.remember(this, cir.getReturnValue());
     }

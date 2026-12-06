@@ -1,7 +1,12 @@
 package com.syaru.ae2craftingoptimizer.engine;
 
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityStockOwnerMap;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.api.contract.ExactCountLimits;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.math.BigInteger;
@@ -22,6 +27,7 @@ import java.util.Set;
  */
 public final class BigKeyCounterSidecars {
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
+    private static final ExactCountLimits EXACT_COUNT_LIMITS = ExactCountLimits.defaults();
     private static final ReferenceQueue<KeyCounter> COLLECTED_COUNTERS =
             new ReferenceQueue<>();
     private static final Map<IdentityWeakReference, Snapshot> SIDECARS =
@@ -63,6 +69,13 @@ public final class BigKeyCounterSidecars {
 
         // Issue #93: KeyCounter検索とJDK MapN反復を同じC2ループへ融合させない。
         Set<AEKey> visibleKeys = capturePositiveKeys(target);
+        var sourceKeys = sourceSnapshot.amounts().keySet();
+        // The snapshot is immutable. Its implicit exact-key view already has the order the copy would produce.
+        if (sourceSnapshot.complete() && sourceSnapshot.exactKeys() == sourceKeys
+                && visibleKeys.size() >= sourceKeys.size() && visibleKeys.containsAll(sourceKeys)) {
+            put(target, sourceSnapshot);
+            return;
+        }
         put(target, retainVisibleAmounts(sourceSnapshot, visibleKeys));
     }
 
@@ -85,7 +98,7 @@ public final class BigKeyCounterSidecars {
             Snapshot sourceSnapshot,
             Set<AEKey> visibleKeys) {
         Map<AEKey, BigInteger> visible = new LinkedHashMap<>();
-        Set<AEKey> exactVisible = new LinkedHashSet<>();
+        Set<AEKey> exactVisible = sourceSnapshot.complete() ? null : new LinkedHashSet<>();
         // 可視キーSnapshotに存在する正確値だけを伝播し、AE2が除外したキーを復活させない。
         for (Map.Entry<AEKey, BigInteger> entry : sourceSnapshot.amounts().entrySet()) {
             AEKey key = entry.getKey();
@@ -95,11 +108,12 @@ public final class BigKeyCounterSidecars {
             }
             visible.put(key, entry.getValue());
             // sourceで値が証明済みのキーだけ、コピー先でもexactとして扱う。
-            if (sourceSnapshot.isExact(key)) {
+            if (exactVisible != null && sourceSnapshot.isExact(key)) {
                 exactVisible.add(key);
             }
         }
-        return new Snapshot(visible, sourceSnapshot.complete(), exactVisible);
+        return new Snapshot(visible, sourceSnapshot.complete(), exactVisible == null ? visible.keySet() : exactVisible,
+                sourceSnapshot.allKeysListed());
     }
 
     /** long FacadeとBigInteger Sidecarを一つの独立したKeyCounterへ複製する。 */
@@ -131,20 +145,75 @@ public final class BigKeyCounterSidecars {
 
     /** long Facadeしかない寄与を、正確性フラグ付きSnapshotへ変換する。 */
     public static Snapshot fromFacade(KeyCounter counter) {
+        return fromFacade(counter, true);
+    }
+
+    /** 未検証のストレージ由来の上限値は、表示用に保持して正確性を未確定にする。 */
+    public static Snapshot fromUnverifiedStorageFacade(KeyCounter counter) {
+        return fromFacade(counter, false);
+    }
+
+    private static Snapshot fromFacade(KeyCounter counter, boolean trustMaxValue) {
         Objects.requireNonNull(counter, "counter");
         Map<AEKey, BigInteger> amounts = new LinkedHashMap<>();
+        var exactKeys = trustMaxValue ? amounts.keySet() : new LinkedHashSet<AEKey>();
         boolean complete = true;
+        boolean allKeysListed = true;
         // ストレージ在庫は非負であるべきなので、負数は既発生overflowとして不完全扱いにする。
         for (var entry : counter) {
             long amount = entry.getLongValue();
             // 負数は正確値を復元できないため不完全、正数だけはBigIntegerへ無損失変換する。
             if (amount < 0L) {
                 complete = false;
+                allKeysListed = false;
             } else if (amount > 0L) {
                 amounts.put(entry.getKey(), BigInteger.valueOf(amount));
+                if (!trustMaxValue && amount == Long.MAX_VALUE) {
+                    complete = false;
+                } else if (!trustMaxValue) {
+                    exactKeys.add(entry.getKey());
+                }
             }
         }
-        return new Snapshot(amounts, complete, amounts.keySet());
+        return new Snapshot(amounts, complete, exactKeys, allKeysListed);
+    }
+
+    /** Validates untrusted provider quantities and freezes only this mount's visible contribution. */
+    public static Snapshot captureProviderAmounts(Map<AEKey, BigInteger> source, KeyCounter facade) {
+        Objects.requireNonNull(source, "exact stored amounts");
+        Objects.requireNonNull(facade, "facade contribution");
+        EXACT_COUNT_LIMITS.validateKeyCount(source.size());
+        var validated = new ValidatedAmounts();
+        var rowsByKey = source instanceof InfinityStockOwnerMap<AEKey, BigInteger> owner
+                ? owner.orderedReadEntries().fastIterator() : source.entrySet().iterator();
+        while (rowsByKey.hasNext()) {
+            var entry = rowsByKey.next();
+            AEKey key = Objects.requireNonNull(entry.getKey(), "exact storage key");
+            BigInteger amount = Objects.requireNonNull(entry.getValue(), "exact storage amount");
+            EXACT_COUNT_LIMITS.validateNonNegative(amount);
+            if (facade.get(key) != 0L && amount.signum() > 0) {
+                validated.put(key, amount);
+                // A foreign key's hash/equality or a BigInteger subclass can run arbitrary code.
+                // Keep the original constructor's validation and copy for those entries.
+                validated.nativeRowsOnly = validated.nativeRowsOnly && amount.getClass() == BigInteger.class
+                        && (key.getClass() == AEItemKey.class
+                                || (key.getClass() == AEFluidKey.class && !((AEFluidKey) key).hasTag()));
+            }
+        }
+        for (var rows = NativeStockCounterAccess.storedEntries(facade); rows.hasNext();) {
+            var entry = rows.next();
+            if (entry.getLongValue() == 0L) continue;
+            BigInteger exactAmount = source.get(entry.getKey());
+            if (exactAmount == null || exactAmount.signum() <= 0) {
+                throw new IllegalArgumentException("exact storage provider omitted an exposed positive key");
+            }
+        }
+        return new Snapshot(validated, true);
+    }
+
+    /** The backing map is created here and only leaves through a read-only Snapshot view. */
+    private static final class ValidatedAmounts extends LinkedHashMap<AEKey, BigInteger> {
+        private boolean nativeRowsOnly = true;
     }
 
     /** 単体テスト間でstatic Sidecarを共有しないためのreset。 */
@@ -181,40 +250,89 @@ public final class BigKeyCounterSidecars {
      */
     public static final class Accumulator {
         private final Map<AEKey, BigInteger> amounts = new LinkedHashMap<>();
-        private final Set<AEKey> exactKeys = new LinkedHashSet<>();
+        // Null represents a complete accumulator whose exact keys follow the amount map's insertion order.
+        private Set<AEKey> exactKeys;
         private boolean complete = true;
+        private boolean allKeysListed = true;
 
         public Accumulator() {
         }
 
         private Accumulator(Snapshot initial) {
             amounts.putAll(initial.amounts());
-            exactKeys.addAll(initial.exactKeys());
             complete = initial.complete();
+            allKeysListed = initial.allKeysListed();
+            if (!complete || initial.exactKeys() != initial.amounts().keySet()) {
+                exactKeys = new LinkedHashSet<>(initial.exactKeys());
+            }
         }
 
         public void add(Snapshot contribution) {
             Objects.requireNonNull(contribution, "contribution");
             // 不完全なmountの寄与に存在しないキーは、そのmount側でoverflow除外された可能性があるためexact証明から外す。
             if (!contribution.complete()) {
-                exactKeys.retainAll(contribution.exactKeys());
+                if (exactKeys == null) {
+                    exactKeys = new LinkedHashSet<>();
+                    // Retain the old relative order of certified keys before appending new ones below.
+                    for (AEKey key : amounts.keySet()) {
+                        if (contribution.isExact(key)) {
+                            exactKeys.add(key);
+                        }
+                    }
+                } else {
+                    exactKeys.removeIf(key -> !contribution.isExact(key));
+                }
             }
             // 既存mergeと同じ順序で、各mountの同一キー寄与を正確に加算する。
             for (Map.Entry<AEKey, BigInteger> entry : contribution.amounts().entrySet()) {
                 AEKey key = entry.getKey();
-                amounts.merge(key, entry.getValue(), BigInteger::add);
                 // 両方の寄与が証明済みの場合だけ、合計もexactとして維持する。
-                if ((complete || exactKeys.contains(key)) && contribution.isExact(key)) {
-                    exactKeys.add(key);
-                } else {
-                    exactKeys.remove(key);
+                if (exactKeys != null) {
+                    boolean previouslyExact = complete || exactKeys.contains(key)
+                            || (allKeysListed && !amounts.containsKey(key));
+                    if (previouslyExact && contribution.isExact(key)) {
+                        exactKeys.add(key);
+                    } else {
+                        exactKeys.remove(key);
+                    }
                 }
+                amounts.merge(key, entry.getValue(), BigInteger::add);
             }
             complete &= contribution.complete();
+            allKeysListed &= contribution.allKeysListed();
+        }
+
+        /**
+         * Merge a mount whose only available amounts are the facade counts.
+         * The facade stays saturated while the accumulator keeps the precise sum.
+         */
+        public boolean addPositiveFacade(KeyCounter contribution, KeyCounter target) {
+            // The incomplete fallback projects overflowed keys before the positive entries.
+            // Select it before touching either destination so that its ordering is retained.
+            for (var rows = NativeStockCounterAccess.storedEntries(contribution); rows.hasNext();) {
+                var entry = rows.next();
+                long amount = entry.getLongValue();
+                if (amount < 0L || amount == Long.MAX_VALUE) {
+                    return false;
+                }
+            }
+            for (var rows = NativeStockCounterAccess.storedEntries(contribution); rows.hasNext();) {
+                var entry = rows.next();
+                AEKey key = entry.getKey();
+                long incoming = entry.getLongValue();
+                if (incoming > 0L) {
+                    if (exactKeys != null && (complete || (allKeysListed && !amounts.containsKey(key)))) {
+                        exactKeys.add(key);
+                    }
+                    amounts.merge(key, BigInteger.valueOf(incoming), BigInteger::add);
+                    projectPositiveFacade(target, key, incoming);
+                }
+            }
+            return true;
         }
 
         public Snapshot snapshot() {
-            return new Snapshot(amounts, complete, exactKeys);
+            return new Snapshot(amounts, complete, exactKeys == null ? amounts.keySet() : exactKeys, allKeysListed);
         }
 
         /** Freeze one capture onto its existing facade without copying or re-adding its counts. */
@@ -233,47 +351,63 @@ public final class BigKeyCounterSidecars {
         }
     }
 
+    /** One already-positive, representable stock row into the caller's display/planning facade. */
+    public static void projectPositiveFacade(KeyCounter target, AEKey key, long incoming) {
+        if ((Object) target instanceof NativeStockCounterAccess access
+                && access.aco$tryProjectPositiveStoredAmount(key, incoming)) return;
+        long current = target.get(key);
+        target.set(key, current < 0L || current > Long.MAX_VALUE - incoming
+                ? Long.MAX_VALUE : current + incoming);
+    }
+
     /** 一回の在庫集計に対応する不変BigInteger Map。 */
     public record Snapshot(
             Map<AEKey, BigInteger> amounts,
             boolean complete,
-            Set<AEKey> exactKeys) {
+            Set<AEKey> exactKeys,
+            boolean allKeysListed) {
         /** 既存アダプター向けの簡略コンストラクター。false時はキー単位の証明も持たない。 */
         public Snapshot(Map<AEKey, BigInteger> amounts, boolean complete) {
             this(amounts, complete, complete ? amounts.keySet() : Set.of());
         }
 
+        public Snapshot(Map<AEKey, BigInteger> amounts, boolean complete, Set<AEKey> exactKeys) {
+            this(amounts, complete, exactKeys, complete);
+        }
+
         public Snapshot {
             Objects.requireNonNull(amounts, "amounts");
             Objects.requireNonNull(exactKeys, "exactKeys");
-            Map<AEKey, BigInteger> checked = new LinkedHashMap<>();
-            // 不正な負数やnullをSidecarへ入れず、計画時の在庫過大評価を防ぐ。
-            for (Map.Entry<AEKey, BigInteger> entry : amounts.entrySet()) {
-                AEKey key = Objects.requireNonNull(entry.getKey(), "inventory key");
-                BigInteger amount = Objects.requireNonNull(
-                        entry.getValue(),
-                        "inventory amount");
-                // 在庫量の負数は不足量との意味が混ざるため、Snapshot作成時点で拒否する。
-                if (amount.signum() < 0) {
-                    throw new IllegalArgumentException("inventory amount must not be negative");
+            allKeysListed |= complete;
+            if (amounts instanceof ValidatedAmounts validated && validated.nativeRowsOnly
+                    && complete && exactKeys == amounts.keySet()) {
+                amounts = Collections.unmodifiableMap(validated);
+                exactKeys = amounts.keySet();
+            } else {
+                boolean allAmountKeys = (amounts.getClass() == LinkedHashMap.class || amounts instanceof ValidatedAmounts)
+                        && exactKeys == amounts.keySet();
+                Map<AEKey, BigInteger> checked = new LinkedHashMap<>();
+                for (var entry : amounts.entrySet()) {
+                    AEKey key = Objects.requireNonNull(entry.getKey(), "inventory key");
+                    BigInteger amount = Objects.requireNonNull(entry.getValue(), "inventory amount");
+                    if (amount.signum() < 0) {
+                        throw new IllegalArgumentException("inventory amount must not be negative");
+                    }
+                    if (amount.signum() > 0) checked.put(key, amount);
                 }
-                // 0はMapへ保持せず、参照されなかったキーと同じ扱いに統一する。
-                if (amount.signum() > 0) {
-                    checked.put(key, amount);
+                // Issue #93: retain an ordered unmodifiable map rather than MapN.
+                amounts = Collections.unmodifiableMap(checked);
+                if (allAmountKeys) {
+                    exactKeys = amounts.keySet();
+                } else {
+                    Set<AEKey> checkedExactKeys = new LinkedHashSet<>();
+                    for (AEKey key : exactKeys) {
+                        Objects.requireNonNull(key, "exact inventory key");
+                        if (checked.containsKey(key)) checkedExactKeys.add(key);
+                    }
+                    exactKeys = Collections.unmodifiableSet(checkedExactKeys);
                 }
             }
-            // Issue #93: MapNとfastutil検索のC2融合を避けるため、所有Mapを読み取り専用化する。
-            amounts = Collections.unmodifiableMap(checked);
-
-            Set<AEKey> checkedExactKeys = new LinkedHashSet<>();
-            for (AEKey key : exactKeys) {
-                Objects.requireNonNull(key, "exact inventory key");
-                // 0量はMapへ保持しないため、正確性集合にも登録しない。
-                if (checked.containsKey(key)) {
-                    checkedExactKeys.add(key);
-                }
-            }
-            exactKeys = Collections.unmodifiableSet(checkedExactKeys);
         }
 
         public BigInteger amount(AEKey key) {
@@ -283,8 +417,7 @@ public final class BigKeyCounterSidecars {
         /** 指定キーの値が、ネットワーク内の不完全な別キーに影響されず確定しているか返す。 */
         public boolean isExact(AEKey key) {
             Objects.requireNonNull(key, "key");
-            // 完全Snapshotでは、Mapにないキーの0も正確に証明できる。
-            return complete || exactKeys.contains(key);
+            return complete || exactKeys.contains(key) || (allKeysListed && !amounts.containsKey(key));
         }
 
         public boolean containsWideValue() {

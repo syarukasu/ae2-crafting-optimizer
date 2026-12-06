@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.engine;
 
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.api.big.AeKeyBigCraftingCodec;
 import com.syaru.ae2craftingoptimizer.api.vector.PreparedVectorBatch;
 import com.syaru.ae2craftingoptimizer.api.vector.PreparedVectorBatchCodec;
 import java.math.BigInteger;
@@ -22,6 +23,10 @@ public final class ExactCraftingJobState {
     public static final int SCHEMA_VERSION = 2;
     private static final int MAXIMUM_ENTRIES = 65_536;
     private static final int MAXIMUM_METADATA_LENGTH = 256;
+    private static final BigCraftingKeyCodec<AEItemKey> PATTERN_KEYS = new BigCraftingKeyCodec<>() {
+        @Override public CompoundTag encode(AEItemKey key) { return key.toTag(); }
+        @Override public AEItemKey decode(CompoundTag tag) { return AEItemKey.fromTag(tag); }
+    };
 
     private final AEKey requestedKey;
     private final BigInteger reservedBytes;
@@ -110,23 +115,27 @@ public final class ExactCraftingJobState {
     public static ExactCraftingJobState load(
             CompoundTag owner,
             int maximumBits) {
+        return load(owner, maximumBits, AeKeyBigCraftingCodec.INSTANCE, PATTERN_KEYS);
+    }
+
+    static ExactCraftingJobState load(CompoundTag owner, int maximumBits, BigCraftingKeyCodec<AEKey> keys,
+            BigCraftingKeyCodec<AEItemKey> patterns) {
         Objects.requireNonNull(owner, "owner");
         // 未対応schemaを推測変換せず、重複実行を防ぐため復元を拒否する。
         if (owner.getInt("schema") != SCHEMA_VERSION) {
             throw new IllegalArgumentException(
                     "unsupported exact crafting-job schema");
         }
-        AEKey requestedKey = AEKey.fromTagGeneric(
-                owner.getCompound("requestedKey"));
+        AEKey requestedKey = keys.decode(owner.getCompound("requestedKey"));
         // 登録解除された出力キーを別アイテムへ置換せず、Job復元を止める。
         if (requestedKey == null) {
             throw new IllegalArgumentException(
                     "exact crafting job contains an unknown requested key");
         }
         Map<AEItemKey, BigInteger> totals =
-                readPatternCounts(owner, "taskTotals", maximumBits);
+                readCounts(owner, "taskTotals", maximumBits, patterns);
         Map<AEItemKey, BigInteger> dispatched =
-                readPatternCounts(owner, "dispatchedTasks", maximumBits);
+                readCounts(owner, "dispatchedTasks", maximumBits, patterns);
         CompoundTag physicalExecution = owner.contains(
                         "physicalExecution",
                         Tag.TAG_COMPOUND)
@@ -138,29 +147,29 @@ public final class ExactCraftingJobState {
                         owner,
                         "reservedBytes",
                         maximumBits),
-                readKeyCounts(
+                readCounts(
                         owner,
                         "plannedInventory",
-                        maximumBits),
+                        maximumBits, keys),
                 owner.getLong("patternGeneration"),
                 owner.getLong("recipeGeneration"),
                 owner.getString("planningEpoch"),
                 owner.getString("programFingerprint"),
                 new ExactCraftingJobLedger<>(
                         totals,
-                        readKeyCounts(
+                        readCounts(
                                 owner,
                                 "initialWaiting",
-                                maximumBits),
+                                maximumBits, keys),
                         dispatched,
-                        readKeyCounts(
+                        readCounts(
                                 owner,
                                 "introducedOutputs",
-                                maximumBits),
-                        readKeyCounts(
+                                maximumBits, keys),
+                        readCounts(
                                 owner,
                                 "creditedOutputs",
-                                maximumBits),
+                                maximumBits, keys),
                         BigIntegerNbtCodec.getNonNegative(
                                 owner,
                                 "requestedAmount",
@@ -182,9 +191,14 @@ public final class ExactCraftingJobState {
     }
 
     public synchronized CompoundTag save(int maximumBits) {
+        return save(maximumBits, AeKeyBigCraftingCodec.INSTANCE, PATTERN_KEYS);
+    }
+
+    synchronized CompoundTag save(int maximumBits, BigCraftingKeyCodec<AEKey> keys,
+            BigCraftingKeyCodec<AEItemKey> patterns) {
         CompoundTag owner = new CompoundTag();
         owner.putInt("schema", SCHEMA_VERSION);
-        owner.put("requestedKey", requestedKey.toTagGeneric());
+        owner.put("requestedKey", keys.encode(requestedKey));
         BigIntegerNbtCodec.putNonNegative(
                 owner,
                 "reservedBytes",
@@ -202,7 +216,7 @@ public final class ExactCraftingJobState {
                 maximumBits);
         owner.put(
                 "plannedInventory",
-                writeKeyCounts(plannedInventory, maximumBits));
+                writeCounts(plannedInventory, maximumBits, keys));
         owner.putLong("patternGeneration", patternGeneration);
         owner.putLong("recipeGeneration", recipeGeneration);
         owner.putString("planningEpoch", planningEpoch);
@@ -212,19 +226,19 @@ public final class ExactCraftingJobState {
         }
         owner.put(
                 "taskTotals",
-                writePatternCounts(ledger.taskTotals(), maximumBits));
+                writeCounts(ledger.taskTotals(), maximumBits, patterns));
         owner.put(
                 "dispatchedTasks",
-                writePatternCounts(ledger.dispatchedTasks(), maximumBits));
+                writeCounts(ledger.dispatchedTasks(), maximumBits, patterns));
         owner.put(
                 "initialWaiting",
-                writeKeyCounts(ledger.initialWaiting(), maximumBits));
+                writeCounts(ledger.initialWaiting(), maximumBits, keys));
         owner.put(
                 "introducedOutputs",
-                writeKeyCounts(ledger.introducedOutputs(), maximumBits));
+                writeCounts(ledger.introducedOutputs(), maximumBits, keys));
         owner.put(
                 "creditedOutputs",
-                writeKeyCounts(ledger.creditedOutputs(), maximumBits));
+                writeCounts(ledger.creditedOutputs(), maximumBits, keys));
         // 空Compoundは未開始を表す。開始後だけ保存して旧Jobとの区別を明確にする。
         if (!physicalExecution.isEmpty()) {
             owner.put("physicalExecution", physicalExecution.copy());
@@ -411,14 +425,13 @@ public final class ExactCraftingJobState {
         return ledger.completeAndBalanced();
     }
 
-    private static ListTag writePatternCounts(
-            Map<AEItemKey, BigInteger> counts,
-            int maximumBits) {
+    private static <K> ListTag writeCounts(Map<K, BigInteger> counts, int maximumBits,
+            BigCraftingKeyCodec<K> codec) {
         checkEntryCount(counts.size());
         ListTag list = new ListTag();
         counts.forEach((key, amount) -> {
             CompoundTag entry = new CompoundTag();
-            entry.put("key", key.toTag());
+            entry.put("key", codec.encode(key));
             BigIntegerNbtCodec.putNonNegative(
                     entry,
                     "amount",
@@ -429,69 +442,22 @@ public final class ExactCraftingJobState {
         return list;
     }
 
-    private static Map<AEItemKey, BigInteger> readPatternCounts(
-            CompoundTag owner,
-            String name,
-            int maximumBits) {
+    private static <K> Map<K, BigInteger> readCounts(CompoundTag owner, String name, int maximumBits,
+            BigCraftingKeyCodec<K> codec) {
         ListTag list = requireCompoundList(owner, name);
-        Map<AEItemKey, BigInteger> result = new LinkedHashMap<>();
-        // NBT件数は固有Pattern数に比例し、注文数量ぶんのentryは作らない。
+        Map<K, BigInteger> result = new LinkedHashMap<>();
         for (int index = 0; index < list.size(); index++) {
             CompoundTag entry = list.getCompound(index);
-            AEItemKey key = AEItemKey.fromTag(entry.getCompound("key"));
+            K key = codec.decode(entry.getCompound("key"));
             BigInteger amount = BigIntegerNbtCodec.getNonNegative(
                     entry,
                     "amount",
                     maximumBits);
-            // 未知キー、0件、重複定義のいずれも一意なTask会計を作れないため拒否する。
             if (key == null
                     || amount.signum() <= 0
                     || result.putIfAbsent(key, amount) != null) {
                 throw new IllegalArgumentException(
-                        "invalid or duplicate exact crafting task");
-            }
-        }
-        return Map.copyOf(result);
-    }
-
-    private static ListTag writeKeyCounts(
-            Map<AEKey, BigInteger> counts,
-            int maximumBits) {
-        checkEntryCount(counts.size());
-        ListTag list = new ListTag();
-        counts.forEach((key, amount) -> {
-            CompoundTag entry = new CompoundTag();
-            entry.put("key", key.toTagGeneric());
-            BigIntegerNbtCodec.putNonNegative(
-                    entry,
-                    "amount",
-                    amount,
-                    maximumBits);
-            list.add(entry);
-        });
-        return list;
-    }
-
-    private static Map<AEKey, BigInteger> readKeyCounts(
-            CompoundTag owner,
-            String name,
-            int maximumBits) {
-        ListTag list = requireCompoundList(owner, name);
-        Map<AEKey, BigInteger> result = new LinkedHashMap<>();
-        // Item、Fluid、Chemicalを同じAEKey汎用タグから損失なく復元する。
-        for (int index = 0; index < list.size(); index++) {
-            CompoundTag entry = list.getCompound(index);
-            AEKey key = AEKey.fromTagGeneric(entry.getCompound("key"));
-            BigInteger amount = BigIntegerNbtCodec.getNonNegative(
-                    entry,
-                    "amount",
-                    maximumBits);
-            // 未知キー、0件、重複キーはwaitingFor正本として曖昧なので拒否する。
-            if (key == null
-                    || amount.signum() <= 0
-                    || result.putIfAbsent(key, amount) != null) {
-                throw new IllegalArgumentException(
-                        "invalid or duplicate exact waiting output");
+                        "invalid or duplicate exact crafting entry in " + name);
             }
         }
         return Map.copyOf(result);

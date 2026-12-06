@@ -28,6 +28,7 @@ public final class BigIntegerAmountLedger<K> {
     private static final String NBT_ENTRIES = "entries";
     private static final String NBT_KEY = "key";
     private static final String NBT_AMOUNT = "amount";
+    private static final BigInteger LONG_MAXIMUM = BigInteger.valueOf(Long.MAX_VALUE);
 
     private final BigCraftingKeyCodec<K> keyCodec;
     private final int maximumBits;
@@ -81,15 +82,18 @@ public final class BigIntegerAmountLedger<K> {
         if (current == null || current.signum() <= 0) {
             return 0L;
         }
-        BigInteger requested = BigInteger.valueOf(maximum);
-        BigInteger drained = current.min(requested);
-        BigInteger remaining = current.subtract(drained);
-        if (remaining.signum() == 0) {
-            amounts.remove(checkedKey);
+        if (current.bitLength() <= Long.SIZE - 1) {
+            long available = current.longValue();
+            if (available <= maximum) {
+                amounts.remove(checkedKey);
+                return available;
+            }
+            amounts.put(checkedKey, BigInteger.valueOf(available - maximum));
         } else {
-            amounts.put(checkedKey, remaining);
+            BigInteger requested = maximum == Long.MAX_VALUE ? LONG_MAXIMUM : BigInteger.valueOf(maximum);
+            amounts.put(checkedKey, current.subtract(requested));
         }
-        return drained.longValueExact();
+        return maximum;
     }
 
     /** 全量のスナップショットを返す。返却Mapは変更できない。 */

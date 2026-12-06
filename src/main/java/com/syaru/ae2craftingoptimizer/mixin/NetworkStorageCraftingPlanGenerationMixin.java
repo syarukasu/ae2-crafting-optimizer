@@ -7,7 +7,10 @@ import appeng.api.storage.MEStorage;
 import appeng.me.storage.NetworkStorage;
 import com.syaru.ae2craftingoptimizer.access.NetworkStorageRevisionAccess;
 import com.syaru.ae2craftingoptimizer.access.StorageRevisionAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.OrderedMountLayout;
 import com.syaru.ae2craftingoptimizer.optimization.StorageRevisionTracker;
+import java.util.List;
+import java.util.NavigableMap;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -19,10 +22,32 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** 成立したME在庫変更だけを、計画共有revisionへ通知する。 */
 @Mixin(value = NetworkStorage.class, remap = false)
 public abstract class NetworkStorageCraftingPlanGenerationMixin
-        implements NetworkStorageRevisionAccess {
+        implements NetworkStorageRevisionAccess, OrderedMountLayout.Owner {
     @Unique
     @Nullable
     private StorageRevisionAccess aco$storageRevisionOwner;
+
+    @Unique private OrderedMountLayout<MEStorage> aco$orderedMounts;
+
+    @Override
+    public OrderedMountLayout<MEStorage> aco$orderedMountLayout(NavigableMap<Integer, List<MEStorage>> priorities) {
+        var observed = aco$orderedMounts;
+        if (observed == null || !observed.matches(priorities)) {
+            observed = OrderedMountLayout.capture(priorities);
+            aco$orderedMounts = observed;
+        }
+        return observed;
+    }
+
+    @Inject(method = "mount", at = @At("HEAD"), require = 1)
+    private void aco$discardBeforeMount(int priority, MEStorage inventory, CallbackInfo ci) {
+        aco$orderedMounts = null;
+    }
+
+    @Inject(method = "unmount", at = @At("HEAD"), require = 1)
+    private void aco$discardBeforeUnmount(MEStorage inventory, CallbackInfo ci) {
+        aco$orderedMounts = null;
+    }
 
     @Override
     public void aco$setStorageRevisionOwner(StorageRevisionAccess owner) {

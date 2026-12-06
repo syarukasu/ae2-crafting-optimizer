@@ -6,8 +6,11 @@ import appeng.api.stacks.AEKey;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
+import com.syaru.ae2craftingoptimizer.optimization.GtReceiverProgram;
+import com.syaru.ae2craftingoptimizer.optimization.GtReceiverRows;
 import com.syaru.ae2craftingoptimizer.access.CountedPatternBufferSlot;
 import com.syaru.ae2craftingoptimizer.access.SharedPatternBufferAmounts;
+import com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -91,6 +94,91 @@ public abstract class GTBufferCountedSlotMixin implements CountedPatternBufferSl
 
     @Shadow @Final private Object2LongOpenCustomHashMap<ItemStack> itemInventory;
     @Shadow @Final private Object2LongOpenHashMap<FluidStack> fluidInventory;
+    @Shadow private Runnable onContentsChanged;
+    @Shadow public abstract void onContentsChanged();
+    @Unique private boolean aco$batchNoticeFault;
+    @Unique private boolean aco$committingBatch;
+    @Unique private Runnable aco$defaultReceiverNotice;
+
+    @Inject(method = "<init>", at = @At("RETURN"), require = 1)
+    private void aco$bindDefaultReceiverNotice(CallbackInfo ci) {
+        // The pinned GT constructor installs a native no-op. A replacement observer retains per-delivery behavior.
+        aco$defaultReceiverNotice = onContentsChanged;
+    }
+
+    @Override public boolean aco$canUseReceiverProgram() {
+        return !aco$batchNoticeFault && !aco$committingBatch && aco$defaultReceiverNotice != null
+                && onContentsChanged == aco$defaultReceiverNotice && GtReceiverRows.ownsSlot(getClass())
+                && GtReceiverRows.supported(itemInventory, fluidInventory);
+    }
+
+    @Override public long aco$receiverProgramCapacity(GtReceiverProgram offer) {
+        return aco$canUseReceiverProgram() ? GtReceiverRows.capacity(offer, itemInventory, fluidInventory) : 0;
+    }
+
+    @Override public long aco$acceptReceiverProgram(GtReceiverProgram.Prepared offer, long offered) {
+        if (!aco$canUseReceiverProgram()) return 0;
+        aco$committingBatch = true;
+        try {
+            long accepted = GtReceiverRows.commit(offer, itemInventory, fluidInventory, offered);
+            if (accepted > 0) aco$notifyCommittedBatch();
+            return accepted;
+        } finally {
+            aco$committingBatch = false;
+        }
+    }
+
+    @Override
+    public GtReceiverRows.ResidentWrite aco$stageOrdinaryWaves(GtReceiverProgram offer) {
+        return aco$canUseReceiverProgram() ? GtReceiverRows.stageResident(offer, itemInventory, fluidInventory) : null;
+    }
+
+    @Override
+    public void aco$finishOrdinaryWaves() {
+        aco$notifyCommittedBatch();
+    }
+
+    @Override public long aco$batchItemCapacity(ItemStack material, long units) {
+        if (aco$batchNoticeFault || aco$committingBatch
+                || itemInventory.getClass() != Object2LongOpenCustomHashMap.class
+                || itemInventory.defaultReturnValue() != 0) return 0;
+        return GtThunderboltBridge.accepted(itemInventory.getLong(material), units, Long.MAX_VALUE);
+    }
+
+    @Override public long aco$acceptBatchItem(ItemStack material, long units, long offered) {
+        if (aco$batchNoticeFault || aco$committingBatch
+                || itemInventory.getClass() != Object2LongOpenCustomHashMap.class
+                || itemInventory.defaultReturnValue() != 0) return 0;
+        aco$committingBatch = true;
+        try {
+            long present = itemInventory.getLong(material);
+            long accepted = GtThunderboltBridge.accepted(present, units, offered);
+            if (accepted == 0) return 0;
+            // Updating one already present row is the receipt boundary. No stack conversion,
+            // resizing or other material writes can happen after this assignment.
+            itemInventory.put(material, present + units * accepted);
+            aco$notifyCommittedBatch();
+            return accepted;
+        } finally {
+            aco$committingBatch = false;
+        }
+    }
+
+    @Unique
+    private void aco$notifyCommittedBatch() {
+        try {
+            onContentsChanged();
+        } catch (Throwable notificationError) {
+            // Thunderbolt would refund on an exception. The physical delivery already owns these copies.
+            aco$batchNoticeFault = true;
+            try {
+                System.getLogger("ACO.GTBatch").log(System.Logger.Level.ERROR,
+                        "GT buffer accepted a batch but its change listener failed", notificationError);
+            } catch (Throwable loggingError) {
+                // The material receipt must still reach the source.
+            }
+        }
+    }
 
     @Override public long aco$countedHeadroom(Map<AEKey, BigInteger> inputs, long offered) {
         if (offered < 0) return 0;

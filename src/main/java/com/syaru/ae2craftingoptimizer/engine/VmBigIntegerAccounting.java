@@ -28,22 +28,27 @@ public final class VmBigIntegerAccounting implements VmAccounting {
         var amounts = new LinkedHashMap<AEKey, BigInteger>();
         var known = new java.util.LinkedHashSet<AEKey>();
         var saturated = new ArrayList<AEKey>();
+        var overflowed = new java.util.HashSet<AEKey>();
         // AE2's NetworkCraftingSimulationState starts from this cached list.
         for (var entry : grid.getStorageService().getCachedInventory()) {
             long listed = entry.getLongValue();
-            if (listed < 0) throw new IllegalStateException("Negative AE2 cached stock: " + entry.getKey().getId());
             if (listed == 0) continue;
             AEKey key = entry.getKey();
+            if (listed < 0) {
+                // Adding a bounded mount to a saturated cell can wrap AE2's display counter.
+                saturated.add(key);
+                overflowed.add(key);
+                continue;
+            }
             amounts.put(key, BigInteger.valueOf(listed));
             if (listed == Long.MAX_VALUE) saturated.add(key);
             else known.add(key);
         }
         if (saturated.isEmpty()) return new Stock(amounts, true, known);
 
-        // Only a saturated long facade needs the mounted BigInteger source. Never revive a key
+        // Saturated and wrapped long rows need the mounted BigInteger source. Never revive a key
         // absent from AE2's visible list, and never infer a wide quantity from Long.MAX_VALUE.
-        var counter = PlanningExactInventorySnapshot.capture(grid);
-        var exact = BigKeyCounterSidecars.snapshot(counter).orElseGet(() -> BigKeyCounterSidecars.fromFacade(counter));
+        var exact = PlanningExactInventorySnapshot.captureSelected(grid, saturated);
         boolean complete = exact.complete();
         for (AEKey key : saturated) {
             BigInteger mounted = exact.amounts().get(key);
@@ -51,7 +56,13 @@ public final class VmBigIntegerAccounting implements VmAccounting {
                     && exact.isExact(key)) {
                 amounts.put(key, mounted);
                 known.add(key);
-            } else complete = false;
+            } else {
+                if (overflowed.contains(key)) {
+                    throw new IllegalStateException("Negative AE2 cached stock without an exact overflow witness: "
+                            + key.getId());
+                }
+                complete = false;
+            }
         }
         return new Stock(amounts, complete, known);
     }

@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.scheduler;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.me.service.CraftingService;
+import com.syaru.ae2craftingoptimizer.access.CountedProviderListAccess;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderPatternGenerationTracker;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -21,12 +22,28 @@ public final class PatternProviderRoutingCache {
     public static List<ICraftingProvider> candidates(
             CraftingService service,
             IPatternDetails pattern) {
+        return candidates(service, pattern, false);
+    }
+
+    public static List<ICraftingProvider> probeCandidates(CraftingService service, IPatternDetails pattern) {
+        return candidates(service, pattern, true);
+    }
+
+    private static List<ICraftingProvider> candidates(
+            CraftingService service, IPatternDetails pattern, boolean structuralOnly) {
         long generation = ProviderPatternGenerationTracker.generation();
         synchronized (ROUTES) {
             ServiceRoutes routes = ROUTES.computeIfAbsent(service, ignored -> new ServiceRoutes());
             if (routes.generation != generation) {
                 routes.generation = generation;
                 routes.byPattern.clear();
+                routes.probesByPattern.clear();
+            }
+            if (structuralOnly) {
+                return routes.probesByPattern.computeIfAbsent(pattern, key ->
+                        service.getProviders(key) instanceof CountedProviderListAccess nativeRoute
+                                ? nativeRoute.aco$copyProviderOrderWithoutRotation()
+                                : List.of());
             }
             return routes.byPattern.computeIfAbsent(
                     pattern,
@@ -52,6 +69,8 @@ public final class PatternProviderRoutingCache {
     private static final class ServiceRoutes {
         private long generation = Long.MIN_VALUE;
         private final IdentityHashMap<IPatternDetails, List<ICraftingProvider>> byPattern =
+                new IdentityHashMap<>();
+        private final IdentityHashMap<IPatternDetails, List<ICraftingProvider>> probesByPattern =
                 new IdentityHashMap<>();
     }
 }

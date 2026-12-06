@@ -37,8 +37,9 @@ public final class BatchTransactionJournal extends SavedData {
         if (effectiveMaximum < 1 || size() >= effectiveMaximum) {
             return false;
         }
-        records.put(record.id(), record);
+        // All preparation and SavedData bookkeeping must succeed before publishing a record.
         setDirty();
+        records.put(record.id(), record);
         return true;
     }
 

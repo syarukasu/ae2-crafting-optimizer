@@ -1,17 +1,24 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.Actionable;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
+import com.syaru.ae2craftingoptimizer.access.NativeCraftingExtractionAccess;
 import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobLedger;
+import com.syaru.ae2craftingoptimizer.optimization.OrderedItemExtraction;
+import com.syaru.ae2craftingoptimizer.optimization.ProcessingExecutionProgram;
+import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -26,7 +33,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(value = ListCraftingInventory.class, remap = false)
 public abstract class ListCraftingInventoryExactCountsMixin
-        implements ExactCraftingInventoryAccess {
+        implements ExactCraftingInventoryAccess, NativeCraftingExtractionAccess {
     @Shadow
     @Final
     public KeyCounter list;
@@ -45,33 +52,69 @@ public abstract class ListCraftingInventoryExactCountsMixin
     }
 
     @Override
+    public long aco$extractWholeTemplates(AEKey key, long unit, long maximumTemplates) {
+        if (aco$exactCounts != null || (!(key instanceof AEItemKey) && !(key instanceof AEFluidKey)
+                && !VerifiedChemicalKey.matches(key))
+                || unit <= 0 || maximumTemplates <= 0 || maximumTemplates > Long.MAX_VALUE / unit) {
+            return NOT_HANDLED;
+        }
+        long taken = OrderedItemExtraction.takeFromCount(list, key, unit, maximumTemplates, list.get(key));
+        if (taken > 0) listener.onChange(key);
+        return taken;
+    }
+
+    @Override
+    public long aco$extractOrderedItemTemplates(AEKey key, long unit, long maximumTemplates) {
+        if (aco$exactCounts != null || unit <= 0
+                || maximumTemplates <= 0 || maximumTemplates > Long.MAX_VALUE / unit
+                || list.getClass() != KeyCounter.class || !((Object) list instanceof OrderedItemExtraction.Source source)) {
+            return NOT_HANDLED;
+        }
+        long taken = source.aco$takeOrderedTemplates(list, key, unit, maximumTemplates);
+        if (taken > 0) listener.onChange(key);
+        return taken;
+    }
+
+    @Override
+    public FixedTake aco$takeFixedProcessingInput(ProcessingExecutionProgram.Slot slot, Level level) {
+        if (aco$exactCounts != null || list.getClass() != KeyCounter.class
+                || !((Object) list instanceof OrderedItemExtraction.Source source)) return null;
+        var taken = source.aco$takeFixedProcessingInput(list, slot, level);
+        if (taken != null && taken.copies() > 0) listener.onChange(taken.key());
+        return taken;
+    }
+
+    @Override
     public void aco$replaceExactCounts(
             Map<AEKey, BigInteger> counts) {
         Map<AEKey, BigInteger> checked =
                 aco$checkedCounts(counts);
-        // 同じ絶対Snapshotの再照合ではKeyCounter再構築も差分通知も行わない。
-        if (aco$exactCounts != null
-                && aco$exactCounts.equals(checked)) {
-            return;
-        }
+        Map<AEKey, BigInteger> previous = aco$exactCounts;
         Set<AEKey> changed = new LinkedHashSet<>();
         // 初回有効化では既存long投影とExact正本の全キーを再通知対象にする。
-        if (aco$exactCounts == null) {
+        if (previous == null) {
             changed.addAll(list.keySet());
+            for (var entry : checked.entrySet()) {
+                changed.add(entry.getKey());
+            }
         } else {
             // 前後で正確な値が変わったキーだけを既存差分同期へ流す。
-            for (var entry : aco$exactCounts.entrySet()) {
+            for (var entry : previous.entrySet()) {
                 if (!entry.getValue().equals(
                         checked.get(entry.getKey()))) {
                     changed.add(entry.getKey());
                 }
             }
-        }
-        for (var entry : checked.entrySet()) {
-            if (aco$exactCounts == null
-                    || !entry.getValue().equals(
-                            aco$exactCounts.get(entry.getKey()))) {
-                changed.add(entry.getKey());
+            // 旧キーが全て同値で件数も同じならMap.equalsと同値の同一Snapshot。
+            // KeyCounter再構築も差分通知も行わない。
+            if (changed.isEmpty() && previous.size() == checked.size()) {
+                return;
+            }
+            // 値が変わった旧キーは追加済み。旧に無い新規キーだけをchecked順で足す。
+            for (var entry : checked.entrySet()) {
+                if (previous.get(entry.getKey()) == null) {
+                    changed.add(entry.getKey());
+                }
             }
         }
         aco$exactCounts = new LinkedHashMap<>(checked);
@@ -146,6 +189,7 @@ public abstract class ListCraftingInventoryExactCountsMixin
             CallbackInfoReturnable<Long> cir) {
         // 通常在庫はAE2本来のlong処理へそのまま渡す。
         if (aco$exactCounts == null) {
+            aco$extractPartialRow(key, amount, mode, cir);
             return;
         }
         Objects.requireNonNull(key, "key");
@@ -174,6 +218,21 @@ public abstract class ListCraftingInventoryExactCountsMixin
             listener.onChange(key);
         }
         cir.setReturnValue(extracted.longValueExact());
+    }
+
+    /**
+     * AE2のget→min→remove(key,amount)→onChange(key)のうち、残量が正の部分抽出だけを
+     * 認定済み既存行への単一書込みで置き換える。それ以外は書込み前に原処理へ戻る。
+     */
+    @Unique
+    private void aco$extractPartialRow(AEKey key, long amount, Actionable mode, CallbackInfoReturnable<Long> cir) {
+        if (mode != Actionable.MODULATE || amount <= 0L || key == null
+                || list.getClass() != KeyCounter.class
+                || !((Object) list instanceof OrderedItemExtraction.Source source)) return;
+        long taken = source.aco$takePartialExtract(key, amount);
+        if (taken != amount) return;
+        listener.onChange(key);
+        cir.setReturnValue(taken);
     }
 
     @Inject(
