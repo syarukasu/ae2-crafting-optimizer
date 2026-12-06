@@ -356,6 +356,7 @@ public final class CraftingExecutionTemplates {
             var input = inputs[slot];
             var possible = input.getPossibleInputs();
             Iterable<InputTemplate> choices;
+            InputTemplate sole;
             var definition = possible.length == 1 ? possible[0] : null;
             // Reuse the miss only for the identical fixed template; no write or callback intervened.
             var exact = possible.length == 1 && (missed == null || definition != missed)
@@ -371,6 +372,14 @@ public final class CraftingExecutionTemplates {
                 var entries = inventoryEntries.aco$findFuzzyEntries(definition.what());
                 if (entries == null) {
                     choices = candidates(inventory, input, level, null, possible, null);
+                } else if ((sole = soleNativeRow(inventoryEntries, definition, entries)) != null) {
+                    // Same single representative the iterator would yield; no cursor is built.
+                    // Validation, debit, remainder and accounting stay in the shared path.
+                    if (input.isValid(sole.key(), level)) {
+                        remaining -= extractCandidate(inventory, extraction, inputs, slot, extracted, containers,
+                                sole.key(), definition.amount(), remaining);
+                    }
+                    choices = null;
                 } else {
                     var cursor = entries.iterator();
                     if (!cursor.hasNext()) {
@@ -423,6 +432,15 @@ public final class CraftingExecutionTemplates {
             if (remainder != null) containers.add(remainder, count);
         }
         return count;
+    }
+
+    /** One-row unordered native view only; null keeps the iterator path. */
+    private static InputTemplate soleNativeRow(NativeFuzzyEntries nativeEntries, GenericStack definition,
+            Collection<Object2LongMap.Entry<AEKey>> entries) {
+        if (!(nativeEntries instanceof PhysicalTemplates physical)
+                || !UnorderedCraftingCandidates.isUnorderedEntrySet(entries) || entries.size() != 1) return null;
+        var prepared = physical.aco$solePhysicalTemplate(definition, entries);
+        return prepared == null || prepared.key() == null ? null : prepared;
     }
 
     private static final class NativeProcessingInput {
