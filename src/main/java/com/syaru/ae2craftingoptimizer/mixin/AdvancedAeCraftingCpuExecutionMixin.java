@@ -13,6 +13,7 @@ import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExecutionOwner;
 import com.syaru.ae2craftingoptimizer.access.CountedProviderListAccess;
+import com.syaru.ae2craftingoptimizer.access.ExactCraftingLogicAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingTaskProgressAccess;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedProcessingTransfers;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
@@ -68,7 +69,8 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
     @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$dispatchCountedDelivery(int grant, CraftingService service, IEnergyService energy,
             Level level, CallbackInfoReturnable<Integer> cir) {
-        if (aco$countedDeliveryInProgress || SingleCraftingProviderExecution.isOwnedByExactExecution(job)) {
+        if (aco$countedDeliveryInProgress || SingleCraftingProviderExecution.isOwnedByExactExecution(job)
+                || (Object) this instanceof ExactCraftingLogicAccess exact && exact.aco$hasUnreadExactJob()) {
             cir.setReturnValue(0);
             return;
         }

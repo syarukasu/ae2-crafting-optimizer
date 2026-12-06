@@ -11,6 +11,7 @@ import com.syaru.ae2craftingoptimizer.access.CraftingJobTransactionAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingLogicTransactionAccess;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingJobAccess;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingLogicAccess;
+import com.syaru.ae2craftingoptimizer.access.PhysicalCraftingCpuOwner;
 import com.syaru.ae2craftingoptimizer.api.batch.ExactPatternFormula;
 import com.syaru.ae2craftingoptimizer.api.vector.ExactVectorDiagnostics;
 import com.syaru.ae2craftingoptimizer.api.vector.PreparedVectorBatch;
@@ -47,7 +48,7 @@ import net.minecraft.server.MinecraftServer;
  * このManagerはACO Sidecarを持つJobだけを列挙し、InsaneAEなどの固有クラスを参照しない。</p>
  */
 public final class Ae2BigCraftingExecutionManager {
-    private static final Map<CraftingCPUCluster, Controller> CONTROLLERS =
+    private static final Map<Object, Controller> CONTROLLERS =
             new IdentityHashMap<>();
     private static int roundRobinCursor;
 
@@ -59,12 +60,21 @@ public final class Ae2BigCraftingExecutionManager {
         if (cluster == null) {
             return;
         }
-        CONTROLLERS.computeIfAbsent(cluster, Controller::new);
+        CONTROLLERS.computeIfAbsent(cluster, key -> new Controller(key, new StandardOwner(cluster)));
+    }
+
+    /** Registers an additional native CPU that owns the same exact job and receipt format. */
+    public static synchronized void register(PhysicalCraftingCpuOwner owner) {
+        CONTROLLERS.computeIfAbsent(owner, key -> new Controller(key, owner));
     }
 
     /** 入力所有権を持たないJobを閉じた時だけ、追跡を即時解除する。 */
     public static synchronized void unregister(CraftingCPUCluster cluster) {
-        Controller removed = CONTROLLERS.remove(cluster);
+        unregister((Object) cluster);
+    }
+
+    public static synchronized void unregister(Object owner) {
+        Controller removed = CONTROLLERS.remove(owner);
         if (removed != null) {
             removed.close();
         }
@@ -95,7 +105,7 @@ public final class Ae2BigCraftingExecutionManager {
                 alive = true;
             }
             if (!alive) {
-                CONTROLLERS.remove(controller.cluster);
+                CONTROLLERS.remove(controller.identity);
                 controller.close();
             }
         }
@@ -114,7 +124,8 @@ public final class Ae2BigCraftingExecutionManager {
     }
 
     private static final class Controller {
-        private final CraftingCPUCluster cluster;
+        private final Object identity;
+        private final PhysicalCraftingCpuOwner owner;
         private final ProgramFingerprintRevalidationCache revalidatedPrograms =
                 new ProgramFingerprintRevalidationCache();
         private PhysicalCraftingTreeTransaction transaction;
@@ -128,22 +139,20 @@ public final class Ae2BigCraftingExecutionManager {
         private String lastReportedWaitingReason;
         private String cachedStableKey;
 
-        private Controller(CraftingCPUCluster cluster) {
-            this.cluster = cluster;
+        private Controller(Object identity, PhysicalCraftingCpuOwner owner) {
+            this.identity = identity;
+            this.owner = owner;
         }
 
         private boolean belongsTo(MinecraftServer server) {
-            return !cluster.isDestroyed()
-                    && cluster.getLevel() != null
-                    && cluster.getLevel().getServer() == server;
+            var level = owner.aco$getPhysicalLevel();
+            return !owner.aco$isPhysicalOwnerDestroyed() && level != null && level.getServer() == server;
         }
 
         private String stableKey() {
             String key = cachedStableKey;
             if (key == null) {
-                key = cluster.getLevel().dimension().location()
-                        + ":"
-                        + cluster.getBoundsMin().asLong();
+                key = owner.aco$getPhysicalLevel().dimension().location() + ":" + owner.aco$getPhysicalOwnerKey();
                 cachedStableKey = key;
             }
             return key;
@@ -163,15 +172,15 @@ public final class Ae2BigCraftingExecutionManager {
             if (state.quarantined()) {
                 return true;
             }
-            IGrid grid = cluster.getGrid();
-            if (grid == null || !cluster.isActive()) {
+            IGrid grid = owner.aco$getPhysicalGrid();
+            if (grid == null || !owner.aco$isPhysicalOwnerActive()) {
                 return true;
             }
             Ae2CompiledCraftingGraphCache.Snapshot graphSnapshot;
             try {
                 graphSnapshot = Ae2CompiledCraftingGraphCache.getOrCompile(
                         grid,
-                        cluster.getLevel());
+                        owner.aco$getPhysicalLevel());
             } catch (StalePlanningSnapshotException deferred) {
                 // Issue #125: 世代変化は会計破損ではない。既存取引を隔離せず、このtickを待機にする。
                 reportWaitingReason(context, "waiting for a stable crafting snapshot", 0);
@@ -224,8 +233,8 @@ public final class Ae2BigCraftingExecutionManager {
             try {
                 outcome = transaction.tick(
                         grid,
-                        cluster.getLevel(),
-                        cluster.getSrc(),
+                        owner.aco$getPhysicalLevel(),
+                        owner.aco$getPhysicalSource(),
                         graphSnapshot,
                         operationBudget,
                         () -> ExactVectorGridTickBudget.hasTimeRemaining(grid));
@@ -252,7 +261,7 @@ public final class Ae2BigCraftingExecutionManager {
                     reconciledAccountingRevision = transaction.accountingRevision();
                 }
                 state.updatePhysicalExecution(transaction.save());
-                cluster.markDirty();
+                owner.aco$markPhysicalOwnerDirty();
             }
             if (outcome.kind() == PhysicalCraftingTreeTransaction.Kind.COMPLETE) {
                 if (!context.exactJob().aco$isExactAccountingBalanced()) {
@@ -378,8 +387,7 @@ public final class Ae2BigCraftingExecutionManager {
         }
 
         private Context context() {
-            Object job = ((CraftingLogicTransactionAccess) (Object) cluster.craftingLogic)
-                    .aco$getExecutingJob();
+            Object job = owner.aco$getPhysicalJob();
             if (!(job instanceof ExactCraftingJobAccess exactJob)
                     || !exactJob.aco$isExactJob()
                     || !(job instanceof CraftingJobTransactionAccess transactionAccess)) {
@@ -471,12 +479,12 @@ public final class Ae2BigCraftingExecutionManager {
                     PhysicalCraftingTreeTransaction.capturePatternAccounting(
                             plan,
                             graphSnapshot,
-                            cluster.getLevel()));
-            validate(context, created.accountingSnapshot(graphSnapshot, cluster.getLevel()));
+                            owner.aco$getPhysicalLevel()));
+            validate(context, created.accountingSnapshot(graphSnapshot, owner.aco$getPhysicalLevel()));
             context.state().beginPhysicalExecution(created.save());
             transaction = created;
             transactionJobId = context.jobId();
-            cluster.markDirty();
+            owner.aco$markPhysicalOwnerDirty();
             ExactVectorDiagnostics.planPrepared();
             ExactVectorDiagnostics.transactionStarted(
                     com.syaru.ae2craftingoptimizer.api.vector.VectorResourceMode.NETWORK_STORAGE);
@@ -495,7 +503,7 @@ public final class Ae2BigCraftingExecutionManager {
                 plan = com.syaru.ae2craftingoptimizer.engine.SelectedBranchPhysicalPlan.forJob(
                         state.selectedBranch().orElseThrow(), jobId);
                 com.syaru.ae2craftingoptimizer.engine.SelectedBranchPhysicalPlan.validateBindings(
-                        plan, graphSnapshot::pattern, cluster.getLevel(), maximumBits);
+                        plan, graphSnapshot::pattern, owner.aco$getPhysicalLevel(), maximumBits);
             } else {
                 CompiledRootProgram<AEKey> program = graphSnapshot.rootProgram(state.requestedKey())
                         .orElseThrow(() -> new IllegalArgumentException(
@@ -547,7 +555,7 @@ public final class Ae2BigCraftingExecutionManager {
                 if (pattern == null
                         || ExactPatternFormula.tryCreate(
                                         pattern,
-                                        cluster.getLevel(),
+                                        owner.aco$getPhysicalLevel(),
                                         step.selectedInputs())
                                 .isEmpty()) {
                     return PhysicalPlanSupport.unsupported(
@@ -558,7 +566,7 @@ public final class Ae2BigCraftingExecutionManager {
                         CraftingTableBatchTargetResolver.resolve(
                         service,
                         pattern,
-                        cluster.getLevel());
+                        owner.aco$getPhysicalLevel());
                 if (!resolution.ready()) {
                     return resolution.sawUnloadedTarget()
                             ? PhysicalPlanSupport.retryable(resolution.waitReason())
@@ -582,7 +590,7 @@ public final class Ae2BigCraftingExecutionManager {
                 Context context,
                 Ae2CompiledCraftingGraphCache.Snapshot graphSnapshot) {
             PhysicalCraftingTreeTransaction.AccountingSnapshot accounting =
-                    transaction.accountingSnapshot(graphSnapshot, cluster.getLevel());
+                    transaction.accountingSnapshot(graphSnapshot, owner.aco$getPhysicalLevel());
             validate(context, accounting);
             BigInteger remainingOutput = accounting.finalOutputReturned()
                     ? BigInteger.ZERO
@@ -593,7 +601,7 @@ public final class Ae2BigCraftingExecutionManager {
                     accounting.creditedOutputs(),
                     remainingOutput);
             BigInteger exactRemaining = context.exactJob().aco$getExactRemainingOutput();
-            cluster.updateOutput(exactRemaining.signum() == 0
+            owner.aco$updatePhysicalOutput(exactRemaining.signum() == 0
                     ? null
                     : new GenericStack(
                             context.state().requestedKey(),
@@ -621,7 +629,7 @@ public final class Ae2BigCraftingExecutionManager {
                 try {
                     com.syaru.ae2craftingoptimizer.engine.SelectedBranchPhysicalPlan.validateBindings(
                             state.selectedBranch().orElseThrow(), graphSnapshot::pattern,
-                            cluster.getLevel(), ACOConfig.getBigIntegerMaximumBits());
+                            owner.aco$getPhysicalLevel(), ACOConfig.getBigIntegerMaximumBits());
                     matches = true;
                 } catch (RuntimeException invalid) {
                     matches = false;
@@ -644,13 +652,11 @@ public final class Ae2BigCraftingExecutionManager {
         }
 
         private void finish(Context context, boolean successful) {
-            ((ExactCraftingLogicAccess) (Object) cluster.craftingLogic)
-                    .aco$finishExactJob(successful);
-            cluster.updateOutput(null);
+            owner.aco$finishPhysicalJob(successful);
             transaction = null;
             transactionJobId = null;
             lastExactJob = null;
-            cluster.markDirty();
+            owner.aco$markPhysicalOwnerDirty();
         }
 
         private void quarantine(String detail, Throwable failure) {
@@ -666,7 +672,7 @@ public final class Ae2BigCraftingExecutionManager {
                     state.updatePhysicalExecution(transaction.save());
                 }
                 state.quarantine();
-                cluster.markDirty();
+                owner.aco$markPhysicalOwnerDirty();
             }
             ExactVectorDiagnostics.transactionQuarantined();
             BigInteger exactRemaining = lastExactJob == null
@@ -721,6 +727,24 @@ public final class Ae2BigCraftingExecutionManager {
             private static PhysicalPlanSupport unsupported(String reason) {
                 return new PhysicalPlanSupport(false, false, reason);
             }
+        }
+    }
+
+    private record StandardOwner(CraftingCPUCluster cluster) implements PhysicalCraftingCpuOwner {
+        public net.minecraft.world.level.Level aco$getPhysicalLevel() { return cluster.getLevel(); }
+        public IGrid aco$getPhysicalGrid() { return cluster.getGrid(); }
+        public appeng.api.networking.security.IActionSource aco$getPhysicalSource() { return cluster.getSrc(); }
+        public boolean aco$isPhysicalOwnerDestroyed() { return cluster.isDestroyed(); }
+        public boolean aco$isPhysicalOwnerActive() { return cluster.isActive(); }
+        public String aco$getPhysicalOwnerKey() { return Long.toString(cluster.getBoundsMin().asLong()); }
+        public Object aco$getPhysicalJob() {
+            return ((CraftingLogicTransactionAccess) (Object) cluster.craftingLogic).aco$getExecutingJob();
+        }
+        public void aco$updatePhysicalOutput(GenericStack output) { cluster.updateOutput(output); }
+        public void aco$markPhysicalOwnerDirty() { cluster.markDirty(); }
+        public void aco$finishPhysicalJob(boolean successful) {
+            ((ExactCraftingLogicAccess) (Object) cluster.craftingLogic).aco$finishExactJob(successful);
+            cluster.updateOutput(null);
         }
     }
 

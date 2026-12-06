@@ -753,9 +753,15 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 && !hasAdvancedCpuContract()) {
             return false;
         }
-        if (simpleName.equals("AdvancedAeExecutingJobAccessor") || simpleName.equals("AdvancedAeTaskProgressAccessor")) {
+        if (simpleName.equals("AdvancedAeExecutingJobAccessor")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && hasAdvancedCpuContract();
+        }
+        if (simpleName.equals("AdvancedAeTaskProgressAccessor") || simpleName.equals("AdvancedAeWideLogicMixin")
+                || simpleName.equals("AdvancedAeWideCpuMixin") || simpleName.equals("AdvancedAeWideClusterMixin")
+                || (simpleName.equals("ExecutingCraftingJobTransactionAccessMixin")
+                    && targetClassName.equals("net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob"))) {
+            return hasAdvancedWidePersistenceContract();
         }
         if (simpleName.equals("CraftingCpuLogicCountedTransferMixin") && hasMachinesCraftingHandoff()) {
             // This addon owns both extraction calls. Partial continuation would replay callbacks.
@@ -787,6 +793,16 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19")
                 && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/ExecutingCraftingJob.class",
                         "8d81eee8a5c102badcf5360e61f30327c94e58f381d12f6e3ab20d2ace177556");
+    }
+
+    private static boolean hasAdvancedWidePersistenceContract() {
+        return hasAdvancedCpuContract()
+                && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/cluster/AdvCraftingCPUCluster.class",
+                        "a7a0d700ac11fc08a576a0c8e5ad0caa7a7d2f786c4f47e091258c1e3fd07787")
+                && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/cluster/AdvCraftingCPU.class",
+                        "d338cfe59ea1737c0c64aa52d8b937fd6f8178bb9f0a0ffad751772e0ec415ef")
+                && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/ExecutingCraftingJob$TaskProgress.class",
+                        "a00b40bb9e5e337aa1d28cbeb6cc05c27dd79f20e01cae7ca2cc769af41d822e");
     }
 
     private static boolean hasGtFluidSimulationContract() {

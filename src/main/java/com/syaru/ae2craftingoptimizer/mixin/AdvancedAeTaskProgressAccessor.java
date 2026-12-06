@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.access.CraftingTaskProgressAccess;
+import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobLedger;
 import java.math.BigInteger;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -24,6 +25,9 @@ public abstract class AdvancedAeTaskProgressAccessor implements CraftingTaskProg
     @Override public BigInteger aco$getExactTaskProgress() {
         // The native tail and other existing owners may decrement this field directly.
         if (aco$ordinaryRemaining == null || aco$lastNativeRemaining != value) {
+            if (aco$ordinaryRemaining != null && aco$ordinaryRemaining.bitLength() > 63) {
+                throw new IllegalStateException("A native AdvancedAE writer changed the projection of a wide task");
+            }
             aco$lastNativeRemaining = value;
             aco$ordinaryRemaining = BigInteger.valueOf(value);
         }
@@ -31,8 +35,8 @@ public abstract class AdvancedAeTaskProgressAccessor implements CraftingTaskProg
     }
 
     @Override public void aco$setExactTaskProgress(BigInteger remaining) {
-        // Normal AdvancedAE currently saves this field as long. Refuse loss at that boundary.
-        value = remaining.longValueExact();
+        // The physical job's exact sidecar owns wide counts across saves.
+        value = ExactCraftingJobLedger.saturatedLong(remaining);
         aco$lastNativeRemaining = value;
         aco$ordinaryRemaining = remaining;
     }
