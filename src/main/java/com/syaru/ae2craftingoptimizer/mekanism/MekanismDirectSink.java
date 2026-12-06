@@ -10,15 +10,23 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.ExternalStorageFacade;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
+import com.syaru.ae2craftingoptimizer.optimization.DirectionInsertCache;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
+import com.syaru.ae2craftingoptimizer.optimization.FullFaceBackoff;
 import com.syaru.ae2craftingoptimizer.optimization.LiveInputReservation;
+import com.syaru.ae2craftingoptimizer.optimization.ServerTickClock;
 import com.google.common.primitives.Ints;
 import mekanism.api.inventory.IInventorySlot;
 import java.util.List;
 import mekanism.common.capabilities.Capabilities;
 import mekanism.common.capabilities.proxy.ProxyItemHandler;
 import mekanism.common.capabilities.proxy.ProxyFluidHandler;
+import mekanism.common.inventory.slot.BasicInventorySlot;
+import mekanism.common.inventory.slot.FactoryInputInventorySlot;
+import mekanism.common.inventory.slot.InputInventorySlot;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.util.LazyOptional;
@@ -27,6 +35,8 @@ import net.minecraftforge.common.util.LazyOptional;
 public final class MekanismDirectSink implements DirectPushRouter.Sink {
     private static final int HAS_FLUID = 4;
     public static final int INPUT_SHAPE_COUNT = HAS_FLUID + 3;
+    private static final boolean BACKOFF_ENABLED =
+            Boolean.parseBoolean(System.getProperty("aco.measure.mekanismFaceBackoff", "true"));
     public record Face(long revision, Direction side, Capability<?> chemicalCapability,
             LazyOptional<?> item, LazyOptional<?> chemical, LazyOptional<?> fluid, boolean hasFluid) {}
 
@@ -36,6 +46,9 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     }
 
     private final Owner owner;
+    private final ServerLevel level;
+    private final Runnable wakeProvider;
+    private final Runnable contentsChanged = this::contentsChanged;
     private final Face face;
     private final int shape;
     private final int chemicalForm;
@@ -45,10 +58,24 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     private final MEStorage fluid;
     private final MekanismFluidAdmission.Proxy fluidSlots;
     private LiveInputReservation<AEItemKey> itemReservation;
+    private DirectionInsertCache<AEItemKey, FullItemSlot> rejectedItems;
+    private FullFaceBackoff<AEItemKey> fullBackoff;
+    private List<IInventorySlot> blockedSlots;
 
-    private MekanismDirectSink(Owner owner, Face face, int shape, ProxyItemHandler item, MEStorage chemical,
-            MekanismNativeSlotAccess.DirectSlots itemSlots, ProxyFluidHandler fluid) {
+    private record FullItemSlot(IInventorySlot slot, ItemStack offered) {
+        boolean stillFull(List<IInventorySlot> slots) {
+            if (slots == null || slots.size() != 1 || slots.get(0) != slot) return false;
+            int limit = slot.getLimit(offered);
+            return limit > 0 && slot.getCount() >= limit;
+        }
+    }
+
+    private MekanismDirectSink(Owner owner, ServerLevel level, Runnable wakeProvider, Face face, int shape,
+            ProxyItemHandler item, MEStorage chemical, MekanismNativeSlotAccess.DirectSlots itemSlots,
+            ProxyFluidHandler fluid) {
         this.owner = owner;
+        this.level = level;
+        this.wakeProvider = wakeProvider;
         this.face = face;
         this.shape = shape;
         this.chemicalForm = (shape & ~HAS_FLUID) - 1;
@@ -59,12 +86,12 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         this.fluidSlots = fluid == null ? null : (MekanismFluidAdmission.Proxy) fluid;
     }
 
-    public static MekanismDirectSink bind(BlockEntity entity, Direction side, int shape) {
+    public static MekanismDirectSink bind(BlockEntity entity, Direction side, int shape, Runnable wakeProvider) {
         if (shape < 0) {
             InfinityRefreshTrace.decline("directPush.unsupportedMaterials", entity);
             return null;
         }
-        if (!(entity instanceof Owner owner)) {
+        if (!(entity instanceof Owner owner) || !(entity.getLevel() instanceof ServerLevel level)) {
             InfinityRefreshTrace.decline("directPush.noMekanismOwner", entity);
             return null;
         }
@@ -89,7 +116,8 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             DirectPushRouter.count("directPush.unownedLane");
             return null;
         }
-        return new MekanismDirectSink(owner, face, shape, handler, chemical, slots, (ProxyFluidHandler) fluidPort);
+        return new MekanismDirectSink(owner, level, wakeProvider, face, shape, handler, chemical, slots,
+                (ProxyFluidHandler) fluidPort);
     }
 
     public static int inputShape(KeyCounter[] inputs) {
@@ -124,11 +152,17 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
 
     @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs, IActionSource source) {
         int itemRows = 0;
+        AEItemKey onlyItem = null;
+        long itemAmount = 0;
         int chemicalRows = 0;
         int fluidRows = 0;
         for (var input : inputs) {
             for (var row : input) {
-                if (row.getKey() instanceof AEItemKey) itemRows++;
+                if (row.getKey() instanceof AEItemKey key) {
+                    itemRows++;
+                    onlyItem = key;
+                    itemAmount = row.getLongValue();
+                }
                 else if (row.getKey() instanceof AEFluidKey) fluidRows++;
                 else chemicalRows++;
             }
@@ -136,6 +170,10 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         var slots = itemSlots.aco$liveInputSlots();
         if (slots == null || chemicalRows != (chemical == null ? 0 : 1) || fluidRows != (fluid == null ? 0 : 1)) {
             return decline("directPush.unownedPreview");
+        }
+        boolean itemOnly = itemRows == 1 && chemicalRows == 0 && fluidRows == 0;
+        if (itemOnly && (inBackoff(slots, onlyItem, itemAmount) || rejectsItem(slots, onlyItem, itemAmount))) {
+            return DirectPushRouter.REJECTED;
         }
         for (var slot : slots) {
             if (!MekanismNativeSlotAccess.ownsLiveSlot(slot)) {
@@ -147,7 +185,11 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             for (var input : inputs) {
                 for (var row : input) {
                     if (row.getKey() instanceof AEItemKey key) {
-                        if (!hasItemRoom(slots, key, row.getLongValue())) return DirectPushRouter.REJECTED;
+                        long amount = row.getLongValue();
+                        if (!hasItemRoom(slots, key, amount)) {
+                            if (BACKOFF_ENABLED && itemOnly) recordFullFace(slots, key, amount);
+                            return DirectPushRouter.REJECTED;
+                        }
                     } else {
                         long accepted = readTank(row.getKey(), row.getLongValue());
                         if (accepted < 0) return decline("directPush.unownedTank");
@@ -224,8 +266,104 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         return DirectPushRouter.FALLBACK;
     }
 
+    private boolean rejectsItem(List<IInventorySlot> slots, AEItemKey key, long amount) {
+        if (rejectedItems == null) return false;
+        var rejection = rejectedItems.get(key, amount, ServerTickClock.currentTick());
+        if (rejection == null) return false;
+        if (!rejection.stillFull(slots)) {
+            rejectedItems.invalidate();
+            return false;
+        }
+        DirectPushRouter.count("directPush.cachedRejectedItem");
+        return true;
+    }
+
+    private void recordRejectedItem(AEItemKey key, long amount) {
+        var slots = itemSlots.aco$liveInputSlots();
+        if (slots == null || slots.size() != 1) return;
+        var slot = slots.get(0);
+        if (!ownsCapacity(slot)) return;
+        var offered = key.toStack(Ints.saturatedCast(amount));
+        if (offered.isEmpty()) return;
+        var rejection = new FullItemSlot(slot, offered);
+        if (!rejection.stillFull(slots)) return;
+        if (rejectedItems == null) rejectedItems = new DirectionInsertCache<>();
+        rejectedItems.remember(key, amount, ServerTickClock.currentTick(), rejection);
+        ((MekanismNativeSlotAccess.Admission) slot).aco$watchContents(contentsChanged);
+        DirectPushRouter.count("directPush.recordedRejectedItem");
+    }
+
+    private static boolean ownsCapacity(IInventorySlot slot) {
+        var type = slot.getClass();
+        return (type == BasicInventorySlot.class || type == InputInventorySlot.class
+                || type == FactoryInputInventorySlot.class) && MekanismNativeSlotAccess.ownsLiveSlot(slot);
+    }
+
+    private boolean inBackoff(List<IInventorySlot> slots, AEItemKey key, long amount) {
+        if (fullBackoff == null || !fullBackoff.blocks(key, amount, ServerTickClock.currentTick())) return false;
+        if (slots != blockedSlots) {
+            resetRejections();
+            return false;
+        }
+        DirectPushRouter.count("directPush.fullFaceBackoff");
+        return true;
+    }
+
+    private void recordFullFace(List<IInventorySlot> slots, AEItemKey key, long amount) {
+        if (slots == null || slots.isEmpty() || amount <= 0) return;
+        var offered = key.toStack(Ints.saturatedCast(amount));
+        if (offered.isEmpty()) return;
+        for (var slot : slots) {
+            if (!ownsCapacity(slot)) return;
+            int limit = slot.getLimit(offered);
+            if (limit <= 0 || slot.getCount() < limit) return;
+        }
+        if (fullBackoff == null) fullBackoff = new FullFaceBackoff<>();
+        blockedSlots = slots;
+        long deadline = fullBackoff.recordFull(key, amount, ServerTickClock.currentTick());
+        for (var slot : slots) ((MekanismNativeSlotAccess.Admission) slot).aco$watchContents(contentsChanged);
+        // AE2's alert schedules the provider for its next opportunity. Queue it one tick
+        // before our deadline so that a quiet receiver cannot extend the retry interval.
+        ServerTickClock.wakeAt(deadline - 1, () -> {
+            if (fullBackoff.isCurrent(deadline) && isLive()) wakeProvider.run();
+        });
+        DirectPushRouter.count("directPush.fullFaceBackoffArmed");
+    }
+
+    private void contentsChanged() {
+        if (!level.getServer().isSameThread()) {
+            level.getServer().execute(this::contentsChanged);
+            return;
+        }
+        if (resetRejections()) wakeProvider.run();
+    }
+
+    public boolean resetRejections() {
+        if (rejectedItems != null) rejectedItems.invalidate();
+        if (fullBackoff != null) fullBackoff.clear();
+        boolean wasWaiting = blockedSlots != null;
+        blockedSlots = null;
+        return wasWaiting;
+    }
+
     @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {
-        return lane(key).insert(key, amount, mode, source);
+        if (mode == Actionable.MODULATE && key instanceof AEItemKey itemKey) {
+            if (blockedSlots != null || rejectedItems != null) {
+                var liveSlots = itemSlots.aco$liveInputSlots();
+                if (inBackoff(liveSlots, itemKey, amount) || rejectsItem(liveSlots, itemKey, amount)) return 0;
+            }
+            long accepted = item.insert(key, amount, mode, source);
+            if (accepted == 0 && amount > 0) {
+                recordRejectedItem(itemKey, amount);
+                if (BACKOFF_ENABLED) recordFullFace(itemSlots.aco$liveInputSlots(), itemKey, amount);
+            } else if (accepted > 0) {
+                resetRejections();
+            }
+            return accepted;
+        }
+        long accepted = lane(key).insert(key, amount, mode, source);
+        if (mode == Actionable.MODULATE && accepted > 0) resetRejections();
+        return accepted;
     }
 
     private MEStorage lane(AEKey key) {

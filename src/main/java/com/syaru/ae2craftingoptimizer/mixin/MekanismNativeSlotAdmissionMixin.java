@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
+import java.util.WeakHashMap;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import mekanism.api.AutomationType;
@@ -11,6 +12,9 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = BasicInventorySlot.class, remap = false)
 public abstract class MekanismNativeSlotAdmissionMixin implements MekanismNativeSlotAccess.Admission {
@@ -21,6 +25,26 @@ public abstract class MekanismNativeSlotAdmissionMixin implements MekanismNative
     @Shadow public abstract int getLimit(ItemStack stack);
     @Shadow public abstract int getCount();
     @Shadow public abstract boolean isEmpty();
+    @Unique private volatile WeakHashMap<Runnable, Boolean> aco$contentWatches;
+
+    @Override
+    public synchronized void aco$watchContents(Runnable listener) {
+        if (aco$contentWatches == null) aco$contentWatches = new WeakHashMap<>();
+        aco$contentWatches.put(listener, Boolean.TRUE);
+    }
+
+    @Inject(method = "onContentsChanged", at = @At("HEAD"), require = 1)
+    private void aco$publishContentsChange(CallbackInfo ci) {
+        if (aco$contentWatches == null) return;
+        WeakHashMap<Runnable, Boolean> listeners;
+        synchronized (this) {
+            listeners = aco$contentWatches;
+            aco$contentWatches = null;
+        }
+        if (listeners != null) {
+            for (var listener : listeners.keySet()) listener.run();
+        }
+    }
 
     @Override
     public ItemStack aco$inspectInsertion(ItemStack stack) {

@@ -50,6 +50,7 @@ public final class MekanismNativeSlotAccess {
     public interface Admission {
         ItemStack aco$inspectInsertion(ItemStack stack);
         int aco$directInputRoom(ItemStack stack);
+        void aco$watchContents(Runnable listener);
     }
 
     public interface DirectSlots {

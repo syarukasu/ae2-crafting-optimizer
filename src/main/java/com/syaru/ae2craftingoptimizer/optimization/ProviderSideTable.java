@@ -61,6 +61,26 @@ public final class ProviderSideTable {
     private final Entry[] faces = new Entry[Direction.values().length];
     final DirectPushRouter.Offer offer = new DirectPushRouter.Offer(faces.length);
     private Direction directResidual;
+    private final Runnable wakeProvider;
+
+    public ProviderSideTable(Runnable wakeProvider) {
+        this.wakeProvider = wakeProvider;
+    }
+
+    public boolean resetRejections() {
+        boolean wasWaiting = false;
+        for (var entry : faces) {
+            if (entry == null || !(entry.sink instanceof MekanismDirectSink sink)) continue;
+            if (entry.mekanismShapes == null) {
+                wasWaiting |= sink.resetRejections();
+            } else {
+                for (var shape : entry.mekanismShapes) {
+                    if (shape != null) wasWaiting |= shape.resetRejections();
+                }
+            }
+        }
+        return wasWaiting;
+    }
 
     public static void publishFactories(CowMap<AEKeyType, ExternalStorageStrategy.Factory> registry) {
         factories = registry;
@@ -137,7 +157,7 @@ public final class ProviderSideTable {
                 DirectPushRouter.count(cached == active ? "directPush.boundFaceReuse" : "directPush.boundShapeReuse");
                 return cached;
             }
-            var rebound = MekanismDirectSink.bind(entity, direction.getOpposite(), shape);
+            var rebound = MekanismDirectSink.bind(entity, direction.getOpposite(), shape, wakeProvider);
             if (!sameReceiver(level, pos, chunk, entity)) {
                 faces[side] = null;
                 return null;
@@ -166,7 +186,7 @@ public final class ProviderSideTable {
         } else {
             sink = entity.getClass().getName().equals(GtMachineDirectSink.BLOCK_ENTITY)
                     ? GtMachineDirectSink.bind(entity, receiverSide, inputs)
-                    : MekanismDirectSink.bind(entity, receiverSide, MekanismDirectSink.inputShape(inputs));
+                    : MekanismDirectSink.bind(entity, receiverSide, MekanismDirectSink.inputShape(inputs), wakeProvider);
         }
         faces[side] = sink == null || !sameReceiver(level, pos, chunk, entity)
                 ? null : new Entry(chunk, pos, entity, sink, 0);

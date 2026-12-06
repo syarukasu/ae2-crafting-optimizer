@@ -26,6 +26,7 @@ import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -34,6 +35,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
@@ -85,7 +87,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     private void aco$pushAtEntry(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
         if (ProviderTransferTrace.REQUESTED || OrderedExecutionFeatures.craftingRequested() || aco$directPushing || aco$directSending
                 || !(this instanceof ICraftingProvider provider) || CraftingMachineAdmission.ownsAttempt(provider)) return;
-        if (aco$directSides == null) aco$directSides = new ProviderSideTable();
+        if (aco$directSides == null) aco$directSides = new ProviderSideTable(this::aco$wakeDirect);
         aco$directPushing = true;
         try {
             int result = DirectPushRouter.push(this, aco$directSides, pattern, inputs);
@@ -181,6 +183,21 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Override public void aco$directSend() {
         if (aco$tryDirectSend() == DirectPushRouter.FALLBACK) sendStacksOut();
     }
+    @Inject(method = "onStackReturnedToNetwork", at = @At("HEAD"), require = 1, remap = false)
+    private void aco$wakeAfterOutput(GenericStack stack, CallbackInfo ci) {
+        if (aco$directSides != null && aco$directSides.resetRejections()) aco$wakeDirect();
+    }
+
+    @Unique
+    private void aco$wakeDirect() {
+        if (sendList.isEmpty()) return;
+        var block = aco$directHostBlock();
+        if (block != null && !block.isRemoved() && block.getLevel() instanceof ServerLevel level
+                && level.getServer().isSameThread()) {
+            mainNode.ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
+        }
+    }
+
     @Override public PatternProviderTarget aco$directReferenceTarget(Direction side) {
         return findAdapter(side);
     }
