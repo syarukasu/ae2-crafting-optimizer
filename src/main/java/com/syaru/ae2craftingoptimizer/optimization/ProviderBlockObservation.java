@@ -2,9 +2,11 @@ package com.syaru.ae2craftingoptimizer.optimization;
 
 import appeng.api.behaviors.ExternalStorageStrategy;
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.capabilities.Capabilities;
 import appeng.crafting.pattern.AEProcessingPattern;
+import appeng.helpers.patternprovider.PatternProviderTarget;
 import appeng.parts.automation.ForgeExternalStorageStrategy;
 import appeng.util.BlockApiCache;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
@@ -48,6 +50,8 @@ public final class ProviderBlockObservation implements AutoCloseable {
 
     public interface InitialTarget {
         void aco$observeAdapterCandidate(boolean empty);
+
+        PatternProviderTarget aco$resolveLiveTarget(Direction side, IPatternDetails pattern, KeyCounter[] inputs);
     }
 
     public interface NativeLookup {

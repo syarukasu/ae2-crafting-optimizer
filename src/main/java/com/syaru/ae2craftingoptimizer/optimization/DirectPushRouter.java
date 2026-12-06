@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.optimization;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
@@ -10,13 +11,15 @@ import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-/** Owns an ordinary single-face offer from preflight through AE2's original accounting boundary. */
+/** Owns an ordinary provider offer from preflight through AE2's original accounting boundary. */
 public final class DirectPushRouter {
     public static final boolean ENABLED = Boolean.getBoolean("aco.measure.directPushRouter");
     private static final boolean COMPARE_ADMISSION =
@@ -39,8 +42,9 @@ public final class DirectPushRouter {
         Set<Direction> aco$directActiveSides();
         boolean aco$directCanPush(IPatternDetails pattern);
         IActionSource aco$directSource();
+        int aco$directRoundRobinIndex();
         void aco$directRoundRobinIndex(int index);
-        void aco$directAdvanceRoundRobin();
+        void aco$directAdvanceRoundRobin(int attempted);
         void aco$directOnSuccess(IPatternDetails pattern);
         void aco$directQueue(AEKey key, long amount);
         void aco$directSetSendDirection(Direction direction);
@@ -48,16 +52,42 @@ public final class DirectPushRouter {
         List<GenericStack> aco$directSendList();
         void aco$directSend();
         PatternProviderTarget aco$directReferenceTarget(Direction direction);
+        PatternProviderTarget aco$directNativeTarget(Direction side, IPatternDetails pattern,
+                KeyCounter[] inputs, boolean empty);
+        boolean aco$directIsBlocking();
+        boolean aco$directNativeAccepts(PatternProviderTarget target, KeyCounter[] inputs, boolean blocking);
     }
 
     private DirectPushRouter() {}
+
+    /** Native target order is fixed before the first external inventory offer. */
+    static final class Offer {
+        final Direction[] directions;
+        final Object[] targets;
+        int size;
+
+        Offer(int sides) {
+            directions = new Direction[sides];
+            targets = new Object[sides];
+        }
+
+        void add(Direction direction, Object target) {
+            directions[size] = direction;
+            targets[size++] = target;
+        }
+
+        void clear() {
+            Arrays.fill(targets, 0, size, null);
+            size = 0;
+        }
+    }
 
     public static int push(Host host, ProviderSideTable sides, IPatternDetails pattern, KeyCounter[] inputs) {
         if (pattern == null || pattern.getClass() != AEProcessingPattern.class) {
             InfinityRefreshTrace.decline("directPush.unownedPattern", pattern);
             return FALLBACK;
         }
-        if (!host.aco$directSupportsMode()) return FALLBACK;
+        if (!host.aco$directSupportsMode() || !(host instanceof ICraftingProvider provider)) return FALLBACK;
         var block = host.aco$directHostBlock();
         if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread())
             return FALLBACK;
@@ -66,61 +96,110 @@ public final class DirectPushRouter {
             count("directPush.entryMachineLookupUnproven");
             return FALLBACK;
         }
-        var destinations = host.aco$directActiveSides();
+        var directions = host.aco$directActiveSides();
         var position = block.getBlockPos();
-        Direction side = null;
-        Sink sink = null;
-        int emptyFaces = 0;
-        for (var direction : destinations) {
-            var route = sides.route(level, position, direction, inputs);
-            if (route == null) {
-                count("directPush.unregisteredFace");
-                return FALLBACK;
-            }
-            if (route == ProviderSideTable.EmptySink.INSTANCE) {
-                emptyFaces++;
-            } else {
-                if (sink != null) {
-                    count("directPush.multipleLiveFaces");
-                    return FALLBACK;
-                }
-                side = direction;
-                sink = route;
+        boolean canOwn = false;
+        for (var direction : directions) {
+            if (sides.mayOwnFace(level, position, direction)) {
+                canOwn = true;
+                break;
             }
         }
-        if (sink == null) {
-            if (emptyFaces == 0) return FALLBACK;
-            count("directPush.emptyFaces", emptyFaces);
-            return REJECTED;
-        }
-        if (!pattern.supportsPushInputsToExternalInventory()) return REJECTED;
-        var source = host.aco$directSource();
-        int admission = sink.preview(pattern, inputs, source);
-        if (admission == FALLBACK) return FALLBACK;
-        if (COMPARE_ADMISSION && !matchesReference(host, side, sink, inputs, admission)) return FALLBACK;
-        // A validator or a diagnostic comparison can replace the destination synchronously.
-        if (!sides.stillBound(level, position, side, sink)) {
-            count("directPush.entryReceiverChanged");
+        if (!canOwn) {
+            count("directPush.nativeProvider");
             return FALLBACK;
         }
-        count("directPush.emptyFaces", emptyFaces);
-        host.aco$directRoundRobinIndex(0);
-        if (admission == REJECTED) {
-            count("directPush.rejected");
-            return REJECTED;
+
+        var offer = sides.offer;
+        try {
+            // An ICraftingMachine gets the first chance in native side order, even after
+            // other sides already contributed ordinary inventory targets.
+            for (var direction : directions) {
+                var sink = sides.route(level, position, direction, inputs);
+                if (sink == ProviderSideTable.EmptySink.INSTANCE) {
+                    count("directPush.emptyFaces");
+                    continue;
+                }
+                if (sink != null) {
+                    offer.add(direction, sink);
+                    continue;
+                }
+
+                var adjacent = position.relative(direction);
+                var blockEntity = level.getBlockEntity(adjacent);
+                var machine = CraftingMachineAdmission.nativeMachine(provider, level, adjacent,
+                        direction.getOpposite(), blockEntity);
+                if (machine != null && CraftingMachineAdmission.nativeAcceptsPlans(provider, machine)) {
+                    GTCountedInputPush.invalidateSharedTypes();
+                    if (machine.pushPattern(pattern, inputs, direction.getOpposite())) {
+                        host.aco$directOnSuccess(pattern);
+                        count("directPush.nativeMachineSuccess");
+                        return ACCEPTED;
+                    }
+                    continue;
+                }
+                count("directPush.nativeFace");
+                var target = host.aco$directNativeTarget(direction, pattern, inputs, blockEntity == null);
+                if (target != null) offer.add(direction, target);
+            }
+            if (!pattern.supportsPushInputsToExternalInventory() || offer.size == 0) return REJECTED;
+            return dispatch(host, sides, offer, level, position, pattern, inputs);
+        } finally {
+            offer.clear();
         }
-        var receiver = sink;
-        // Preserve the pattern's sparse slot delivery order and the provider's native remainder callback.
-        pattern.pushInputsToExternalInventory(inputs, (key, amount) -> {
-            long inserted = receiver.insert(key, amount, Actionable.MODULATE, source);
-            if (inserted < amount) host.aco$directQueue(key, amount - inserted);
-        });
+    }
+
+    private static int dispatch(Host host, ProviderSideTable sides, Offer offer, ServerLevel level,
+            BlockPos position, IPatternDetails pattern, KeyCounter[] inputs) {
+        int start = host.aco$directRoundRobinIndex() % offer.size;
+        host.aco$directRoundRobinIndex(start);
+        var source = host.aco$directSource();
+        for (int attempted = 0; attempted < offer.size; attempted++) {
+            int index = (start + attempted) % offer.size;
+            var side = offer.directions[index];
+            var target = offer.targets[index];
+            boolean blocking = host.aco$directIsBlocking();
+            if (target instanceof Sink sink && !blocking && sides.stillBound(level, position, side, sink)) {
+                int admission = sink.preview(pattern, inputs, source);
+                boolean agrees = admission != FALLBACK
+                        && (!COMPARE_ADMISSION || matchesReference(host, side, sink, inputs, admission));
+                if (agrees && sides.stillBound(level, position, side, sink)) {
+                    if (admission == REJECTED) {
+                        count("directPush.rejected");
+                        continue;
+                    }
+                    pattern.pushInputsToExternalInventory(inputs, (key, amount) ->
+                            queueRemainder(host, key, amount, sink.insert(key, amount, Actionable.MODULATE, source)));
+                    finish(host, pattern, side, attempted + 1);
+                    count("directPush.success");
+                    return ACCEPTED;
+                }
+            }
+
+            // A decline affects only this face. Any earlier crafting-machine callback
+            // or successful insert is never repeated by restarting the provider.
+            var nativeTarget = target instanceof PatternProviderTarget existing ? existing
+                    : host.aco$directNativeTarget(side, pattern, inputs, false);
+            if (nativeTarget == null || !host.aco$directNativeAccepts(nativeTarget, inputs, blocking)) continue;
+            sides.forget(side);
+            pattern.pushInputsToExternalInventory(inputs, (key, amount) ->
+                    queueRemainder(host, key, amount, nativeTarget.insert(key, amount, Actionable.MODULATE)));
+            finish(host, pattern, side, attempted + 1);
+            count("directPush.nativeFaceSuccess");
+            return ACCEPTED;
+        }
+        return REJECTED;
+    }
+
+    private static void finish(Host host, IPatternDetails pattern, Direction side, int attempted) {
         host.aco$directOnSuccess(pattern);
         host.aco$directSetSendDirection(side);
         host.aco$directSend();
-        host.aco$directAdvanceRoundRobin();
-        count("directPush.success");
-        return ACCEPTED;
+        host.aco$directAdvanceRoundRobin(attempted);
+    }
+
+    private static void queueRemainder(Host host, AEKey key, long amount, long inserted) {
+        if (inserted < amount) host.aco$directQueue(key, amount - inserted);
     }
 
     private static boolean matchesReference(Host host, Direction side, Sink sink, KeyCounter[] inputs, int admission) {

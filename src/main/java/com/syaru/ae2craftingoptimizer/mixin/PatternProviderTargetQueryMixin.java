@@ -105,14 +105,15 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
             "Lappeng/helpers/patternprovider/PatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"), require = 1)
     private PatternProviderTarget aco$resolveRelevantTypes(PatternProviderLogic provider, Direction side,
             IPatternDetails pattern, KeyCounter[] inputs) {
-        var target = aco$resolveLiveTarget(provider, side, pattern, inputs);
+        var target = aco$resolveLiveTarget(side, pattern, inputs);
         if (ProviderTransferTrace.REQUESTED) ProviderTransferTrace.resolved(provider, side, target);
         return target;
     }
 
-    @Unique
-    private PatternProviderTarget aco$resolveLiveTarget(PatternProviderLogic provider, Direction side,
+    @Override
+    public PatternProviderTarget aco$resolveLiveTarget(Direction side,
             IPatternDetails pattern, KeyCounter[] inputs) {
+        var provider = (PatternProviderLogic) (Object) this;
         int candidate = aco$adapterCandidate;
         aco$adapterCandidate = 0;
         boolean requested = OrderedExecutionFeatures.craftingRequested();

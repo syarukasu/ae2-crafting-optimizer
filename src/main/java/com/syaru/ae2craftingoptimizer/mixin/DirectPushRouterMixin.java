@@ -10,16 +10,19 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import appeng.helpers.patternprovider.PatternProviderLogic;
 import com.syaru.ae2craftingoptimizer.access.PatternProviderTargetAccess;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingMachineAdmission;
 import com.syaru.ae2craftingoptimizer.intent.PatternIntentCapture;
 import com.syaru.ae2craftingoptimizer.intent.PatternIntentExtractor;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderSideTable;
+import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.Direction;
@@ -41,6 +44,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Shadow(remap = false) @Final private List<IPatternDetails> patterns;
     @Shadow(remap = false) @Final private List<GenericStack> sendList;
     @Shadow(remap = false) @Final private IActionSource actionSource;
+    @Shadow(remap = false) @Final private Set<AEKey> patternInputs;
     @Shadow(remap = false) private Direction sendDirection;
     @Shadow(remap = false) private int roundRobinIndex;
     @Shadow(remap = false) public abstract LockCraftingMode getCraftingLockedReason();
@@ -49,6 +53,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Shadow(remap = false) private void addToSendList(AEKey key, long amount) { throw new AssertionError(); }
     @Shadow(remap = false) private boolean sendStacksOut() { throw new AssertionError(); }
     @Shadow(remap = false) private PatternProviderTarget findAdapter(Direction side) { throw new AssertionError(); }
+    @Shadow(remap = false) private boolean adapterAcceptsAll(PatternProviderTarget target, KeyCounter[] inputs) { throw new AssertionError(); }
 
     @Unique private ProviderSideTable aco$directSides;
     @Unique private boolean aco$directPushing;
@@ -78,7 +83,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
 
     @Inject(method = "pushPattern", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void aco$pushAtEntry(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
-        if (ProviderTransferTrace.REQUESTED || aco$directPushing || aco$directSending
+        if (ProviderTransferTrace.REQUESTED || OrderedExecutionFeatures.craftingRequested() || aco$directPushing || aco$directSending
                 || !(this instanceof ICraftingProvider provider) || CraftingMachineAdmission.ownsAttempt(provider)) return;
         if (aco$directSides == null) aco$directSides = new ProviderSideTable();
         aco$directPushing = true;
@@ -97,7 +102,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
 
     @Inject(method = "sendStacksOut", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void aco$sendAtEntry(CallbackInfoReturnable<Boolean> cir) {
-        if (ProviderTransferTrace.REQUESTED || aco$directPushing || aco$directSending) return;
+        if (ProviderTransferTrace.REQUESTED || OrderedExecutionFeatures.craftingRequested() || aco$directPushing || aco$directSending) return;
         int result = aco$tryDirectSend();
         if (result != DirectPushRouter.FALLBACK) cir.setReturnValue(result == DirectPushRouter.ACCEPTED);
     }
@@ -146,8 +151,25 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
                 && getCraftingLockedReason() == LockCraftingMode.NONE;
     }
     @Override public IActionSource aco$directSource() { return actionSource; }
+    @Override public int aco$directRoundRobinIndex() { return roundRobinIndex; }
     @Override public void aco$directRoundRobinIndex(int index) { roundRobinIndex = index; }
-    @Override public void aco$directAdvanceRoundRobin() { roundRobinIndex++; }
+    @Override public void aco$directAdvanceRoundRobin(int attempted) {
+        roundRobinIndex += (Object) this instanceof PatternProviderLogic ? attempted : 1;
+    }
+    @Override public boolean aco$directIsBlocking() {
+        return ((PatternProviderTargetAccess) this).aco$isProviderBlocking();
+    }
+    @Override public boolean aco$directNativeAccepts(PatternProviderTarget target, KeyCounter[] inputs, boolean blocking) {
+        return (!blocking || !target.containsPatternInput(patternInputs)) && adapterAcceptsAll(target, inputs);
+    }
+    @Override public PatternProviderTarget aco$directNativeTarget(Direction side, IPatternDetails pattern,
+            KeyCounter[] inputs, boolean empty) {
+        if (this instanceof ProviderBlockObservation.InitialTarget query) {
+            query.aco$observeAdapterCandidate(empty);
+            return query.aco$resolveLiveTarget(side, pattern, inputs);
+        }
+        return findAdapter(side);
+    }
     @Override public void aco$directOnSuccess(IPatternDetails pattern) { onPushPatternSuccess(pattern); }
     @Override public void aco$directQueue(AEKey key, long amount) { addToSendList(key, amount); }
     @Override public void aco$directSetSendDirection(Direction direction) {

@@ -45,9 +45,26 @@ public final class ProviderSideTable {
     }
 
     private final Entry[] faces = new Entry[Direction.values().length];
+    final DirectPushRouter.Offer offer = new DirectPushRouter.Offer(faces.length);
 
     public static void publishFactories(CowMap<AEKeyType, ExternalStorageStrategy.Factory> registry) {
         factories = registry;
+    }
+
+    boolean mayOwnFace(ServerLevel level, BlockPos provider, Direction direction) {
+        var pos = provider.relative(direction);
+        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        if (chunk == null) return false;
+        var entity = chunk.getBlockEntities().get(pos);
+        return entity == null ? faces[direction.ordinal()] != null
+                || (chunk.getBlockState(pos).isAir() && ownsAirLookups())
+                : entity instanceof MekanismDirectSink.Owner
+                    || AeInterfaceDirectSink.couldOwn(entity)
+                    || entity.getClass().getName().equals(GtMachineDirectSink.BLOCK_ENTITY);
+    }
+
+    void forget(Direction direction) {
+        faces[direction.ordinal()] = null;
     }
 
     private static boolean ownsAirLookups() {
