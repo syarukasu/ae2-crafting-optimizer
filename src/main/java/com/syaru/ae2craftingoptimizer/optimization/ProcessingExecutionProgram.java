@@ -58,6 +58,13 @@ public final class ProcessingExecutionProgram {
         ProcessingExecutionProgram aco$processingProgram(IPatternDetails.IInput[] inputs);
     }
 
+    public static boolean hasFixedInputs(IPatternDetails pattern) {
+        if (!supportsPattern(pattern) || !(pattern instanceof Owner owner)) return false;
+        var inputs = pattern.getInputs();
+        var program = owner.aco$processingProgram(inputs);
+        return program != null && program.stillDeclared(inputs);
+    }
+
     public static final class Slot {
         private final IPatternDetails.IInput input;
         private final GenericStack[] alternatives;

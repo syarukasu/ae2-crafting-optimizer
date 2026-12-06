@@ -253,6 +253,14 @@ public final class GtThunderboltBridge {
                 ScopedTransformOwners.matchesWovenDefinition(NATIVE_ROUTE_CLASS, ROUTE_OWNERS);
     }
 
+    public static boolean isNativeProviderCursor(Iterator<?> cursor) {
+        var type = cursor.getClass();
+        return type.getName().equals("com.google.common.collect.Iterators$7")
+                && type.getClassLoader() == Iterators.class.getClassLoader()
+                && ProviderCycleOwner.VERIFIED && CycleSemantics.PINNED
+                && !OrderedExecutionFeatures.gtBufferBatchRequested();
+    }
+
     private static final class CycleSemantics {
         private static final boolean PINNED = matches("Iterators.class",
                 "c3613bba9207652b3a251fdc3006aad4e541dde253e6b97d9bbe8130a15b13f4")

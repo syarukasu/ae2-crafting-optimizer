@@ -187,12 +187,19 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
             target = "Lappeng/api/stacks/KeyCounter;clear()V"), require = 1)
     private void aco$clearUnpreparedStorage(KeyCounter cached) {
         if (!aco$publishedAmountsPrepared) {
-            cached.clear();
             aco$nativeRankWitness = null;
             if (aco$rankRetry > 0) aco$rankRetry--;
             else if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage() && aco$lastOwnedMounts && !aco$refreshInvalidated) {
-                aco$nativeRankWitness = com.syaru.ae2craftingoptimizer.integration.storage.StableVariantRanks.capture(cached);
+                if (cached.getClass() == KeyCounter.class
+                        && com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge.nativeOwners()) {
+                    aco$nativeRankWitness = com.syaru.ae2craftingoptimizer.integration.storage.StableVariantRanks.captureBeforeNativeClear(cached);
+                } else {
+                    cached.clear();
+                    aco$nativeRankWitness = com.syaru.ae2craftingoptimizer.integration.storage.StableVariantRanks.capture(cached);
+                    return;
+                }
             }
+            cached.clear();
         }
     }
 

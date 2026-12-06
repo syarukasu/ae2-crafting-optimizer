@@ -9,24 +9,30 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ICraftingInventory;
 import appeng.crafting.inv.ListCraftingInventory;
+import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExecutionOwner;
 import com.syaru.ae2craftingoptimizer.access.CountedProviderListAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingJobTransactionAccess;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingLogicAccess;
+import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingTaskProgressAccess;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedProcessingTransfers;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
+import com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.AdvancedAeCountedWaves;
+import com.syaru.ae2craftingoptimizer.optimization.ProcessingExecutionProgram;
 import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecution;
 import java.math.BigInteger;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -66,6 +72,27 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
     @Override
     public ICraftingInventory aco$getCraftingInventory() {
         return inventory;
+    }
+
+    @Unique
+    private KeyCounter[] aco$refillNextOrdinaryProvider(IPatternDetails pattern, ICraftingInventory source,
+            Level level, KeyCounter expected, KeyCounter containers, Iterator<?> remainingProviders) {
+        if (GtThunderboltBridge.isNativeProviderCursor(remainingProviders) && !remainingProviders.hasNext()
+                && level instanceof ServerLevel server && server.getServer().isSameThread()
+                && cpu.getClass() == AdvCraftingCPU.class && source == inventory
+                && source.getClass() == ListCraftingInventory.class
+                && (!(source instanceof ExactCraftingInventoryAccess exactStock) || !exactStock.aco$hasExactCounts())
+                && listeners.getClass() == HashSet.class && listeners.isEmpty()
+                && !aco$countedDeliveryInProgress && !SingleCraftingProviderExecution.isOwnedByExactExecution(job)
+                && !((Object) this instanceof ExactCraftingLogicAccess exact && exact.aco$hasUnreadExactJob())
+                && CraftingMaterialFlowOwnership.closedAdvancedRefill() && aco$ownsOrdinaryAaeWave()
+                && ProcessingExecutionProgram.hasFixedInputs(pattern)) {
+            // The same cursor immediately drives the native loop. With no remaining provider,
+            // the temporary payload would only be taken out of stock and put back.
+            InfinityRefreshTrace.count("craft.exhaustedRefillSkipped", 1);
+            return null;
+        }
+        return CraftingCpuHelper.extractPatternInputs(pattern, source, level, expected, containers);
     }
 
     @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true, require = 1)

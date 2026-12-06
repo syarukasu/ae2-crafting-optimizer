@@ -9,6 +9,7 @@ import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -74,10 +75,19 @@ public final class StorageBusNetworkTotals {
         boolean publishedOnly = appliedMounts.requiresPublishedTarget();
         var liveFlux = appliedMounts.liveFlux();
         if (liveFlux != null && (!publishedOnly || seed.get(liveFlux.key()) != liveFlux.amount())) return null;
+        var indexedGroups = seed.getClass() == KeyCounter.class
+                && (Object) seed instanceof FilteredStockMerge.Counter counter && FilteredStockMerge.nativeOwners()
+                ? counter.aco$storageGroups() : null;
+        boolean adjacentGroups = publishedOnly && indexedGroups != null
+                && indexedGroups.getClass() == Reference2ObjectOpenHashMap.class;
+        int groupCount = indexedGroups == null ? 16 : indexedGroups.size();
+        Set<Object> groups = adjacentGroups ? Set.of()
+                : Collections.newSetFromMap(new IdentityHashMap<>(groupCount));
+        Map<AEKey, Slot> order = retainPublishedOrder ? new HashMap<>(groupCount + groupCount / 2) : null;
+        List<Slot> rows = retainPublishedOrder ? new ArrayList<>(groupCount) : null;
         Set<Object> frozenSorted = null;
-        Set<Object> groups = Collections.newSetFromMap(new IdentityHashMap<>());
-        Map<AEKey, Slot> order = retainPublishedOrder ? new HashMap<>() : null;
-        List<Slot> rows = retainPublishedOrder ? new ArrayList<>() : null;
+        Object previousPrimary = null;
+        boolean sorted = false;
         for (var entry : seed) {
             AEKey key = entry.getKey();
             long amount = entry.getLongValue();
@@ -88,14 +98,20 @@ public final class StorageBusNetworkTotals {
                 return null;
             }
             Object primary = key.getPrimaryKey();
-            boolean repeat = !groups.add(primary);
-            if (appliedMounts.requiresPublishedTarget() && ranks.containsFuzzy(seed, primary)
-                    && (key.getClass() != AEItemKey.class || !ranks.isSorted(seed, primary))) return null;
-            if (ranks != null && key.getClass() == AEItemKey.class && ranks.isSorted(seed, primary)) {
+            if (primary == null) return null;
+            boolean samePrimary = primary == previousPrimary;
+            boolean repeat = adjacentGroups ? samePrimary : !groups.add(primary);
+            if (!adjacentGroups || !samePrimary) {
+                sorted = ranks != null && key.getClass() == AEItemKey.class && ranks.isSorted(seed, primary);
+                if (appliedMounts.requiresPublishedTarget() && !sorted && ranks.containsFuzzy(seed, primary)) return null;
+            }
+            previousPrimary = primary;
+            if (sorted) {
+                if (key.getClass() != AEItemKey.class) return null;
                 // Distinct equal-rank comparator inputs may have collapsed into one visible representative.
                 // Changing any source row in this group requires the native fold.
                 if (frozenSorted == null) frozenSorted = Collections.newSetFromMap(new IdentityHashMap<>());
-                frozenSorted.add(primary);
+                if (!repeat || !adjacentGroups) frozenSorted.add(primary);
                 publishedOnly = true;
             } else if (repeat) {
                 // A private bus listing is built from a fresh counter each time. With identical

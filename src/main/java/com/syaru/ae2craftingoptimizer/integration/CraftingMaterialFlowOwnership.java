@@ -82,6 +82,10 @@ public final class CraftingMaterialFlowOwnership {
         return orderedItemMutationConfirmed() && QuietOrdinaryWaves.CPU && QuietOrdinaryWaves.HELPER;
     }
 
+    public static boolean closedAdvancedRefill() {
+        return confirmed() && QuietOrdinaryWaves.CPU && QuietOrdinaryWaves.HELPER;
+    }
+
     public static boolean advancedAqePresent() {
         return net.minecraftforge.fml.ModList.get().isLoaded("advanced_quantum_engineering");
     }

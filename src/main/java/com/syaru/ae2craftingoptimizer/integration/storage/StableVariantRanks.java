@@ -35,11 +35,20 @@ public final class StableVariantRanks {
 
     /** Never returns null; a failed capture yields a witness that permits nothing. */
     public static StableVariantRanks capture(KeyCounter target) {
+        return capture(target, false);
+    }
+
+    /** Native clear retains each variant table's capacity. Single variants have no relative rank. */
+    public static StableVariantRanks captureBeforeNativeClear(KeyCounter target) {
+        return capture(target, true);
+    }
+
+    private static StableVariantRanks capture(KeyCounter target, boolean beforeNativeClear) {
         Predicate<Object> acceptedOpen = value -> value.getClass().getName().equals("appeng.api.stacks.AEKey2LongMap$OpenHashMap")
                 && value.getClass().getClassLoader() == KeyCounter.class.getClassLoader();
         try {
             var table = groups(target);
-            int groupCount = table == null ? 0 : table.size();
+            int groupCount = table == null ? 0 : beforeNativeClear ? Math.min(table.size(), 32) : table.size();
             var result = new StableVariantRanks(target, acceptedOpen, groupCount);
             if (table == null) return result;
             Set<Object> groups = Collections.newSetFromMap(new IdentityHashMap<>(groupCount));
@@ -47,12 +56,15 @@ public final class StableVariantRanks {
             for (Map.Entry<?, ?> entry : table.entrySet()) {
                 Object primary = entry.getKey();
                 Object group = entry.getValue();
-                if (primary == null || group == null || !groups.add(group)) return result;
+                if (primary == null || group == null) return result;
                 Object records = records(group);
-                if (records == null || !indexes.add(records)) return result;
+                if (records == null) return result;
+                boolean nativeOpen = records instanceof Object2LongOpenHashMap<?> && acceptedOpen.test(records);
+                if (beforeNativeClear && nativeOpen && ((Object2LongOpenHashMap<?>) records).size() <= 1) continue;
+                if (!groups.add(group) || !indexes.add(records)) return result;
                 int capacity = -1;
-                if (records instanceof Object2LongOpenHashMap<?> open
-                        && acceptedOpen.test(records) && open.isEmpty()) {
+                if (nativeOpen && (beforeNativeClear || ((Object2LongOpenHashMap<?>) records).isEmpty())) {
+                    var open = (Object2LongOpenHashMap<?>) records;
                     capacity = (Integer) field("n").get(open);
                 }
                 if (result.saved.put(primary, new Saved(group, records, capacity)) != null) return result;
@@ -102,9 +114,11 @@ public final class StableVariantRanks {
     boolean isSorted(KeyCounter counter, Object primary) {
         if (!valid || counter != target) return false;
         var prior = saved.get(primary);
+        if (prior == null || !prior.group().getClass().getName().equals("appeng.api.stacks.VariantCounter$FuzzyVariantMap")) {
+            return false;
+        }
         var table = groups(counter);
-        return prior != null && table != null && table.get(primary) == prior.group()
-                && prior.group().getClass().getName().equals("appeng.api.stacks.VariantCounter$FuzzyVariantMap")
+        return table != null && table.get(primary) == prior.group()
                 && prior.group().getClass().getClassLoader() == KeyCounter.class.getClassLoader()
                 && OrderedStockOwners.confirmedSort();
     }
