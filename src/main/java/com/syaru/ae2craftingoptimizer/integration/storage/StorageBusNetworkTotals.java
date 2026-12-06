@@ -32,11 +32,13 @@ public final class StorageBusNetworkTotals {
     private Set<Object> frozenSorted;
     private final KeyCounter publishedCounter;
     private final Map<AEKey, Slot> publishedOrder;
+    private final List<Slot> publishedRows;
     private StorageBusReadSet<AEKey> appliedMounts;
     private Set<AEKey> boundedExactKeys;
 
     private StorageBusNetworkTotals(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
-            Set<Object> primaryKeys, Map<AEKey, Slot> publishedOrder, boolean publishedOnly) {
+            Set<Object> primaryKeys, Map<AEKey, Slot> publishedOrder, List<Slot> publishedRows,
+            boolean publishedOnly) {
         this.publishedOnly = publishedOnly;
         // A published-only snapshot updates the live counter in place. Its slots keep
         // the previous amounts and need no second set of native variant tables.
@@ -46,6 +48,7 @@ public final class StorageBusNetworkTotals {
         this.primaryKeys = primaryKeys;
         this.publishedCounter = seed;
         this.publishedOrder = publishedOrder;
+        this.publishedRows = publishedRows;
     }
 
     public static StorageBusNetworkTotals capture(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
@@ -74,6 +77,7 @@ public final class StorageBusNetworkTotals {
         Set<Object> frozenSorted = null;
         Set<Object> groups = Collections.newSetFromMap(new IdentityHashMap<>());
         Map<AEKey, Slot> order = retainPublishedOrder ? new HashMap<>() : null;
+        List<Slot> rows = retainPublishedOrder ? new ArrayList<>() : null;
         for (var entry : seed) {
             AEKey key = entry.getKey();
             long amount = entry.getLongValue();
@@ -100,9 +104,13 @@ public final class StorageBusNetworkTotals {
                         || !privateBusListing && !ranks.permits(seed, primary)) return null;
                 publishedOnly = true;
             }
-            if (order != null) order.put(key, new Slot(key, order.size(), amount));
+            if (order != null) {
+                var slot = new Slot(key, rows.size(), amount);
+                if (order.put(key, slot) != null) return null;
+                rows.add(slot);
+            }
         }
-        var result = new StorageBusNetworkTotals(seed, appliedMounts, groups, order, publishedOnly);
+        var result = new StorageBusNetworkTotals(seed, appliedMounts, groups, order, rows, publishedOnly);
         result.frozenSorted = frozenSorted;
         result.privateBusListing = privateBusListing;
         return result;
@@ -176,9 +184,9 @@ public final class StorageBusNetworkTotals {
     }
 
     public boolean matchesPublishedRow(int index, AEKey key, long amount) {
-        if (publishedOrder == null) return false;
-        var slot = publishedOrder.get(key);
-        return slot != null && slot.key() == key && slot.index() == index && previousAmount(key, slot) == amount;
+        if (publishedRows == null || index < 0 || index >= publishedRows.size()) return false;
+        var slot = publishedRows.get(index);
+        return slot.key() == key && previousAmount(key, slot) == amount;
     }
 
     /**
@@ -236,7 +244,9 @@ public final class StorageBusNetworkTotals {
             refreshed.records().clear();
             refreshed.records().put(liveFlux.key(), liveFlux.amount());
             if (totals != null) totals.set(liveFlux.key(), liveFlux.amount());
-            publishedOrder.put(liveFlux.key(), new Slot(liveFlux.key(), refreshed.index(), liveFlux.amount()));
+            var slot = new Slot(liveFlux.key(), refreshed.index(), liveFlux.amount());
+            publishedOrder.put(liveFlux.key(), slot);
+            publishedRows.set(refreshed.index(), slot);
         }
         rememberExactAmounts(current, changes);
         appliedMounts = current;
