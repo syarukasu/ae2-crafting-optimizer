@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.engine.craftingtable;
 
+import com.syaru.ae2craftingoptimizer.engine.FastCounter;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -31,12 +32,12 @@ final class OrderedReceiptAmounts<K> {
             if (row.contributors.putIfAbsent(position, key) != null) {
                 throw new IllegalStateException("duplicate receipt contribution");
             }
-            row.amount = row.amount.add(amount);
+            row.amount.add(amount);
         } else {
             if (row.contributors.remove(position) == null) {
                 throw new IllegalStateException("missing receipt position");
             }
-            row.amount = row.amount.subtract(amount);
+            row.amount.subtract(amount);
         }
         if (row.contributors.isEmpty()) {
             byKey.remove(key);
@@ -48,13 +49,13 @@ final class OrderedReceiptAmounts<K> {
     Map<K, BigInteger> orderedAmounts() {
         var result = new LinkedHashMap<K, BigInteger>(byKey.size());
         for (var row : byFirstContribution.values()) {
-            result.put(row.contributors.firstEntry().getValue(), row.amount);
+            result.put(row.contributors.firstEntry().getValue(), row.amount.value());
         }
         return result;
     }
 
     private static final class Row<K> {
         private final TreeMap<Long, K> contributors = new TreeMap<>();
-        private BigInteger amount = BigInteger.ZERO;
+        private final FastCounter amount = new FastCounter();
     }
 }
