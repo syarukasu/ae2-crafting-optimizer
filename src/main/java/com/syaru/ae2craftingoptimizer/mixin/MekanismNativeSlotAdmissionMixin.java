@@ -38,17 +38,22 @@ public abstract class MekanismNativeSlotAdmissionMixin implements MekanismNative
         aco$contentWatches.put(listener, Boolean.TRUE);
     }
 
+    @Override
+    public synchronized void aco$unwatchContents(Runnable listener) {
+        if (aco$contentWatches == null) return;
+        aco$contentWatches.remove(listener);
+        if (aco$contentWatches.isEmpty()) aco$contentWatches = null;
+    }
+
     @Inject(method = "onContentsChanged", at = @At("HEAD"), require = 1)
     private void aco$publishContentsChange(CallbackInfo ci) {
         if (aco$contentWatches == null) return;
-        WeakHashMap<Runnable, Boolean> listeners;
+        Runnable[] listeners;
         synchronized (this) {
-            listeners = aco$contentWatches;
-            aco$contentWatches = null;
+            if (aco$contentWatches == null) return;
+            listeners = aco$contentWatches.keySet().toArray(Runnable[]::new);
         }
-        if (listeners != null) {
-            for (var listener : listeners.keySet()) listener.run();
-        }
+        for (var listener : listeners) listener.run();
     }
 
     @Override

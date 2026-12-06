@@ -62,24 +62,34 @@ public final class ProviderSideTable {
     final DirectPushRouter.Offer offer = new DirectPushRouter.Offer(faces.length);
     private Direction directResidual;
     private final Runnable wakeProvider;
+    private final boolean mekanismFaceBackoff;
 
-    public ProviderSideTable(Runnable wakeProvider) {
+    public ProviderSideTable(Runnable wakeProvider, boolean mekanismFaceBackoff) {
         this.wakeProvider = wakeProvider;
+        this.mekanismFaceBackoff = mekanismFaceBackoff;
     }
 
     public boolean resetRejections() {
         boolean wasWaiting = false;
         for (var entry : faces) {
-            if (entry == null || !(entry.sink instanceof MekanismDirectSink sink)) continue;
-            if (entry.mekanismShapes == null) {
-                wasWaiting |= sink.resetRejections();
-            } else {
-                for (var shape : entry.mekanismShapes) {
-                    if (shape != null) wasWaiting |= shape.resetRejections();
-                }
-            }
+            wasWaiting |= resetRejections(entry);
         }
         return wasWaiting;
+    }
+
+    private static boolean resetRejections(Entry entry) {
+        if (entry == null || !(entry.sink instanceof MekanismDirectSink sink)) return false;
+        if (entry.mekanismShapes == null) return sink.resetRejections();
+        boolean wasWaiting = false;
+        for (var shape : entry.mekanismShapes) {
+            if (shape != null) wasWaiting |= shape.resetRejections();
+        }
+        return wasWaiting;
+    }
+
+    private void forgetFace(int side) {
+        resetRejections(faces[side]);
+        faces[side] = null;
     }
 
     public static void publishFactories(CowMap<AEKeyType, ExternalStorageStrategy.Factory> registry) {
@@ -89,9 +99,14 @@ public final class ProviderSideTable {
     boolean mayOwnFace(ServerLevel level, BlockPos provider, Direction direction) {
         var pos = provider.relative(direction);
         var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-        if (chunk == null) return false;
+        int side = direction.ordinal();
+        if (chunk == null) {
+            forgetFace(side);
+            return false;
+        }
         var entity = chunk.getBlockEntities().get(pos);
-        return entity == null ? faces[direction.ordinal()] != null
+        if (faces[side] != null && faces[side].sink instanceof MekanismDirectSink) return true;
+        return entity == null ? faces[side] != null
                 || (chunk.getBlockState(pos).isAir() && ownsAirLookups())
                 : entity instanceof MekanismDirectSink.Owner
                     || AeInterfaceDirectSink.couldOwn(entity)
@@ -136,18 +151,22 @@ public final class ProviderSideTable {
     DirectPushRouter.Sink route(ServerLevel level, BlockPos provider, Direction direction, KeyCounter[] inputs) {
         var pos = provider.relative(direction);
         var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-        if (chunk == null) return null;
         int side = direction.ordinal();
+        if (chunk == null) {
+            forgetFace(side);
+            return null;
+        }
         // The identity check handles a same-tick replacement without rebinding on
         // unrelated block updates or an active-state toggle in this chunk.
         var entity = chunk.getBlockEntities().get(pos);
         var known = faces[side];
-        if (entity == null) {
-            return empty(level, chunk, pos, side, known);
-        }
         boolean sameReceiver = known != null && known.chunk == chunk && known.position.equals(pos)
                 && entity == known.entity;
-        if (sameReceiver && known.sink instanceof MekanismDirectSink active) {
+        if (known != null && known.sink instanceof MekanismDirectSink active) {
+            if (!sameReceiver) {
+                forgetFace(side);
+                return null;
+            }
             int shape = MekanismDirectSink.inputShape(inputs);
             if (shape < 0) return null;
             var cached = active.shape() == shape ? active
@@ -157,9 +176,13 @@ public final class ProviderSideTable {
                 DirectPushRouter.count(cached == active ? "directPush.boundFaceReuse" : "directPush.boundShapeReuse");
                 return cached;
             }
-            var rebound = MekanismDirectSink.bind(entity, direction.getOpposite(), shape, wakeProvider);
+            if (cached != null || !active.isLive()) {
+                forgetFace(side);
+                return null;
+            }
+            var rebound = MekanismDirectSink.bind(entity, direction.getOpposite(), shape, wakeProvider, mekanismFaceBackoff);
             if (!sameReceiver(level, pos, chunk, entity)) {
-                faces[side] = null;
+                forgetFace(side);
                 return null;
             }
             if (rebound == null) return null;
@@ -172,6 +195,7 @@ public final class ProviderSideTable {
             DirectPushRouter.count("directPush.boundFaceCreated");
             return rebound;
         }
+        if (entity == null) return empty(level, chunk, pos, side, known);
         if (sameReceiver && known.sink.isLive()) {
             if (!known.sink.matches(inputs)) return null;
             DirectPushRouter.count("directPush.boundFaceReuse");
@@ -186,7 +210,8 @@ public final class ProviderSideTable {
         } else {
             sink = entity.getClass().getName().equals(GtMachineDirectSink.BLOCK_ENTITY)
                     ? GtMachineDirectSink.bind(entity, receiverSide, inputs)
-                    : MekanismDirectSink.bind(entity, receiverSide, MekanismDirectSink.inputShape(inputs), wakeProvider);
+                    : MekanismDirectSink.bind(entity, receiverSide, MekanismDirectSink.inputShape(inputs),
+                        wakeProvider, mekanismFaceBackoff);
         }
         faces[side] = sink == null || !sameReceiver(level, pos, chunk, entity)
                 ? null : new Entry(chunk, pos, entity, sink, 0);
@@ -204,14 +229,20 @@ public final class ProviderSideTable {
     }
 
     DirectPushRouter.Sink residual(ServerLevel level, BlockPos provider, Direction direction) {
-        var known = faces[direction.ordinal()];
+        int side = direction.ordinal();
+        var known = faces[side];
         if (known == null) return null;
         var pos = provider.relative(direction);
         var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-        if (known.chunk != chunk || !known.position.equals(pos)) return null;
-        if (known.sink == EmptySink.INSTANCE) return empty(level, chunk, pos, direction.ordinal(), known);
-        if (chunk.getBlockEntities().get(pos) != known.entity
-                || !known.sink.isLive()) return null;
+        if (known.chunk != chunk || !known.position.equals(pos)) {
+            forgetFace(side);
+            return null;
+        }
+        if (known.sink == EmptySink.INSTANCE) return empty(level, chunk, pos, side, known);
+        if (chunk.getBlockEntities().get(pos) != known.entity || !known.sink.isLive()) {
+            forgetFace(side);
+            return null;
+        }
         return known.sink;
     }
 

@@ -163,6 +163,17 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.startsWith("DirectPush")) {
             if (!Boolean.getBoolean("aco.measure.directPushRouter") || !isPinnedAe2() || !isPinnedForge()
                     || isUelmLoadedDuringBootstrap()) return false;
+            if (simpleName.equals("DirectPushProviderBackoffMixin") || simpleName.equals("DirectPushProviderTickerMixin")) {
+                String provider = "appeng.helpers.patternprovider.PatternProviderLogic";
+                String ticker = provider + "$Ticker";
+                String expectedTarget = simpleName.equals("DirectPushProviderTickerMixin") ? ticker : provider;
+                return targetClassName.equals(expectedTarget)
+                        && Boolean.parseBoolean(System.getProperty("aco.measure.mekanismFaceBackoff", "true"))
+                        && matchesClass("ae2", provider.replace('.', '/') + ".class",
+                            "77132116b776d1ac237759986878758f5083d6ddfaec6cd163b71c7886c3fff6")
+                        && matchesClass("ae2", ticker.replace('.', '/') + ".class",
+                            "107f3cd8f54603764e1545bbc866f3a4d1fccf6e6eed1f09ff21dddc9d861d1f");
+            }
             if (simpleName.equals("DirectPushChunkGenerationMixin")) return true;
             if (simpleName.equals("DirectPushForgeLookupMixin")) return switch (targetClassName) {
                 case "net.minecraftforge.common.capabilities.CapabilityProvider" -> matchesClass("forge",
@@ -1041,6 +1052,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         String name = simpleMixinName(mixinClassName);
+        if (name.equals("DirectPushProviderTickerMixin")) {
+            com.syaru.ae2craftingoptimizer.optimization.ProviderBackoffTicker.markTickerApplied();
+        }
         if (name.equals("ThunderboltGtOriginMixin")) {
             com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge.bindAdvancedCall(targetClass);
         }

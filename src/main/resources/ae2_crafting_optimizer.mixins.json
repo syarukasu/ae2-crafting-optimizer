@@ -88,6 +88,8 @@
     "DirectPushForgeLookupMixin",
     "DirectPushGtLookupMixin",
     "DirectPushInterfaceLookupMixin",
+    "DirectPushProviderBackoffMixin",
+    "DirectPushProviderTickerMixin",
     "DirectPushRouterMixin",
     "DirectPushStorageFactoriesMixin",
     "ProviderLevelChunkLookupMixin",

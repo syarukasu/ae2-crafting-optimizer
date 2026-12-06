@@ -22,6 +22,7 @@ import com.syaru.ae2craftingoptimizer.optimization.CraftingMachineAdmission;
 import com.syaru.ae2craftingoptimizer.intent.PatternIntentCapture;
 import com.syaru.ae2craftingoptimizer.intent.PatternIntentExtractor;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderSideTable;
+import com.syaru.ae2craftingoptimizer.optimization.ProviderBackoffTicker;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import java.util.List;
 import java.util.Set;
@@ -87,7 +88,8 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     private void aco$pushAtEntry(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
         if (ProviderTransferTrace.REQUESTED || OrderedExecutionFeatures.craftingRequested() || aco$directPushing || aco$directSending
                 || !(this instanceof ICraftingProvider provider) || CraftingMachineAdmission.ownsAttempt(provider)) return;
-        if (aco$directSides == null) aco$directSides = new ProviderSideTable(this::aco$wakeDirect);
+        if (aco$directSides == null) aco$directSides = new ProviderSideTable(this::aco$wakeDirect,
+                ProviderBackoffTicker.tickerApplied() && this instanceof ProviderBackoffTicker);
         aco$directPushing = true;
         try {
             int result = DirectPushRouter.push(this, aco$directSides, pattern, inputs);
@@ -194,6 +196,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
         var block = aco$directHostBlock();
         if (block != null && !block.isRemoved() && block.getLevel() instanceof ServerLevel level
                 && level.getServer().isSameThread()) {
+            if (this instanceof ProviderBackoffTicker gate && gate.aco$deferWake()) return;
             mainNode.ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
         }
     }
