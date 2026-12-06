@@ -43,6 +43,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     private final MekanismNativeSlotAccess.DirectSlots itemSlots;
     private final MEStorage fluid;
     private final MekanismFluidAdmission.Proxy fluidSlots;
+    private LiveInputReservation<AEItemKey> itemReservation;
 
     private MekanismDirectSink(Owner owner, Face face, int shape, ProxyItemHandler item, MEStorage chemical,
             MekanismNativeSlotAccess.DirectSlots itemSlots, ProxyFluidHandler fluid) {
@@ -157,16 +158,22 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         }
 
         // Multi-item offers provisionally occupy slots in the pattern's actual delivery order.
-        var reservation = new LiveInputReservation<AEItemKey>(slots.size());
+        if (itemReservation == null) itemReservation = new LiveInputReservation<>(slots.size());
+        else itemReservation.ensureSlots(slots.size());
+        var reservation = itemReservation;
         int[] result = {DirectPushRouter.ACCEPTED};
-        pattern.pushInputsToExternalInventory(inputs, (key, amount) -> {
-            if (result[0] != DirectPushRouter.ACCEPTED) return;
-            if (key instanceof AEItemKey itemKey) {
-                if (!reserveItems(slots, reservation, itemKey, amount)) result[0] = DirectPushRouter.FALLBACK;
-            } else if (readTank(key, amount) <= 0) {
-                result[0] = DirectPushRouter.FALLBACK;
-            }
-        });
+        try {
+            pattern.pushInputsToExternalInventory(inputs, (key, amount) -> {
+                if (result[0] != DirectPushRouter.ACCEPTED) return;
+                if (key instanceof AEItemKey itemKey) {
+                    if (!reserveItems(slots, reservation, itemKey, amount)) result[0] = DirectPushRouter.FALLBACK;
+                } else if (readTank(key, amount) <= 0) {
+                    result[0] = DirectPushRouter.FALLBACK;
+                }
+            });
+        } finally {
+            reservation.clear();
+        }
         // Native AE2 tests materials independently and may intentionally queue one of them.
         // An infeasible reservation leaves that behavior with the native provider.
         return result[0] == DirectPushRouter.FALLBACK ? decline("directPush.combinedReservation") : result[0];

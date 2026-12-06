@@ -153,7 +153,16 @@ public final class DirectPushRouter {
         var sink = sides.residual(level, block.getBlockPos(), side);
         if (sink == null) return FALLBACK;
         if (sink == ProviderSideTable.EmptySink.INSTANCE) return REJECTED;
+        return flushResidual(host, sink);
+    }
+
+    static int flushResidual(Host host, Sink sink) {
         var pending = host.aco$directSendList();
+        if (pending.isEmpty()) {
+            host.aco$directSetSendDirection(null);
+            count("directPush.residualEmpty");
+            return REJECTED;
+        }
         for (var row : pending) {
             if (!sink.supports(row.what())) return FALLBACK;
         }

@@ -45,6 +45,7 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
     private final NotifiableFluidTank fluidInput;
     private final ExternalStorageFacade item;
     private final ExternalStorageFacade fluid;
+    private LiveInputReservation<AEKey> receiverReservation;
 
     private GtMachineDirectSink(MetaMachineBlockEntity tile, SimpleTieredMachine machine, Direction side,
             List<MachineTrait> topology, List<FaceTrait> faceTraits, List<NotifiableItemStackHandler> itemInputs,
@@ -136,40 +137,47 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
 
     @Override public int preview(IPatternDetails pattern, KeyCounter[] inputs, IActionSource source) {
         int slots = item == null ? 0 : item.getSlots();
-        var reservation = new LiveInputReservation<AEKey>(slots + (fluid == null ? 0 : 1));
+        int reservationSlots = slots + (fluid == null ? 0 : 1);
+        if (receiverReservation == null) receiverReservation = new LiveInputReservation<>(reservationSlots);
+        else receiverReservation.ensureSlots(reservationSlots);
+        var reservation = receiverReservation;
         boolean[] accepted = {true};
-        pattern.pushInputsToExternalInventory(inputs, (key, count) -> {
-            if (!accepted[0]) return;
-            if (key instanceof AEItemKey itemKey) {
-                var offered = itemKey.toStack(Ints.saturatedCast(count));
-                if (offered.isEmpty()) {
-                    accepted[0] = false;
-                    return;
-                }
-                int requested = offered.getCount();
-                int remaining = offered.getCount();
-                int index = 0;
-                for (var trait : itemInputs) {
-                    for (int s = 0; s < trait.getSlots() && remaining > 0; s++, index++) {
-                        int room = GtLiveAdmission.itemRoom(trait, s, offered);
-                        if (room < 0 || index >= slots) {
-                            accepted[0] = false;
-                            return;
-                        }
-                        long taken = reservation.take(index, itemKey, remaining, room);
-                        if (taken > 0) {
-                            remaining -= (int) taken;
-                            offered = offered.copyWithCount(remaining);
+        try {
+            pattern.pushInputsToExternalInventory(inputs, (key, count) -> {
+                if (!accepted[0]) return;
+                if (key instanceof AEItemKey itemKey) {
+                    var offered = itemKey.toStack(Ints.saturatedCast(count));
+                    if (offered.isEmpty()) {
+                        accepted[0] = false;
+                        return;
+                    }
+                    int requested = offered.getCount();
+                    int remaining = offered.getCount();
+                    int index = 0;
+                    for (var trait : itemInputs) {
+                        for (int s = 0; s < trait.getSlots() && remaining > 0; s++, index++) {
+                            int room = GtLiveAdmission.itemRoom(trait, s, offered);
+                            if (room < 0 || index >= slots) {
+                                accepted[0] = false;
+                                return;
+                            }
+                            long taken = reservation.take(index, itemKey, remaining, room);
+                            if (taken > 0) {
+                                remaining -= (int) taken;
+                                offered = offered.copyWithCount(remaining);
+                            }
                         }
                     }
+                    accepted[0] = remaining < requested;
+                } else {
+                    var offered = ((AEFluidKey) key).toStack(Ints.saturatedCast(count));
+                    int room = GtLiveAdmission.fluidRoom(fluidInput, offered);
+                    accepted[0] = reservation.take(slots, key, count, room) > 0;
                 }
-                accepted[0] = remaining < requested;
-            } else {
-                var offered = ((AEFluidKey) key).toStack(Ints.saturatedCast(count));
-                int room = GtLiveAdmission.fluidRoom(fluidInput, offered);
-                accepted[0] = reservation.take(slots, key, count, room) > 0;
-            }
-        });
+            });
+        } finally {
+            reservation.clear();
+        }
         if (accepted[0]) {
             DirectPushRouter.count("directPush.gtLiveAdmission");
             return DirectPushRouter.ACCEPTED;
