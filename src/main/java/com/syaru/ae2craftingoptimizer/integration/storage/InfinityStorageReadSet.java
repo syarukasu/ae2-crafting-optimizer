@@ -93,8 +93,22 @@ public final class InfinityStorageReadSet {
     private static StorageBusReadSet<AEKey> observeMixed(MEStorage root,
             IdentityHashMap<NetworkStorage, Boolean> path, int depth, List<AEKey> projectedKeys, boolean publishLiveFlux) {
         OrderedMounts leaves = new OrderedMounts(projectedKeys, publishLiveFlux);
-        if (!collect(root, leaves, path, depth, true)
-                || leaves.isEmpty() && projectedKeys.isEmpty()) return null;
+        if (!collect(root, leaves, path, depth, true)) return null;
+        if (leaves.isEmpty() && projectedKeys.isEmpty()) {
+            // Only a nested, exact native NetworkStorage whose every mount was consumed by an
+            // owned empty/self-loop proof may publish the zero row. Root reads keep returning null.
+            String reason = depth == 0 ? "mixed.emptyRoot"
+                    : root.getClass() != NetworkStorage.class ? "mixed.emptyForeign"
+                    : !leaves.layoutObserved ? "mixed.emptyLayout"
+                    : leaves.chargedFlux != null ? "mixed.emptyFlux"
+                    : !leaves.stillValid() ? "mixed.emptyGuard"
+                    : null;
+            if (reason != null) {
+                if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count(reason, 1);
+                return null;
+            }
+            if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("mixed.emptyNested", 1);
+        }
         StorageBusReadSet<AEKey> result = new StorageBusReadSet<>();
         result.requirePublishedTarget();
         if (leaves.excludedKeyType != null) {
@@ -185,6 +199,7 @@ public final class InfinityStorageReadSet {
         private HashMap<Integer, List<AEKey>> filteredExclusions;
         private Class<?> excludedKeyType;
         private MEStorage chargedFlux;
+        private boolean layoutObserved;
 
         OrderedMounts(List<AEKey> projectedKeys, boolean publishLiveFlux) {
             this.projectedKeys = projectedKeys;
@@ -289,6 +304,7 @@ public final class InfinityStorageReadSet {
                     : OrderedMountLayout.capture(priorities);
             if (layout == null) return false;
             guards.add(() -> !owner.aco$areMountsInUse() && layout.matches(owner.aco$getPriorityInventory()));
+            layoutObserved = true;
             return true;
         }
 
