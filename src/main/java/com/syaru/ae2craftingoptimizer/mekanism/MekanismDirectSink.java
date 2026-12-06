@@ -348,7 +348,12 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         if (slots == null || slots.isEmpty() || amount <= 0) return;
         var offered = key.toStack(Ints.saturatedCast(amount));
         if (offered.isEmpty()) return;
+        boolean hasInput = false;
         for (var slot : slots) {
+            if (!MekanismNativeSlotAccess.ownsLiveSlot(slot)) return;
+            // A combined capability can expose output slots alongside its inputs.
+            // The native internal-only predicate never permits this external offer.
+            if (((MekanismNativeSlotAccess.Admission) slot).aco$internalOnly()) continue;
             if (!ownsCapacity(slot)) {
                 InfinityRefreshTrace.decline("directPush.backoffUnknownSlot", slot);
                 return;
@@ -358,7 +363,9 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
                 DirectPushRouter.count("directPush.backoffHasRoom");
                 return;
             }
+            hasInput = true;
         }
+        if (!hasInput) return;
         if (fullBackoff == null) fullBackoff = new FullFaceBackoff<>();
         blockedSlots = slots;
         long deadline = fullBackoff.recordFull(key, amount, ServerTickClock.currentTick());

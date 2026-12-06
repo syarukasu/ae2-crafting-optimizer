@@ -28,6 +28,11 @@ public abstract class MekanismNativeSlotAdmissionMixin implements MekanismNative
     @Unique private volatile WeakHashMap<Runnable, Boolean> aco$contentWatches;
 
     @Override
+    public boolean aco$internalOnly() {
+        return canInsert == BasicInventorySlot.internalOnly;
+    }
+
+    @Override
     public synchronized void aco$watchContents(Runnable listener) {
         if (aco$contentWatches == null) aco$contentWatches = new WeakHashMap<>();
         aco$contentWatches.put(listener, Boolean.TRUE);

@@ -51,6 +51,7 @@ public final class MekanismNativeSlotAccess {
         ItemStack aco$inspectInsertion(ItemStack stack);
         int aco$directInputRoom(ItemStack stack);
         void aco$watchContents(Runnable listener);
+        boolean aco$internalOnly();
     }
 
     public interface DirectSlots {
