@@ -7,15 +7,13 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.access.PatternProviderTargetAccess;
-import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
-import com.syaru.ae2craftingoptimizer.intent.PatternIntentCapture;
-import com.syaru.ae2craftingoptimizer.intent.PatternIntentExtractor;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderSideTable;
 import java.util.List;
@@ -79,13 +77,13 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Redirect(method = "pushPattern", require = 0, remap = false, at = @At(value = "INVOKE",
             target = "Lappeng/helpers/patternprovider/PatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"))
     private PatternProviderTarget aco$ae2PushTarget(@Coerce Object self, Direction side, IPatternDetails pattern, KeyCounter[] inputs) {
-        return aco$pushTarget(side, inputs);
+        return aco$pushTarget(side, pattern, inputs);
     }
 
     @Redirect(method = "pushPattern", require = 0, remap = false, at = @At(value = "INVOKE",
             target = "Lnet/pedroksl/advanced_ae/common/logic/AdvPatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"))
     private PatternProviderTarget aco$advPushTarget(@Coerce Object self, Direction side, IPatternDetails pattern, KeyCounter[] inputs) {
-        return aco$pushTarget(side, inputs);
+        return aco$pushTarget(side, pattern, inputs);
     }
 
     @Redirect(method = "pushPattern", require = 0, remap = false, at = @At(value = "INVOKE",
@@ -109,12 +107,13 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     }
 
     @Unique
-    private PatternProviderTarget aco$pushTarget(Direction side, KeyCounter[] inputs) {
+    private PatternProviderTarget aco$pushTarget(Direction side, IPatternDetails pattern, KeyCounter[] inputs) {
+        if (pattern == null || pattern.getClass() != AEProcessingPattern.class) return findAdapter(side);
         var level = aco$ownedLevel(side);
         if (level == null) return findAdapter(side);
         if (aco$directSides == null) aco$directSides = new ProviderSideTable();
         return aco$directSides.target(level, aco$directHostBlock().getBlockPos(), side, inputs, actionSource,
-                false, () -> findAdapter(side));
+                null, () -> aco$directReferenceTarget(side));
     }
 
     @Unique
@@ -127,11 +126,11 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Inject(method = "findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;",
             at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void aco$findInterfaceTarget(Direction side, CallbackInfoReturnable<PatternProviderTarget> ci) {
-        if (!aco$directReferenceLookup && aco$directSides != null && side == sendDirection && !sendList.isEmpty()) {
+        if (!aco$directReferenceLookup && aco$directSides != null && side == sendDirection) {
             var level = aco$ownedLevel(side);
             if (level != null) {
                 var t = aco$directSides.target(level, aco$directHostBlock().getBlockPos(), side, null, actionSource,
-                        true, () -> aco$directReferenceTarget(side));
+                        sendList, () -> aco$directReferenceTarget(side));
                 if (t != null) { ci.setReturnValue(t); return; }
             }
         }
@@ -199,11 +198,12 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Override public List<GenericStack> aco$directSendList() { return sendList; }
     @Override public void aco$directSend() { sendStacksOut(); }
     @Override public PatternProviderTarget aco$directReferenceTarget(Direction side) {
+        boolean previous = aco$directReferenceLookup;
         aco$directReferenceLookup = true;
         try {
             return findAdapter(side);
         } finally {
-            aco$directReferenceLookup = false;
+            aco$directReferenceLookup = previous;
         }
     }
 }

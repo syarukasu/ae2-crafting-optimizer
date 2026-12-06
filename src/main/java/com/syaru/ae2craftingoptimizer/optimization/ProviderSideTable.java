@@ -6,11 +6,13 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import appeng.util.CowMap;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectSink;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -56,7 +58,8 @@ public final class ProviderSideTable {
 
     /** Owned target for one face: null only when proven empty; unknown goes to native once. */
     public PatternProviderTarget target(ServerLevel level, BlockPos provider, Direction direction, KeyCounter[] inputs,
-            IActionSource source, boolean residual, Supplier<PatternProviderTarget> nativeTarget) {
+            IActionSource source, List<GenericStack> pending, Supplier<PatternProviderTarget> nativeTarget) {
+        boolean residual = pending != null;
         var sink = residual ? residual(level, provider, direction) : route(level, provider, direction, inputs);
         if (sink == null) {
             DirectPushRouter.count(residual ? "directPush.residualNative" : "directPush.targetNative");
@@ -66,35 +69,71 @@ public final class ProviderSideTable {
             DirectPushRouter.count("directPush.targetEmpty");
             return null;
         }
+        if (residual) {
+            for (var stack : pending) {
+                if (!sink.supports(stack.what())) {
+                    DirectPushRouter.count("directPush.residualKeyNative");
+                    return null;
+                }
+            }
+        }
         DirectPushRouter.count(residual ? "directPush.residualSink" : "directPush.targetSink");
-        return new SinkTarget(sink, source, nativeTarget);
+        return new SinkTarget(sink, source, nativeTarget, residual);
     }
 
     public static int preview(PatternProviderTarget target, IPatternDetails pattern, KeyCounter[] inputs) {
-        return target instanceof SinkTarget s ? s.sink.preview(pattern, inputs, s.source) : DirectPushRouter.FALLBACK;
+        return target instanceof SinkTarget s ? s.decide(pattern, inputs) : DirectPushRouter.FALLBACK;
     }
 
     private static final class SinkTarget implements PatternProviderTarget {
         private final DirectPushRouter.Sink sink;
         private final IActionSource source;
         private final Supplier<PatternProviderTarget> nativeTarget;
+        private boolean decided;
+        private boolean useNative;
         private PatternProviderTarget resolved;
 
-        SinkTarget(DirectPushRouter.Sink sink, IActionSource source, Supplier<PatternProviderTarget> nativeTarget) {
+        SinkTarget(DirectPushRouter.Sink sink, IActionSource source, Supplier<PatternProviderTarget> nativeTarget,
+                boolean bound) {
             this.sink = sink;
             this.source = source;
             this.nativeTarget = nativeTarget;
+            this.decided = bound;
+        }
+
+        private void toNative() {
+            decided = true;
+            if (useNative) return;
+            useNative = true;
+            DirectPushRouter.count("directPush.attemptNative");
+            resolved = nativeTarget.get(); // null も記憶
+        }
+
+        int decide(IPatternDetails pattern, KeyCounter[] inputs) {
+            if (!decided) {
+                decided = true;
+                if (sink.isLive()) {
+                    int p = sink.preview(pattern, inputs, source);
+                    if (p != DirectPushRouter.FALLBACK) return p;
+                }
+                toNative();
+            } else if (!useNative) {
+                return sink.preview(pattern, inputs, source);
+            }
+            // ネイティブ側は adapterAcceptsAll -> SIMULATE を通常どおり経由
+            return resolved == null ? DirectPushRouter.REJECTED : DirectPushRouter.FALLBACK;
         }
 
         @Override public long insert(AEKey key, long amount, Actionable mode) {
-            if (sink.isLive() && sink.supports(key)) return sink.insert(key, amount, mode, source);
-            DirectPushRouter.count("directPush.keyNative");
-            if (resolved == null) resolved = nativeTarget.get();
+            if (!decided && !sink.isLive()) toNative();
+            decided = true;
+            if (!useNative) return sink.insert(key, amount, mode, source);
             return resolved == null ? 0 : resolved.insert(key, amount, mode);
         }
 
         @Override public boolean containsPatternInput(Set<AEKey> keys) {
-            return false; // blocking providers are declined by aco$directSupportsMode
+            toNative();
+            return resolved != null && resolved.containsPatternInput(keys);
         }
     }
 
