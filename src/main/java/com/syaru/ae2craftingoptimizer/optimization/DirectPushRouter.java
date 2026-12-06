@@ -11,6 +11,7 @@ import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -47,6 +48,8 @@ public final class DirectPushRouter {
         List<GenericStack> aco$directSendList();
         void aco$directSend();
         PatternProviderTarget aco$directReferenceTarget(Direction direction);
+        PatternProviderTarget aco$directPushTarget(Direction side, IPatternDetails pattern, KeyCounter[] inputs,
+                Supplier<PatternProviderTarget> legacy);
     }
 
     private DirectPushRouter() {}

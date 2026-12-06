@@ -18,6 +18,7 @@ import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderSideTable;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -73,12 +74,6 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
             return PatternProviderLogicHost.class.isAssignableFrom(type);
         }
     };
-
-    @Redirect(method = "pushPattern", require = 0, remap = false, at = @At(value = "INVOKE",
-            target = "Lappeng/helpers/patternprovider/PatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"))
-    private PatternProviderTarget aco$ae2PushTarget(@Coerce Object self, Direction side, IPatternDetails pattern, KeyCounter[] inputs) {
-        return aco$pushTarget(side, pattern, inputs);
-    }
 
     @Redirect(method = "pushPattern", require = 0, remap = false, at = @At(value = "INVOKE",
             target = "Lnet/pedroksl/advanced_ae/common/logic/AdvPatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"))
@@ -198,10 +193,24 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Override public List<GenericStack> aco$directSendList() { return sendList; }
     @Override public void aco$directSend() { sendStacksOut(); }
     @Override public PatternProviderTarget aco$directReferenceTarget(Direction side) {
+        return aco$directReference(() -> findAdapter(side));
+    }
+    @Override public PatternProviderTarget aco$directPushTarget(Direction side, IPatternDetails pattern,
+            KeyCounter[] inputs, Supplier<PatternProviderTarget> legacy) {
+        if (!DirectPushRouter.ENABLED || pattern == null || pattern.getClass() != AEProcessingPattern.class)
+            return legacy.get();
+        var level = aco$ownedLevel(side);
+        if (level == null) return legacy.get();
+        if (aco$directSides == null) aco$directSides = new ProviderSideTable();
+        return aco$directSides.target(level, aco$directHostBlock().getBlockPos(), side, inputs, actionSource,
+                null, () -> aco$directReference(legacy));
+    }
+    @Unique
+    private PatternProviderTarget aco$directReference(Supplier<PatternProviderTarget> lookup) {
         boolean previous = aco$directReferenceLookup;
         aco$directReferenceLookup = true;
         try {
-            return findAdapter(side);
+            return lookup.get();
         } finally {
             aco$directReferenceLookup = previous;
         }

@@ -11,9 +11,11 @@ import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
+import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.core.Direction;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -116,29 +118,35 @@ public abstract class PatternProviderTargetQueryMixin implements ProviderBlockOb
         int candidate = aco$adapterCandidate;
         aco$adapterCandidate = 0;
         boolean requested = OrderedExecutionFeatures.craftingRequested();
-        var closed = requested ? ProviderBlockObservation.takeClosedReceiver(provider, side) : null;
-        var empty = requested ? ProviderBlockObservation.takeEmptyEndpoint(provider, side) : null;
-        if (!ACOConfig.enableCountedProcessingTransfers()) return aco$orderedFind(requested, provider, pattern, side);
-        if ((closed != null || empty != null) && !ProviderBlockObservation.admitsClosedReceiver(pattern)) {
-            // A foreign supportsPushInputsToExternalInventory callback can replace the receiver.
-            closed = null;
-            empty = null;
-        }
-        boolean filter = CountedNativeContracts.defaultExternalPush(pattern);
-        try (var observation = (!filter && (closed != null || empty != null)
-                || candidate != 0 && ProviderBlockObservation.isAvailable()
-                && (candidate == 1 || ProviderBlockObservation.hasConnectedLookup()))
-                ? ProviderBlockObservation.open() : null) {
-            if (observation != null && !filter) {
-                observation.setClosedReceiver(closed);
-                observation.setInitialEmpty(empty);
+        var taken = requested ? ProviderBlockObservation.takeClosedReceiver(provider, side) : null;
+        var takenEmpty = requested ? ProviderBlockObservation.takeEmptyEndpoint(provider, side) : null;
+        Supplier<PatternProviderTarget> legacy = () -> {
+            var closed = taken;
+            var empty = takenEmpty;
+            if (!ACOConfig.enableCountedProcessingTransfers()) return aco$orderedFind(requested, provider, pattern, side);
+            if ((closed != null || empty != null) && !ProviderBlockObservation.admitsClosedReceiver(pattern)) {
+                // A foreign supportsPushInputsToExternalInventory callback can replace the receiver.
+                closed = null;
+                empty = null;
             }
-            if (!filter) return aco$orderedFind(requested, provider, pattern, side);
-            // #245: retain native find/insert and close even when an addon callback throws.
-            try (var scope = GTCountedInputPush.openTargetQuery(provider, pattern, inputs, patternInputs)) {
-                return aco$orderedFind(requested, provider, pattern, side);
+            boolean filter = CountedNativeContracts.defaultExternalPush(pattern);
+            try (var observation = (!filter && (closed != null || empty != null)
+                    || candidate != 0 && ProviderBlockObservation.isAvailable()
+                    && (candidate == 1 || ProviderBlockObservation.hasConnectedLookup()))
+                    ? ProviderBlockObservation.open() : null) {
+                if (observation != null && !filter) {
+                    observation.setClosedReceiver(closed);
+                    observation.setInitialEmpty(empty);
+                }
+                if (!filter) return aco$orderedFind(requested, provider, pattern, side);
+                // #245: retain native find/insert and close even when an addon callback throws.
+                try (var scope = GTCountedInputPush.openTargetQuery(provider, pattern, inputs, patternInputs)) {
+                    return aco$orderedFind(requested, provider, pattern, side);
+                }
             }
-        }
+        };
+        return (Object) this instanceof DirectPushRouter.Host host
+                ? host.aco$directPushTarget(side, pattern, inputs, legacy) : legacy.get();
     }
 
     @Redirect(method = "sendStacksOut", at = @At(value = "INVOKE", target =
