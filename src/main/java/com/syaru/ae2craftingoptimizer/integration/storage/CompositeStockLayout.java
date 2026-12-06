@@ -26,6 +26,7 @@ public final class CompositeStockLayout {
     private static final String ITEM = "appeng.me.storage.ExternalStorageFacade$ItemHandlerFacade";
     private static final String FLUID = "appeng.me.storage.ExternalStorageFacade$FluidHandlerFacade";
     private static final String CHEMICAL = "me.ramidzkh.mekae2.ae2.stack.ChemicalHandlerFacade";
+    private static final String FUZZY_VARIANTS = "appeng.api.stacks.VariantCounter$FuzzyVariantMap";
 
     private static final class Owners {
         static final boolean CACHE_READ = pinned(CACHE,
@@ -71,6 +72,7 @@ public final class CompositeStockLayout {
     private record ChemicalRow(AEKey key, Object primary) {}
     /** A one-row open table has no internal order, so its capacity is not part of the layout. */
     private static final int SINGLE_VARIANT = -2;
+    private static final int SORTED_VARIANTS = -3;
     private final List<Group> groups;
     private final List<ChemicalRow> chemicals;
 
@@ -120,16 +122,19 @@ public final class CompositeStockLayout {
             Object primary = entry.getKey();
             if (primary == null) return decline("primary");
             var records = records(entry.getValue());
-            if (records == null) return decline(recordsDecline(entry.getValue()));
+            var sorted = records == null ? sortedRows(entry.getValue()) : null;
+            if (records == null && sorted == null) return decline(recordsDecline(entry.getValue()));
             // Only multi-row open tables can reorder their variants on a capacity change.
-            int capacity = records.size() == 1 ? SINGLE_VARIANT : StableVariantRanks.openCapacity(records);
+            int capacity = sorted != null ? SORTED_VARIANTS
+                    : records.size() == 1 ? SINGLE_VARIANT : StableVariantRanks.openCapacity(records);
             if (capacity == -1) return decline("capacity");
-            var keys = new ArrayList<AEKey>(records.size());
-            var rows = records.object2LongEntrySet().fastIterator();
+            var keys = new ArrayList<AEKey>(records == null ? 4 : records.size());
+            var rows = sorted != null ? sorted.iterator() : records.object2LongEntrySet().fastIterator();
             while (rows.hasNext()) {
-                var row = rows.next();
+                if (!(rows.next() instanceof Object2LongMap.Entry<?> row)) return decline("rowType");
                 var key = rowKey(row, primary);
                 if (key == null) return decline(rowDecline(row, primary));
+                if (sorted != null && !certifiedItem(key)) return decline("sortedKeyType");
                 keys.add(key);
                 if (!certifiedItem(key) && !StorageBusNetworkTotals.plainPreciseKey(key)) {
                     chemicals.add(new ChemicalRow(key, primary));
@@ -148,6 +153,11 @@ public final class CompositeStockLayout {
             var entry = entries.next();
             var prior = groups.get(index++);
             if (entry.getKey() != prior.primary()) return false;
+            if (prior.capacity() == SORTED_VARIANTS) {
+                var sorted = sortedRows(entry.getValue());
+                if (sorted == null || !sameSortedRows(sorted, prior.keys())) return false;
+                continue;
+            }
             var records = records(entry.getValue());
             if (records == null || records.size() != prior.keys().size()
                     || prior.capacity() != SINGLE_VARIANT
@@ -163,9 +173,34 @@ public final class CompositeStockLayout {
     }
 
     public static BigInteger readAmount(KeyCounter published, AEKey key) {
-        return StorageBusNetworkTotals.plainPreciseKey(key) || certifiedItem(key)
-                || VerifiedChemicalKey.matchesStockKey(key)
-                ? BigInteger.valueOf(published.get(key)) : BigInteger.ZERO;
+        if (!StorageBusNetworkTotals.plainPreciseKey(key) && !certifiedItem(key)
+                && !VerifiedChemicalKey.matchesStockKey(key)) return BigInteger.ZERO;
+        var nativeGroups = nativeGroups(published);
+        var sorted = nativeGroups == null ? null : sortedRows(nativeGroups.get(key.getPrimaryKey()));
+        if (sorted == null) return BigInteger.valueOf(published.get(key));
+        // Native fuzzy lookup may alias keys that are unequal in a recipient's open group.
+        // Only a real source row can contribute to that exact key.
+        for (Object row : sorted) {
+            if (row instanceof Object2LongMap.Entry<?> entry && key.equals(entry.getKey())) {
+                return BigInteger.valueOf(entry.getLongValue());
+            }
+        }
+        return BigInteger.ZERO;
+    }
+
+    private static Iterable<?> sortedRows(Object value) {
+        return value instanceof Iterable<?> rows && value.getClass().getName().equals(FUZZY_VARIANTS)
+                && value.getClass().getClassLoader() == KeyCounter.class.getClassLoader()
+                && OrderedStockOwners.confirmedSort() ? rows : null;
+    }
+
+    private static boolean sameSortedRows(Iterable<?> rows, List<AEKey> keys) {
+        int index = 0;
+        for (Object row : rows) {
+            if (!(row instanceof Object2LongMap.Entry<?> entry) || index == keys.size()
+                    || entry.getKey() != keys.get(index++) || entry.getLongValue() <= 0) return false;
+        }
+        return index == keys.size();
     }
 
     public boolean chemicalIdentitiesStillMatch() {
