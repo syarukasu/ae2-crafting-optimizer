@@ -5,6 +5,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.crafting.pattern.AEProcessingPattern;
@@ -181,8 +182,10 @@ public final class CraftingInputReadiness {
         for (var input : inputs) {
             var row = fixedRow(input);
             if (row == null || !primaryKeys.add(row.key().getPrimaryKey())) return;
-            if (!stock.aco$hasPrimaryGroup(row.key().getPrimaryKey())) {
-                if (!prefix.isEmpty()) laterMissing.put(pattern, new MissingAfterFluids(List.copyOf(prefix), row));
+            if (belowOneTemplate(row)) {
+                // Native extractTemplates debits whole templates only: zero from this row,
+                // then rolls back the prefix. An empty prefix has no debit and no notification.
+                laterMissing.put(pattern, new MissingAfterFluids(List.copyOf(prefix), row));
                 return;
             }
             // Building a fresh item payload can initialize Forge capabilities. The
@@ -190,6 +193,16 @@ public final class CraftingInputReadiness {
             if (!(row.key() instanceof AEFluidKey fluid) || fluid.hasTag()) return;
             prefix.add(row);
         }
+    }
+
+    /** Absent group, or an untagged fixed fluid row holding less than one template unit. */
+    private boolean belowOneTemplate(FixedRow row) {
+        var key = row.key();
+        if (!stock.aco$hasPrimaryGroup(key.getPrimaryKey())) return true;
+        if (key.getClass() != AEFluidKey.class || ((AEFluidKey) key).hasTag()) return false;
+        long present = ((KeyCounter) (Object) stock).get(key);
+        // Exact-key count; tagged variants in the same group never match this declaration.
+        return present >= 0 && present < row.declaration().amount();
     }
 
     public boolean avoidFluidRollback(IPatternDetails pattern) {
@@ -200,7 +213,7 @@ public final class CraftingInputReadiness {
         var inputs = pattern.getInputs();
         var prefix = previous.prefix();
         if (inputs.length <= prefix.size() || !previous.missing().matches(inputs[prefix.size()])
-                || stock.aco$hasPrimaryGroup(previous.missing().key().getPrimaryKey())) {
+                || !belowOneTemplate(previous.missing())) {
             laterMissing.remove(pattern);
             return false;
         }
