@@ -65,7 +65,10 @@ public final class AdvancedAeCountedWaves {
                 if (!(provider instanceof OrdinaryWaveReceiver receiver)) return -1;
                 var reservation = receiver.aco$prepareOrdinaryWaves(pattern);
                 if (reservation == null || !identities.add(reservation.identity())) return -1;
-                if (program == null) program = reservation.program();
+                var nextProgram = reservation.program();
+                if (nextProgram == null) return -1;
+                if (program == null) program = nextProgram;
+                else if (!sameProgram(program, nextProgram)) return -1;
                 receivers.add(reservation);
                 limit = Math.min(limit, reservation.capacity());
             }
@@ -154,6 +157,15 @@ public final class AdvancedAeCountedWaves {
             markDirty.run();
         }
         return staged.window().executions();
+    }
+
+    private static boolean sameProgram(GtReceiverProgram first, GtReceiverProgram next) {
+        if (first == next) return true;
+        if (first.size() != next.size()) return false;
+        for (int i = 0; i < first.size(); i++) {
+            if (first.key(i) != next.key(i) || first.units(i) != next.units(i)) return false;
+        }
+        return true;
     }
 
     private static boolean allCurrent(List<OrdinaryWaveReceiver.Reservation> receivers) {

@@ -35,6 +35,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     @Unique private boolean aco$expectNativeUpdate;
     @Unique private boolean aco$pureFilterKeys;
     @Unique private CompositeStockLayout.PrimaryOrder aco$preciseOrder;
+    @Unique private CompositeStockLayout aco$preciseOrderLayout;
     @Unique private CompositeStoragePublication.Delta<AEKey> aco$preciseOrderGeneration;
 
     @Override
@@ -79,8 +80,13 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
         var generation = publication.latest();
         if (generation == null || !stillMounted.getAsBoolean()) return null;
         var front = frontBuffer;
-        if (filter.size() > 1 && aco$preciseOrderGeneration != generation) {
-            aco$preciseOrder = CompositeStockLayout.capturePrimaryOrder(front, aco$preciseOrder);
+        if (filter.size() > 1) {
+            var layout = aco$publishedRows;
+            // An update that kept the published layout already checked the current front's group order.
+            if (layout != aco$preciseOrderLayout || layout == null && aco$preciseOrderGeneration != generation) {
+                aco$preciseOrder = CompositeStockLayout.capturePrimaryOrder(front, aco$preciseOrder);
+                aco$preciseOrderLayout = layout;
+            }
             aco$preciseOrderGeneration = generation;
         }
         var rows = CompositeStockLayout.readPreciseRows(front, filter, aco$preciseOrder);
