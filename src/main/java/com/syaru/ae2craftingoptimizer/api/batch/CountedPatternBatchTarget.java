@@ -13,6 +13,9 @@ public interface CountedPatternBatchTarget {
     /** The caller owns input extraction for unsupported patterns. */
     default boolean aco$extractsUnsupportedInputsNatively() { return false; }
 
+    /** True if aggregating this receiver's ordinary deliveries preserves its observable callbacks. */
+    default boolean aco$canCombineOrdinaryDelivery(IPatternDetails pattern) { return false; }
+
     /** Read live headroom without mutation. Return -1 when the contract cannot be certified. */
     long aco$countedExecutionLimit(IPatternDetails pattern, Map<AEKey, BigInteger> inputs, long offered);
 }

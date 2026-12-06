@@ -42,9 +42,7 @@ public final class VmBigIntegerAccounting implements VmAccounting {
 
         // Only a saturated long facade needs the mounted BigInteger source. Never revive a key
         // absent from AE2's visible list, and never infer a wide quantity from Long.MAX_VALUE.
-        var counter = PlanningExactInventorySnapshot.capture(grid);
-        var exact = BigKeyCounterSidecars.snapshot(counter)
-                .orElseGet(() -> BigKeyCounterSidecars.fromUnverifiedStorageFacade(counter));
+        var exact = PlanningExactInventorySnapshot.captureSelected(grid, saturated);
         boolean complete = exact.complete();
         for (AEKey key : saturated) {
             BigInteger mounted = exact.amounts().get(key);

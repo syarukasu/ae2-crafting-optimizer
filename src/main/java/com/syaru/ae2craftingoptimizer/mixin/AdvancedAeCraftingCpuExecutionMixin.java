@@ -1,22 +1,36 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ICraftingInventory;
 import appeng.crafting.inv.ListCraftingInventory;
+import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExecutionOwner;
+import com.syaru.ae2craftingoptimizer.access.CountedProviderListAccess;
+import com.syaru.ae2craftingoptimizer.api.batch.CountedProcessingTransfers;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
+import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecution;
+import java.math.BigInteger;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Consumer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob;
+import net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -28,7 +42,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraftingExecutionOwner {
     @Shadow private ExecutingCraftingJob job;
     @Shadow @Final private ListCraftingInventory inventory;
+    @Shadow @Final AdvCraftingCPU cpu;
+    @Shadow @Final private Set<Consumer<AEKey>> listeners;
     @Shadow public abstract ICraftingLink getLastLink();
+    @Unique private boolean aco$countedDeliveryInProgress;
 
     @Override
     public Object aco$getExecutingJob() {
@@ -41,10 +58,51 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
     }
 
     @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true, require = 1)
-    private void aco$leaveExactJobToItsOwner(int grant, CraftingService service, IEnergyService energy,
+    private void aco$dispatchCountedDelivery(int grant, CraftingService service, IEnergyService energy,
             Level level, CallbackInfoReturnable<Integer> cir) {
-        if (SingleCraftingProviderExecution.isOwnedByExactExecution(job)) {
+        if (aco$countedDeliveryInProgress || SingleCraftingProviderExecution.isOwnedByExactExecution(job)) {
             cir.setReturnValue(0);
+            return;
+        }
+        if (grant <= 1 || !OrderedExecutionFeatures.crafting() || !CountedProcessingTransfers.enabled()
+                || !(level instanceof ServerLevel server) || !server.getServer().isSameThread()
+                || listeners.getClass() != HashSet.class || !listeners.isEmpty()
+                || !CraftingMaterialFlowOwnership.closedAdvancedFluidRollback()
+                || !((Object) job instanceof AdvancedAeExecutingJobAccessor access)) return;
+
+        // A whole grant can be combined only when native waves would keep visiting this same pair.
+        var tasks = access.aco$getCountedTasks();
+        if (tasks.size() != 1) return;
+        var task = tasks.entrySet().iterator().next();
+        var pattern = task.getKey();
+        if (pattern.getClass() != AEProcessingPattern.class
+                || !(task.getValue() instanceof AdvancedAeTaskProgressAccessor progress)) return;
+        long remaining = progress.aco$getCountedProgress();
+        if (remaining < 2 || !(service.getProviders(pattern) instanceof CountedProviderListAccess route)) return;
+        var providers = route.aco$copyProviderOrderWithoutRotation();
+        if (providers.size() != 1) return;
+        var provider = providers.get(0);
+        aco$countedDeliveryInProgress = true;
+        try {
+            var waiting = access.aco$getCountedWaitingFor();
+            var result = CountedProcessingTransfers.transferOrdinaryWaves(pattern, BigInteger.valueOf(remaining), grant,
+                    inventory, waiting, provider, energy, level);
+            if (result == null) return;
+            if (result.executions() == 0) {
+                cir.setReturnValue(0);
+                return;
+            }
+            // Transfer already charged the energy after the real push. No fallback after acceptance.
+            for (var output : result.expectedOutputs().entrySet()) {
+                waiting.insert(output.getKey(), output.getValue().longValueExact(), Actionable.MODULATE);
+            }
+            cpu.markDirty();
+            long left = remaining - result.executions();
+            progress.aco$setCountedProgress(left);
+            if (left == 0) tasks.remove(pattern);
+            cir.setReturnValue(result.executions());
+        } finally {
+            aco$countedDeliveryInProgress = false;
         }
     }
 

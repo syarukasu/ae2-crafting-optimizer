@@ -62,8 +62,24 @@ public final class CountedProcessingTransfers {
             ICraftingInventory source, ICraftingInventory waiting, ICraftingProvider provider,
             IEnergyService energy, Level level, CraftingProviderAttempt.Candidate admission,
             CraftingProviderAttempt.Route continuation) {
+        return transfer(pattern, remaining, logicalBudget, source, waiting, provider, energy, level,
+                admission, continuation, false);
+    }
+
+    public static Result transferOrdinaryWaves(IPatternDetails pattern, BigInteger remaining, int logicalBudget,
+            ICraftingInventory source, ICraftingInventory waiting, ICraftingProvider provider,
+            IEnergyService energy, Level level) {
+        return transfer(pattern, remaining, logicalBudget, source, waiting, provider, energy, level,
+                null, null, true);
+    }
+
+    private static Result transfer(IPatternDetails pattern, BigInteger remaining, int logicalBudget,
+            ICraftingInventory source, ICraftingInventory waiting, ICraftingProvider provider,
+            IEnergyService energy, Level level, CraftingProviderAttempt.Candidate admission,
+            CraftingProviderAttempt.Route continuation, boolean ordinaryWaves) {
         if (!enabled() || pattern == null
                 || !(provider instanceof CountedPatternBatchTarget target)) return null;
+        if (ordinaryWaves && !target.aco$canCombineOrdinaryDelivery(pattern)) return null;
         if (logicalBudget <= 0 || remaining.signum() <= 0
                 || (admission == null ? provider.isBusy() : admission.isBusy())) return EMPTY;
         boolean supported = target.aco$supportsCountedPattern(pattern);
@@ -71,6 +87,7 @@ public final class CountedProcessingTransfers {
         boolean nativePreview = pattern.getClass() == AEProcessingPattern.class
                 && source.getClass() == ListCraftingInventory.class
                 && (!(source instanceof ExactCraftingInventoryAccess access) || !access.aco$hasExactCounts());
+        if (ordinaryWaves && !nativePreview) return null;
         if (!supported && !nativePreview) return null;
         var observations = continuation != null && !nativePreview
                 ? continuation.inputObservations(pattern, level) : null;
@@ -86,6 +103,7 @@ public final class CountedProcessingTransfers {
             else if (memo != null) nativeRequirements = memo.requirements(inputs);
             else nativeRequirements = CountedNativeContracts.processingRequirements(inputs);
         }
+        if (ordinaryWaves && nativeRequirements == null) return null;
         var exact = nativeRequirements == null ? null : previewNativeInputs(nativeRequirements, source, offered, supported);
         if (exact == NativePreview.BLOCKED) return EMPTY;
         if (!supported) return null;
@@ -228,7 +246,8 @@ public final class CountedProcessingTransfers {
             }
             stillValid &= !provider.isBusy()
                     && target.aco$countedExecutionLimit(pattern, requiredView, offered) >= offered
-                    && energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG) >= power - 0.01;
+                    && energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG) >= power - 0.01
+                    && (!ordinaryWaves || target.aco$canCombineOrdinaryDelivery(pattern));
         } catch (RuntimeException | LinkageError failure) {
             CraftingCpuHelper.reinjectPatternInputs(source, extracted);
             throw failure;

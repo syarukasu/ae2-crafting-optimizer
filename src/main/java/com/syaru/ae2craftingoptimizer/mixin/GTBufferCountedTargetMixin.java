@@ -165,4 +165,10 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
         var slot = detailsSlotMap.get(pattern);
         return slot instanceof CountedPatternBufferSlot counted ? counted.aco$countedHeadroom(inputs, offered) : -1;
     }
+
+    @Override public boolean aco$canCombineOrdinaryDelivery(IPatternDetails pattern) {
+        if (!GtInputAdmission.enabled(getClass()) || aco$compileReceiver(pattern) == null) return false;
+        var slot = aco$liveBatchSlot(pattern);
+        return slot != null && slot.aco$canUseReceiverProgram();
+    }
 }

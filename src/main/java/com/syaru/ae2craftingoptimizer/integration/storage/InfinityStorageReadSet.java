@@ -7,6 +7,8 @@ import appeng.me.storage.DriveWatcher;
 import appeng.me.storage.NetworkStorage;
 import com.syaru.ae2craftingoptimizer.access.ExtendedAePlusBigIntegerCellInventoryAccess;
 import com.syaru.ae2craftingoptimizer.access.NetworkStorageMountsAccess;
+import com.syaru.ae2craftingoptimizer.api.contract.ExactCountLimits;
+import com.syaru.ae2craftingoptimizer.engine.BigKeyCounterSidecars;
 import com.syaru.ae2craftingoptimizer.integration.MekanismIngressProfile;
 import java.lang.reflect.Field;
 import java.math.BigInteger;
@@ -22,6 +24,7 @@ import org.spongepowered.asm.mixin.Mixins;
 
 /** Read proof for networks whose mounted stock and recursive empty reads have known owners. */
 public final class InfinityStorageReadSet {
+    private static final ExactCountLimits COUNT_LIMITS = ExactCountLimits.defaults();
     private static final boolean ENABLED = Boolean.getBoolean("aco.measure.infinityStockOwner");
     private static final boolean COLD_FILTERED_PUBLICATION =
             !Boolean.getBoolean("aco.measure.disableColdFilteredPublication");
@@ -56,6 +59,35 @@ public final class InfinityStorageReadSet {
     }
 
     public static boolean enabled() { return ENABLED || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage(); }
+
+    /** Exact contributions for a selected planning domain, at this mount's native visit position. */
+    public static BigKeyCounterSidecars.Snapshot selectInfinityAmounts(MEStorage mount, List<AEKey> keys) {
+        if (!enabled()) return null;
+        try {
+            MEStorage cell = mount;
+            if (mount.getClass() == DriveWatcher.class && mount instanceof StorageBusPublicationAccess wrapper
+                    && hasOwnedWrapperReads(mount.getClass())) {
+                cell = wrapper.aco$unfilteredPublicationDelegate();
+            }
+            if (!(cell instanceof ExtendedAePlusBigIntegerCellInventoryAccess access)
+                    || !cell.getClass().getName().equals(CELL) || !OrderedStockOwners.nativeRead(cell.getClass())) {
+                return null;
+            }
+            var registry = REGISTRY.get(cell.getClass()).orElse(null);
+            var owner = registry == null ? null : registry.existingOwner(access);
+            if (owner == null) return null;
+            COUNT_LIMITS.validateKeyCount(owner.size());
+            var amounts = owner.readSelected(keys);
+            if (amounts == null || registry.existingOwner(access) != owner
+                    || mount != cell && ((StorageBusPublicationAccess) mount).aco$unfilteredPublicationDelegate() != cell) {
+                return null;
+            }
+            amounts.values().forEach(COUNT_LIMITS::validateNonNegative);
+            return new BigKeyCounterSidecars.Snapshot(amounts, true);
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        }
+    }
 
     static boolean isSmall(Object value) { return value instanceof SmallStockEndpoint && OrderedStockOwners.knownSmallOwner(value.getClass()); }
 

@@ -112,6 +112,8 @@
     "AbstractMonitorPartDisplaySaturationMixin",
     "AdvancedAePatternProviderIntentCaptureMixin",
     "AdvancedAeCraftingCpuExecutionMixin",
+    "AdvancedAeExecutingJobAccessor",
+    "AdvancedAeTaskProgressAccessor",
     "AdvancedAeCraftingOutputTraceMixin",
     "AdvancedAeProviderTransferHandoffMixin",
     "ProviderBulkMembershipMixin",

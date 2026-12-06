@@ -748,6 +748,10 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 && !hasAdvancedCpuContract()) {
             return false;
         }
+        if (simpleName.equals("AdvancedAeExecutingJobAccessor") || simpleName.equals("AdvancedAeTaskProgressAccessor")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && hasAdvancedCpuContract();
+        }
         if (simpleName.equals("CraftingCpuLogicCountedTransferMixin") && hasMachinesCraftingHandoff()) {
             // This addon owns both extraction calls. Partial continuation would replay callbacks.
             LogManager.getLogger("ACO").info("AE2 Machines owns the standard CPU handoff; ACO counted transfer is inactive.");

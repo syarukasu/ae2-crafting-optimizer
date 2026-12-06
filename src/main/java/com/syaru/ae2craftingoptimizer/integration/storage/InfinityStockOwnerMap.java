@@ -76,6 +76,29 @@ public final class InfinityStockOwnerMap<K, V> extends Object2ObjectOpenHashMap<
         return observation;
     }
 
+    /** Reads only the requested keys, while they are still owned by this table. */
+    Map<AEKey, BigInteger> readSelected(List<AEKey> keys) {
+        if (unavailable || owner != Thread.currentThread() || writing) return null;
+        Observation chemicalProof = null;
+        for (var key : keys) {
+            if (!stableKey(key)) return null;
+            if (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class && chemicalProof == null) {
+                chemicalProof = observe();
+                if (chemicalProof == null) return null;
+            }
+        }
+        var result = new LinkedHashMap<AEKey, BigInteger>();
+        for (var key : keys) {
+            Object value = super.get(key);
+            if (value == null) continue;
+            if (!(value instanceof BigInteger amount) || amount.getClass() != BigInteger.class || amount.signum() <= 0) {
+                return null;
+            }
+            result.put(key, amount);
+        }
+        return unavailable || writing || chemicalProof != null && !residentStillPublished(chemicalProof) ? null : result;
+    }
+
     @Override
     public V put(K key, V value) {
         if (!InfinitySourceRows.ENABLED || sourceDisabled) return putPublished(key, value);
