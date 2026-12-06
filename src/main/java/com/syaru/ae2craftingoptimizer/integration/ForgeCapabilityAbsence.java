@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.integration;
 
+import appeng.capabilities.Capabilities;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
@@ -145,6 +146,9 @@ public final class ForgeCapabilityAbsence {
                             || ForgeCapabilityLookupWitness.verifiedFabricTransferProvider()
                             && providerName.equals("net.fabricmc.fabric.impl.transfer.compat.TransferApiForgeCompat$1")) continue;
                 }
+                if ((capability == Capabilities.CRAFTING_MACHINE || capability == Capabilities.STORAGE)
+                        && ForgeCapabilityLookupWitness.verifiedGtEnergyProvider()
+                        && provider.getClass().getName().equals("com.gregtechceu.gtceu.api.capability.compat.EUToFEProvider")) continue;
                 var declared = RouteWitness.eligible(provider);
                 if (declared == null || declared == capability) {
                     InfinityRefreshTrace.decline("directPush.unknownAttachment", provider);

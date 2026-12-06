@@ -32,6 +32,7 @@ public final class ForgeCapabilityLookupWitness {
     private static volatile boolean modernDispatcher;
     private static volatile boolean aeExternalStorageProvider;
     private static volatile boolean fabricTransferProvider;
+    private static volatile boolean gtEnergyProvider;
 
     private ForgeCapabilityLookupWitness() {}
 
@@ -52,6 +53,10 @@ public final class ForgeCapabilityLookupWitness {
             fabricTransferProvider = unchangedExternalStorageProvider(target, "fabric_transfer_api_v1");
             return;
         }
+        if ("com/gregtechceu/gtceu/api/capability/compat/EUToFEProvider".equals(target.name)) {
+            gtEnergyProvider = unchangedExternalStorageProvider(target, "gtceu");
+            return;
+        }
         installed = provesEjectLookup(target);
         if (Integer.getInteger("aco.measure.infinityRefreshTraceTicks", 0) > 0) {
             org.apache.logging.log4j.LogManager.getLogger("ACO").info("Direct push Forge capability lookup {}", installed);
@@ -63,6 +68,7 @@ public final class ForgeCapabilityLookupWitness {
     static boolean verifiedModernDispatcher() { return modernDispatcher; }
     static boolean verifiedAeExternalStorageProvider() { return aeExternalStorageProvider; }
     static boolean verifiedFabricTransferProvider() { return fabricTransferProvider; }
+    static boolean verifiedGtEnergyProvider() { return gtEnergyProvider; }
 
     private static boolean unchangedExternalStorageProvider(ClassNode woven, String mod) {
         try {
