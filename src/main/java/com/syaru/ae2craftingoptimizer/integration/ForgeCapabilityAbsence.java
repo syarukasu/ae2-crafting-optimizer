@@ -137,6 +137,7 @@ public final class ForgeCapabilityAbsence {
             if (!direct) return OrderedBalmDispatch.excludesFromExistingDispatcher(compiled, capability);
             if (OrderedBalmDispatch.excludesFromDirectRouteDispatcher(compiled, capability)) return true;
             if (!ForgeCapabilityLookupWitness.verifiedModernDispatcher()) return false;
+            boolean excluded = true;
             for (var provider : (ICapabilityProvider[]) current.providers().get(dispatcher)) {
                 if (provider == null) return false;
                 if (capability != ForgeCapabilities.ITEM_HANDLER && capability != ForgeCapabilities.FLUID_HANDLER) {
@@ -146,16 +147,21 @@ public final class ForgeCapabilityAbsence {
                             || ForgeCapabilityLookupWitness.verifiedFabricTransferProvider()
                             && providerName.equals("net.fabricmc.fabric.impl.transfer.compat.TransferApiForgeCompat$1")) continue;
                 }
-                if ((capability == Capabilities.CRAFTING_MACHINE || capability == Capabilities.STORAGE)
-                        && ForgeCapabilityLookupWitness.verifiedGtEnergyProvider()
-                        && provider.getClass().getName().equals("com.gregtechceu.gtceu.api.capability.compat.EUToFEProvider")) continue;
+                if (capability == Capabilities.CRAFTING_MACHINE || capability == Capabilities.STORAGE) {
+                    String providerName = provider.getClass().getName();
+                    if (ForgeCapabilityLookupWitness.verifiedGtEnergyProvider()
+                            && providerName.equals("com.gregtechceu.gtceu.api.capability.compat.EUToFEProvider")
+                            || ForgeCapabilityLookupWitness.verifiedAppFluxEnergyProvider()
+                            && providerName.equals("com.glodblock.github.appflux.AppFlux$1")) continue;
+                }
                 var declared = RouteWitness.eligible(provider);
                 if (declared == null || declared == capability) {
+                    if (InfinityRefreshTrace.TICKS <= 0) return false;
                     InfinityRefreshTrace.decline("directPush.unknownAttachment", provider);
-                    return false;
+                    excluded = false;
                 }
             }
-            return true;
+            return excluded;
         }
 
         private static DispatcherFields dispatcherFields() {

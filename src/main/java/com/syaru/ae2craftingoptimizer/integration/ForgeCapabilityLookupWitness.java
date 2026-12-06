@@ -33,6 +33,7 @@ public final class ForgeCapabilityLookupWitness {
     private static volatile boolean aeExternalStorageProvider;
     private static volatile boolean fabricTransferProvider;
     private static volatile boolean gtEnergyProvider;
+    private static volatile boolean appFluxEnergyProvider;
 
     private ForgeCapabilityLookupWitness() {}
 
@@ -57,6 +58,10 @@ public final class ForgeCapabilityLookupWitness {
             gtEnergyProvider = unchangedExternalStorageProvider(target, "gtceu");
             return;
         }
+        if ("com/glodblock/github/appflux/AppFlux$1".equals(target.name)) {
+            appFluxEnergyProvider = unchangedExternalStorageProvider(target, "appflux");
+            return;
+        }
         installed = provesEjectLookup(target);
         if (Integer.getInteger("aco.measure.infinityRefreshTraceTicks", 0) > 0) {
             org.apache.logging.log4j.LogManager.getLogger("ACO").info("Direct push Forge capability lookup {}", installed);
@@ -69,6 +74,7 @@ public final class ForgeCapabilityLookupWitness {
     static boolean verifiedAeExternalStorageProvider() { return aeExternalStorageProvider; }
     static boolean verifiedFabricTransferProvider() { return fabricTransferProvider; }
     static boolean verifiedGtEnergyProvider() { return gtEnergyProvider; }
+    static boolean verifiedAppFluxEnergyProvider() { return appFluxEnergyProvider; }
 
     private static boolean unchangedExternalStorageProvider(ClassNode woven, String mod) {
         try {
