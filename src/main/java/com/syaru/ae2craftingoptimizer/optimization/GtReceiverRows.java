@@ -60,6 +60,50 @@ public final class GtReceiverRows {
         return accepted >= 2 ? accepted : 0;
     }
 
+    /** Existing native entries only. Preparation runs no stack creation or machine callback. */
+    public static ResidentWrite stageResident(GtReceiverProgram offer,
+            Object2LongOpenCustomHashMap<ItemStack> items, Object2LongOpenHashMap<FluidStack> fluids) {
+        var rows = new ResidentRow[offer.size()];
+        long capacity = Long.MAX_VALUE;
+        for (int i = 0; i < rows.length; i++) {
+            var key = offer.key(i);
+            Object2LongMap.Entry<?> row = key instanceof AEItemKey item ? itemRow(items, item.getItem())
+                    : fluidRow(fluids, ((AEFluidKey) key).getFluid());
+            if (row == null) return null;
+            long before = row.getLongValue();
+            long units = offer.units(i);
+            capacity = limit(capacity, before, units);
+            if (capacity < 2) return null;
+            rows[i] = new ResidentRow(row, row.getKey(), before, units);
+        }
+        return new ResidentWrite(rows, capacity);
+    }
+
+    public static final class ResidentWrite {
+        private final ResidentRow[] rows;
+        private final long capacity;
+
+        private ResidentWrite(ResidentRow[] rows, long capacity) {
+            this.rows = rows;
+            this.capacity = capacity;
+        }
+
+        public long capacity() { return capacity; }
+
+        public boolean isCurrent() {
+            for (var row : rows) {
+                if (row.entry().getKey() != row.key() || row.entry().getLongValue() != row.before()) return false;
+            }
+            return true;
+        }
+
+        public void commit(int waves) {
+            for (var row : rows) row.entry().setValue(row.before() + row.units() * waves);
+        }
+    }
+
+    private record ResidentRow(Object2LongMap.Entry<?> entry, Object key, long before, long units) {}
+
     public static long commit(GtReceiverProgram.Prepared offer, Object2LongOpenCustomHashMap<ItemStack> items,
             Object2LongOpenHashMap<FluidStack> fluids, long offered) {
         if (offered >= 2 && items.isEmpty() && fluids.isEmpty() && ColdFluids.ENABLED) {

@@ -1,15 +1,39 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import com.syaru.ae2craftingoptimizer.access.CraftingTaskProgressAccess;
+import java.math.BigInteger;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
-import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob$TaskProgress", remap = false)
-public interface AdvancedAeTaskProgressAccessor {
-    @Accessor("value")
-    long aco$getCountedProgress();
+public abstract class AdvancedAeTaskProgressAccessor implements CraftingTaskProgressAccess {
+    @Shadow long value;
+    @Unique private BigInteger aco$ordinaryRemaining;
+    @Unique private long aco$lastNativeRemaining;
 
-    @Accessor("value")
-    void aco$setCountedProgress(long remaining);
+    @Override public long aco$getTaskProgress() { return value; }
+
+    @Override public void aco$setTaskProgress(long remaining) {
+        value = remaining;
+        aco$ordinaryRemaining = null;
+    }
+
+    @Override public BigInteger aco$getExactTaskProgress() {
+        // The native tail and other existing owners may decrement this field directly.
+        if (aco$ordinaryRemaining == null || aco$lastNativeRemaining != value) {
+            aco$lastNativeRemaining = value;
+            aco$ordinaryRemaining = BigInteger.valueOf(value);
+        }
+        return aco$ordinaryRemaining;
+    }
+
+    @Override public void aco$setExactTaskProgress(BigInteger remaining) {
+        // Normal AdvancedAE currently saves this field as long. Refuse loss at that boundary.
+        value = remaining.longValueExact();
+        aco$lastNativeRemaining = value;
+        aco$ordinaryRemaining = remaining;
+    }
 }

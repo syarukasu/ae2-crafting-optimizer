@@ -583,6 +583,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && matchesClass("ae2", "appeng/me/service/EnergyService.class",
                             "a14a36cd900c075bac9dd22427f091e9d179e221db6b41a5866644fb558e0a9b");
         }
+        if (simpleName.equals("EnergyCellWaveAccessor")) {
+            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                    && isPinnedAe2() && matchesClass("ae2", "appeng/blockentity/networking/EnergyCellBlockEntity.class",
+                            "dbecfb580d209a62adde241cce49e76ef067226b4fb1675ac8dba5559307f06f");
+        }
         if (simpleName.equals("ServerGridRepoIdleUpdateMixin")) {
             return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                     && isPinnedForge() && isPinnedAe2()

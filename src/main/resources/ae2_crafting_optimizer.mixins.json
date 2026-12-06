@@ -98,6 +98,7 @@
     "GridMachineLookupMixin",
     "ServerGridRepoIdleUpdateMixin",
     "EnergyProviderIteratorMixin",
+    "EnergyCellWaveAccessor",
     "ProviderTargetDirectionsMixin",
     "AdvancedProviderPushDirectionMixin",
     "GridWorldConnectionSnapshotMixin",

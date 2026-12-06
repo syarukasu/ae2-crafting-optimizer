@@ -128,6 +128,16 @@ public abstract class GTBufferCountedSlotMixin implements CountedPatternBufferSl
         }
     }
 
+    @Override
+    public GtReceiverRows.ResidentWrite aco$stageOrdinaryWaves(GtReceiverProgram offer) {
+        return aco$canUseReceiverProgram() ? GtReceiverRows.stageResident(offer, itemInventory, fluidInventory) : null;
+    }
+
+    @Override
+    public void aco$finishOrdinaryWaves() {
+        aco$notifyCommittedBatch();
+    }
+
     @Override public long aco$batchItemCapacity(ItemStack material, long units) {
         if (aco$batchNoticeFault || aco$committingBatch
                 || itemInventory.getClass() != Object2LongOpenCustomHashMap.class

@@ -7,4 +7,7 @@ import java.util.List;
 public interface CountedProviderListAccess {
     List<ICraftingProvider> aco$copyProviderOrderWithoutRotation();
     int aco$countedProviderCount();
+
+    /** A full pass consumes exactly one revolution of this list. */
+    default List<ICraftingProvider> aco$certifiedProviderLap() { return null; }
 }

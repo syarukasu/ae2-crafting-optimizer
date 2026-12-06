@@ -13,10 +13,12 @@ import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExecutionOwner;
 import com.syaru.ae2craftingoptimizer.access.CountedProviderListAccess;
+import com.syaru.ae2craftingoptimizer.access.CraftingTaskProgressAccess;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedProcessingTransfers;
 import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.CraftingMaterialFlowOwnership;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.optimization.AdvancedAeCountedWaves;
 import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecution;
 import java.math.BigInteger;
 import java.util.HashSet;
@@ -70,44 +72,58 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
                 || !CraftingMaterialFlowOwnership.closedAdvancedFluidRollback()
                 || !((Object) job instanceof AdvancedAeExecutingJobAccessor access)) return;
 
-        // A whole grant can be combined only when native waves would keep visiting this same pair.
         var tasks = access.aco$getCountedTasks();
-        if (tasks.size() != 1) return;
-        var task = tasks.entrySet().iterator().next();
-        var pattern = task.getKey();
-        if (pattern.getClass() != AEProcessingPattern.class
-                || !(task.getValue() instanceof AdvancedAeTaskProgressAccessor progress)) return;
-        long remaining = progress.aco$getCountedProgress();
-        if (remaining < 2 || !(service.getProviders(pattern) instanceof CountedProviderListAccess route)) return;
-        var providers = route.aco$copyProviderOrderWithoutRotation();
-        if (providers.size() != 1) return;
-        var provider = providers.get(0);
+        var currentJob = job;
+        var waiting = access.aco$getCountedWaitingFor();
         aco$countedDeliveryInProgress = true;
         try {
-            var waiting = access.aco$getCountedWaitingFor();
-            var result = CountedProcessingTransfers.transferOrdinaryWaves(pattern, BigInteger.valueOf(remaining), grant,
-                    inventory, waiting, provider, energy, level);
-            if (result == null) return;
-            if (result.executions() == 0) {
-                cir.setReturnValue(0);
+            int accepted = AdvancedAeCountedWaves.execute(tasks, grant, service, energy, inventory, waiting,
+                    () -> job == currentJob && listeners.isEmpty(), cpu::markDirty);
+            if (accepted >= 0) {
+                cir.setReturnValue(accepted);
                 return;
             }
-            // Transfer already charged the energy after the real push. No fallback after acceptance.
-            for (var output : result.expectedOutputs().entrySet()) {
-                waiting.insert(output.getKey(), output.getValue().longValueExact(), Actionable.MODULATE);
-            }
-            cpu.markDirty();
-            long left = remaining - result.executions();
-            progress.aco$setCountedProgress(left);
-            if (left == 0) tasks.remove(pattern);
-            cir.setReturnValue(result.executions());
+            aco$trySingleReceiver(grant, service, energy, level, access, cir);
         } finally {
             aco$countedDeliveryInProgress = false;
         }
     }
 
-    // AdvancedAE has no ACO batch continuation. AQE can own its input extraction, and
-    // a higher-priority machine handoff can own the ordinary push.
+    @Unique
+    private void aco$trySingleReceiver(int grant, CraftingService service, IEnergyService energy, Level level,
+            AdvancedAeExecutingJobAccessor access, CallbackInfoReturnable<Integer> cir) {
+        var tasks = access.aco$getCountedTasks();
+        if (tasks.size() != 1) return;
+        var task = tasks.entrySet().iterator().next();
+        var pattern = task.getKey();
+        if (pattern.getClass() != AEProcessingPattern.class
+                || !(task.getValue() instanceof CraftingTaskProgressAccess progress)) return;
+        var remaining = progress.aco$getExactTaskProgress();
+        if (remaining.compareTo(BigInteger.TWO) < 0
+                || !(service.getProviders(pattern) instanceof CountedProviderListAccess route)) return;
+        var providers = route.aco$copyProviderOrderWithoutRotation();
+        if (providers.size() != 1) return;
+        var provider = providers.get(0);
+        var waiting = access.aco$getCountedWaitingFor();
+        var result = CountedProcessingTransfers.transferOrdinaryWaves(pattern, remaining, grant,
+                inventory, waiting, provider, energy, level);
+        if (result == null) return;
+        if (result.executions() == 0) {
+            cir.setReturnValue(0);
+            return;
+        }
+        // Transfer already charged the energy after the real push. No fallback after acceptance.
+        for (var output : result.expectedOutputs().entrySet()) {
+            waiting.insert(output.getKey(), output.getValue().longValueExact(), Actionable.MODULATE);
+        }
+        cpu.markDirty();
+        var left = remaining.subtract(BigInteger.valueOf(result.executions()));
+        progress.aco$setExactTaskProgress(left);
+        if (left.signum() == 0) tasks.remove(pattern);
+        cir.setReturnValue(result.executions());
+    }
+
+    // AQE can own native input extraction, and a higher-priority machine handoff can own the ordinary push.
     @Redirect(method = "executeCrafting", at = @At(value = "INVOKE",
             target = "Lappeng/api/networking/crafting/ICraftingProvider;"
                     + "pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),

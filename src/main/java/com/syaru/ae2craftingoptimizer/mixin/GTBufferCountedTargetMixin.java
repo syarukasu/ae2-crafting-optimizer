@@ -9,6 +9,7 @@ import com.gregtechceu.gtceu.integration.ae2.machine.MEPatternBufferPartMachine;
 import com.google.common.collect.BiMap;
 import com.google.common.collect.HashBiMap;
 import com.syaru.ae2craftingoptimizer.access.CountedPatternBufferSlot;
+import com.syaru.ae2craftingoptimizer.access.OrdinaryWaveReceiver;
 import com.syaru.ae2craftingoptimizer.optimization.CountedNativeContracts;
 import com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
@@ -31,7 +32,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
 @Mixin(targets = "com.gregtechceu.gtceu.integration.ae2.machine.MEPatternBufferPartMachine", remap = false)
-public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchTarget, GtThunderboltBridge.Buffer {
+public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchTarget, GtThunderboltBridge.Buffer,
+        OrdinaryWaveReceiver {
     @Shadow @Final private BiMap<IPatternDetails, ?> detailsSlotMap;
     @Shadow private boolean checkInput(KeyCounter[] inputs) { throw new AssertionError(); }
     @Unique private Object aco$batchView;
@@ -170,5 +172,22 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
         if (!GtInputAdmission.enabled(getClass()) || aco$compileReceiver(pattern) == null) return false;
         var slot = aco$liveBatchSlot(pattern);
         return slot != null && slot.aco$canUseReceiverProgram();
+    }
+
+    @Override
+    public Reservation aco$prepareOrdinaryWaves(IPatternDetails pattern) {
+        if (!GtInputAdmission.enabled(getClass())) return null;
+        var program = aco$compileReceiver(pattern);
+        var slot = aco$liveBatchSlot(pattern);
+        if (program == null || slot == null) return null;
+        var write = slot.aco$stageOrdinaryWaves(program);
+        if (write == null) return null;
+        return new Reservation(program, slot, write.capacity(),
+                () -> aco$liveBatchSlot(pattern) == slot && slot.aco$canUseReceiverProgram()
+                        && program.matches(pattern) && write.isCurrent(),
+                waves -> {
+                    write.commit(waves);
+                    slot.aco$finishOrdinaryWaves();
+                });
     }
 }
