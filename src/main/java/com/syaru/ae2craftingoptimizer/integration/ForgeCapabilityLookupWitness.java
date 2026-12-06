@@ -31,6 +31,7 @@ public final class ForgeCapabilityLookupWitness {
     private static volatile boolean nativeEjectIndex;
     private static volatile boolean modernDispatcher;
     private static volatile boolean aeExternalStorageProvider;
+    private static volatile boolean fabricTransferProvider;
 
     private ForgeCapabilityLookupWitness() {}
 
@@ -44,7 +45,11 @@ public final class ForgeCapabilityLookupWitness {
             return;
         }
         if ("appeng/init/InitCapabilities$1".equals(target.name)) {
-            aeExternalStorageProvider = unchangedExternalStorageProvider(target);
+            aeExternalStorageProvider = unchangedExternalStorageProvider(target, "ae2");
+            return;
+        }
+        if ("net/fabricmc/fabric/impl/transfer/compat/TransferApiForgeCompat$1".equals(target.name)) {
+            fabricTransferProvider = unchangedExternalStorageProvider(target, "fabric_transfer_api_v1");
             return;
         }
         installed = provesEjectLookup(target);
@@ -57,11 +62,12 @@ public final class ForgeCapabilityLookupWitness {
     static boolean verifiedEjectIndex() { return nativeEjectIndex; }
     static boolean verifiedModernDispatcher() { return modernDispatcher; }
     static boolean verifiedAeExternalStorageProvider() { return aeExternalStorageProvider; }
+    static boolean verifiedFabricTransferProvider() { return fabricTransferProvider; }
 
-    private static boolean unchangedExternalStorageProvider(ClassNode woven) {
+    private static boolean unchangedExternalStorageProvider(ClassNode woven, String mod) {
         try {
             var physical = new ClassNode();
-            new ClassReader(OptionalAddonMixinContracts.classBytes("ae2", woven.name + ".class"))
+            new ClassReader(OptionalAddonMixinContracts.classBytes(mod, woven.name + ".class"))
                     .accept(physical, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
             var methods = List.of(LOOKUP);
             var expected = ProviderRouteOwnership.digest(physical, methods);

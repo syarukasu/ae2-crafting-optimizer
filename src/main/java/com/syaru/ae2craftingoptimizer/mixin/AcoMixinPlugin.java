@@ -171,6 +171,9 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         targetClassName.replace('.', '/') + ".class", "a846d830c797746a864a9c34093612b0e9f76d2902a2fde705115fda0b9e46ad");
                 case "appeng.init.InitCapabilities$1" -> matchesClass("ae2", "appeng/init/InitCapabilities$1.class",
                         "8a6ec9c9711121d335d94ebebcc26661006e697daef49b6e875673b60328476a");
+                case "net.fabricmc.fabric.impl.transfer.compat.TransferApiForgeCompat$1" -> matchesClass("fabric_transfer_api_v1",
+                        "net/fabricmc/fabric/impl/transfer/compat/TransferApiForgeCompat$1.class",
+                        "6e08f14df043115541b06fa27f516c2017a989fe9f2dff4f713a052ffb9a37da");
                 case "com.moakiee.thunderbolt.core.eject.EjectEndpointIndex" -> true;
                 default -> false;
             };

@@ -7,5 +7,6 @@ import org.spongepowered.asm.mixin.Pseudo;
 @Mixin(targets = {"net.minecraftforge.common.capabilities.CapabilityProvider",
         "net.minecraftforge.common.capabilities.CapabilityDispatcher",
         "appeng.init.InitCapabilities$1",
+        "net.fabricmc.fabric.impl.transfer.compat.TransferApiForgeCompat$1",
         "com.moakiee.thunderbolt.core.eject.EjectEndpointIndex"}, remap = false)
 public abstract class DirectPushForgeLookupMixin {}

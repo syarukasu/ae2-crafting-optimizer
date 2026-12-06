@@ -137,9 +137,14 @@ public final class ForgeCapabilityAbsence {
             if (OrderedBalmDispatch.excludesFromDirectRouteDispatcher(compiled, capability)) return true;
             if (!ForgeCapabilityLookupWitness.verifiedModernDispatcher()) return false;
             for (var provider : (ICapabilityProvider[]) current.providers().get(dispatcher)) {
-                if (ForgeCapabilityLookupWitness.verifiedAeExternalStorageProvider()
-                        && provider.getClass().getName().equals("appeng.init.InitCapabilities$1")
-                        && capability != ForgeCapabilities.ITEM_HANDLER && capability != ForgeCapabilities.FLUID_HANDLER) continue;
+                if (provider == null) return false;
+                if (capability != ForgeCapabilities.ITEM_HANDLER && capability != ForgeCapabilities.FLUID_HANDLER) {
+                    String providerName = provider.getClass().getName();
+                    if (ForgeCapabilityLookupWitness.verifiedAeExternalStorageProvider()
+                            && providerName.equals("appeng.init.InitCapabilities$1")
+                            || ForgeCapabilityLookupWitness.verifiedFabricTransferProvider()
+                            && providerName.equals("net.fabricmc.fabric.impl.transfer.compat.TransferApiForgeCompat$1")) continue;
+                }
                 var declared = RouteWitness.eligible(provider);
                 if (declared == null || declared == capability) {
                     InfinityRefreshTrace.decline("directPush.unknownAttachment", provider);
