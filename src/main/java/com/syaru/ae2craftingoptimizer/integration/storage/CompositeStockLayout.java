@@ -69,6 +69,8 @@ public final class CompositeStockLayout {
 
     private record Group(Object primary, int capacity, List<AEKey> keys) {}
     private record ChemicalRow(AEKey key, Object primary) {}
+    /** A one-row open table has no internal order, so its capacity is not part of the layout. */
+    private static final int SINGLE_VARIANT = -2;
     private final List<Group> groups;
     private final List<ChemicalRow> chemicals;
 
@@ -106,7 +108,9 @@ public final class CompositeStockLayout {
 
     public static CompositeStockLayout capture(KeyCounter current, CompositeStockLayout previous) {
         if (current.getClass() != KeyCounter.class || !((Object) current instanceof FilteredStockMerge.Counter counter)
-                || !(counter.aco$storageGroups() instanceof Reference2ObjectOpenHashMap<?, ?> nativeGroups)) return null;
+                || !(counter.aco$storageGroups() instanceof Reference2ObjectOpenHashMap<?, ?> nativeGroups)) {
+            return decline("counter");
+        }
         if (previous != null && previous.matches(nativeGroups)) return previous;
         var groups = new ArrayList<Group>(nativeGroups.size());
         var chemicals = new ArrayList<ChemicalRow>();
@@ -114,17 +118,22 @@ public final class CompositeStockLayout {
         while (entries.hasNext()) {
             var entry = entries.next();
             Object primary = entry.getKey();
+            if (primary == null) return decline("primary");
             var records = records(entry.getValue());
-            if (primary == null || records == null) return null;
-            int capacity = StableVariantRanks.openCapacity(records);
-            if (capacity < 0) return null;
+            if (records == null) return decline(recordsDecline(entry.getValue()));
+            // Only multi-row open tables can reorder their variants on a capacity change.
+            int capacity = records.size() == 1 ? SINGLE_VARIANT : StableVariantRanks.openCapacity(records);
+            if (capacity == -1) return decline("capacity");
             var keys = new ArrayList<AEKey>(records.size());
             var rows = records.object2LongEntrySet().fastIterator();
             while (rows.hasNext()) {
-                var key = rowKey(rows.next(), primary);
-                if (key == null) return null;
+                var row = rows.next();
+                var key = rowKey(row, primary);
+                if (key == null) return decline(rowDecline(row, primary));
                 keys.add(key);
-                if (!StorageBusNetworkTotals.plainPreciseKey(key)) chemicals.add(new ChemicalRow(key, primary));
+                if (!certifiedItem(key) && !StorageBusNetworkTotals.plainPreciseKey(key)) {
+                    chemicals.add(new ChemicalRow(key, primary));
+                }
             }
             groups.add(new Group(primary, capacity, keys));
         }
@@ -141,7 +150,8 @@ public final class CompositeStockLayout {
             if (entry.getKey() != prior.primary()) return false;
             var records = records(entry.getValue());
             if (records == null || records.size() != prior.keys().size()
-                    || StableVariantRanks.openCapacity(records) != prior.capacity()) return false;
+                    || prior.capacity() != SINGLE_VARIANT
+                    && StableVariantRanks.openCapacity(records) != prior.capacity()) return false;
             int rowIndex = 0;
             var rows = records.object2LongEntrySet().fastIterator();
             while (rows.hasNext()) {
@@ -153,7 +163,8 @@ public final class CompositeStockLayout {
     }
 
     public static BigInteger readAmount(KeyCounter published, AEKey key) {
-        return StorageBusNetworkTotals.plainPreciseKey(key) || VerifiedChemicalKey.matchesStockKey(key)
+        return StorageBusNetworkTotals.plainPreciseKey(key) || certifiedItem(key)
+                || VerifiedChemicalKey.matchesStockKey(key)
                 ? BigInteger.valueOf(published.get(key)) : BigInteger.ZERO;
     }
 
@@ -257,7 +268,32 @@ public final class CompositeStockLayout {
     }
 
     private static boolean isPublishedKey(AEKey key) {
-        return StorageBusNetworkTotals.plainPreciseKey(key) && ResidentStockOwners.plainKey(key.getClass())
+        return certifiedItem(key)
+                || StorageBusNetworkTotals.plainPreciseKey(key) && ResidentStockOwners.plainKey(key.getClass())
                 || VerifiedChemicalKey.matchesStockKey(key);
+    }
+
+    /**
+     * The final AEItemKey class compares item, interned tag and caps by reference and caches its
+     * hash at construction, so a tagged lookup in an open variant table runs no mod callback.
+     */
+    private static boolean certifiedItem(AEKey key) {
+        return key != null && key.getClass() == AEItemKey.class && ResidentStockOwners.plainKey(AEItemKey.class);
+    }
+
+    private static CompositeStockLayout decline(String reason) {
+        if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("composite.capture." + reason, 1);
+        return null;
+    }
+
+    private static String recordsDecline(Object value) {
+        if (!(value instanceof FilteredStockMerge.Group group)) return "group";
+        return FilteredStockMerge.isNativeRecord(group.aco$plainListingRecords()) ? "emptyRecords" : "sortedOrForeignRecords";
+    }
+
+    private static String rowDecline(Object2LongMap.Entry<?> row, Object primary) {
+        if (!(row.getKey() instanceof AEKey key)) return "rowType";
+        if (!isPublishedKey(key)) return "keyType";
+        return key.getPrimaryKey() != primary ? "rowPrimary" : "rowAmount";
     }
 }
