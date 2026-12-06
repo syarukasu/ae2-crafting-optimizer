@@ -31,8 +31,9 @@ public final class CraftingInputReadiness {
     private final BooleanSupplier unobserved;
     private final Consumer<AEKey> nativeStockChanged;
     private volatile boolean revoked;
-    private GtReceiverProgram batchProgram;
-    private ProcessingExecutionProgram fixedProgram;
+    /** Positive compile results per pattern of this job. Null results are never stored. */
+    private final IdentityHashMap<IPatternDetails, GtReceiverProgram> batchPrograms = new IdentityHashMap<>();
+    private final IdentityHashMap<IPatternDetails, FixedRows> fixedPrograms = new IdentityHashMap<>();
 
     public CraftingInputReadiness(KeyCounterPrimaryGroupsAccess stock) {
         this(stock, () -> false, key -> {});
@@ -53,11 +54,19 @@ public final class CraftingInputReadiness {
     public boolean canCombineBatchDebits(IPatternDetails pattern, ListCraftingInventory inventory, long copies) {
         if (revoked || Thread.currentThread() != owner || stock != (Object) inventory.list
                 || !unobserved.getAsBoolean()) return false;
+        // A cached fixed program whose declarations are still identical holds a key that is
+        // neither AEItemKey nor AEFluidKey; GtReceiverProgram.compile rejects that row, so skip it.
+        var known = liveFixedRows(pattern);
+        if (known != null) return canCombineFixedRows(pattern, inventory, copies, known);
         // This hook runs before the receiver is known. Single-row GT receipt support
         // must not change the extraction overload for other Thunderbolt receivers.
-        batchProgram = GtReceiverProgram.compile(pattern, batchProgram);
-        var program = batchProgram;
-        if (program == null) return canCombineFixedRows(pattern, inventory, copies);
+        var previous = batchPrograms.get(pattern);
+        var program = GtReceiverProgram.compile(pattern, previous);
+        if (program == null) {
+            if (previous != null) batchPrograms.remove(pattern);
+            return canCombineFixedRows(pattern, inventory, copies, null);
+        }
+        if (program != previous) batchPrograms.put(pattern, program);
         for (int i = 0; i < program.size(); i++) {
             long present = inventory.list.get(program.key(i));
             // Both native overloads can use a different hash iteration order at the removal
@@ -67,27 +76,45 @@ public final class CraftingInputReadiness {
         return true;
     }
 
+    /** Cached GT-excluded fixed rows, only while every live declaration is identical. */
+    private FixedRows liveFixedRows(IPatternDetails pattern) {
+        var cached = fixedPrograms.get(pattern);
+        if (cached == null) return null;
+        if (pattern.getClass() != AEProcessingPattern.class || !GtReceiverProgram.ownsNativeDeclaration()
+                || !cached.program().stillDeclared(pattern.getInputs())) {
+            fixedPrograms.remove(pattern);
+            return null;
+        }
+        return cached;
+    }
+
     /**
      * Chemical-mixed fixed processing rows rejected by the GT receiver program. Reuses the
      * existing fixed declaration program; every key is rechecked for a direct debit.
      */
-    private boolean canCombineFixedRows(IPatternDetails pattern, ListCraftingInventory inventory, long copies) {
-        if (pattern.getClass() != AEProcessingPattern.class || !GtReceiverProgram.ownsNativeDeclaration()) return false;
+    private boolean canCombineFixedRows(IPatternDetails pattern, ListCraftingInventory inventory, long copies,
+            FixedRows known) {
         var inputs = pattern.getInputs();
-        if (inputs.length < 2) return false;
-        var program = fixedProgram;
-        if (program == null || !program.covers(inputs)) {
-            program = compileFixedRows(inputs);
-            fixedProgram = program;
-            if (program == null) return false;
+        if (known == null) {
+            if (pattern.getClass() != AEProcessingPattern.class || !GtReceiverProgram.ownsNativeDeclaration()
+                    || inputs.length < 2) return false;
+            known = compileFixedRows(inputs);
+            if (known == null) return false;
+            // Only layouts that GT compile provably rejects skip it next time.
+            if (known.gtExcluded()) fixedPrograms.put(pattern, known);
         }
+        var program = known.program();
         for (int i = 0; i < inputs.length; i++) {
             var slot = program.liveSlot(i, inputs[i]);
             if (slot == null) {
-                fixedProgram = null;
+                fixedPrograms.remove(pattern);
                 return false;
             }
             var key = slot.template().what();
+            if (key.getPrimaryKey() != known.primaryKeys()[i]) {
+                fixedPrograms.remove(pattern);
+                return false;
+            }
             if (key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class
                     && !VerifiedChemicalKey.matchesDirectDebit(key)) return false;
             // Same resident-row rule as the GT program: one unit stays behind for every key.
@@ -98,20 +125,27 @@ public final class CraftingInputReadiness {
         return true;
     }
 
-    private static ProcessingExecutionProgram compileFixedRows(IPatternDetails.IInput[] inputs) {
+    private record FixedRows(ProcessingExecutionProgram program, Object[] primaryKeys, boolean gtExcluded) {}
+
+    private static FixedRows compileFixedRows(IPatternDetails.IInput[] inputs) {
         var program = ProcessingExecutionProgram.compile(inputs);
         if (program == null) return null;
-        var primaryKeys = Collections.newSetFromMap(new IdentityHashMap<>());
+        var unique = Collections.newSetFromMap(new IdentityHashMap<>());
+        var primaryKeys = new Object[inputs.length];
         boolean chemical = false;
+        boolean gtExcluded = false;
         for (int i = 0; i < inputs.length; i++) {
             var slot = program.liveSlot(i, inputs[i]);
             if (slot == null) return null;
             var key = slot.template().what();
             // Duplicate keys or aliased groups keep the native per-copy path.
-            if (!primaryKeys.add(key.getPrimaryKey())) return null;
+            Object primary = key.getPrimaryKey();
+            if (!unique.add(primary)) return null;
+            primaryKeys[i] = primary;
             chemical |= key.getClass() != AEItemKey.class && key.getClass() != AEFluidKey.class;
+            gtExcluded |= !(key instanceof AEItemKey) && !(key instanceof AEFluidKey);
         }
-        return chemical ? program : null;
+        return chemical ? new FixedRows(program, primaryKeys, gtExcluded) : null;
     }
 
     public void changed(AEKey key) {
