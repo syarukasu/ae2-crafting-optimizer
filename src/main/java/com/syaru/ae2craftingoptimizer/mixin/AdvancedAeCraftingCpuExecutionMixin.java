@@ -77,7 +77,7 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
     @Unique
     private KeyCounter[] aco$refillNextOrdinaryProvider(IPatternDetails pattern, ICraftingInventory source,
             Level level, KeyCounter expected, KeyCounter containers, Iterator<?> remainingProviders) {
-        if (GtThunderboltBridge.isNativeProviderCursor(remainingProviders) && !remainingProviders.hasNext()
+        if (GtThunderboltBridge.providerCursorExhausted(remainingProviders)
                 && level instanceof ServerLevel server && server.getServer().isSameThread()
                 && cpu.getClass() == AdvCraftingCPU.class && source == inventory
                 && source.getClass() == ListCraftingInventory.class

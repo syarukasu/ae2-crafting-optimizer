@@ -253,12 +253,37 @@ public final class GtThunderboltBridge {
                 ScopedTransformOwners.matchesWovenDefinition(NATIVE_ROUTE_CLASS, ROUTE_OWNERS);
     }
 
-    public static boolean isNativeProviderCursor(Iterator<?> cursor) {
+    public static boolean providerCursorExhausted(Iterator<?> cursor) {
         var type = cursor.getClass();
         return type.getName().equals("com.google.common.collect.Iterators$7")
                 && type.getClassLoader() == Iterators.class.getClassLoader()
-                && ProviderCycleOwner.VERIFIED && CycleSemantics.PINNED
-                && !OrderedExecutionFeatures.gtBufferBatchRequested();
+                && RefillLimit.exhausted(cursor);
+    }
+
+    private record RefillLimit(java.lang.reflect.Field count, java.lang.reflect.Field limit) {
+        private static final RefillLimit FIELDS = resolve();
+
+        private static RefillLimit resolve() {
+            if (!CycleSemantics.PINNED) return null;
+            try {
+                var type = Class.forName("com.google.common.collect.Iterators$7", false, Iterators.class.getClassLoader());
+                var count = type.getDeclaredField("count");
+                var limit = type.getDeclaredField("val$limitSize");
+                return count.trySetAccessible() && limit.trySetAccessible() ? new RefillLimit(count, limit) : null;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
+
+        private static boolean exhausted(Iterator<?> cursor) {
+            if (FIELDS == null) return false;
+            try {
+                // At the limit, Guava's native hasNext does not call its delegate.
+                return FIELDS.count.getInt(cursor) >= FIELDS.limit.getInt(cursor);
+            } catch (IllegalAccessException unavailable) {
+                return false;
+            }
+        }
     }
 
     private static final class CycleSemantics {
