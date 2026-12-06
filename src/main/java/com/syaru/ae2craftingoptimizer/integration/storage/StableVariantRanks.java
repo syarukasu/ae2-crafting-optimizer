@@ -20,27 +20,31 @@ public final class StableVariantRanks {
 
     private final KeyCounter target;
     private final Predicate<Object> acceptedOpen;
-    private final Map<Object, Saved> saved = new IdentityHashMap<>();
+    private final Map<Object, Saved> saved;
     private boolean valid;
 
     boolean isValid() {
         return valid;
     }
 
-    private StableVariantRanks(KeyCounter target, Predicate<Object> acceptedOpen) {
+    private StableVariantRanks(KeyCounter target, Predicate<Object> acceptedOpen, int groupCount) {
         this.target = target;
         this.acceptedOpen = acceptedOpen;
+        this.saved = new IdentityHashMap<>(groupCount);
     }
 
     /** Never returns null; a failed capture yields a witness that permits nothing. */
     public static StableVariantRanks capture(KeyCounter target) {
         Predicate<Object> acceptedOpen = value -> value.getClass().getName().equals("appeng.api.stacks.AEKey2LongMap$OpenHashMap")
                 && value.getClass().getClassLoader() == KeyCounter.class.getClassLoader();
-        StableVariantRanks result = new StableVariantRanks(target, acceptedOpen);
         try {
-            Set<Object> groups = Collections.newSetFromMap(new IdentityHashMap<>());
-            Set<Object> indexes = Collections.newSetFromMap(new IdentityHashMap<>());
-            for (Map.Entry<?, ?> entry : groups(target).entrySet()) {
+            var table = groups(target);
+            int groupCount = table == null ? 0 : table.size();
+            var result = new StableVariantRanks(target, acceptedOpen, groupCount);
+            if (table == null) return result;
+            Set<Object> groups = Collections.newSetFromMap(new IdentityHashMap<>(groupCount));
+            Set<Object> indexes = Collections.newSetFromMap(new IdentityHashMap<>(groupCount));
+            for (Map.Entry<?, ?> entry : table.entrySet()) {
                 Object primary = entry.getKey();
                 Object group = entry.getValue();
                 if (primary == null || group == null || !groups.add(group)) return result;
@@ -53,11 +57,11 @@ public final class StableVariantRanks {
                 }
                 if (result.saved.put(primary, new Saved(group, records, capacity)) != null) return result;
             }
-            result.valid = target != null;
+            result.valid = true;
+            return result;
         } catch (Exception | LinkageError | AssertionError failure) {
-            result.valid = false;
+            return new StableVariantRanks(target, acceptedOpen, 0);
         }
-        return result;
     }
 
     boolean permits(KeyCounter same, Object primary) {

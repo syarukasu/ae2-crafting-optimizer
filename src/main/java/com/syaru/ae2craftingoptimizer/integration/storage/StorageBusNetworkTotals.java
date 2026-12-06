@@ -25,9 +25,9 @@ import java.util.function.Predicate;
 public final class StorageBusNetworkTotals {
     private static final BigInteger MAX = BigInteger.valueOf(Long.MAX_VALUE);
 
-    private final KeyCounter totals = new KeyCounter();
+    private final KeyCounter totals;
     private final Set<Object> primaryKeys;
-    private boolean publishedOnly;
+    private final boolean publishedOnly;
     private boolean privateBusListing;
     private Set<Object> frozenSorted;
     private final KeyCounter publishedCounter;
@@ -36,8 +36,12 @@ public final class StorageBusNetworkTotals {
     private Set<AEKey> boundedExactKeys;
 
     private StorageBusNetworkTotals(KeyCounter seed, StorageBusReadSet<AEKey> appliedMounts,
-            Set<Object> primaryKeys, Map<AEKey, Slot> publishedOrder) {
-        totals.addAll(seed);
+            Set<Object> primaryKeys, Map<AEKey, Slot> publishedOrder, boolean publishedOnly) {
+        this.publishedOnly = publishedOnly;
+        // A published-only snapshot updates the live counter in place. Its slots keep
+        // the previous amounts and need no second set of native variant tables.
+        totals = publishedOnly ? null : new KeyCounter();
+        if (totals != null) totals.addAll(seed);
         this.appliedMounts = appliedMounts;
         this.primaryKeys = primaryKeys;
         this.publishedCounter = seed;
@@ -96,10 +100,9 @@ public final class StorageBusNetworkTotals {
                         || !privateBusListing && !ranks.permits(seed, primary)) return null;
                 publishedOnly = true;
             }
-            if (order != null) order.put(key, new Slot(key, order.size()));
+            if (order != null) order.put(key, new Slot(key, order.size(), amount));
         }
-        var result = new StorageBusNetworkTotals(seed, appliedMounts, groups, order);
-        result.publishedOnly = publishedOnly;
+        var result = new StorageBusNetworkTotals(seed, appliedMounts, groups, order, publishedOnly);
         result.frozenSorted = frozenSorted;
         result.privateBusListing = privateBusListing;
         return result;
@@ -175,7 +178,7 @@ public final class StorageBusNetworkTotals {
     public boolean matchesPublishedRow(int index, AEKey key, long amount) {
         if (publishedOrder == null) return false;
         var slot = publishedOrder.get(key);
-        return slot != null && slot.key() == key && slot.index() == index && totals.get(key) == amount;
+        return slot != null && slot.key() == key && slot.index() == index && previousAmount(key, slot) == amount;
     }
 
     /**
@@ -210,9 +213,10 @@ public final class StorageBusNetworkTotals {
         for (var change : changes.entrySet()) {
             var key = change.getKey();
             var slot = publishedOrder.get(key);
-            long before = totals.get(key);
             long after = change.getValue().amount;
-            if (slot == null || slot.key() != key || target.get(key) != before
+            if (slot == null || slot.key() != key) return null;
+            long before = previousAmount(key, slot);
+            if (target.get(key) != before
                     || (previous != null && previous.getLong(key) != before)) return null;
             if (before != after) {
                 if (!hasNoWatcher.test(key)) return null;
@@ -222,7 +226,8 @@ public final class StorageBusNetworkTotals {
         ordered.sort(Comparator.comparingInt(Amount::index));
         if (!current.stayedPublished()) return null;
         for (var entry : ordered) {
-            totals.set(entry.key(), entry.amount());
+            if (totals == null) publishedOrder.get(entry.key()).amount = entry.amount();
+            else totals.set(entry.key(), entry.amount());
             target.set(entry.key(), entry.amount());
         }
         if (refreshed != null) {
@@ -230,8 +235,8 @@ public final class StorageBusNetworkTotals {
             // other variant table changes. The verified FE key has no callback on insertion.
             refreshed.records().clear();
             refreshed.records().put(liveFlux.key(), liveFlux.amount());
-            totals.set(liveFlux.key(), liveFlux.amount());
-            publishedOrder.put(liveFlux.key(), new Slot(liveFlux.key(), refreshed.index()));
+            if (totals != null) totals.set(liveFlux.key(), liveFlux.amount());
+            publishedOrder.put(liveFlux.key(), new Slot(liveFlux.key(), refreshed.index(), liveFlux.amount()));
         }
         rememberExactAmounts(current, changes);
         appliedMounts = current;
@@ -244,7 +249,7 @@ public final class StorageBusNetworkTotals {
                 || !((Object) target instanceof FilteredStockMerge.Counter counter)) return null;
         var prior = publishedOrder.get(flux.key());
         if (prior == null || prior.key().getPrimaryKey() != flux.key().getPrimaryKey()) return null;
-        long before = totals.get(prior.key());
+        long before = previousAmount(prior.key(), prior);
         if (before <= 0 || previous.getLong(prior.key()) != before) return null;
         var groups = counter.aco$storageGroups();
         if (!(groups.get(flux.key().getPrimaryKey()) instanceof FilteredStockMerge.Group group)) return null;
@@ -293,7 +298,7 @@ public final class StorageBusNetworkTotals {
             for (var change : changes.entrySet()) {
                 var pending = change.getValue();
                 var key = change.getKey();
-                long before = totals.get(key);
+                long before = previousAmount(key, totals == null ? publishedOrder.get(key) : null);
                 long after;
                 if (readExact) {
                     boolean verified = !current.hasFilteredNetworks()
@@ -359,7 +364,24 @@ public final class StorageBusNetworkTotals {
         return before + delta;
     }
 
-    private record Slot(AEKey key, int index) {}
+    private long previousAmount(AEKey key, Slot slot) {
+        return totals == null ? slot.amount : totals.get(key);
+    }
+
+    private static final class Slot {
+        private final AEKey key;
+        private final int index;
+        private long amount;
+
+        private Slot(AEKey key, int index, long amount) {
+            this.key = key;
+            this.index = index;
+            this.amount = amount;
+        }
+
+        private AEKey key() { return key; }
+        private int index() { return index; }
+    }
     private record FluxReplacement(Object2LongOpenHashMap<AEKey> records, int index) {}
     public record Amount(AEKey key, long amount, int index) {}
 
