@@ -59,7 +59,13 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
         var rows = aco$publishedRows;
         var publication = aco$publication;
         if (aco$unownedListing || aco$publishingThread != Thread.currentThread()
-                || rows == null || publication == null) return false;
+                || rows == null || publication == null) {
+            if (com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.TICKS > 0) {
+                String reason = aco$unownedListing ? "foreignChild" : aco$publishingThread != Thread.currentThread() ? "thread" : "rows";
+                com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.count("composite.decline." + reason, 1);
+            }
+            return false;
+        }
         var snapshot = publication.latest();
         if (snapshot == null) return false;
         var front = frontBuffer;
@@ -154,6 +160,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
         if (OrderedExecutionFeatures.storageRequested() && !aco$unownedListing
                 && !CompositeStockLayout.ownsChild(storage.getClass())) {
             // Either buffer may still be retained by this child after a later mount change.
+            com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.decline("composite.foreignListing", storage);
             aco$unownedListing = true;
         }
         storage.getAvailableStacks(target);

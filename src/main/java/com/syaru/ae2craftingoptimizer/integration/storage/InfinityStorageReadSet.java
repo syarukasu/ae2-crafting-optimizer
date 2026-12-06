@@ -174,12 +174,18 @@ public final class InfinityStorageReadSet {
                 continue;
             }
             if (leaf.getClass() == appeng.me.storage.CompositeStorage.class && (Object) leaf instanceof CompositeStoragePublicationAccess a) {
-                if (!OrderedStockOwners.nativeRead(leaf.getClass())) return null;
+                if (!OrderedStockOwners.nativeRead(leaf.getClass())) {
+                    InfinityRefreshTrace.decline("mixed.compositeOwner", leaf);
+                    return null;
+                }
                 var source = a.aco$subscribeToStoragePublication();
                 if (a.aco$orderedcompletelyEmpty()) {
                     if (source == null || !result.addNativeExact(source, key -> BigInteger.ZERO,
                             a::aco$orderedcompletelyEmpty)) return null;
-                } else if (!a.aco$appendOrderedStock(result)) return null;
+                } else if (!a.aco$appendOrderedStock(result)) {
+                    InfinityRefreshTrace.decline("mixed.compositePublication", leaf);
+                    return null;
+                }
                 continue;
             }
             if (isSmall(leaf)) {
@@ -439,12 +445,16 @@ public final class InfinityStorageReadSet {
         }
         if (type == NetworkStorage.class && storage instanceof NetworkStorageMountsAccess access) {
             var network = (NetworkStorage) storage;
-            if (filtered && !FILTERED_READ_OWNERS.get(type)) return false;
-            if (access.aco$areMountsInUse() || path.put(network, Boolean.TRUE) != null) return false;
+            if (filtered && !FILTERED_READ_OWNERS.get(type)) return InfinityRefreshTrace.decline("mixed.networkOwner", storage);
+            if (access.aco$areMountsInUse() || path.put(network, Boolean.TRUE) != null) {
+                return InfinityRefreshTrace.decline("mixed.networkReentry", storage);
+            }
             try {
                 var priorities = access.aco$getPriorityInventory();
                 var ordered = leaves instanceof OrderedMounts result ? result : null;
-                if (ordered != null && !ordered.observeLayout(access, priorities)) return false;
+                if (ordered != null && !ordered.observeLayout(access, priorities)) {
+                    return InfinityRefreshTrace.decline("mixed.networkLayout", storage);
+                }
                 for (var group : priorities.values()) {
                     for (var mounted : group) {
                         if (ordered != null && (ordered.includeEmptySelfBus(network, mounted)

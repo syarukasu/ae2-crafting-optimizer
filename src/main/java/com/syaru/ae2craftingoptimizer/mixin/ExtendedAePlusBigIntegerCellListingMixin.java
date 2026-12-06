@@ -33,8 +33,7 @@ public abstract class ExtendedAePlusBigIntegerCellListingMixin {
     private ObjectIterator<Object2ObjectMap.Entry<AEKey, BigInteger>> aco$iterateStoredAmounts(
             ObjectSet<Object2ObjectMap.Entry<AEKey, BigInteger>> entries, KeyCounter target) {
         if (com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.TICKS > 0) {
-            com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.count("listing.started", 1);
-            com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.count("listing.sourceRows", entries.size());
+            com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.listing(entries.size());
         }
         // The inspected listing consumes both fields before advancing. This map's fast iterator
         // follows the same order and reuses one entry while the original method writes its facade.
