@@ -78,6 +78,49 @@ public final class CraftingMaterialFlowOwnership {
         return QuietAdvancedCpu.CONFIRMED && closedFluidRollback();
     }
 
+    public static boolean closedAdvancedOrdinaryWaves() {
+        return orderedItemMutationConfirmed() && QuietOrdinaryWaves.CPU && QuietOrdinaryWaves.HELPER;
+    }
+
+    public static boolean advancedAqePresent() {
+        return net.minecraftforge.fml.ModList.get().isLoaded("advanced_quantum_engineering");
+    }
+
+    private static final class QuietOrdinaryWaves {
+        private static final String AQE = "advanced_quantum_engineering";
+        private static final String LOGIC = "com/syaru/advancedquantumengineering/mixin/";
+        private static final boolean CPU = cpuOwner();
+        private static final boolean HELPER = helperOwner();
+
+        private static boolean cpuOwner() {
+            var owners = QuietAdvancedCpu.allowed();
+            if (advancedAqePresent()) {
+                if (!OptionalAddonMixinContracts.matchesClass(AQE, LOGIC + "AdvCraftingExactLogicMixin.class",
+                            "b062517a8b81574f6d7210c9b42edaebcb749574f9aa55e693bc3dc023029325")
+                        || !OptionalAddonMixinContracts.matchesClass(AQE, LOGIC + "AdvCountedLongLogicMixin.class",
+                            "c56cd4a6bb807ec29db7353a365fa8591a5dff7613012e590a7063120db6a950")
+                        || !OptionalAddonMixinContracts.matchesClass(AQE, LOGIC + "AdvCraftingCPUClusterMixin.class",
+                            "c4d8fddda8cc3540a2a49d96dd1fce94f231ee979bdb519031a20e474473acf0")) return false;
+                owners.add("advanced_quantum_engineering.mixins.json:AdvCraftingExactLogicMixin");
+                owners.add("advanced_quantum_engineering.mixins.json:AdvCountedLongLogicMixin");
+            }
+            return ScopedTransformOwners.matchesPhysical(QuietAdvancedCpu.CPU,
+                    acoOwners(Set.of(QuietAdvancedCpu.READY)), owners)
+                    && OptionalAddonMixinContracts.matchesClass("ae2", "appeng/hooks/ticking/TickHandler.class",
+                            "ee0faacee4df02c9817beeaff7b27c1ca4dfd87f0e0aaae7573ee060e16b876")
+                    && ScopedTransformOwners.matchesPhysical("appeng.hooks.ticking.TickHandler", Set.of(), Set.of());
+        }
+
+        private static boolean helperOwner() {
+            var owners = acoOwners(HELPER_MIXINS);
+            // The pinned tracker observes tryExtractInitialItems, outside the execution loop.
+            if (pinnedCrazyTracker) owners.add("mixins.crazyae2addons.json:resourcetracking.MixinCraftingCpuHelper");
+            return ScopedTransformOwners.matchesPhysical("appeng.crafting.execution.CraftingCpuHelper",
+                    Set.of(ACO_CONFIG + FLOW), owners)
+                    && ScopedTransformOwners.matchesPhysical("appeng.api.stacks.AEKey", Set.of(), Set.of());
+        }
+    }
+
     private static final class QuietAdvancedCpu {
         private static final String CPU = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic";
         private static final String READY = "AdvancedAeInputReadinessMixin";

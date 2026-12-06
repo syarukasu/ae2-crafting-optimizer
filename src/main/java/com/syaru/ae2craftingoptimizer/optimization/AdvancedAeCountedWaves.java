@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
@@ -31,7 +32,8 @@ public final class AdvancedAeCountedWaves {
     public static int execute(Map<IPatternDetails, Object> tasks, int grant, CraftingService service,
             IEnergyService energy, ListCraftingInventory source, ListCraftingInventory waiting,
             BooleanSupplier stillOwnsJob, Runnable markDirty) {
-        if (!(energy instanceof OrdinaryWaveEnergyAccess power) || !plainStock(source) || !plainStock(waiting)) {
+        if (!(energy instanceof OrdinaryWaveEnergyAccess power) || !plainStock(source) || !plainStock(waiting)
+                || power.aco$ordinaryWaveEnergyLimit(1, 2) < 2) {
             return -1;
         }
         var active = new ArrayList<ActiveTask>();
@@ -84,8 +86,9 @@ public final class AdvancedAeCountedWaves {
             } catch (ArithmeticException nativeBoundary) {
                 return -1;
             }
-            active.add(new ActiveTask(pattern, progress));
-            schedule.add(new OrdinaryWavePlanner.Task(remaining, lap.size()));
+            var count = new OrdinaryWavePlanner.Task(remaining, lap.size());
+            active.add(new ActiveTask(pattern, progress, count));
+            schedule.add(count);
         }
         for (var row : inputUnits.entrySet()) {
             limit = Math.min(limit, source.list.get(row.getKey()) / row.getValue());
@@ -97,11 +100,18 @@ public final class AdvancedAeCountedWaves {
         }
         limit = power.aco$ordinaryWaveEnergyLimit(energyPerWave, limit);
         var window = OrdinaryWavePlanner.plan(schedule, grant, limit);
-        if (window == null || !stillOwnsJob.getAsBoolean() || !allCurrent(receivers)) return -1;
+        if (window == null) return -1;
+        return commit(new StagedWindow(window, active, receivers, inputUnits, outputUnits, energyPerWave),
+                tasks, source, waiting, energy, power, stillOwnsJob, markDirty);
+    }
 
-        int waves = window.waves();
+    static int commit(StagedWindow staged, Map<IPatternDetails, Object> tasks, ICraftingInventory source,
+            ICraftingInventory waiting, IEnergyService energy, OrdinaryWaveEnergyAccess power,
+            BooleanSupplier stillOwnsJob, Runnable markDirty) {
+        if (!stillOwnsJob.getAsBoolean() || !allCurrent(staged.receivers())) return -1;
+        int waves = staged.window().waves();
         var debited = new LinkedHashMap<AEKey, Long>();
-        for (var row : inputUnits.entrySet()) {
+        for (var row : staged.inputUnits().entrySet()) {
             long requested = row.getValue() * waves;
             long actual = source.extract(row.getKey(), requested, Actionable.MODULATE);
             if (actual > 0) debited.put(row.getKey(), actual);
@@ -110,27 +120,26 @@ public final class AdvancedAeCountedWaves {
                 return -1;
             }
         }
-        if (!stillOwnsJob.getAsBoolean() || !allCurrent(receivers)
-                || power.aco$ordinaryWaveEnergyLimit(energyPerWave, waves) != waves) {
+        if (!stillOwnsJob.getAsBoolean() || !allCurrent(staged.receivers())
+                || power.aco$ordinaryWaveEnergyLimit(staged.energyPerWave(), waves) != waves) {
             refund(source, debited);
             return -1;
         }
 
         // All mutations below are owned and staged. Every skipped lap consumes one full
         // revolution, so the existing cursor remains correct for the next native tail.
-        for (var receiver : receivers) receiver.commit(waves);
+        for (var receiver : staged.receivers()) receiver.commit(waves);
         try {
-            long expected = energyPerWave * waves;
+            long expected = staged.energyPerWave() * waves;
             if (energy.extractAEPower(expected, Actionable.MODULATE, PowerMultiplier.CONFIG) != expected) {
                 throw new IllegalStateException("Certified wave power changed after acceptance");
             }
         } finally {
-            for (var row : outputUnits.entrySet()) {
+            for (var row : staged.outputUnits().entrySet()) {
                 waiting.insert(row.getKey(), row.getValue() * waves, Actionable.MODULATE);
             }
-            for (int i = 0; i < active.size(); i++) {
-                var task = active.get(i);
-                var count = schedule.get(i);
+            for (var task : staged.active()) {
+                var count = task.count();
                 BigInteger remaining = count.remaining()
                         .subtract(BigInteger.valueOf((long) count.deliveriesPerWave() * waves));
                 task.progress().aco$setExactTaskProgress(remaining);
@@ -138,10 +147,10 @@ public final class AdvancedAeCountedWaves {
             }
             markDirty.run();
         }
-        return window.executions();
+        return staged.window().executions();
     }
 
-    private static boolean allCurrent(ArrayList<OrdinaryWaveReceiver.Reservation> receivers) {
+    private static boolean allCurrent(List<OrdinaryWaveReceiver.Reservation> receivers) {
         for (var receiver : receivers) if (!receiver.isCurrent()) return false;
         return true;
     }
@@ -155,5 +164,9 @@ public final class AdvancedAeCountedWaves {
         debited.forEach((key, amount) -> source.insert(key, amount, Actionable.MODULATE));
     }
 
-    private record ActiveTask(IPatternDetails pattern, CraftingTaskProgressAccess progress) {}
+    record ActiveTask(IPatternDetails pattern, CraftingTaskProgressAccess progress, OrdinaryWavePlanner.Task count) {}
+
+    record StagedWindow(OrdinaryWavePlanner.Window window, List<ActiveTask> active,
+            List<OrdinaryWaveReceiver.Reservation> receivers, Map<AEKey, Long> inputUnits,
+            Map<AEKey, Long> outputUnits, long energyPerWave) {}
 }

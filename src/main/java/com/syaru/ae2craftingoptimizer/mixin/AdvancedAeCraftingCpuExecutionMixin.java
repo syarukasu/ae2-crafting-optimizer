@@ -21,6 +21,9 @@ import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.optimization.AdvancedAeCountedWaves;
 import com.syaru.ae2craftingoptimizer.optimization.SingleCraftingProviderExecution;
 import java.math.BigInteger;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -48,6 +51,9 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
     @Shadow @Final private Set<Consumer<AEKey>> listeners;
     @Shadow public abstract ICraftingLink getLastLink();
     @Unique private boolean aco$countedDeliveryInProgress;
+    @Unique private static MethodHandle aco$aqeExactOwner;
+    @Unique private static MethodHandle aco$aqeCountedOwner;
+    @Unique private static boolean aco$aqeOwnerResolved;
 
     @Override
     public Object aco$getExecutingJob() {
@@ -69,7 +75,7 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
         if (grant <= 1 || !OrderedExecutionFeatures.crafting() || !CountedProcessingTransfers.enabled()
                 || !(level instanceof ServerLevel server) || !server.getServer().isSameThread()
                 || listeners.getClass() != HashSet.class || !listeners.isEmpty()
-                || !CraftingMaterialFlowOwnership.closedAdvancedFluidRollback()
+                || !CraftingMaterialFlowOwnership.closedAdvancedOrdinaryWaves() || !aco$ownsOrdinaryAaeWave()
                 || !((Object) job instanceof AdvancedAeExecutingJobAccessor access)) return;
 
         var tasks = access.aco$getCountedTasks();
@@ -86,6 +92,32 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
             aco$trySingleReceiver(grant, service, energy, level, access, cir);
         } finally {
             aco$countedDeliveryInProgress = false;
+        }
+    }
+
+    @Unique
+    private boolean aco$ownsOrdinaryAaeWave() {
+        if (!CraftingMaterialFlowOwnership.advancedAqePresent()) return true;
+        if (!aco$aqeOwnerResolved) {
+            aco$aqeOwnerResolved = true;
+            try {
+                // This method is woven into the same CPU class as AQE's private guard.
+                var lookup = MethodHandles.lookup();
+                var predicate = MethodType.methodType(boolean.class);
+                aco$aqeExactOwner = lookup.findVirtual(lookup.lookupClass(), "aqe$hasPhysicalExecution", predicate);
+                aco$aqeCountedOwner = lookup.findVirtual(lookup.lookupClass(), "aqe$countedLongCpu", predicate);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return false;
+            }
+        }
+        if (aco$aqeExactOwner == null || aco$aqeCountedOwner == null) return false;
+        try {
+            return !(boolean) aco$aqeExactOwner.invoke(this) && !(boolean) aco$aqeCountedOwner.invoke(this);
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        } catch (Throwable unexpected) {
+            if (unexpected instanceof Error error) throw error;
+            return false;
         }
     }
 

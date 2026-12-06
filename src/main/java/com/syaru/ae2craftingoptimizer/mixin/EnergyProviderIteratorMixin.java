@@ -43,21 +43,36 @@ public abstract class EnergyProviderIteratorMixin implements OrdinaryWaveEnergyA
                 || ((Object) this).getClass() != EnergyService.class || !getOverlayGridConnections().isEmpty()) return 0;
         var connected = getConnectedServices();
         if (connected.size() != 1 || connected.get(0) != (Object) this) return 0;
-        if (globalAvailablePower != Math.rint(globalAvailablePower) || tickDrainPerTick != Math.rint(tickDrainPerTick)
-                || !Double.isFinite(globalAvailablePower) || !Double.isFinite(tickDrainPerTick)) return 0;
-        double exactHeadroom = 0x1.0p52 - Math.max(Math.abs(globalAvailablePower), Math.abs(tickDrainPerTick));
+        double exactHeadroom = Math.min(aco$exactIntegerHeadroom(globalAvailablePower, false),
+                aco$exactIntegerHeadroom(tickDrainPerTick, true));
         var first = providers.first();
         if (first.getClass() == GridEnergyStorage.class && WavePowerOwners.GRID
                 || first.getClass() == EnergyCellBlockEntity.class && WavePowerOwners.CELL
                     && first instanceof EnergyCellWaveAccessor cell && cell.aco$isPowerNoticeQueued()) {
             double stored = first.getAECurrentPower();
             // Stay away from both event thresholds, including the first extraction.
-            if (stored != Math.rint(stored) || stored < 1 || first.getAEMaxPower() - stored < 1) return 0;
+            if (!Double.isFinite(stored) || stored < 1 || first.getAEMaxPower() - stored < 1) return 0;
             exactHeadroom = Math.min(exactHeadroom, stored - 1);
         } else if (first.getClass() != CreativeEnergyCellBlockEntity.class || !WavePowerOwners.CREATIVE) {
             return 0;
         }
         return Math.min(offeredWaves, (long) (Math.max(0, exactHeadroom) / energyPerWave));
+    }
+
+    @Unique
+    private static double aco$exactIntegerHeadroom(double current, boolean increasing) {
+        if (!Double.isFinite(current)) return 0;
+        // Integers can be added in one step only while every intermediate retains
+        // the smallest binary digit of the existing counter.
+        double boundary = 0x1.0p52;
+        if (current != Math.rint(current)) {
+            long significand = Double.doubleToRawLongBits(current) & 0x000f_ffff_ffff_ffffL;
+            if (Math.getExponent(current) >= Double.MIN_EXPONENT) significand |= 1L << 52;
+            int exponent = Math.max(Double.MIN_EXPONENT, Math.getExponent(current));
+            boundary = Math.scalb(1.0, exponent + 1 + Long.numberOfTrailingZeros(significand));
+        }
+        if (Math.abs(current) > boundary) return 0;
+        return Math.min(0x1.0p52, increasing ? boundary - current : boundary + current);
     }
 
     private static final class WavePowerOwners {
