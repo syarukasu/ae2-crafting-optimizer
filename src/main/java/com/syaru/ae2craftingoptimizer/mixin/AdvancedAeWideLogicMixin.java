@@ -10,10 +10,13 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.me.service.CraftingService;
+import com.syaru.ae2craftingoptimizer.AE2CraftingOptimizer;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingJobAccess;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingLogicAccess;
 import com.syaru.ae2craftingoptimizer.access.PhysicalCraftingCpuOwner;
 import com.syaru.ae2craftingoptimizer.engine.Ae2CraftingPlanSidecars;
+import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobLedger;
+import com.syaru.ae2craftingoptimizer.engine.VmCalculatedCraftingPlan;
 import com.syaru.ae2craftingoptimizer.integration.AdvancedAeWideSubmission;
 import com.syaru.ae2craftingoptimizer.integration.Ae2BigCraftingExecutionManager;
 import net.minecraft.nbt.CompoundTag;
@@ -50,7 +53,8 @@ public abstract class AdvancedAeWideLogicMixin implements ExactCraftingLogicAcce
         var exact = Ae2CraftingPlanSidecars.bigInteger(plan).orElse(null);
         if (aco$hasUnreadExactJob()) {
             cir.setReturnValue(CraftingSubmitResult.CPU_BUSY);
-        } else if (exact != null && !exact.fitsStandardLongExecution()) {
+        } else if ((exact != null && !exact.fitsStandardLongExecution())
+                || Ae2CraftingPlanSidecars.metadata(plan).orElse(null) instanceof VmCalculatedCraftingPlan) {
             // The authorized AdvancedAE and AQE paths both pass their own ordinary plan facade.
             cir.setReturnValue(CraftingSubmitResult.INCOMPLETE_PLAN);
         }
@@ -78,6 +82,7 @@ public abstract class AdvancedAeWideLogicMixin implements ExactCraftingLogicAcce
             return;
         }
         if ((Object) job instanceof ExactCraftingJobAccess exact && exact.aco$isExactJob()) {
+            Ae2BigCraftingExecutionManager.register((PhysicalCraftingCpuOwner) (Object) cpu);
             if (getLastLink().isCanceled()) aco$requestWideCancellation(exact);
             ci.cancel();
         }
@@ -88,6 +93,23 @@ public abstract class AdvancedAeWideLogicMixin implements ExactCraftingLogicAcce
             CallbackInfoReturnable<Long> cir) {
         if (aco$hasUnreadExactJob() || (Object) job instanceof ExactCraftingJobAccess exact && exact.aco$isExactJob()) {
             cir.setReturnValue(0L);
+        }
+    }
+
+    @Inject(method = "getPendingOutputs", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$projectWidePending(AEKey key, CallbackInfoReturnable<Long> cir) {
+        if ((Object) job instanceof ExactCraftingJobAccess exact && exact.aco$isExactJob()
+                && (Object) job instanceof com.syaru.ae2craftingoptimizer.access.CraftingJobTransactionAccess access) {
+            var remaining = exact.aco$getExactState().remainingTasks();
+            var total = java.math.BigInteger.ZERO;
+            for (var task : access.aco$getTasks().keySet()) {
+                var count = remaining.get(task.getDefinition());
+                if (count == null) continue;
+                for (var output : task.getOutputs()) {
+                    if (key.equals(output.what())) total = total.add(count.multiply(java.math.BigInteger.valueOf(output.amount())));
+                }
+            }
+            cir.setReturnValue(ExactCraftingJobLedger.saturatedLong(total));
         }
     }
 

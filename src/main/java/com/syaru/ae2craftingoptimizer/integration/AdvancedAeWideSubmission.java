@@ -23,6 +23,15 @@ public final class AdvancedAeWideSubmission implements AutoCloseable {
             }
         }
     };
+    private static final ClassValue<java.lang.reflect.Method> AQE_PHYSICAL_JOB = new ClassValue<>() {
+        @Override protected java.lang.reflect.Method computeValue(Class<?> logic) {
+            try {
+                return logic.getMethod("aqe$hasPhysicalExecution");
+            } catch (NoSuchMethodException | RuntimeException unavailable) {
+                return null;
+            }
+        }
+    };
 
     private final Object cluster;
     private final BigIntegerCraftingPlan plan;
@@ -47,6 +56,16 @@ public final class AdvancedAeWideSubmission implements AutoCloseable {
         try {
             var predicate = AQE_OWNER.get(cluster.getClass());
             return predicate == null || !Boolean.FALSE.equals(predicate.invoke(cluster));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return true;
+        }
+    }
+
+    public static boolean hasAqePhysicalJob(Object logic) {
+        if (!CraftingMaterialFlowOwnership.advancedAqePresent()) return false;
+        try {
+            var predicate = AQE_PHYSICAL_JOB.get(logic.getClass());
+            return predicate == null || !Boolean.FALSE.equals(predicate.invoke(logic));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return true;
         }

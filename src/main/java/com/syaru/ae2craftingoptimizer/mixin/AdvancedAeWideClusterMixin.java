@@ -12,6 +12,7 @@ import com.syaru.ae2craftingoptimizer.access.ExactCraftingLogicAccess;
 import com.syaru.ae2craftingoptimizer.access.PhysicalCraftingCpuOwner;
 import com.syaru.ae2craftingoptimizer.config.ACOConfig;
 import com.syaru.ae2craftingoptimizer.engine.Ae2CraftingPlanSidecars;
+import com.syaru.ae2craftingoptimizer.engine.BigIntegerCraftingPlan;
 import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobLedger;
 import com.syaru.ae2craftingoptimizer.engine.VmCalculatedCraftingPlan;
 import com.syaru.ae2craftingoptimizer.engine.VmPhysicalPlanBinding;
@@ -90,6 +91,7 @@ public abstract class AdvancedAeWideClusterMixin {
         for (var cpu : activeCpus.values()) {
             if ((Object) cpu.craftingLogic instanceof ExactCraftingLogicAccess access
                     && access.aco$hasUnreadExactJob()) return BigInteger.ZERO;
+            if (AdvancedAeWideSubmission.hasAqePhysicalJob(cpu.craftingLogic)) return BigInteger.ZERO;
             BigInteger cost = null;
             if ((Object) cpu instanceof PhysicalCraftingCpuOwner owner
                     && owner.aco$getPhysicalJob() instanceof ExactCraftingJobAccess exact && exact.aco$isExactJob()) {
@@ -116,8 +118,10 @@ public abstract class AdvancedAeWideClusterMixin {
                 return;
             }
         }
-        var exact = Ae2CraftingPlanSidecars.bigInteger(offered).orElse(null);
-        if (exact == null || exact.fitsStandardLongExecution() || AdvancedAeWideSubmission.belongsToAqe(this)) return;
+        var metadata = Ae2CraftingPlanSidecars.metadata(offered).orElse(null);
+        if (!(metadata instanceof VmCalculatedCraftingPlan)
+                && (!(metadata instanceof BigIntegerCraftingPlan candidate) || candidate.fitsStandardLongExecution())) return;
+        if (AdvancedAeWideSubmission.belongsToAqe(this)) return;
         if (current != null) {
             cir.setReturnValue(CraftingSubmitResult.CPU_BUSY);
             return;
@@ -126,14 +130,16 @@ public abstract class AdvancedAeWideClusterMixin {
             cir.setReturnValue(CraftingSubmitResult.CPU_OFFLINE);
             return;
         }
-        if (requester != null || exact.simulation() || !ACOConfig.enableExactBigIntegerPhysicalExecution()
-                || !exact.validateForSubmission(grid).valid()) {
+        if (requester != null || offered.simulation() || !ACOConfig.enableExactBigIntegerPhysicalExecution()) {
             cir.setReturnValue(CraftingSubmitResult.INCOMPLETE_PLAN);
             return;
         }
+        BigIntegerCraftingPlan exact;
         try {
-            if (Ae2CraftingPlanSidecars.metadata(offered).orElse(null) instanceof VmCalculatedCraftingPlan) {
-                VmPhysicalPlanBinding.resolve(offered, grid, level);
+            exact = VmPhysicalPlanBinding.resolve(offered, grid, level);
+            if (exact == null || !exact.validateForSubmission(grid).valid()) {
+                cir.setReturnValue(CraftingSubmitResult.INCOMPLETE_PLAN);
+                return;
             }
             if (exact.exactBytes().compareTo(aco$freeCapacity()) > 0) {
                 cir.setReturnValue(CraftingSubmitResult.CPU_TOO_SMALL);
