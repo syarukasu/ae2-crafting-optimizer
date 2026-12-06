@@ -15,7 +15,6 @@ import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityDispatcher;
 import net.minecraftforge.common.capabilities.CapabilityProvider;
 import net.minecraftforge.common.capabilities.ICapabilityProvider;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
 
 /** Checks the existing Forge attachments without invoking capability suppliers. */
 public final class ForgeCapabilityAbsence {
@@ -140,20 +139,8 @@ public final class ForgeCapabilityAbsence {
             boolean excluded = true;
             for (var provider : (ICapabilityProvider[]) current.providers().get(dispatcher)) {
                 if (provider == null) return false;
-                if (capability != ForgeCapabilities.ITEM_HANDLER && capability != ForgeCapabilities.FLUID_HANDLER) {
-                    String providerName = provider.getClass().getName();
-                    if (ForgeCapabilityLookupWitness.verifiedAeExternalStorageProvider()
-                            && providerName.equals("appeng.init.InitCapabilities$1")
-                            || ForgeCapabilityLookupWitness.verifiedFabricTransferProvider()
-                            && providerName.equals("net.fabricmc.fabric.impl.transfer.compat.TransferApiForgeCompat$1")) continue;
-                }
-                if (capability == Capabilities.CRAFTING_MACHINE || capability == Capabilities.STORAGE) {
-                    String providerName = provider.getClass().getName();
-                    if (ForgeCapabilityLookupWitness.verifiedGtEnergyProvider()
-                            && providerName.equals("com.gregtechceu.gtceu.api.capability.compat.EUToFEProvider")
-                            || ForgeCapabilityLookupWitness.verifiedAppFluxEnergyProvider()
-                            && providerName.equals("com.glodblock.github.appflux.AppFlux$1")) continue;
-                }
+                if ((capability == Capabilities.CRAFTING_MACHINE || capability == Capabilities.STORAGE)
+                        && ForgeCapabilityLookupWitness.excludesAeCraftingPriorities(provider.getClass().getName())) continue;
                 var declared = RouteWitness.eligible(provider);
                 if (declared == null || declared == capability) {
                     if (InfinityRefreshTrace.TICKS <= 0) return false;

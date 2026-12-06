@@ -178,6 +178,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         targetClassName.replace('.', '/') + ".class", "7fe83cfbe0a2acb890280af588250f30a736face1eb0db90e5d7369199a023f4");
                 case "com.glodblock.github.appflux.AppFlux$1" -> matchesClass("appflux",
                         targetClassName.replace('.', '/') + ".class", "6d24759b01d6a35fbf6b180d4cf29ee722fd5c0e1d1f82892e20cbfaa9f9d79a");
+                case "me.ramidzkh.mekae2.AppliedMekanistics$1" -> matchesClass("appmek",
+                        targetClassName.replace('.', '/') + ".class", "c3f93b751643ae447329b1c469e5fba33e35129d0c8e39453cc696a1e89f7c71");
                 case "com.moakiee.thunderbolt.core.eject.EjectEndpointIndex" -> true;
                 default -> false;
             };
