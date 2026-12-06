@@ -8,6 +8,7 @@ public final class FullFaceBackoff<K> {
     private long observedTick;
     private long nextTryTick;
     private int delay;
+    private long revision;
 
     public boolean blocks(K offered, long offeredAmount, long now) {
         return key == offered && amount == offeredAmount && now >= observedTick && now < nextTryTick;
@@ -19,12 +20,17 @@ public final class FullFaceBackoff<K> {
         key = offered;
         amount = offeredAmount;
         observedTick = now;
+        revision++;
         nextTryTick = now > Long.MAX_VALUE - delay ? Long.MAX_VALUE : now + delay;
         return nextTryTick;
     }
 
-    public boolean isCurrent(long deadline) {
-        return key != null && nextTryTick == deadline;
+    public long revision() {
+        return revision;
+    }
+
+    public boolean isCurrent(long deadline, long expectedRevision) {
+        return key != null && nextTryTick == deadline && revision == expectedRevision;
     }
 
     public void clear() {

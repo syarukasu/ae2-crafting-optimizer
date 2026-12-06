@@ -9,6 +9,8 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.ExternalStorageFacade;
+import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.optimization.DirectionInsertCache;
 import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
@@ -18,6 +20,7 @@ import com.syaru.ae2craftingoptimizer.optimization.ServerTickClock;
 import com.google.common.primitives.Ints;
 import mekanism.api.inventory.IInventorySlot;
 import java.util.List;
+import java.util.Set;
 import mekanism.common.capabilities.Capabilities;
 import mekanism.common.capabilities.proxy.ProxyItemHandler;
 import mekanism.common.capabilities.proxy.ProxyFluidHandler;
@@ -296,7 +299,23 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     private static boolean ownsCapacity(IInventorySlot slot) {
         var type = slot.getClass();
         return (type == BasicInventorySlot.class || type == InputInventorySlot.class
-                || type == FactoryInputInventorySlot.class) && MekanismNativeSlotAccess.ownsLiveSlot(slot);
+                || type == FactoryInputInventorySlot.class || ExtraFactoryInput.matches(type))
+                && MekanismNativeSlotAccess.ownsLiveSlot(slot);
+    }
+
+    private static final class ExtraFactoryInput {
+        private static final String TYPE = "com.jerry.mekanism_extras.common.inventory.slot.AdvancedFactoryInputInventorySlot";
+        private static final String PATH = TYPE.replace('.', '/');
+        private static final boolean VERIFIED = OptionalAddonMixinContracts.matchesClass("mekanism_extras",
+                    PATH + ".class", "53bdaba13adc771ca5a8b5a2d6f156e181ca4a59274981c4238ab1f8dee2a512")
+                && OptionalAddonMixinContracts.matchesClass("mekanism_extras", PATH + "$1.class",
+                    "066e78f2c1cdecc3aa68becb733eeb4c683ad4f78109ffd071ff24fc7bbc48b5")
+                && ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of())
+                && ScopedTransformOwners.matchesPhysical(TYPE + "$1", Set.of(), Set.of());
+
+        static boolean matches(Class<?> type) {
+            return type.getName().equals(TYPE) && VERIFIED;
+        }
     }
 
     private boolean inBackoff(List<IInventorySlot> slots, AEItemKey key, long amount) {
@@ -314,18 +333,28 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         var offered = key.toStack(Ints.saturatedCast(amount));
         if (offered.isEmpty()) return;
         for (var slot : slots) {
-            if (!ownsCapacity(slot)) return;
+            if (!ownsCapacity(slot)) {
+                InfinityRefreshTrace.decline("directPush.backoffUnknownSlot", slot);
+                return;
+            }
             int limit = slot.getLimit(offered);
-            if (limit <= 0 || slot.getCount() < limit) return;
+            if (limit <= 0 || slot.getCount() < limit) {
+                DirectPushRouter.count("directPush.backoffHasRoom");
+                return;
+            }
         }
         if (fullBackoff == null) fullBackoff = new FullFaceBackoff<>();
         blockedSlots = slots;
         long deadline = fullBackoff.recordFull(key, amount, ServerTickClock.currentTick());
+        long revision = fullBackoff.revision();
         for (var slot : slots) ((MekanismNativeSlotAccess.Admission) slot).aco$watchContents(contentsChanged);
         // AE2's alert schedules the provider for its next opportunity. Queue it one tick
         // before our deadline so that a quiet receiver cannot extend the retry interval.
         ServerTickClock.wakeAt(deadline - 1, () -> {
-            if (fullBackoff.isCurrent(deadline) && isLive()) wakeProvider.run();
+            if (fullBackoff.isCurrent(deadline, revision) && isLive()) {
+                DirectPushRouter.count("directPush.fullFaceDeadlineWake");
+                wakeProvider.run();
+            }
         });
         DirectPushRouter.count("directPush.fullFaceBackoffArmed");
     }
@@ -335,7 +364,10 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             level.getServer().execute(this::contentsChanged);
             return;
         }
-        if (resetRejections()) wakeProvider.run();
+        if (resetRejections()) {
+            DirectPushRouter.count("directPush.fullFaceEventWake");
+            wakeProvider.run();
+        }
     }
 
     public boolean resetRejections() {

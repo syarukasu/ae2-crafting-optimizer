@@ -29,8 +29,9 @@ public final class FaceRetryFixture {
             now = deadline;
         }
         long deadline = full.recordFull(item, 32, now);
+        long revision = full.revision();
         full.clear();
-        require(!full.blocks(item, 32, now) && !full.isCurrent(deadline), "content event clears the delay now");
+        require(!full.blocks(item, 32, now) && !full.isCurrent(deadline, revision), "content event clears the delay now");
         require(full.recordFull(item, 32, now) == now + 2, "wake resets the exponent");
 
         ServerTickClock.reset();
