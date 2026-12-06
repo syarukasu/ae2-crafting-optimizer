@@ -28,8 +28,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
@@ -48,11 +50,10 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Shadow(remap = false) private void addToSendList(AEKey key, long amount) { throw new AssertionError(); }
     @Shadow(remap = false) private boolean sendStacksOut() { throw new AssertionError(); }
     @Shadow(remap = false) private PatternProviderTarget findAdapter(Direction side) { throw new AssertionError(); }
+    @Shadow(remap = false) private boolean adapterAcceptsAll(PatternProviderTarget target, KeyCounter[] inputs) { throw new AssertionError(); }
 
     @Unique private ProviderSideTable aco$directSides;
-    @Unique private boolean aco$directPushActive;
     @Unique private boolean aco$directReferenceLookup;
-    @Unique private PatternIntentExtractor aco$directIntentDescriptions;
     @Unique private static final ClassValue<Boolean> ACO$EXTENDED_PROVIDER_HOST = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
             String name = type.getName();
@@ -75,43 +76,65 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
         }
     };
 
-    @Inject(method = "pushPattern", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
-    private void aco$pushThroughDirectRouter(IPatternDetails pattern, KeyCounter[] inputs,
-            CallbackInfoReturnable<Boolean> ci) {
-        if (ProviderTransferTrace.REQUESTED || aco$directPushActive) return;
-        if (aco$directSides == null) aco$directSides = new ProviderSideTable();
-        aco$directPushActive = true;
-        try {
-            int result = DirectPushRouter.push(this, aco$directSides, pattern, inputs);
-            if (result == DirectPushRouter.ACCEPTED) aco$captureDirectIntent(pattern, inputs);
-            if (result != DirectPushRouter.FALLBACK) ci.setReturnValue(result == DirectPushRouter.ACCEPTED);
-        } finally {
-            aco$directPushActive = false;
-        }
+    @Redirect(method = "pushPattern", require = 0, remap = false, at = @At(value = "INVOKE",
+            target = "Lappeng/helpers/patternprovider/PatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"))
+    private PatternProviderTarget aco$ae2PushTarget(@Coerce Object self, Direction side, IPatternDetails pattern, KeyCounter[] inputs) {
+        return aco$pushTarget(side, inputs);
+    }
+
+    @Redirect(method = "pushPattern", require = 0, remap = false, at = @At(value = "INVOKE",
+            target = "Lnet/pedroksl/advanced_ae/common/logic/AdvPatternProviderLogic;findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;"))
+    private PatternProviderTarget aco$advPushTarget(@Coerce Object self, Direction side, IPatternDetails pattern, KeyCounter[] inputs) {
+        return aco$pushTarget(side, inputs);
+    }
+
+    @Redirect(method = "pushPattern", require = 0, remap = false, at = @At(value = "INVOKE",
+            target = "Lappeng/helpers/patternprovider/PatternProviderLogic;adapterAcceptsAll(Lappeng/helpers/patternprovider/PatternProviderTarget;[Lappeng/api/stacks/KeyCounter;)Z"))
+    private boolean aco$ae2Accepts(@Coerce Object self, PatternProviderTarget target, KeyCounter[] in, IPatternDetails pattern, KeyCounter[] inputs) {
+        return aco$accepts(target, in, pattern);
+    }
+
+    @Redirect(method = "pushPattern", require = 0, remap = false, at = @At(value = "INVOKE",
+            target = "Lnet/pedroksl/advanced_ae/common/logic/AdvPatternProviderLogic;adapterAcceptsAll(Lappeng/helpers/patternprovider/PatternProviderTarget;[Lappeng/api/stacks/KeyCounter;)Z"))
+    private boolean aco$advAccepts(@Coerce Object self, PatternProviderTarget target, KeyCounter[] in, IPatternDetails pattern, KeyCounter[] inputs) {
+        return aco$accepts(target, in, pattern);
     }
 
     @Unique
-    private void aco$captureDirectIntent(IPatternDetails pattern, KeyCounter[] inputs) {
-        if (!ACOConfig.capturePatternProviderRecipeIntents()) return;
-        if (aco$directIntentDescriptions == null) aco$directIntentDescriptions = new PatternIntentExtractor();
-        Object host = ((PatternProviderTargetAccess) this).aco$getProviderHost();
-        if (host instanceof PatternProviderLogicHost standardHost) {
-            PatternIntentCapture.captureSuccessfulPush(standardHost, pattern, inputs, aco$directIntentDescriptions);
-        } else {
-            PatternIntentCapture.captureSuccessfulPushFromLogic(this, pattern, inputs, aco$directIntentDescriptions);
-        }
+    private boolean aco$accepts(PatternProviderTarget target, KeyCounter[] inputs, IPatternDetails pattern) {
+        int preview = ProviderSideTable.preview(target, pattern, inputs);
+        if (preview == DirectPushRouter.FALLBACK) return adapterAcceptsAll(target, inputs);
+        DirectPushRouter.count(preview == DirectPushRouter.ACCEPTED ? "directPush.previewAccepted" : "directPush.previewRejected");
+        return preview == DirectPushRouter.ACCEPTED;
     }
 
-    @Inject(method = "sendStacksOut", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
-    private void aco$sendThroughDirectRouter(CallbackInfoReturnable<Boolean> ci) {
-        if (aco$directSides == null) return;
-        int result = DirectPushRouter.send(this, aco$directSides);
-        if (result != DirectPushRouter.FALLBACK) ci.setReturnValue(result == DirectPushRouter.ACCEPTED);
+    @Unique
+    private PatternProviderTarget aco$pushTarget(Direction side, KeyCounter[] inputs) {
+        var level = aco$ownedLevel(side);
+        if (level == null) return findAdapter(side);
+        if (aco$directSides == null) aco$directSides = new ProviderSideTable();
+        return aco$directSides.target(level, aco$directHostBlock().getBlockPos(), side, inputs, actionSource,
+                false, () -> findAdapter(side));
+    }
+
+    @Unique
+    private ServerLevel aco$ownedLevel(Direction side) {
+        if (ProviderTransferTrace.REQUESTED || side == null || !aco$directSupportsMode()) return null;
+        var block = aco$directHostBlock();
+        return block != null && block.getLevel() instanceof ServerLevel level && level.getServer().isSameThread() ? level : null;
     }
 
     @Inject(method = "findAdapter(Lnet/minecraft/core/Direction;)Lappeng/helpers/patternprovider/PatternProviderTarget;",
             at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void aco$findInterfaceTarget(Direction side, CallbackInfoReturnable<PatternProviderTarget> ci) {
+        if (!aco$directReferenceLookup && aco$directSides != null && side == sendDirection && !sendList.isEmpty()) {
+            var level = aco$ownedLevel(side);
+            if (level != null) {
+                var t = aco$directSides.target(level, aco$directHostBlock().getBlockPos(), side, null, actionSource,
+                        true, () -> aco$directReferenceTarget(side));
+                if (t != null) { ci.setReturnValue(t); return; }
+            }
+        }
         aco$findNativeInterfaceStorage(side, ci);
     }
 

@@ -12,6 +12,8 @@ import appeng.util.CowMap;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectSink;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -50,6 +52,50 @@ public final class ProviderSideTable {
 
     public static void publishFactories(CowMap<AEKeyType, ExternalStorageStrategy.Factory> registry) {
         factories = registry;
+    }
+
+    /** Owned target for one face: null only when proven empty; unknown goes to native once. */
+    public PatternProviderTarget target(ServerLevel level, BlockPos provider, Direction direction, KeyCounter[] inputs,
+            IActionSource source, boolean residual, Supplier<PatternProviderTarget> nativeTarget) {
+        var sink = residual ? residual(level, provider, direction) : route(level, provider, direction, inputs);
+        if (sink == null) {
+            DirectPushRouter.count(residual ? "directPush.residualNative" : "directPush.targetNative");
+            return residual ? null : nativeTarget.get();
+        }
+        if (sink == EmptySink.INSTANCE) {
+            DirectPushRouter.count("directPush.targetEmpty");
+            return null;
+        }
+        DirectPushRouter.count(residual ? "directPush.residualSink" : "directPush.targetSink");
+        return new SinkTarget(sink, source, nativeTarget);
+    }
+
+    public static int preview(PatternProviderTarget target, IPatternDetails pattern, KeyCounter[] inputs) {
+        return target instanceof SinkTarget s ? s.sink.preview(pattern, inputs, s.source) : DirectPushRouter.FALLBACK;
+    }
+
+    private static final class SinkTarget implements PatternProviderTarget {
+        private final DirectPushRouter.Sink sink;
+        private final IActionSource source;
+        private final Supplier<PatternProviderTarget> nativeTarget;
+        private PatternProviderTarget resolved;
+
+        SinkTarget(DirectPushRouter.Sink sink, IActionSource source, Supplier<PatternProviderTarget> nativeTarget) {
+            this.sink = sink;
+            this.source = source;
+            this.nativeTarget = nativeTarget;
+        }
+
+        @Override public long insert(AEKey key, long amount, Actionable mode) {
+            if (sink.isLive() && sink.supports(key)) return sink.insert(key, amount, mode, source);
+            DirectPushRouter.count("directPush.keyNative");
+            if (resolved == null) resolved = nativeTarget.get();
+            return resolved == null ? 0 : resolved.insert(key, amount, mode);
+        }
+
+        @Override public boolean containsPatternInput(Set<AEKey> keys) {
+            return false; // blocking providers are declined by aco$directSupportsMode
+        }
     }
 
     public boolean hasInterfaceTarget(Direction direction) {
