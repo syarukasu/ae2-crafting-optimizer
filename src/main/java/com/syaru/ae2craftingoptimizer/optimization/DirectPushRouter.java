@@ -98,13 +98,13 @@ public final class DirectPushRouter {
         }
         var directions = host.aco$directActiveSides();
         var position = block.getBlockPos();
-        boolean canOwn = sides.hasRememberedFace(directions);
-        if (!canOwn) {
-            for (var direction : directions) {
-                if (sides.mayOwnFace(level, position, direction)) {
-                    canOwn = true;
-                    break;
-                }
+        // A remembered binding can survive removal or replacement by an addon machine.
+        // Keep the native provider entry when none of its current faces can be owned.
+        boolean canOwn = false;
+        for (var direction : directions) {
+            if (sides.mayOwnFace(level, position, direction)) {
+                canOwn = true;
+                break;
             }
         }
         if (!canOwn) {

@@ -11,7 +11,6 @@ import appeng.util.CowMap;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectSink;
 import java.util.Map;
-import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -21,7 +20,6 @@ import net.minecraft.world.level.chunk.LevelChunk;
 
 /** One owned route per provider face. An unavailable route is retried through the native provider. */
 public final class ProviderSideTable {
-    private static final Direction[] DIRECTIONS = Direction.values();
     private static volatile CowMap<AEKeyType, ExternalStorageStrategy.Factory> factories;
     private static volatile FactoryProof lastFactories;
 
@@ -46,19 +44,12 @@ public final class ProviderSideTable {
         }
     }
 
-    private final Entry[] faces = new Entry[DIRECTIONS.length];
+    private final Entry[] faces = new Entry[Direction.values().length];
     final DirectPushRouter.Offer offer = new DirectPushRouter.Offer(faces.length);
     private Direction directResidual;
 
     public static void publishFactories(CowMap<AEKeyType, ExternalStorageStrategy.Factory> registry) {
         factories = registry;
-    }
-
-    boolean hasRememberedFace(Set<Direction> directions) {
-        for (var direction : DIRECTIONS) {
-            if (faces[direction.ordinal()] != null && directions.contains(direction)) return true;
-        }
-        return false;
     }
 
     boolean mayOwnFace(ServerLevel level, BlockPos provider, Direction direction) {
