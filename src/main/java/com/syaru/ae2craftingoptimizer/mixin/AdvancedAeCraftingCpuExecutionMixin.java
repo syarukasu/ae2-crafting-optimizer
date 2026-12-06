@@ -88,7 +88,7 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
         aco$countedDeliveryInProgress = true;
         try {
             int accepted = AdvancedAeCountedWaves.execute(tasks, grant, service, energy, inventory, waiting,
-                    () -> job == currentJob && listeners.isEmpty(), cpu::markDirty);
+                    AdvancedAeCountedWaves.jobGuard(this, currentJob, listeners), cpu::markDirty);
             if (accepted >= 0) {
                 cir.setReturnValue(accepted);
                 return;
@@ -116,7 +116,8 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
         }
         if (aco$aqeExactOwner == null || aco$aqeCountedOwner == null) return false;
         try {
-            return !(boolean) aco$aqeExactOwner.invoke(this) && !(boolean) aco$aqeCountedOwner.invoke(this);
+            // The signature-polymorphic call must not carry the mixin class in its descriptor.
+            return !(boolean) aco$aqeExactOwner.invoke((Object) this) && !(boolean) aco$aqeCountedOwner.invoke((Object) this);
         } catch (RuntimeException | LinkageError unavailable) {
             return false;
         } catch (Throwable unexpected) {

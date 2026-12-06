@@ -14,6 +14,7 @@ import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.CountedProviderListAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingTaskProgressAccess;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
+import com.syaru.ae2craftingoptimizer.access.NativeCraftingExecutionOwner;
 import com.syaru.ae2craftingoptimizer.access.OrdinaryWaveEnergyAccess;
 import com.syaru.ae2craftingoptimizer.access.OrdinaryWaveReceiver;
 import java.math.BigInteger;
@@ -23,11 +24,16 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /** Replaces a prefix of complete native waves whose deliveries commute. */
 public final class AdvancedAeCountedWaves {
     private AdvancedAeCountedWaves() {}
+
+    public static BooleanSupplier jobGuard(NativeCraftingExecutionOwner owner, Object job, Set<?> listeners) {
+        return () -> owner.aco$getExecutingJob() == job && listeners.isEmpty();
+    }
 
     public static int execute(Map<IPatternDetails, Object> tasks, int grant, CraftingService service,
             IEnergyService energy, ListCraftingInventory source, ListCraftingInventory waiting,
