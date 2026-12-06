@@ -301,7 +301,7 @@ public final class GtThunderboltBridge {
             copies.add(method);
             if (select != null) {
                 select.name = "advancedCandidate";
-                if (OrderedExecutionFeatures.gtBufferBatchRequested()) {
+                if (useGtBufferPath()) {
                     for (var copy : copies) bindBulkExtract(copy);
                 }
                 target.methods.addAll(copies);
@@ -432,7 +432,7 @@ public final class GtThunderboltBridge {
     public static Object candidate(Object provider) {
         if (Api.TYPE == null) return null;
         if (Api.TYPE.isInstance(provider)) return provider;
-        if (!OrderedExecutionFeatures.gtBufferBatchRequested()
+        if (!useGtBufferPath()
                 || !(provider instanceof Buffer buffer) || !inAdvancedWave()) return null;
         return viewCandidate(buffer);
     }
@@ -440,8 +440,13 @@ public final class GtThunderboltBridge {
     public static Object advancedCandidate(Object provider) {
         if (Api.TYPE == null) return null;
         if (Api.TYPE.isInstance(provider)) return provider;
-        return OrderedExecutionFeatures.gtBufferBatchRequested() && provider instanceof Buffer buffer
+        return useGtBufferPath() && provider instanceof Buffer buffer
                 ? viewCandidate(buffer) : null;
+    }
+
+    private static boolean useGtBufferPath() {
+        // The normal AdvancedAE wave already used this bridge before ordered crafting existed.
+        return !OrderedExecutionFeatures.craftingRequested() || OrderedExecutionFeatures.gtBufferBatchRequested();
     }
 
     private static Object viewCandidate(Buffer buffer) {
