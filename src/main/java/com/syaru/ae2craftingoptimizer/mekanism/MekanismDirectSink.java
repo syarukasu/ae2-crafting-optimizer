@@ -145,7 +145,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             for (var input : inputs) {
                 for (var row : input) {
                     if (row.getKey() instanceof AEItemKey key) {
-                        if (!reserveItems(slots, null, key, row.getLongValue())) return DirectPushRouter.REJECTED;
+                        if (!hasItemRoom(slots, key, row.getLongValue())) return DirectPushRouter.REJECTED;
                     } else {
                         long accepted = readTank(row.getKey(), row.getLongValue());
                         if (accepted < 0) return decline("directPush.unownedTank");
@@ -191,7 +191,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         long remaining = offeredCount;
         for (int i = 0; i < slots.size() && remaining > 0; i++) {
             int room = ((MekanismNativeSlotAccess.Admission) slots.get(i)).aco$directInputRoom(offered);
-            long accepted = reservation == null ? Math.min(remaining, room) : reservation.take(i, key, remaining, room);
+            long accepted = reservation.take(i, key, remaining, room);
             if (accepted > 0) {
                 remaining -= accepted;
                 if (remaining > 0) offered = offered.copyWithCount((int) remaining);
@@ -199,6 +199,16 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         }
         DirectPushRouter.count("directPush.itemLiveRead");
         return remaining < offeredCount;
+    }
+
+    private static boolean hasItemRoom(List<IInventorySlot> slots, AEItemKey key, long amount) {
+        var offered = key.toStack(Ints.saturatedCast(amount));
+        DirectPushRouter.count("directPush.itemLiveRead");
+        if (offered.isEmpty()) return false;
+        for (var slot : slots) {
+            if (((MekanismNativeSlotAccess.Admission) slot).aco$directInputRoom(offered) > 0) return true;
+        }
+        return false;
     }
 
     private static int decline(String counter) {

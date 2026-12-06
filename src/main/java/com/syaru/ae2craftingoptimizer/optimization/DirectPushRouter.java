@@ -7,6 +7,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
+import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import java.util.List;
 import java.util.Set;
@@ -17,6 +18,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 /** Owns an ordinary single-face offer from preflight through AE2's original accounting boundary. */
 public final class DirectPushRouter {
     public static final boolean ENABLED = Boolean.getBoolean("aco.measure.directPushRouter");
+    private static final boolean COMPARE_ADMISSION =
+            InfinityRefreshTrace.TICKS > 0 && Boolean.getBoolean("aco.measure.directPushCompareAdmission");
     public static final int FALLBACK = -1;
     public static final int REJECTED = 0;
     public static final int ACCEPTED = 1;
@@ -43,6 +46,7 @@ public final class DirectPushRouter {
         Direction aco$directSendDirection();
         List<GenericStack> aco$directSendList();
         void aco$directSend();
+        PatternProviderTarget aco$directReferenceTarget(Direction direction);
     }
 
     private DirectPushRouter() {}
@@ -84,6 +88,7 @@ public final class DirectPushRouter {
         var source = host.aco$directSource();
         int admission = sink.preview(pattern, inputs, source);
         if (admission == FALLBACK) return FALLBACK;
+        if (COMPARE_ADMISSION && !matchesReference(host, side, sink, inputs, admission)) return FALLBACK;
         count("directPush.emptyFaces", emptyFaces);
         host.aco$directRoundRobinIndex(0);
         if (admission == REJECTED) {
@@ -102,6 +107,27 @@ public final class DirectPushRouter {
         host.aco$directAdvanceRoundRobin();
         count("directPush.success");
         return ACCEPTED;
+    }
+
+    private static boolean matchesReference(Host host, Direction side, Sink sink, KeyCounter[] inputs, int admission) {
+        var reference = host.aco$directReferenceTarget(side);
+        if (reference == null) return InfinityRefreshTrace.decline("directPush.noReferenceTarget", sink);
+        boolean vanillaAccepts = referenceAccepts(reference, inputs);
+        if (vanillaAccepts != (admission == ACCEPTED)) {
+            return InfinityRefreshTrace.decline(vanillaAccepts
+                    ? "directPush.referenceAcceptedOnly" : "directPush.liveAcceptedOnly", sink);
+        }
+        count("directPush.admissionAgreed:" + sink.getClass().getSimpleName());
+        return true;
+    }
+
+    private static boolean referenceAccepts(PatternProviderTarget reference, KeyCounter[] inputs) {
+        for (var input : inputs) {
+            for (var row : input) {
+                if (reference.insert(row.getKey(), row.getLongValue(), Actionable.SIMULATE) == 0) return false;
+            }
+        }
+        return true;
     }
 
     public static int send(Host host, ProviderSideTable sides) {

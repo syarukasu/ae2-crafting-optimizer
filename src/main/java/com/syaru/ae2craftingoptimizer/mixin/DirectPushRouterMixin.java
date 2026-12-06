@@ -47,9 +47,11 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Shadow(remap = false) private void onPushPatternSuccess(IPatternDetails pattern) { throw new AssertionError(); }
     @Shadow(remap = false) private void addToSendList(AEKey key, long amount) { throw new AssertionError(); }
     @Shadow(remap = false) private boolean sendStacksOut() { throw new AssertionError(); }
+    @Shadow(remap = false) private PatternProviderTarget findAdapter(Direction side) { throw new AssertionError(); }
 
     @Unique private ProviderSideTable aco$directSides;
     @Unique private boolean aco$directPushActive;
+    @Unique private boolean aco$directReferenceLookup;
     @Unique private PatternIntentExtractor aco$directIntentDescriptions;
     @Unique private static final ClassValue<Boolean> ACO$EXTENDED_PROVIDER_HOST = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
@@ -121,7 +123,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
 
     @Unique
     private void aco$findNativeInterfaceStorage(Direction side, CallbackInfoReturnable<PatternProviderTarget> ci) {
-        if (ProviderTransferTrace.REQUESTED || aco$directSides == null || side == null
+        if (ProviderTransferTrace.REQUESTED || aco$directReferenceLookup || aco$directSides == null || side == null
                 || !aco$directSides.hasInterfaceTarget(side) || !aco$directSupportsMode()) return;
         var block = aco$directHostBlock();
         if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
@@ -173,4 +175,12 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Override public Direction aco$directSendDirection() { return sendDirection; }
     @Override public List<GenericStack> aco$directSendList() { return sendList; }
     @Override public void aco$directSend() { sendStacksOut(); }
+    @Override public PatternProviderTarget aco$directReferenceTarget(Direction side) {
+        aco$directReferenceLookup = true;
+        try {
+            return findAdapter(side);
+        } finally {
+            aco$directReferenceLookup = false;
+        }
+    }
 }
