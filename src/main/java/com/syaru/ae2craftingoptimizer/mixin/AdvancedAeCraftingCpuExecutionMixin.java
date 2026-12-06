@@ -13,6 +13,7 @@ import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.access.NativeCraftingExecutionOwner;
 import com.syaru.ae2craftingoptimizer.access.CountedProviderListAccess;
+import com.syaru.ae2craftingoptimizer.access.CraftingJobTransactionAccess;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingLogicAccess;
 import com.syaru.ae2craftingoptimizer.access.CraftingTaskProgressAccess;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedProcessingTransfers;
@@ -26,6 +27,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.server.level.ServerLevel;
@@ -80,11 +82,11 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
                 || !getClass().getName().equals("net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic")
                 || listeners.getClass() != HashSet.class || !listeners.isEmpty()
                 || !CraftingMaterialFlowOwnership.closedAdvancedOrdinaryWaves() || !aco$ownsOrdinaryAaeWave()
-                || !((Object) job instanceof AdvancedAeExecutingJobAccessor access)) return;
+                || !((Object) job instanceof CraftingJobTransactionAccess access)
+                || !(access.aco$getWaitingFor() instanceof ListCraftingInventory waiting)) return;
 
-        var tasks = access.aco$getCountedTasks();
+        var tasks = access.aco$getTasks();
         var currentJob = job;
-        var waiting = access.aco$getCountedWaitingFor();
         aco$countedDeliveryInProgress = true;
         try {
             int accepted = AdvancedAeCountedWaves.execute(tasks, grant, service, energy, inventory, waiting,
@@ -93,7 +95,7 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
                 cir.setReturnValue(accepted);
                 return;
             }
-            aco$trySingleReceiver(grant, service, energy, level, access, cir);
+            aco$trySingleReceiver(grant, service, energy, level, tasks, waiting, cir);
         } finally {
             aco$countedDeliveryInProgress = false;
         }
@@ -128,8 +130,7 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
 
     @Unique
     private void aco$trySingleReceiver(int grant, CraftingService service, IEnergyService energy, Level level,
-            AdvancedAeExecutingJobAccessor access, CallbackInfoReturnable<Integer> cir) {
-        var tasks = access.aco$getCountedTasks();
+            Map<IPatternDetails, Object> tasks, ListCraftingInventory waiting, CallbackInfoReturnable<Integer> cir) {
         if (tasks.size() != 1) return;
         var task = tasks.entrySet().iterator().next();
         var pattern = task.getKey();
@@ -141,7 +142,6 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
         var providers = route.aco$copyProviderOrderWithoutRotation();
         if (providers.size() != 1) return;
         var provider = providers.get(0);
-        var waiting = access.aco$getCountedWaitingFor();
         var result = CountedProcessingTransfers.transferOrdinaryWaves(pattern, remaining, grant,
                 inventory, waiting, provider, energy, level);
         if (result == null) return;

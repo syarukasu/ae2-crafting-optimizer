@@ -753,10 +753,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 && !hasAdvancedCpuContract()) {
             return false;
         }
-        if (simpleName.equals("AdvancedAeExecutingJobAccessor")) {
-            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
-                    && hasAdvancedCpuContract();
-        }
         if (simpleName.equals("AdvancedAeTaskProgressAccessor") || simpleName.equals("AdvancedAeWideLogicMixin")
                 || simpleName.equals("AdvancedAeWideCpuMixin") || simpleName.equals("AdvancedAeWideClusterMixin")
                 || (simpleName.equals("ExecutingCraftingJobTransactionAccessMixin")
