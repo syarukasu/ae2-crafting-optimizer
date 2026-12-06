@@ -129,6 +129,10 @@ public final class CraftingMachineAdmission {
         return machine.acceptsPlans();
     }
 
+    public static boolean ownsAttempt(ICraftingProvider provider) {
+        return forProvider(provider) != null;
+    }
+
     private static CraftingMachineAdmission forProvider(ICraftingProvider provider) {
         var current = ACTIVE.get();
         return current != null && current.provider == provider ? current : null;

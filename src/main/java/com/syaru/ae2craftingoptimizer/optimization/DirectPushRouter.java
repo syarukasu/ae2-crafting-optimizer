@@ -8,10 +8,10 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Supplier;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -48,8 +48,6 @@ public final class DirectPushRouter {
         List<GenericStack> aco$directSendList();
         void aco$directSend();
         PatternProviderTarget aco$directReferenceTarget(Direction direction);
-        PatternProviderTarget aco$directPushTarget(Direction side, IPatternDetails pattern, KeyCounter[] inputs,
-                Supplier<PatternProviderTarget> legacy);
     }
 
     private DirectPushRouter() {}
@@ -60,16 +58,21 @@ public final class DirectPushRouter {
             return FALLBACK;
         }
         if (!host.aco$directSupportsMode()) return FALLBACK;
-        if (!host.aco$directCanPush(pattern)) return REJECTED;
         var block = host.aco$directHostBlock();
         if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread())
             return FALLBACK;
+        if (!host.aco$directCanPush(pattern)) return REJECTED;
+        if (!DirectPushMachineLookupWitness.verified() && !CraftingMachineAdmission.usesNativeMachineLookup()) {
+            count("directPush.entryMachineLookupUnproven");
+            return FALLBACK;
+        }
         var destinations = host.aco$directActiveSides();
+        var position = block.getBlockPos();
         Direction side = null;
         Sink sink = null;
         int emptyFaces = 0;
         for (var direction : destinations) {
-            var route = sides.route(level, block.getBlockPos(), direction, inputs);
+            var route = sides.route(level, position, direction, inputs);
             if (route == null) {
                 count("directPush.unregisteredFace");
                 return FALLBACK;
@@ -77,7 +80,10 @@ public final class DirectPushRouter {
             if (route == ProviderSideTable.EmptySink.INSTANCE) {
                 emptyFaces++;
             } else {
-                if (sink != null) return FALLBACK;
+                if (sink != null) {
+                    count("directPush.multipleLiveFaces");
+                    return FALLBACK;
+                }
                 side = direction;
                 sink = route;
             }
@@ -92,6 +98,11 @@ public final class DirectPushRouter {
         int admission = sink.preview(pattern, inputs, source);
         if (admission == FALLBACK) return FALLBACK;
         if (COMPARE_ADMISSION && !matchesReference(host, side, sink, inputs, admission)) return FALLBACK;
+        // A validator or a diagnostic comparison can replace the destination synchronously.
+        if (!sides.stillBound(level, position, side, sink)) {
+            count("directPush.entryReceiverChanged");
+            return FALLBACK;
+        }
         count("directPush.emptyFaces", emptyFaces);
         host.aco$directRoundRobinIndex(0);
         if (admission == REJECTED) {

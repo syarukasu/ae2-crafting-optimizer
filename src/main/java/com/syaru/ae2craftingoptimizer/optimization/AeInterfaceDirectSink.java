@@ -14,12 +14,10 @@ import appeng.blockentity.networking.CableBusBlockEntity;
 import appeng.capabilities.Capabilities;
 import appeng.helpers.InterfaceLogic;
 import appeng.helpers.InterfaceLogicHost;
-import appeng.helpers.patternprovider.PatternProviderTarget;
 import appeng.parts.misc.InterfacePart;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.integration.ForgeCapabilityAbsence;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
-import java.util.Set;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.common.capabilities.Capability;
@@ -32,7 +30,6 @@ final class AeInterfaceDirectSink implements DirectPushRouter.Sink {
     private final IPart part;
     private final InterfaceLogic logic;
     private final MEStorage inventory;
-    private InterfaceTarget nativeTarget;
 
     private AeInterfaceDirectSink(BlockEntity host, Direction side, IPart part,
             InterfaceLogic logic, MEStorage inventory) {
@@ -91,24 +88,6 @@ final class AeInterfaceDirectSink implements DirectPushRouter.Sink {
     boolean isStorageLive() {
         return !host.isRemoved() && (part == null || ((CableBusBlockEntity) host).getPart(side) == part)
                 && logic.getInventory() == inventory;
-    }
-
-    PatternProviderTarget nativeTarget(IActionSource source) {
-        if (nativeTarget == null || nativeTarget.source() != source) nativeTarget = new InterfaceTarget(inventory, source);
-        return nativeTarget;
-    }
-
-    private record InterfaceTarget(MEStorage inventory, IActionSource source) implements PatternProviderTarget {
-        @Override public long insert(AEKey key, long amount, Actionable mode) {
-            return inventory.insert(key, amount, mode, source);
-        }
-
-        @Override public boolean containsPatternInput(Set<AEKey> patternInputs) {
-            for (var current : inventory.getAvailableStacks()) {
-                if (patternInputs.contains(current.getKey().dropSecondary())) return true;
-            }
-            return false;
-        }
     }
 
     @Override public boolean matches(KeyCounter[] inputs) { return true; }
