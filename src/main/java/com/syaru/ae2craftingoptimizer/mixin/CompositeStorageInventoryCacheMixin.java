@@ -98,7 +98,8 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
         var rows = CompositeStockLayout.readPreciseRows(front, filter, aco$preciseOrder);
         return rows == null ? null : new CompositeStoragePublicationAccess.PreciseStock(rows,
                 () -> aco$publishingThread == Thread.currentThread() && aco$pureFilterKeys && !aco$unownedListing
-                        && frontBuffer == front && publication.latest() == generation && stillMounted.getAsBoolean());
+                        && frontBuffer == front && publication.latest() == generation && stillMounted.getAsBoolean()
+                        && CompositeStockLayout.preciseIdentitiesStillMatch(rows));
     }
 
     @Override

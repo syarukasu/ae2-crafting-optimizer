@@ -21,12 +21,15 @@ public final class OptimizationFeatureGate {
     }
 
     public static boolean allows(OptimizationFeature feature, boolean individualSwitch) {
+        int mask = ACOConfig.optimizerGateMask();
+        int domainBit = 2 << feature.domain().ordinal();
         Decision decision = evaluate(
-                ACOConfig.enableOptimizer(),
-                ACOConfig.rawDomainEnabled(feature.domain()),
+                mask < 0 ? ACOConfig.enableOptimizer() : (mask & 1) != 0,
+                mask < 0 ? ACOConfig.rawDomainEnabled(feature.domain()) : (mask & domainBit) != 0,
                 individualSwitch);
+        if (decision == Decision.ENABLED) return true;
         record(feature, decision);
-        return decision == Decision.ENABLED;
+        return false;
     }
 
     static Decision evaluate(boolean masterEnabled, boolean domainEnabled, boolean featureEnabled) {

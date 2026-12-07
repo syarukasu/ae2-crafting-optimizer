@@ -270,8 +270,10 @@ public final class CompositeStockLayout {
     }
 
     private static List<SmallStock.Row> readGroup(Reference2ObjectOpenHashMap<?, ?> groups, AEKey filter) {
-        if (!StorageBusNetworkTotals.plainPreciseKey(filter) || !hasPureFilterLookup(filter)) return null;
-        Object group = groups.get(filter.getPrimaryKey());
+        boolean plain = StorageBusNetworkTotals.plainPreciseKey(filter);
+        if (!(plain ? hasPureFilterLookup(filter) : VerifiedChemicalKey.matchesDirectDebit(filter))) return null;
+        Object primary = filter.getPrimaryKey();
+        Object group = groups.get(primary);
         if (group == null) return List.of();
         // A fuzzy group can merge different item variants under its comparator.
         // Leave that representative selection to the native KeyCounter.
@@ -280,12 +282,26 @@ public final class CompositeStockLayout {
         var entries = records.object2LongEntrySet().fastIterator();
         while (entries.hasNext()) {
             var entry = entries.next();
-            if (entry.getKey() instanceof AEKey stored && filter.equals(stored)) {
-                var row = SmallStock.row(stored, entry.getLongValue());
+            if (!(entry.getKey() instanceof AEKey stored)) return null;
+            if (!plain && (!VerifiedChemicalKey.matchesDirectDebit(stored) || stored.getPrimaryKey() != primary)) {
+                return null;
+            }
+            if (filter.equals(stored)) {
+                long amount = entry.getLongValue();
+                if (!plain && amount == Long.MAX_VALUE) return null;
+                var row = SmallStock.row(stored, amount);
                 return row == null ? null : List.of(row);
             }
         }
         return List.of();
+    }
+
+    public static boolean preciseIdentitiesStillMatch(List<SmallStock.Row> rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.get(i);
+            if (row.key().getPrimaryKey() != row.primary()) return false;
+        }
+        return true;
     }
 
     private static Object2LongOpenHashMap<?> records(Object value) {

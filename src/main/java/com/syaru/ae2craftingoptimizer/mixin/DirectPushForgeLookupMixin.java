@@ -11,5 +11,6 @@ import org.spongepowered.asm.mixin.Pseudo;
         "com.gregtechceu.gtceu.api.capability.compat.EUToFEProvider",
         "com.glodblock.github.appflux.AppFlux$1",
         "me.ramidzkh.mekae2.AppliedMekanistics$1",
+        "org.cyclops.integratedmekanism.capability.recipehandler.MekanismCapabilityLoader$3$1",
         "com.moakiee.thunderbolt.core.eject.EjectEndpointIndex"}, remap = false)
 public abstract class DirectPushForgeLookupMixin {}

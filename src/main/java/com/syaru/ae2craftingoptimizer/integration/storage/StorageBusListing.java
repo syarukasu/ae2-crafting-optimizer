@@ -46,7 +46,8 @@ public final class StorageBusListing {
             String name = PrecisePriorityList.class.getName();
             if (!StorageWatcherSparseProof.matches(PrecisePriorityList.class.getClassLoader(), Map.of(
                     name, "2565c2f2baa8c1021e348d3aae9656d19a934d16e50ed94ccdac4b290a4988ea"))
-                    || !ScopedTransformOwners.matchesPhysical(name, Set.of(), Set.of())) return null;
+                    || !(ScopedTransformOwners.matchesPhysical(name, Set.of(), Set.of())
+                        || ScopedTransformOwners.matchesSingleWovenMixin(name, PreciseAccessOwner.TYPES))) return null;
             try {
                 var field = PrecisePriorityList.class.getDeclaredField("list");
                 return field.getType() == KeyCounter.class && field.trySetAccessible() ? field : null;
@@ -81,12 +82,20 @@ public final class StorageBusListing {
     }
 
     static CompositeProjection observeComposite(MEStorage delegate, PrecisePriorityList filter) {
+        return observeComposite(delegate, filter, false);
+    }
+
+    private static CompositeProjection observeComposite(MEStorage delegate, PrecisePriorityList filter,
+            boolean nativeCounterOnly) {
         if (delegate.getClass() != appeng.me.storage.CompositeStorage.class
                 || !(delegate instanceof CompositeStoragePublicationAccess composite)
                 || !FreshListing.OWNERS.get(delegate.getClass())) return null;
         var keys = projectedKeys(filter);
         if (keys == null) return null;
-        for (var key : keys) if (!StorageBusNetworkTotals.plainPreciseKey(key)) return null;
+        if (!nativeCounterOnly) {
+            // The composite native facade cannot attest a BigInteger chemical total.
+            for (var key : keys) if (!StorageBusNetworkTotals.plainPreciseKey(key)) return null;
+        }
         var current = composite.aco$observePreciseStock(keys);
         return current == null || !current.stillPublished().getAsBoolean()
                 ? null : new CompositeProjection(keys, current);
@@ -94,7 +103,7 @@ public final class StorageBusListing {
 
     public static boolean writeComposite(MEStorage delegate, PrecisePriorityList filter, KeyCounter target) {
         if (target.getClass() != KeyCounter.class || isFilterCounter(target, filter)) return false;
-        var current = observeComposite(delegate, filter);
+        var current = observeComposite(delegate, filter, true);
         if (current == null || !sameProjectedKeys(filter, current.filter())
                 || !current.stock().stillPublished().getAsBoolean()) return false;
         var rows = current.stock().rows();
@@ -105,7 +114,8 @@ public final class StorageBusListing {
         // before the original scan visits its next row. Only commit no-callback writes.
         if (rows.size() == 1) {
             var row = rows.get(0);
-            return transfer.tryTransferFresh(row.key(), row.amount());
+            if (transfer.tryTransferFresh(row.key(), row.amount())) return true;
+            return transfer.tryTransferPreciseRows(List.of(new StorageBusNetworkTotals.Amount(row.key(), row.amount(), 0)));
         }
         var projected = new ArrayList<StorageBusNetworkTotals.Amount>(rows.size());
         for (var row : rows) projected.add(new StorageBusNetworkTotals.Amount(row.key(), row.amount(), projected.size()));
@@ -113,19 +123,32 @@ public final class StorageBusListing {
     }
 
     /** Replays only the attested visible rows at the native filter site. */
-    public boolean writeCachedFilter(MEStorage current, PrecisePriorityList filter, KeyCounter target) {
+    public KeyCounter writeCachedFilter(MEStorage current, PrecisePriorityList filter, KeyCounter target,
+            KeyCounter emptyListing) {
         var cached = projectedView;
         if (current != delegate || cached == null || !sameProjectedKeys(filter, cached.filter())
-                || isFilterCounter(target, filter)) return false;
+                || isFilterCounter(target, filter)) return null;
         var transfer = StorageBusRowTransfer.forTarget(target);
-        if (transfer == null) return false;
+        if (transfer == null) return null;
         var observed = InfinityStorageReadSet.observeMixed(current, cached.filter());
-        if (observed == null) return false;
+        if (observed == null) return null;
         var advanced = cached.advance(observed);
-        if (advanced == null || !sameProjectedKeys(filter, cached.filter()) || !observed.stayedPublished()) return false;
-        if (!transfer.tryTransferPreciseRows(advanced.rows())) return false;
+        if (advanced == null || projectedView != cached || !sameProjectedKeys(filter, cached.filter())
+                || !observed.stayedPublished()) return null;
+        if (transfer.tryTransferPreciseRows(advanced.rows())) {
+            projectedView = advanced;
+            return emptyListing;
+        }
+        if (retry != 0 || advanced.rows().size() != 1) return null;
+        // A direct transfer can decline before mutation when the destination cannot accept
+        // a raw add. The native filter can consume this one-row private listing immediately.
+        var listing = new KeyCounter();
+        var privateTransfer = StorageBusRowTransfer.forTarget(listing);
+        if (privateTransfer == null || !privateTransfer.tryTransferPreciseRows(advanced.rows())
+                || projectedView != cached || !sameProjectedKeys(filter, cached.filter())
+                || !observed.stayedPublished()) return null;
         projectedView = advanced;
-        return true;
+        return listing;
     }
 
     private static boolean isFilterCounter(KeyCounter target, PrecisePriorityList filter) {

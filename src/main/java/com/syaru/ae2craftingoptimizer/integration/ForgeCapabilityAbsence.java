@@ -140,7 +140,7 @@ public final class ForgeCapabilityAbsence {
             for (var provider : (ICapabilityProvider[]) current.providers().get(dispatcher)) {
                 if (provider == null) return false;
                 if ((capability == Capabilities.CRAFTING_MACHINE || capability == Capabilities.STORAGE)
-                        && ForgeCapabilityLookupWitness.excludesAeCraftingPriorities(provider.getClass().getName())) continue;
+                        && ForgeCapabilityLookupWitness.excludesAeCraftingPriorities(provider.getClass().getName(), capability)) continue;
                 var declared = RouteWitness.eligible(provider);
                 if (declared == null || declared == capability) {
                     if (InfinityRefreshTrace.TICKS <= 0) return false;

@@ -50,9 +50,11 @@ public final class NativeCraftingProviderIndex extends HashMap<IPatternDetails, 
         if (mutations != 0 || !stableKey(key)) return super.get(key);
         PatternSlot slot = (PatternSlot) key;
         Binding binding = slot.aco$registeredProviderRoute();
-        if (!revoked && mutations == 0 && binding != null && binding.network == network && !binding.retired) {
+        // Recheck after certification. Binding.get() is the native weak-reference read
+        // and cannot re-enter the owner thread; only revocation can arrive from another thread.
+        if (binding != null && mutations == 0 && binding.network == network && !binding.retired) {
             Iterable<ICraftingProvider> route = binding.get();
-            if (route != null && !revoked && !binding.retired && mutations == 0) return route;
+            if (route != null && !revoked) return route;
         }
         if (revoked) releaseBindings();
         long before = generation;

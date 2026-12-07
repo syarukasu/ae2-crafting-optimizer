@@ -200,15 +200,17 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
                 return DirectPushRouter.FALLBACK;
             }
         }
+        if (itemOnly) {
+            if (hasItemRoom(slots, onlyItem, itemAmount)) return DirectPushRouter.ACCEPTED;
+            if (faceBackoffEnabled) recordBlockedFace(slots, onlyItem, itemAmount);
+            return DirectPushRouter.REJECTED;
+        }
         if (itemRows == 1) {
             for (var input : inputs) {
                 for (var row : input) {
                     if (row.getKey() instanceof AEItemKey key) {
                         long amount = row.getLongValue();
-                        if (!hasItemRoom(slots, key, amount)) {
-                            if (faceBackoffEnabled && itemOnly) recordBlockedFace(slots, key, amount);
-                            return DirectPushRouter.REJECTED;
-                        }
+                        if (!hasItemRoom(slots, key, amount)) return DirectPushRouter.REJECTED;
                     } else {
                         long accepted = readTank(row.getKey(), row.getLongValue());
                         if (accepted < 0) return decline("directPush.unownedTank");

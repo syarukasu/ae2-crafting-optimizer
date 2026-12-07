@@ -5,18 +5,17 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.util.prioritylist.FuzzyPriorityList;
+import appeng.util.prioritylist.IPartitionList;
 import appeng.util.prioritylist.PrecisePriorityList;
 import com.syaru.ae2craftingoptimizer.access.BusFilterTypeMetadata;
 import java.util.HashSet;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(value = {PrecisePriorityList.class, FuzzyPriorityList.class}, remap = false)
 public abstract class NativeBusFilterTypesMixin implements BusFilterTypeMetadata {
-    @Shadow(remap = false) public abstract Iterable<AEKey> getItems();
     @Unique private boolean aco$nativeBusFilter;
     @Unique private boolean aco$typesResolved;
     @Unique private List<AEKey> aco$typeRepresentatives;
@@ -28,12 +27,13 @@ public abstract class NativeBusFilterTypesMixin implements BusFilterTypeMetadata
 
     @Override
     public Iterable<AEKey> aco$filterItems() {
-        if (!aco$nativeBusFilter) return getItems();
+        var filter = (IPartitionList) (Object) this;
+        if (!aco$nativeBusFilter) return filter.getItems();
         if (aco$typesResolved) {
-            return aco$typeRepresentatives != null ? aco$typeRepresentatives : getItems();
+            return aco$typeRepresentatives != null ? aco$typeRepresentatives : filter.getItems();
         }
 
-        var items = getItems();
+        var items = filter.getItems();
         // Only inspect the replayable collection returned by the pinned native implementation.
         var representatives = items != null && items.getClass() == HashSet.class
                 ? aco$resolveTypes(items) : null;

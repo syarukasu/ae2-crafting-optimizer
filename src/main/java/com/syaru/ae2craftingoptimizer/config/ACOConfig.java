@@ -505,6 +505,7 @@ public final class ACOConfig {
     }
 
     private static volatile boolean nativeExecutionQueriesEnabled;
+    private static volatile int optimizerGateMask = -1;
 
     private ACOConfig() {
     }
@@ -520,9 +521,15 @@ public final class ACOConfig {
     private static void onConfig(ModConfigEvent event) {
         if (event.getConfig().getSpec() != SPEC) return;
         if (event instanceof ModConfigEvent.Loading || event instanceof ModConfigEvent.Reloading) {
+            int mask = enableOptimizer() ? 1 : 0;
+            for (var domain : OptimizationDomain.values()) {
+                if (rawDomainEnabled(domain)) mask |= 2 << domain.ordinal();
+            }
+            optimizerGateMask = mask;
             nativeExecutionQueriesEnabled = enableNativeExecutionQueries();
             ProfilerBridge.configure();
         } else if (event instanceof ModConfigEvent.Unloading) {
+            optimizerGateMask = -1;
             nativeExecutionQueriesEnabled = false;
         }
     }
@@ -556,6 +563,10 @@ public final class ACOConfig {
 
     public static boolean enableOptimizer() {
         return ENABLE_OPTIMIZER.get();
+    }
+
+    public static int optimizerGateMask() {
+        return optimizerGateMask;
     }
 
     /** 共通gateだけが使用する、masterを重ねていないdomain設定値。 */

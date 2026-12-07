@@ -1,9 +1,12 @@
 package com.syaru.ae2craftingoptimizer.integration;
 
 import java.io.IOException;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import net.minecraftforge.common.capabilities.Capability;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
@@ -35,6 +38,9 @@ public final class ForgeCapabilityLookupWitness {
     private static volatile boolean gtEnergyProvider;
     private static volatile boolean appFluxEnergyProvider;
     private static volatile boolean appMekChemicalProvider;
+    static final String INTEGRATED_RECIPE =
+            "org.cyclops.integratedmekanism.capability.recipehandler.MekanismCapabilityLoader$3$1";
+    private static volatile boolean integratedRecipeProvider;
 
     private ForgeCapabilityLookupWitness() {}
 
@@ -67,6 +73,10 @@ public final class ForgeCapabilityLookupWitness {
             appMekChemicalProvider = unchangedExternalStorageProvider(target, "appmek");
             return;
         }
+        if (INTEGRATED_RECIPE.replace('.', '/').equals(target.name)) {
+            integratedRecipeProvider = unchangedExternalStorageProvider(target, "integratedmekanism");
+            return;
+        }
         installed = provesEjectLookup(target);
         if (Integer.getInteger("aco.measure.infinityRefreshTraceTicks", 0) > 0) {
             org.apache.logging.log4j.LogManager.getLogger("ACO").info("Direct push Forge capability lookup {}", installed);
@@ -76,15 +86,32 @@ public final class ForgeCapabilityLookupWitness {
     static boolean verifiedEjectRoute() { return installed; }
     static boolean verifiedEjectIndex() { return nativeEjectIndex; }
     static boolean verifiedModernDispatcher() { return modernDispatcher; }
-    static boolean excludesAeCraftingPriorities(String providerName) {
+    static boolean excludesAeCraftingPriorities(String providerName, Capability<?> queried) {
         return switch (providerName) {
             case "appeng.init.InitCapabilities$1" -> aeExternalStorageProvider;
             case "net.fabricmc.fabric.impl.transfer.compat.TransferApiForgeCompat$1" -> fabricTransferProvider;
             case "com.gregtechceu.gtceu.api.capability.compat.EUToFEProvider" -> gtEnergyProvider;
             case "com.glodblock.github.appflux.AppFlux$1" -> appFluxEnergyProvider;
             case "me.ramidzkh.mekae2.AppliedMekanistics$1" -> appMekChemicalProvider;
+            case INTEGRATED_RECIPE -> integratedRecipeProvider && RecipeHandlerCapability.CAPABILITY != null
+                    && RecipeHandlerCapability.CAPABILITY.get() != queried;
             default -> false;
         };
+    }
+
+    /** The native attachment returns empty before looking up a recipe for every other capability. */
+    private static final class RecipeHandlerCapability {
+        private static final VarHandle CAPABILITY = lookup();
+
+        private static VarHandle lookup() {
+            try {
+                var config = Class.forName("org.cyclops.commoncapabilities.capability.recipehandler.RecipeHandlerConfig",
+                        false, ForgeCapabilityLookupWitness.class.getClassLoader());
+                return MethodHandles.publicLookup().findStaticVarHandle(config, "CAPABILITY", Capability.class);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
     }
 
     private static boolean unchangedExternalStorageProvider(ClassNode woven, String mod) {
