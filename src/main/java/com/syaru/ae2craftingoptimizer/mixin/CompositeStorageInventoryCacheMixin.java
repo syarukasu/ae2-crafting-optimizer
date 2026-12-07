@@ -37,6 +37,9 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     @Unique private CompositeStockLayout.PrimaryOrder aco$preciseOrder;
     @Unique private CompositeStockLayout aco$preciseOrderLayout;
     @Unique private CompositeStoragePublication.Delta<AEKey> aco$preciseOrderGeneration;
+    @Unique private Thread aco$nativeUpdateThread;
+    @Unique private boolean aco$nativeUpdateRunning;
+    @Unique private boolean aco$nativeFrontComplete;
 
     @Override
     public boolean aco$orderedemptyTable() {
@@ -56,12 +59,14 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
 
     @Override
     public boolean aco$appendOrderedStock(StorageBusReadSet<AEKey> target, BooleanSupplier stillMounted) {
+        if (aco$publishingThread == null && !aco$unownedListing) aco$publishCurrentFront();
         var rows = aco$publishedRows;
         var publication = aco$publication;
         if (aco$unownedListing || aco$publishingThread != Thread.currentThread()
                 || rows == null || publication == null) {
             if (com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.TICKS > 0) {
-                String reason = aco$unownedListing ? "foreignChild" : aco$publishingThread != Thread.currentThread() ? "thread" : "rows";
+                String reason = aco$unownedListing ? "foreignChild" : aco$publishingThread == null ? "unpublished"
+                        : aco$publishingThread != Thread.currentThread() ? "thread" : "rows";
                 com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.count("composite.decline." + reason, 1);
             }
             return false;
@@ -104,7 +109,53 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
 
     @Override
     public boolean aco$updateStoragePublication() {
-        if (aco$publishingThread != null && aco$publishingThread != Thread.currentThread()) aco$unownedListing = true;
+        var thread = Thread.currentThread();
+        if (aco$publishingThread != null && aco$publishingThread != thread) aco$unownedListing = true;
+        if (!OrderedExecutionFeatures.storage()) return aco$updateAndPublish(false);
+        if (!StorageBusRowTransfer.onServerThread() || aco$nativeUpdateRunning
+                || aco$nativeUpdateThread != null && aco$nativeUpdateThread != thread) {
+            aco$unownedListing = true;
+            return update();
+        }
+        aco$nativeUpdateThread = thread;
+        aco$nativeUpdateRunning = true;
+        aco$nativeFrontComplete = false;
+        try {
+            boolean changed = aco$updateAndPublish(aco$canPublish());
+            aco$nativeFrontComplete = true;
+            return changed;
+        } finally {
+            aco$nativeUpdateRunning = false;
+        }
+    }
+
+    @Unique
+    private void aco$publishCurrentFront() {
+        var publication = aco$publication;
+        if (publication == null || aco$nativeUpdateRunning || !aco$nativeFrontComplete
+                || aco$nativeUpdateThread != Thread.currentThread() || !aco$canPublish()) return;
+        var rows = CompositeStockLayout.capture(frontBuffer, null);
+        if (rows == null || !publication.beginUpdate()) return;
+        boolean published = false;
+        try {
+            publication.recordLayoutChange();
+            aco$publishedRows = rows;
+            aco$publishingThread = Thread.currentThread();
+            published = true;
+            com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.count("composite.seedFromCurrentFront", 1);
+        } finally {
+            publication.finishUpdate(published);
+        }
+    }
+
+    @Unique
+    private boolean aco$canPublish() {
+        return !aco$unownedListing && OrderedExecutionFeatures.storage()
+                && StorageBusRowTransfer.onServerThread() && CompositeStockLayout.ownsRead();
+    }
+
+    @Unique
+    private boolean aco$updateAndPublish(boolean certify) {
         var publication = aco$publication;
         if (publication == null || !publication.beginUpdate()) {
             aco$publishedRows = null;
@@ -115,8 +166,6 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
         var previousRows = aco$publishedRows;
         aco$publishedRows = null;
         try {
-            boolean certify = !aco$unownedListing && OrderedExecutionFeatures.storage()
-                    && StorageBusRowTransfer.onServerThread() && CompositeStockLayout.ownsRead();
             aco$pureFilterKeys = certify;
             aco$expectNativeUpdate = true;
             boolean changed = update();
@@ -141,6 +190,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
 
     @Inject(method = "update", at = @At("HEAD"), require = 1, allow = 1)
     private void aco$retireUntrackedPublication(CallbackInfoReturnable<Boolean> callback) {
+        aco$nativeFrontComplete = false;
         if (aco$publishingThread != null && aco$publishingThread != Thread.currentThread()) {
             aco$unownedListing = true;
             return;
