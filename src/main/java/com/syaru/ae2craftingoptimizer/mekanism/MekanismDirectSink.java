@@ -22,6 +22,7 @@ import java.lang.ref.WeakReference;
 import mekanism.api.inventory.IInventorySlot;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import mekanism.common.capabilities.Capabilities;
 import mekanism.common.capabilities.proxy.ProxyItemHandler;
@@ -73,6 +74,8 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     private boolean watchingInvalidation;
     private boolean suppressingSelf;
     private boolean changedDuringInsert;
+
+    enum InputBlock { NONE, FULL, OCCUPIED_BY_OTHER_ITEM }
 
     private record FullItemSlot(IInventorySlot slot, ItemStack offered) {
         boolean stillFull(List<IInventorySlot> slots) {
@@ -203,7 +206,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
                     if (row.getKey() instanceof AEItemKey key) {
                         long amount = row.getLongValue();
                         if (!hasItemRoom(slots, key, amount)) {
-                            if (faceBackoffEnabled && itemOnly) recordFullFace(slots, key, amount);
+                            if (faceBackoffEnabled && itemOnly) recordBlockedFace(slots, key, amount);
                             return DirectPushRouter.REJECTED;
                         }
                     } else {
@@ -330,6 +333,8 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     private static final class ExtraFactoryInput {
         private static final String TYPE = "com.jerry.mekanism_extras.common.inventory.slot.AdvancedFactoryInputInventorySlot";
         private static final String PATH = TYPE.replace('.', '/');
+        private static final String ASTRAL_MIXIN =
+                "astral_mekanism.mixins.json:mekanism_extras.ExtrasFactorySlotMixin";
         private static final boolean VERIFIED = verify();
 
         static boolean matches(Class<?> type) {
@@ -350,17 +355,30 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             } catch (ClassNotFoundException | LinkageError unavailable) {
                 return InfinityRefreshTrace.decline("directPush.backoffExtraTierUnavailable", null);
             }
-            if (!ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of())) {
-                return InfinityRefreshTrace.decline("directPush.backoffExtraSlotOwner", null);
+            if (!ScopedTransformOwners.matchesPhysical(TYPE + "$1", Set.of(), Set.of())) {
+                return InfinityRefreshTrace.decline("directPush.backoffExtraTierOwner", null);
             }
-            return ScopedTransformOwners.matchesPhysical(TYPE + "$1", Set.of(), Set.of())
-                    || InfinityRefreshTrace.decline("directPush.backoffExtraTierOwner", null);
+            if (ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of())) return true;
+            if (OptionalAddonMixinContracts.matchesClass("astral_mekanism",
+                    "astral_mekanism/mixin/mekanism_extras/ExtrasFactorySlotMixin.class",
+                    "98e18ea1e922c217e92f0cdb3ce2a0775549a209bbc31a2fcd729905ccc34d01")
+                    && ScopedTransformOwners.matchesSingleWovenMixin(TYPE, ASTRAL_MIXIN)) {
+                DirectPushRouter.count("directPush.backoffExtraAstralCertified");
+                return true;
+            }
+            return InfinityRefreshTrace.decline("directPush.backoffExtraSlotOwner", null);
         }
     }
 
     private boolean inBackoff(List<IInventorySlot> slots, AEItemKey key, long amount) {
-        if (fullBackoff == null || !fullBackoff.blocks(key, amount, ServerTickClock.currentTick())) return false;
+        long tick = ServerTickClock.currentTick();
+        if (fullBackoff == null || !fullBackoff.blocks(key, amount, tick)) return false;
         if (slots != blockedSlots || !isCurrentReceiver()) {
+            resetRejections();
+            return false;
+        }
+        if (tick <= InfinityRefreshTrace.TICKS && inputBlock(slots, blockedOffer) == InputBlock.NONE) {
+            DirectPushRouter.count("directPush.backoffProofLost");
             resetRejections();
             return false;
         }
@@ -368,12 +386,12 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         return true;
     }
 
-    private void recordFullFace(List<IInventorySlot> slots, AEItemKey key, long amount) {
+    private void recordBlockedFace(List<IInventorySlot> slots, AEItemKey key, long amount) {
         if (slots == null || slots.isEmpty() || amount <= 0) return;
         var offered = key.toStack(Ints.saturatedCast(amount));
-        if (offered.isEmpty() || !allInputsFull(slots, offered,
-                MekanismNativeSlotAccess::ownsLiveSlot, MekanismDirectSink::ownsCapacity)
-                || !isCurrentReceiver()) return;
+        if (offered.isEmpty()) return;
+        var block = inputBlock(slots, offered);
+        if (block == InputBlock.NONE || !isCurrentReceiver()) return;
         if (fullBackoff == null) fullBackoff = new FullFaceBackoff<>();
         if (blockedSlots != null && blockedSlots != slots) resetRejections();
         blockedSlots = slots;
@@ -395,25 +413,41 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             } else invalidateBinding();
         });
         DirectPushRouter.count("directPush.fullFaceBackoffArmed");
+        if (block == InputBlock.OCCUPIED_BY_OTHER_ITEM) {
+            DirectPushRouter.count("directPush.fullFaceBackoffArmedOtherItem");
+        }
     }
 
-    static boolean allInputsFull(List<IInventorySlot> slots, ItemStack offered,
-            Predicate<IInventorySlot> ownsSlot, Predicate<IInventorySlot> ownsCapacity) {
-        boolean hasInput = false;
+    private static InputBlock inputBlock(List<IInventorySlot> slots, ItemStack offered) {
+        return inputBlock(slots, offered, MekanismNativeSlotAccess::ownsLiveSlot, MekanismDirectSink::ownsCapacity,
+                (slot, stack) -> !slot.isEmpty() && slot.getStack().getItem() != stack.getItem());
+    }
+
+    static InputBlock inputBlock(List<IInventorySlot> slots, ItemStack offered, Predicate<IInventorySlot> ownsSlot,
+            Predicate<IInventorySlot> ownsCapacity, BiPredicate<IInventorySlot, ItemStack> containsOtherItem) {
+        var result = InputBlock.NONE;
         for (var slot : slots) {
-            if (!ownsSlot.test(slot)) return false;
+            if (!ownsSlot.test(slot)) return InputBlock.NONE;
             // A combined capability can expose output slots alongside its inputs.
             // The native internal-only predicate never permits this external offer.
             if (((MekanismNativeSlotAccess.Admission) slot).aco$internalOnly()) continue;
-            if (!ownsCapacity.test(slot)) return InfinityRefreshTrace.decline("directPush.backoffUnknownSlot", slot);
-            int limit = slot.getLimit(offered);
-            if (limit <= 0 || slot.getCount() < limit) {
-                DirectPushRouter.count("directPush.backoffHasRoom");
-                return false;
+            if (!ownsCapacity.test(slot)) {
+                InfinityRefreshTrace.decline("directPush.backoffUnknownSlot", slot);
+                return InputBlock.NONE;
             }
-            hasInput = true;
+            int limit = slot.getLimit(offered);
+            if (limit > 0 && slot.getCount() >= limit) {
+                if (result == InputBlock.NONE) result = InputBlock.FULL;
+            } else if (limit > 0 && containsOtherItem.test(slot, offered)) {
+                // Both certified insertion implementations reject different Item types.
+                // NBT, capabilities and recipe predicates cannot prove this boundary.
+                result = InputBlock.OCCUPIED_BY_OTHER_ITEM;
+            } else {
+                DirectPushRouter.count("directPush.backoffHasRoom");
+                return InputBlock.NONE;
+            }
         }
-        return hasInput;
+        return result;
     }
 
     private void contentsChanged() {
@@ -427,8 +461,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         }
         if (blockedSlots != null && isCurrentReceiver()
                 && blockedSlots == itemSlots.aco$liveInputSlots()
-                && allInputsFull(blockedSlots, blockedOffer, MekanismNativeSlotAccess::ownsLiveSlot,
-                    MekanismDirectSink::ownsCapacity)) return;
+                && inputBlock(blockedSlots, blockedOffer) != InputBlock.NONE) return;
         if (!resetRejections()) return;
         DirectPushRouter.count("directPush.fullFaceEventWake");
         wakeProvider.run();
@@ -498,7 +531,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             }
             if (accepted == 0 && amount > 0) {
                 recordRejectedItem(itemKey, amount);
-                if (faceBackoffEnabled) recordFullFace(itemSlots.aco$liveInputSlots(), itemKey, amount);
+                if (faceBackoffEnabled) recordBlockedFace(itemSlots.aco$liveInputSlots(), itemKey, amount);
             } else if (accepted > 0) {
                 resetRejections();
             }
