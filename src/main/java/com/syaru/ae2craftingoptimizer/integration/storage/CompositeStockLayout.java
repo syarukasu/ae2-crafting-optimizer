@@ -211,6 +211,15 @@ public final class CompositeStockLayout {
         return true;
     }
 
+    public boolean hasPureFilterKeys() {
+        for (var group : groups) {
+            for (var key : group.keys()) {
+                if (!hasPureFilterLookup(key)) return false;
+            }
+        }
+        return true;
+    }
+
     /** The precise filter can read these keys in its private counter without invoking mod callbacks. */
     public static boolean hasPureFilterLookup(AEKey key) {
         return key != null && ((key.getClass() == AEItemKey.class

@@ -85,6 +85,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
     @Override
     public CompositeStoragePublicationAccess.PreciseStock aco$observePreciseStock(List<AEKey> filter,
             BooleanSupplier stillMounted) {
+        if (aco$publishingThread == null && !aco$unownedListing) aco$publishCurrentFront();
         var publication = aco$publication;
         if (aco$unownedListing || aco$publishingThread != Thread.currentThread() || !aco$pureFilterKeys
                 || publication == null) return null;
@@ -140,6 +141,7 @@ public abstract class CompositeStorageInventoryCacheMixin implements CompositeSt
         try {
             publication.recordLayoutChange();
             aco$publishedRows = rows;
+            aco$pureFilterKeys = rows.hasPureFilterKeys();
             aco$publishingThread = Thread.currentThread();
             published = true;
             com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.count("composite.seedFromCurrentFront", 1);
