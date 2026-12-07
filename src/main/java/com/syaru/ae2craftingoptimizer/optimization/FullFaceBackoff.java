@@ -14,9 +14,9 @@ public final class FullFaceBackoff<K> {
         return key == offered && amount == offeredAmount && now >= observedTick && now < nextTryTick;
     }
 
-    public long recordFull(K offered, long offeredAmount, long now) {
+    public long recordFull(K offered, long offeredAmount, long now, int safeDelay) {
         if (key != offered || amount != offeredAmount || now < observedTick) clear();
-        delay = delay == 0 ? 2 : Math.min(MAX_DELAY, delay << 1);
+        delay = Math.min(safeDelay, delay == 0 ? 2 : Math.min(MAX_DELAY, delay << 1));
         key = offered;
         amount = offeredAmount;
         observedTick = now;

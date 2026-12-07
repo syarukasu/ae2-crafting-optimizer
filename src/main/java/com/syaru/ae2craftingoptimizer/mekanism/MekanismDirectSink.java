@@ -386,6 +386,11 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
             resetRejections();
             return false;
         }
+        if (MekanismProcessingWindow.safeDelay(receiver) < 2) {
+            resetRejections();
+            DirectPushRouter.count("directPush.backoffRetryDueProcessing");
+            return false;
+        }
         if (tick <= InfinityRefreshTrace.TICKS && inputBlock(slots, blockedOffer) == InputBlock.NONE) {
             DirectPushRouter.count("directPush.backoffProofLost");
             resetRejections();
@@ -397,6 +402,12 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
 
     private void recordBlockedFace(List<IInventorySlot> slots, AEItemKey key, long amount) {
         if (slots == null || slots.isEmpty() || amount <= 0) return;
+        int safeDelay = MekanismProcessingWindow.safeDelay(receiver);
+        if (safeDelay < 2) {
+            if (blockedSlots != null) resetRejections();
+            DirectPushRouter.count("directPush.backoffNoProcessingWindow");
+            return;
+        }
         var offered = key.toStack(Ints.saturatedCast(amount));
         if (offered.isEmpty()) return;
         var block = inputBlock(slots, offered);
@@ -405,7 +416,7 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
         if (blockedSlots != null && blockedSlots != slots) resetRejections();
         blockedSlots = slots;
         blockedOffer = offered;
-        long deadline = fullBackoff.recordFull(key, amount, ServerTickClock.currentTick());
+        long deadline = fullBackoff.recordFull(key, amount, ServerTickClock.currentTick(), safeDelay);
         long revision = fullBackoff.revision();
         for (var slot : slots) {
             var admission = (MekanismNativeSlotAccess.Admission) slot;
