@@ -3,7 +3,9 @@ package com.syaru.ae2craftingoptimizer.integration;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -17,6 +19,7 @@ public final class AdvancedAeProviderTraceRewrite {
     private static final String LINK = "Lappeng/api/networking/crafting/ICraftingLink;";
     private static final String PUSH = "(" + ARGUMENTS + ")Z";
     private static final String HANDOFF = "(L" + PROVIDER + ";" + ARGUMENTS + ")Z";
+    private static final String TASK_PROGRESS = "net/pedroksl/advanced_ae/common/logic/ExecutingCraftingJob$TaskProgress";
 
     private AdvancedAeProviderTraceRewrite() {}
 
@@ -49,6 +52,32 @@ public final class AdvancedAeProviderTraceRewrite {
                 "(L" + PROVIDER + ";" + ARGUMENTS + "Ljava/lang/Object;" + LINK + ")Z", false));
         handoff.maxStack = Math.max(handoff.maxStack, 5);
         return true;
+    }
+
+    public static boolean observeAccounting(ClassNode target) {
+        if (!CPU.equals(target.name)) return false;
+        for (var method : target.methods) {
+            if (!method.name.equals("executeCrafting") || !method.desc.equals("(ILappeng/me/service/CraftingService;"
+                    + "Lappeng/api/networking/energy/IEnergyService;Lnet/minecraft/world/level/Level;)I")) continue;
+            FieldInsnNode write = null;
+            for (var instruction : method.instructions) {
+                if (!(instruction instanceof FieldInsnNode field) || field.getOpcode() != Opcodes.PUTFIELD
+                        || !field.owner.equals(TASK_PROGRESS) || !field.name.equals("value") || !field.desc.equals("J")) continue;
+                if (write != null) return false;
+                write = field;
+            }
+            if (write == null) return false;
+            var trace = new InsnList();
+            // At this point the native execution has published the expected outputs. Preserve the
+            // object and long on the stack for the original task debit.
+            trace.add(new InsnNode(Opcodes.DUP2));
+            trace.add(new VarInsnNode(Opcodes.ALOAD, 0));
+            trace.add(new MethodInsnNode(Opcodes.INVOKESTATIC, TRACE, "account", "(JLjava/lang/Object;)V", false));
+            method.instructions.insertBefore(write, trace);
+            method.maxStack += 3;
+            return true;
+        }
+        return false;
     }
 
     private static boolean ordinaryBranch(MethodInsnNode call) {

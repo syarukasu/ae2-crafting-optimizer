@@ -9,6 +9,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
@@ -85,8 +86,13 @@ public final class DirectPushRouter {
         host.aco$directRoundRobinIndex(0);
         if (admission == REJECTED) return REJECTED;
 
-        pattern.pushInputsToExternalInventory(inputs, (key, amount) ->
-                queueRemainder(host, key, amount, sink.insert(key, amount, Actionable.MODULATE, source)));
+        pattern.pushInputsToExternalInventory(inputs, (key, amount) -> {
+            long inserted = sink.insert(key, amount, Actionable.MODULATE, source);
+            if (ProviderTransferTrace.INCLUDE_SHARED) {
+                ProviderTransferTrace.direct(host, side, key, amount, inserted, "insert");
+            }
+            queueRemainder(host, key, amount, inserted);
+        });
         finish(host, sides, pattern, side, 1, true);
         count("directPush.sharedSuccess");
         return ACCEPTED;
@@ -300,6 +306,7 @@ public final class DirectPushRouter {
 
     static int flushResidual(Host host, Sink sink) {
         var pending = host.aco$directSendList();
+        var side = host.aco$directSendDirection();
         if (pending.isEmpty()) {
             host.aco$directSetSendDirection(null);
             count("directPush.residualEmpty");
@@ -314,6 +321,9 @@ public final class DirectPushRouter {
         while (iterator.hasNext()) {
             var row = iterator.next();
             long inserted = sink.insert(row.what(), row.amount(), Actionable.MODULATE, source);
+            if (ProviderTransferTrace.INCLUDE_SHARED) {
+                ProviderTransferTrace.direct(host, side, row.what(), row.amount(), inserted, "resend");
+            }
             if (inserted >= row.amount()) {
                 iterator.remove();
                 moved = true;

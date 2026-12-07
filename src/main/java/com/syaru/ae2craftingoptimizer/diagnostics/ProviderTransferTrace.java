@@ -10,6 +10,9 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.CraftingLink;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import com.syaru.ae2craftingoptimizer.access.CraftingJobTransactionAccess;
+import com.syaru.ae2craftingoptimizer.access.CraftingTaskProgressAccess;
+import com.syaru.ae2craftingoptimizer.access.NativeCraftingExecutionOwner;
 import com.syaru.ae2craftingoptimizer.optimization.ServerTickClock;
 import java.util.EnumMap;
 import java.util.IdentityHashMap;
@@ -34,7 +37,9 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  */
 public final class ProviderTransferTrace {
     public static final boolean REQUESTED = Boolean.getBoolean("aco.measure.providerTransferTrace");
+    public static final boolean INCLUDE_SHARED = REQUESTED && Boolean.getBoolean("aco.measure.providerTransferSharedTrace");
     private static final ThreadLocal<Attempt> ACTIVE = new ThreadLocal<>();
+    private static final ThreadLocal<Attempt> AWAITING_ACCOUNTING = new ThreadLocal<>();
     private static final AtomicLong NEXT_ATTEMPT = new AtomicLong();
     private static final String UNKNOWN = "";
 
@@ -43,9 +48,26 @@ public final class ProviderTransferTrace {
     public static boolean observePush(ICraftingProvider provider, IPatternDetails pattern, KeyCounter[] inputs,
             Object cpu, ICraftingLink job) {
         try (var trace = open(cpu, job, provider, pattern)) {
+            if (INCLUDE_SHARED && trace != null) {
+                AWAITING_ACCOUNTING.remove();
+                trace.accountingStart(cpu, pattern);
+            }
             boolean accepted = provider.pushPattern(pattern, inputs);
+            if (INCLUDE_SHARED && trace != null && accepted && trace.owningJob != null) {
+                AWAITING_ACCOUNTING.set(trace);
+            }
             return trace == null ? accepted : trace.finish(accepted);
         }
+    }
+
+    public static void account(long remaining, Object cpu) {
+        var trace = AWAITING_ACCOUNTING.get();
+        AWAITING_ACCOUNTING.remove();
+        if (trace == null || trace.cpu != System.identityHashCode(cpu) || trace.reentered
+                || !(cpu instanceof NativeCraftingExecutionOwner owner)
+                || owner.aco$getExecutingJob() != trace.owningJob) return;
+        trace.emit(null, null, "task_commit", null, trace.taskBefore, remaining);
+        trace.observeWaiting("waiting_after");
     }
 
     public static Attempt open(Object cpu, Object job, ICraftingProvider provider, IPatternDetails pattern) {
@@ -111,6 +133,13 @@ public final class ProviderTransferTrace {
                 stage, key, offered, accepted);
     }
 
+    public static void direct(Object provider, Direction outward, AEKey key, long offered, long accepted, String stage) {
+        var trace = ACTIVE.get();
+        if (trace == null || trace.provider != provider || trace.reentered) return;
+        var face = outward.getOpposite();
+        trace.emit(trace.faces.get(face), face, stage, key, offered, accepted);
+    }
+
     public static void residualResolved(Object provider, Direction outward, PatternProviderTarget target) {
         var attempt = active(provider);
         if (attempt == null) return;
@@ -138,6 +167,9 @@ public final class ProviderTransferTrace {
         private final int pattern;
         private final String patternOutput;
         private final ICraftingProvider provider;
+        private IPatternDetails accountingPattern;
+        private CraftingJobTransactionAccess owningJob;
+        private long taskBefore;
         private final EnumMap<Direction, Endpoint> faces = new EnumMap<>(Direction.class);
         private final IdentityHashMap<PatternProviderTarget, Binding> targets = new IdentityHashMap<>();
         private Binding resendTarget;
@@ -159,6 +191,24 @@ public final class ProviderTransferTrace {
         public boolean finish(boolean accepted) {
             result = accepted ? "provider_accepted" : "provider_declined";
             return accepted;
+        }
+
+        private void accountingStart(Object cpu, IPatternDetails pattern) {
+            if (pattern == null || pattern.getClass() != AEProcessingPattern.class
+                    || !(cpu instanceof NativeCraftingExecutionOwner owner)
+                    || !(owner.aco$getExecutingJob() instanceof CraftingJobTransactionAccess job)
+                    || !(job.aco$getTasks().get(pattern) instanceof CraftingTaskProgressAccess task)) return;
+            accountingPattern = pattern;
+            owningJob = job;
+            taskBefore = task.aco$getTaskProgress();
+            observeWaiting("waiting_before");
+        }
+
+        private void observeWaiting(String stage) {
+            for (var output : accountingPattern.getOutputs()) {
+                AEKey key = output.what();
+                emit(null, null, stage, key, output.amount(), owningJob.aco$getWaitingForAmount(key));
+            }
         }
 
         private void emit(Endpoint endpoint, Direction face, String stage, AEKey key, long offered, long accepted) {

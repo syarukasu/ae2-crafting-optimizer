@@ -1104,6 +1104,11 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             } else {
                 LogManager.getLogger("ACO").warn("Ordinary AdvancedAE provider handoff did not match the JFR probe");
             }
+            if (Boolean.getBoolean("aco.measure.providerTransferSharedTrace")) {
+                boolean applied = com.syaru.ae2craftingoptimizer.integration.AdvancedAeProviderTraceRewrite
+                        .observeAccounting(targetClass);
+                LogManager.getLogger("ACO").info("Observing AdvancedAE native task accounting for JFR: {}", applied);
+            }
         }
         if (name.equals("AdvancedAeCraftingCpuExecutionMixin")
                 && Boolean.getBoolean("aco.measure.advancedProviderRefill") && hasAdvancedCpuContract()) {

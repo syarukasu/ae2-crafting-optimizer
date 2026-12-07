@@ -8,6 +8,8 @@ public final class OrderedExecutionFeatures {
     private static final boolean CRAFTING = BOTH || Boolean.getBoolean("aco.measure.orderedCrafting");
     private static final boolean STORAGE = BOTH || Boolean.getBoolean("aco.measure.orderedStorage");
     private static final boolean DIRECT_PROVIDER = Boolean.getBoolean("aco.measure.directPushRouter");
+    private static final boolean SHARED_PROVIDER = BOTH
+            && Boolean.parseBoolean(System.getProperty("aco.measure.sharedRuntimeDelivery", "true"));
     /** Non-native GT buffer candidates, provider cycle and bulk extraction stay behind their own opt-in. */
     private static final boolean GT_BUFFER_BATCH = Boolean.getBoolean("aco.measure.thunderboltGtBufferBatch");
     private static final boolean ADVANCED_CPU_ORDINARY_FIRST = Boolean.getBoolean("aco.measure.advancedCpuOrdinaryFirst");
@@ -31,7 +33,7 @@ public final class OrderedExecutionFeatures {
     }
 
     public static boolean boundProviderSharesExecution() {
-        return BOTH;
+        return SHARED_PROVIDER;
     }
 
     public static boolean gtBufferBatchRequested() {

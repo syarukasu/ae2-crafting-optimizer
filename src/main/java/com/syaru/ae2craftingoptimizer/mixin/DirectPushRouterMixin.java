@@ -135,7 +135,8 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     private Set<Direction> aco$routeCheckedSides(IPatternDetails pattern, KeyCounter[] inputs) {
         var active = getActiveSides();
         if (!OrderedExecutionFeatures.boundProviderSharesExecution() || !OrderedExecutionFeatures.crafting()
-                || ProviderTransferTrace.REQUESTED || aco$directPushing || aco$directSending
+                || ProviderTransferTrace.REQUESTED && !ProviderTransferTrace.INCLUDE_SHARED
+                || aco$directPushing || aco$directSending
                 || !(active instanceof EnumSet<?>) || active.size() != 1
                 || !(this instanceof ICraftingProvider provider) || CraftingMachineAdmission.ownsAttempt(provider)) {
             return active;
@@ -170,7 +171,8 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
 
     @Inject(method = "sendStacksOut", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void aco$sendAtEntry(CallbackInfoReturnable<Boolean> cir) {
-        if (ProviderTransferTrace.REQUESTED || aco$directPushing || aco$directSending) return;
+        if (ProviderTransferTrace.REQUESTED && !ProviderTransferTrace.INCLUDE_SHARED
+                || aco$directPushing || aco$directSending) return;
         int result = aco$tryDirectSend();
         if (result != DirectPushRouter.FALLBACK) cir.setReturnValue(result == DirectPushRouter.ACCEPTED);
     }
