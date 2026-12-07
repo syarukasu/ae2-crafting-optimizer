@@ -1,6 +1,5 @@
 package com.syaru.ae2craftingoptimizer.integration.storage;
 
-import com.syaru.ae2craftingoptimizer.integration.MekanismIngressProfile;
 import java.util.Set;
 import org.spongepowered.asm.mixin.Mixins;
 
@@ -12,11 +11,7 @@ public final class InfinityListingOwners {
 
     public static boolean supportedForDelta(Class<?> cell) {
         if (!cell.getName().equals("com.extendedae_plus.api.storage.InfinityBigIntegerCellInventory")) return false;
-        // The earlier Mixin target list omits valid applied entries on the pinned launcher.
-        // The optional profile can attest the loaded listing rather than guessing from that list.
-        return MekanismIngressProfile.enabled("infinity")
-                ? MekanismIngressProfile.verified(cell)
-                : Applied.SUPPORTED;
+        return Applied.SUPPORTED;
     }
 
     private static final class Applied {

@@ -1,16 +1,12 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import appeng.api.stacks.AEItemKey;
-import com.syaru.ae2craftingoptimizer.integration.MekanismIngressProfile;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
-import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectIngress;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
 import com.syaru.ae2craftingoptimizer.runtime.routing.DirectPushRouter;
 import java.util.List;
 import mekanism.api.Action;
 import mekanism.api.inventory.IInventorySlot;
-import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.api.inventory.ISidedItemHandler;
 import mekanism.common.capabilities.holder.IHolder;
 import mekanism.common.capabilities.holder.slot.ConfigInventorySlotHolder;
@@ -32,7 +28,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Pseudo
 @Mixin(targets = "mekanism.common.capabilities.proxy.ProxyItemHandler", remap = false)
 public abstract class MekanismNativeSlotProxyMixin
-        implements MekanismPatternReceipt.Receiver, MekanismDirectIngress.Receiver, MekanismNativeSlotAccess.DirectSlots {
+        implements MekanismPatternReceipt.Receiver, MekanismNativeSlotAccess.DirectSlots {
     @Unique private static final boolean ACO_LEGACY_SLOT_DISPATCH =
             Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch") || Boolean.getBoolean("aco.measure.ownedCraftingFlow");
     @Unique private ISidedItemHandler aco$slotInventory;
@@ -41,9 +37,6 @@ public abstract class MekanismNativeSlotProxyMixin
     @Unique private Direction aco$slotFace;
     @Unique private Thread aco$slotThread;
     @Unique private String aco$traceRefusal;
-    @Unique private long aco$fullRejectedTick;
-    @Unique private AEItemKey aco$fullRejectedKey;
-    @Unique private ItemStack aco$fullWitness;
 
     @Inject(method = "<init>", at = @At("RETURN"), require = 1, allow = 1)
     private void aco$captureSlotOwner(ISidedItemHandler inventory, Direction side, IHolder holder, CallbackInfo ci) {
@@ -123,79 +116,8 @@ public abstract class MekanismNativeSlotProxyMixin
     }
 
     @Override public boolean aco$ownsPatternReceipt() {
-        if (!ACO_LEGACY_SLOT_DISPATCH) return aco$ownsDirectIngress();
-        return aco$slotHolder != null && (aco$slotThread != null || aco$verifySlotOwner())
+        return ACO_LEGACY_SLOT_DISPATCH && aco$slotHolder != null && (aco$slotThread != null || aco$verifySlotOwner())
                 && aco$slotThread == Thread.currentThread();
-    }
-
-    @Override public boolean aco$directInput(AEItemKey key, long amount) {
-        if (amount <= 0 || amount > Integer.MAX_VALUE || key.hasTag() || !key.equals(key.dropSecondary())
-                || ACO_LEGACY_SLOT_DISPATCH || !aco$ownsPatternReceipt()
-                || !(aco$slotHolder instanceof ConfigInventorySlotHolder holder)
-                || !(aco$slotInventory instanceof TileEntityMekanism tile)
-                || !MekanismIngressProfile.verified(tile.getClass())
-                || !MekanismIngressProfile.verified(key.getItem().getClass())) return false;
-        boolean factory = switch (tile.getClass().getName()) {
-            case "mekanism.common.tile.factory.TileEntityItemStackToItemStackFactory",
-                    "mekanism.common.tile.factory.TileEntityMetallurgicInfuserFactory",
-                    "com.jerry.mekanism_extras.common.tile.factory.TileEntityItemStackToItemStackExtraFactory" -> true;
-            default -> false;
-        };
-        if (!factory) return false;
-        var slots = holder.getInventorySlots(aco$slotFace);
-        if (slots.isEmpty()) return false;
-        boolean occupiedSlots = MekanismIngressProfile.enabled("occupied");
-        for (var slot : slots) {
-            if (!MekanismIngressProfile.verified(slot.getClass()) || (!occupiedSlots && !slot.isEmpty())) return false;
-        }
-        return true;
-    }
-
-    @Unique
-    private boolean aco$ownsDirectIngress() {
-        // Revalidate the live server thread and manager. The legacy cached thread does not attest this path.
-        return aco$slotHolder != null && ((Object) this).getClass() == ProxyItemHandler.class
-                && aco$slotInventory instanceof TileEntityMekanism tile
-                && tile.getLevel() instanceof ServerLevel level && level.getServer().isSameThread()
-                && !tile.isRemoved() && !level.dimension().location().getNamespace().equals("ae2machines")
-                && MekanismIngressProfile.hasProof() && MekanismIngressProfile.verified(getClass())
-                && aco$matchesSlotOwner(tile) && MekanismNativeSlotAccess.usesNativeInsert(tile.getClass());
-    }
-
-    @Override public boolean aco$stillFullThisTick(AEItemKey item) {
-        if (item != aco$fullRejectedKey
-                || !MekanismIngressProfile.enabled("fullWitness")
-                || !aco$ownsDirectIngress()
-                || aco$fullRejectedTick != ((TileEntityMekanism) aco$slotInventory).getLevel().getGameTime()) {
-            return false;
-        }
-        if (aco$allInputSlotsFull(aco$fullWitness)) return true;
-        aco$fullRejectedKey = null;
-        aco$fullWitness = null;
-        return false;
-    }
-
-    @Override public void aco$recordFullRejection(AEItemKey item) {
-        if (!MekanismIngressProfile.enabled("fullWitness") || !aco$ownsDirectIngress()) return;
-        var witness = item.toStack(1);
-        if (witness.isEmpty() || !aco$allInputSlotsFull(witness)) return;
-        aco$fullRejectedTick = ((TileEntityMekanism) aco$slotInventory).getLevel().getGameTime();
-        aco$fullRejectedKey = item;
-        aco$fullWitness = witness;
-    }
-
-    @Unique
-    private boolean aco$allInputSlotsFull(ItemStack offered) {
-        // getLimit and getCount must be pure in the reviewed fullWitness profile.
-        var slots = ((ConfigInventorySlotHolder) aco$slotHolder).getInventorySlots(aco$slotFace);
-        if (slots.isEmpty()) return false;
-        for (var slot : slots) {
-            if (!(slot instanceof BasicInventorySlot inventory)
-                    || !MekanismIngressProfile.verified(slot.getClass())) return false;
-            int limit = inventory.getLimit(offered);
-            if (limit <= 0 || inventory.getCount() < limit) return false;
-        }
-        return true;
     }
 
     @Override public String aco$traceOwnerRefusal() {
@@ -204,15 +126,6 @@ public abstract class MekanismNativeSlotProxyMixin
 
     @Unique private static String aco$typeName(Object value) {
         return value == null ? "(absent)" : value.getClass().getName();
-    }
-
-    @Unique
-    private boolean aco$matchesSlotOwner(TileEntityMekanism tile) {
-        var manager = tile instanceof MekanismNativeSlotAccess.Receiver receiver
-                ? receiver.aco$verifiedItemManager() : null;
-        return manager != null && manager.getClass() == ItemHandlerManager.class
-                && manager instanceof MekanismNativeSlotAccess.Manager access
-                && access.aco$itemHolder() == aco$slotHolder && aco$slotHolder instanceof MekanismNativeSlotAccess.Face;
     }
 
     @Unique private boolean aco$verifySlotOwner() {

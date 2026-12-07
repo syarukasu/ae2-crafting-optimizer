@@ -193,18 +193,6 @@ dependencies {
     compileOnly fg.deobf(mekanismDependency)
 }
 
-sourceSets.create('ingressAgent')
-
-tasks.register('mekanismIngressAgentJar', Jar) {
-    from sourceSets.ingressAgent.output
-    destinationDirectory = layout.buildDirectory.dir('intermediates/ingress')
-    archiveBaseName = 'aco-mekanism-ingress-agent'
-    manifest {
-        attributes('Premain-Class': 'com.syaru.aco.launcher.IngressAgent',
-                'Can-Retransform-Classes': 'true')
-    }
-}
-
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }

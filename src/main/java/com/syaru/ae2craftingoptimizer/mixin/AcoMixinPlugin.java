@@ -15,7 +15,6 @@ import com.syaru.ae2craftingoptimizer.integration.MekanismNativeSlotDispatchRewr
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.OnlyTargetMarker;
 import com.syaru.ae2craftingoptimizer.integration.PatternProviderReceiptRewrite;
-import com.syaru.ae2craftingoptimizer.integration.PatternProviderDirectRewrite;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.optimization.VerifiedChemicalKey;
 import java.io.IOException;
@@ -357,13 +356,6 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             return com.syaru.ae2craftingoptimizer.integration.ProviderRouteOwnership.requested()
                     && !isUelmLoadedDuringBootstrap() && providerResourcesMatch();
         }
-        if (simpleName.equals("MekanismDirectProviderMixin")) {
-            return useMekanismDirectIngress() && isPinnedAe2() && !isUelmLoadedDuringBootstrap()
-                    && OptionalAddonMixinContracts.receiptClassesMatch()
-                    && (targetClassName.equals("appeng.helpers.patternprovider.PatternProviderLogic")
-                        || matchesClass("advanced_ae", targetClassName.replace('.', '/') + ".class",
-                                "7b15bd2f31481cc10e2ac70ba72a62130dda38b5d2d38d2defae8f53493c5946"));
-        }
         if (simpleName.equals("OrderedFluidTransferMixin")) {
             return (OrderedExecutionFeatures.boundProviderRequested()
                     || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
@@ -393,7 +385,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     && com.syaru.ae2craftingoptimizer.mekanism.MekanismFactoryFacingOwnership.factoryClassMatches(targetClassName);
         }
         if (simpleName.equals("MekanismNativeSlotAdmissionMixin")) {
-            return useMekanismNativeSlotDispatch() && !useMekanismDirectIngress()
+            return useMekanismNativeSlotDispatch()
                     && (OrderedExecutionFeatures.boundProviderRequested()
                         || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
                     && matchesClass("mekanism", "mekanism/common/inventory/slot/BasicInventorySlot.class",
@@ -422,7 +414,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             boolean legacy = Boolean.getBoolean("aco.measure.mekanismPatternReceipt")
                     || Boolean.getBoolean("aco.measure.ownedCraftingFlow");
             if (simpleName.equals("ReceiptProviderMixin") && !legacy) return false;
-            return (legacy || useMekanismDirectIngress())
+            return legacy
                     && useMekanismNativeSlotDispatch()
                     && isPinnedAe2() && !isUelmLoadedDuringBootstrap() && OptionalAddonMixinContracts.receiptClassesMatch();
         }
@@ -1241,25 +1233,15 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (name.equals("ReceiptProviderMixin") && !PatternProviderReceiptRewrite.apply(targetClass)) {
             LogManager.getLogger("ACO").warn("Mekanism pattern receipts use the installed provider path");
         }
-        if (name.equals("MekanismDirectProviderMixin") && !PatternProviderDirectRewrite.apply(targetClass)) {
-            LogManager.getLogger("ACO").warn("Mekanism direct ingress could not locate the native offer");
-        }
     }
 
     private static boolean useMekanismNativeSlotDispatch() {
         return (Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch")
-                || Boolean.getBoolean("aco.measure.ownedCraftingFlow") || useMekanismDirectIngress()
+                || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
                 || OrderedExecutionFeatures.boundProviderRequested()
                 || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
                 && isPinnedForge()
                 && OptionalAddonMixinContracts.mekanismSlotClassesMatch();
     }
 
-    private static boolean useMekanismDirectIngress() {
-        return Boolean.getBoolean("aco.measure.mekanismDirectIngress") && isPinnedForge()
-                && !Boolean.getBoolean("aco.measure.mekanismNativeSlotDispatch")
-                && !Boolean.getBoolean("aco.measure.mekanismPatternReceipt")
-                && !Boolean.getBoolean("aco.measure.ownedCraftingFlow")
-                && OptionalAddonMixinContracts.mekanismSlotClassesMatch();
-    }
 }

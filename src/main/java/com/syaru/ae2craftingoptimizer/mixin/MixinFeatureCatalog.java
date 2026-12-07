@@ -60,7 +60,6 @@ public final class MixinFeatureCatalog {
             entry("MekanismNativeSlotReceiverMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("MekanismNativeSlotProxyMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("ReceiptProviderMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
-            entry("MekanismDirectProviderMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("AppMekProviderLookupMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("AppliedFluxProviderLookupMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
             entry("NativeCraftingProviderIndexMixin", OptimizationFeature.NATIVE_EXECUTION_QUERIES),
