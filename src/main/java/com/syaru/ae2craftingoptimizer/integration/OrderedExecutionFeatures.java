@@ -9,6 +9,7 @@ public final class OrderedExecutionFeatures {
     private static final boolean STORAGE = BOTH || Boolean.getBoolean("aco.measure.orderedStorage");
     /** Non-native GT buffer candidates, provider cycle and bulk extraction stay behind their own opt-in. */
     private static final boolean GT_BUFFER_BATCH = Boolean.getBoolean("aco.measure.thunderboltGtBufferBatch");
+    private static final boolean ADVANCED_CPU_ORDINARY_FIRST = Boolean.getBoolean("aco.measure.advancedCpuOrdinaryFirst");
 
     private OrderedExecutionFeatures() {}
 
@@ -22,6 +23,10 @@ public final class OrderedExecutionFeatures {
 
     public static boolean gtBufferBatchRequested() {
         return GT_BUFFER_BATCH;
+    }
+
+    public static boolean advancedCpuOrdinaryFirstRequested() {
+        return ADVANCED_CPU_ORDINARY_FIRST;
     }
 
     public static boolean crafting() {

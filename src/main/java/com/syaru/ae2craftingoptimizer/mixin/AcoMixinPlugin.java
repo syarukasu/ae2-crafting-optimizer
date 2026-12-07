@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+
 import static com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts.matchesClass;
 
 import com.syaru.ae2craftingoptimizer.integration.ApotheosisSocketHashPatch;
@@ -63,6 +65,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         if (simpleName.equals("ThunderboltGtReceiverMixin") || simpleName.equals("ThunderboltGtOriginMixin")) {
             return (Boolean.getBoolean("aco.measure.thunderboltGtBufferBatch")
+                    || OrderedExecutionFeatures.advancedCpuOrdinaryFirstRequested()
                     || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
                     && isPinnedForge() && isPinnedAe2() && hasAdvancedCpuContract()
                     && !isUelmLoadedDuringBootstrap()
@@ -495,6 +498,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                         || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested());
             boolean readiness = (Boolean.getBoolean("aco.measure.advancedCraftingReadiness")
                     || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
+                    || OrderedExecutionFeatures.advancedCpuOrdinaryFirstRequested()
                     || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
                     && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
                             "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19");
@@ -620,7 +624,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "1db8a46597116bdc96bff34f79462e657b80368eded980f9c74d8aead086af0b");
         }
         if (simpleName.equals("ProviderBulkMembershipMixin")) {
-            return hasPinnedProviderMembership() && (hasPinnedInsaneProviderScan() || hasPinnedFactoryProviderScan());
+            return hasPinnedProviderMembership() && (OrderedExecutionFeatures.advancedCpuOrdinaryFirstRequested()
+                    || hasPinnedInsaneProviderScan() || hasPinnedFactoryProviderScan());
         }
         if (simpleName.equals("InsaneAeBulkProviderScanMixin")) {
             return hasPinnedProviderMembership() && hasPinnedInsaneProviderScan();

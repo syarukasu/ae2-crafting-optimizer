@@ -4,9 +4,16 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
+import appeng.crafting.pattern.AECraftingPattern;
+import appeng.crafting.pattern.AEProcessingPattern;
+import appeng.me.service.CraftingService;
 import com.google.common.collect.Iterators;
+import com.syaru.ae2craftingoptimizer.access.BulkProviderMembershipAccess;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingInventoryAccess;
+import com.syaru.ae2craftingoptimizer.config.ACOConfig;
+import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.optimization.CraftingInputReadiness;
+import com.syaru.ae2craftingoptimizer.optimization.ProcessingExecutionProgram;
 import java.lang.invoke.CallSite;
 import java.lang.invoke.ConstantCallSite;
 import java.lang.invoke.MethodHandles;
@@ -51,6 +58,10 @@ public final class GtThunderboltBridge {
     private static final String API = "com/moakiee/thunderbolt/api/crafting/batch/IBatchCraftingProvider";
     private static final String BRIDGE = "com/syaru/ae2craftingoptimizer/integration/GtThunderboltBridge";
     private static final String HELPER = "com/moakiee/thunderbolt/core/crafting/batch/ParallelBatchCpuHelper";
+    private static final String SHARED_INPUTS = "com/moakiee/thunderbolt/core/crafting/batch/SharedBatchInputs";
+    private static final String PATTERN_LOOKUP = "com.moakiee.thunderbolt.core.crafting.pattern.IProviderLookupPattern";
+    private static final String CRAFTING_SERVICE = "appeng/me/service/CraftingService";
+    private static final String SHARED_INPUT_DESC = "(Lappeng/api/crafting/IPatternDetails;)Z";
     private static final String BULK = "(Lappeng/api/crafting/IPatternDetails;Lappeng/crafting/inv/ListCraftingInventory;JZ"
             + "Ljava/util/Map;Lnet/minecraft/world/level/Level;)L" + HELPER + "$BulkResult;";
     private static final String LINK = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;"
@@ -334,6 +345,7 @@ public final class GtThunderboltBridge {
             copies.add(method);
             if (select != null) {
                 select.name = "advancedCandidate";
+                if (OrderedExecutionFeatures.advancedCpuOrdinaryFirstRequested()) bindOrdinaryCpuProbe(method);
                 if (useGtBufferPath()) {
                     for (var copy : copies) bindBulkExtract(copy);
                 }
@@ -343,6 +355,58 @@ public final class GtThunderboltBridge {
             forward.name = ADVANCED_RUN;
             descriptor = forward.desc;
         }
+    }
+
+    /** Tests the registered route without consuming its native provider cursor. */
+    private static void bindOrdinaryCpuProbe(MethodNode method) {
+        var arguments = Type.getArgumentTypes(method.desc);
+        if (arguments.length < 3 || !arguments[2].equals(Type.getObjectType(CRAFTING_SERVICE))) return;
+        MethodInsnNode scan = null;
+        for (var instruction : method.instructions) {
+            if (instruction instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKESTATIC
+                    && SHARED_INPUTS.equals(call.owner) && "hasSharedInputs".equals(call.name)
+                    && SHARED_INPUT_DESC.equals(call.desc)) {
+                if (scan != null) return;
+                scan = call;
+            }
+        }
+        if (scan == null) return;
+        var bootstrap = new Handle(Opcodes.H_INVOKESTATIC, BRIDGE, "linkOrdinaryCpuProbe", LINK, false);
+        method.instructions.insertBefore(scan, new VarInsnNode(Opcodes.ALOAD, 2));
+        method.instructions.set(scan, new InvokeDynamicInsnNode(scan.name,
+                "(Lappeng/api/crafting/IPatternDetails;L" + CRAFTING_SERVICE + ";)Z", bootstrap,
+                Type.getObjectType(SHARED_INPUTS)));
+        method.maxStack++;
+    }
+
+    public static CallSite linkOrdinaryCpuProbe(MethodHandles.Lookup caller, String name, MethodType type,
+            Class<?> sharedInputs) throws NoSuchMethodException, IllegalAccessException {
+        var original = MethodHandles.dropArguments(caller.findStatic(sharedInputs, name, type.dropParameterTypes(1, 2)),
+                1, type.parameterType(1));
+        if (!EXECUTOR.equals(caller.lookupClass().getName()) || !ownsBulkSharedInputs()) {
+            return new ConstantCallSite(original);
+        }
+        var missing = MethodHandles.lookup().findStatic(GtThunderboltBridge.class, "advancedCpuHasNoBatchRoute", type);
+        var noSharedInputs = MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0,
+                type.parameterList());
+        return new ConstantCallSite(MethodHandles.guardWithTest(missing, noSharedInputs, original));
+    }
+
+    private static boolean advancedCpuHasNoBatchRoute(IPatternDetails pattern, CraftingService service) {
+        // A derived lookup pattern may route to an entirely different provider list.
+        if (!ACOConfig.nativeExecutionQueriesEnabled() || Api.TYPE == null || pattern == null
+                || Api.LOOKUP_PATTERN == null || Api.LOOKUP_PATTERN.isInstance(pattern)
+                || service == null || service.getClass() != CraftingService.class) return false;
+        var type = pattern.getClass();
+        if (type != AECraftingPattern.class && type != AEProcessingPattern.class
+                && !ProcessingExecutionProgram.supportsPattern(pattern)) return false;
+        var providers = service.getProviders(pattern);
+        boolean absent = providers == Collections.<ICraftingProvider>emptyList()
+                || providers instanceof BulkProviderMembershipAccess membership
+                    && membership.aco$hasNoBulkProvider(Api.TYPE)
+                    && (!useGtBufferPath() || membership.aco$hasNoBulkProvider(Buffer.class));
+        if (absent) InfinityRefreshTrace.count("craft.ordinaryCpuProbeSkipped", 1);
+        return absent;
     }
 
     private static void bindBulkExtract(MethodNode method) {
@@ -505,10 +569,11 @@ public final class GtThunderboltBridge {
     }
 
     private static final class Api {
-        private static final Class<?> TYPE = load();
-        private static Class<?> load() {
+        private static final Class<?> TYPE = load(API.replace('/', '.'));
+        private static final Class<?> LOOKUP_PATTERN = load(PATTERN_LOOKUP);
+        private static Class<?> load(String name) {
             try {
-                return Class.forName(API.replace('/', '.'), false, GtThunderboltBridge.class.getClassLoader());
+                return Class.forName(name, false, GtThunderboltBridge.class.getClassLoader());
             } catch (ClassNotFoundException | SecurityException | LinkageError unavailable) {
                 return null;
             }
