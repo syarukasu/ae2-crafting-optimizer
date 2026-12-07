@@ -72,7 +72,7 @@ public final class DirectPushRouter {
             return FALLBACK;
         }
         if (host.aco$directUsesRedstoneLock()) return FALLBACK;
-        if (!host.aco$directCanPush(pattern)) return REJECTED;
+        if (!host.aco$directCanPush(pattern)) return FALLBACK;
         var block = host.aco$directHostBlock();
         if (block == null || block.isRemoved() || !(block.getLevel() instanceof ServerLevel level)
                 || !level.getServer().isSameThread()) return FALLBACK;

@@ -106,6 +106,10 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
         if (shared) {
             if (!OrderedExecutionFeatures.boundProviderSharesExecution() || !OrderedExecutionFeatures.crafting()
                     || ProviderTransferTrace.REQUESTED && !ProviderTransferTrace.INCLUDE_SHARED) return;
+            if (!OverrideInspector.preservesWovenEntry(getClass())) {
+                InfinityRefreshTrace.decline("directPush.nativeEntryOwner", this);
+                return;
+            }
         } else if (ProviderTransferTrace.REQUESTED) {
             return;
         }
