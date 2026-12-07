@@ -10,6 +10,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import java.util.Arrays;
 import java.util.List;
@@ -21,7 +22,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 /** Owns an ordinary provider offer from preflight through AE2's original accounting boundary. */
 public final class DirectPushRouter {
-    public static final boolean ENABLED = Boolean.getBoolean("aco.measure.directPushRouter");
+    public static final boolean ENABLED = OrderedExecutionFeatures.boundProviderRequested();
     private static final boolean COMPARE_ADMISSION =
             InfinityRefreshTrace.TICKS > 0 && Boolean.getBoolean("aco.measure.directPushCompareAdmission");
     public static final int FALLBACK = -1;
@@ -59,6 +60,38 @@ public final class DirectPushRouter {
     }
 
     private DirectPushRouter() {}
+
+    public static int pushBoundFace(Host host, ProviderSideTable sides, IPatternDetails pattern, KeyCounter[] inputs) {
+        if (!OrderedExecutionFeatures.crafting() || pattern == null || pattern.getClass() != AEProcessingPattern.class
+                || !host.aco$directSupportsMode()) return FALLBACK;
+        var block = host.aco$directHostBlock();
+        if (block == null || block.isRemoved() || !(block.getLevel() instanceof ServerLevel level)
+                || !level.getServer().isSameThread()) return FALLBACK;
+        if (!host.aco$directCanPush(pattern)) return REJECTED;
+        if (!DirectPushMachineLookupWitness.verified() && !CraftingMachineAdmission.usesNativeMachineLookup()) {
+            return FALLBACK;
+        }
+        var directions = host.aco$directActiveSides();
+        if (directions.size() != 1 || !pattern.supportsPushInputsToExternalInventory()) return FALLBACK;
+        var side = directions.iterator().next();
+        var position = block.getBlockPos();
+        var sink = sides.routeBoundFace(level, position, side, inputs);
+        if (sink == null) return FALLBACK;
+        if (sink == ProviderSideTable.EmptySink.INSTANCE) return REJECTED;
+
+        var source = host.aco$directSource();
+        int admission = sink.preview(pattern, inputs, source);
+        if (admission == FALLBACK || (COMPARE_ADMISSION && !matchesReference(host, side, sink, inputs, admission))
+                || host.aco$directIsBlocking() || !sides.stillBound(level, position, side, sink)) return FALLBACK;
+        host.aco$directRoundRobinIndex(0);
+        if (admission == REJECTED) return REJECTED;
+
+        pattern.pushInputsToExternalInventory(inputs, (key, amount) ->
+                queueRemainder(host, key, amount, sink.insert(key, amount, Actionable.MODULATE, source)));
+        finish(host, sides, pattern, side, 1, true);
+        count("directPush.sharedSuccess");
+        return ACCEPTED;
+    }
 
     /** Native target order is fixed before the first external inventory offer. */
     static final class Offer {
@@ -104,12 +137,11 @@ public final class DirectPushRouter {
         try {
             if (directions.size() == 1) {
                 var direction = directions.iterator().next();
-                if (!sides.routeSingle(level, position, direction, inputs, offer)) {
+                var sink = sides.routeBoundFace(level, position, direction, inputs);
+                if (sink == null) {
                     count("directPush.nativeProvider");
                     return FALLBACK;
                 }
-                var sink = (Sink) offer.targets[0];
-                offer.clear();
                 if (collectTarget(host, provider, level, position, direction, pattern, inputs, offer, sink)) {
                     return ACCEPTED;
                 }

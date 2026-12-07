@@ -62,9 +62,19 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Unique private boolean aco$directPushing;
     @Unique private boolean aco$directSending;
     @Unique private PatternIntentExtractor aco$directIntentDescriptions;
-    @Unique private static final ClassValue<Boolean> ACO$EXTENDED_PROVIDER_HOST = new ClassValue<>() {
+    @Unique private static final ClassValue<Boolean> ACO$PROVIDER_HOST = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
             String name = type.getName();
+            switch (name) {
+                case "appeng.blockentity.crafting.PatternProviderBlockEntity",
+                        "appeng.parts.crafting.PatternProviderPart",
+                        "net.pedroksl.advanced_ae.common.entities.AdvPatternProviderEntity",
+                        "net.pedroksl.advanced_ae.common.entities.SmallAdvPatternProviderEntity",
+                        "net.pedroksl.advanced_ae.common.parts.AdvPatternProviderPart",
+                        "net.pedroksl.advanced_ae.common.parts.SmallAdvPatternProviderPart":
+                    return true;
+                default:
+            }
             String digest = switch (name) {
                 case "com.glodblock.github.extendedae.common.tileentities.TileExPatternProvider" ->
                         "b00db85dae04cb58e884e968a94f9fdfce9afe7330bc66f653006d90ae0d9f42";
@@ -86,13 +96,16 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
 
     @Inject(method = "pushPattern", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void aco$pushAtEntry(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
-        if (ProviderTransferTrace.REQUESTED || OrderedExecutionFeatures.craftingRequested() || aco$directPushing || aco$directSending
+        if (ProviderTransferTrace.REQUESTED || aco$directPushing || aco$directSending
                 || !(this instanceof ICraftingProvider provider) || CraftingMachineAdmission.ownsAttempt(provider)) return;
+        boolean shared = OrderedExecutionFeatures.boundProviderSharesExecution();
+        if (OrderedExecutionFeatures.craftingRequested() && !shared) return;
         if (aco$directSides == null) aco$directSides = new ProviderSideTable(this::aco$wakeDirect,
-                ProviderBackoffTicker.tickerApplied() && this instanceof ProviderBackoffTicker);
+                !shared && ProviderBackoffTicker.tickerApplied() && this instanceof ProviderBackoffTicker);
         aco$directPushing = true;
         try {
-            int result = DirectPushRouter.push(this, aco$directSides, pattern, inputs);
+            int result = shared ? DirectPushRouter.pushBoundFace(this, aco$directSides, pattern, inputs)
+                    : DirectPushRouter.push(this, aco$directSides, pattern, inputs);
             if (result == DirectPushRouter.FALLBACK) return;
             if (result == DirectPushRouter.ACCEPTED && ACOConfig.capturePatternProviderRecipeIntents()) {
                 if (aco$directIntentDescriptions == null) aco$directIntentDescriptions = new PatternIntentExtractor();
@@ -106,7 +119,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
 
     @Inject(method = "sendStacksOut", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void aco$sendAtEntry(CallbackInfoReturnable<Boolean> cir) {
-        if (ProviderTransferTrace.REQUESTED || OrderedExecutionFeatures.craftingRequested() || aco$directPushing || aco$directSending) return;
+        if (ProviderTransferTrace.REQUESTED || aco$directPushing || aco$directSending) return;
         int result = aco$tryDirectSend();
         if (result != DirectPushRouter.FALLBACK) cir.setReturnValue(result == DirectPushRouter.ACCEPTED);
     }
@@ -131,16 +144,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
         }
         Object host = access.aco$getProviderHost();
         if (host == null) return false;
-        boolean nativeHost = switch (host.getClass().getName()) {
-            case "appeng.blockentity.crafting.PatternProviderBlockEntity",
-                    "appeng.parts.crafting.PatternProviderPart",
-                    "net.pedroksl.advanced_ae.common.entities.AdvPatternProviderEntity",
-                    "net.pedroksl.advanced_ae.common.entities.SmallAdvPatternProviderEntity",
-                    "net.pedroksl.advanced_ae.common.parts.AdvPatternProviderPart",
-                    "net.pedroksl.advanced_ae.common.parts.SmallAdvPatternProviderPart" -> true;
-            default -> ACO$EXTENDED_PROVIDER_HOST.get(host.getClass());
-        };
-        if (!nativeHost) return InfinityRefreshTrace.decline("directPush.unownedHost", host);
+        if (!ACO$PROVIDER_HOST.get(host.getClass())) return InfinityRefreshTrace.decline("directPush.unownedHost", host);
         if (access.aco$hasDirectionalSend()) return InfinityRefreshTrace.decline("directPush.directionalSend", host);
         if (access.aco$isProviderBlocking()) return InfinityRefreshTrace.decline("directPush.blocking", host);
         return true;

@@ -166,21 +166,18 @@ public final class ProviderSideTable {
         return routeObserved(level, direction, inputs, chunk, pos, side, entity);
     }
 
-    /** Only the single-face path has no prior receiver callback between the two checks. */
-    boolean routeSingle(ServerLevel level, BlockPos provider, Direction direction, KeyCounter[] inputs,
-            DirectPushRouter.Offer targets) {
+    DirectPushRouter.Sink routeBoundFace(ServerLevel level, BlockPos provider, Direction direction,
+            KeyCounter[] inputs) {
         var pos = provider.relative(direction);
         var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
         int side = direction.ordinal();
         if (chunk == null) {
             forgetFace(side);
-            return false;
+            return null;
         }
         var entity = chunk.getBlockEntities().get(pos);
-        if (!mayOwnFace(chunk, pos, faces[side], entity)) return false;
-        // A null sink still enters the native face path.
-        targets.add(direction, routeObserved(level, direction, inputs, chunk, pos, side, entity));
-        return true;
+        if (!mayOwnFace(chunk, pos, faces[side], entity)) return null;
+        return routeObserved(level, direction, inputs, chunk, pos, side, entity);
     }
 
     private DirectPushRouter.Sink routeObserved(ServerLevel level, Direction direction, KeyCounter[] inputs,
