@@ -98,6 +98,9 @@ public final class CraftingMaterialFlowOwnership {
 
         private static boolean cpuOwner() {
             var owners = QuietAdvancedCpu.allowed();
+            // This ACO mixin handles exact jobs and unread persisted state. The
+            // ordinary-wave entry has already excluded both before asking for ownership.
+            owners.add(ACO_CONFIG + "AdvancedAeWideLogicMixin");
             if (advancedAqePresent()) {
                 if (!OptionalAddonMixinContracts.matchesClass(AQE, LOGIC + "AdvCraftingExactLogicMixin.class",
                             "b062517a8b81574f6d7210c9b42edaebcb749574f9aa55e693bc3dc023029325")

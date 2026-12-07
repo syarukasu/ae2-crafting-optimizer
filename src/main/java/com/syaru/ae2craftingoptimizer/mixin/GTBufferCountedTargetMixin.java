@@ -169,14 +169,14 @@ public abstract class GTBufferCountedTargetMixin implements CountedPatternBatchT
     }
 
     @Override public boolean aco$canCombineOrdinaryDelivery(IPatternDetails pattern) {
-        if (!GtInputAdmission.enabled(getClass()) || aco$compileReceiver(pattern) == null) return false;
+        if (!GtInputAdmission.enabledForWaves(getClass()) || aco$compileReceiver(pattern) == null) return false;
         var slot = aco$liveBatchSlot(pattern);
         return slot != null && slot.aco$canUseReceiverProgram();
     }
 
     @Override
     public Reservation aco$prepareOrdinaryWaves(IPatternDetails pattern) {
-        if (!GtInputAdmission.enabled(getClass())) return null;
+        if (!GtInputAdmission.enabledForWaves(getClass())) return null;
         var program = aco$compileReceiver(pattern);
         var slot = aco$liveBatchSlot(pattern);
         if (program == null || slot == null) return null;

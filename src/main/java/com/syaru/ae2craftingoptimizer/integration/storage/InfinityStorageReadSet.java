@@ -58,6 +58,18 @@ public final class InfinityStorageReadSet {
         return COLD_FILTERED_PUBLICATION && set.hasOnlySource(EMPTY);
     }
 
+    /** A cold filter need not enumerate a populated subtree if every selected row is absent. */
+    static boolean provesEmptyProjection(StorageBusReadSet<AEKey> set, List<AEKey> selected) {
+        if (!COLD_FILTERED_PUBLICATION || selected.isEmpty() || !set.hasExactAmounts()) return false;
+        if (provesEmptyProjection(set)) return set.stayedPublished();
+        for (var key : selected) {
+            if (!StorageBusNetworkTotals.plainPreciseKey(key)) return false;
+            var amount = set.pointAmount(key);
+            if (amount == null || amount.exact() == null || amount.exact().signum() != 0) return false;
+        }
+        return set.stayedPublished();
+    }
+
     public static boolean enabled() { return ENABLED || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage(); }
 
     /** Exact contributions for a selected planning domain, at this mount's native visit position. */
@@ -327,7 +339,7 @@ public final class InfinityStorageReadSet {
                 var keys = StorageBusListing.projectionKeys(read.filter());
                 if (!seeded && keys.isEmpty()) return InfinityRefreshTrace.decline("mixed.busNonPrecise", read.delegate());
                 child = observeMixed(read.delegate(), path, depth + 1, keys, false);
-                if (child == null || !seeded && !provesEmptyProjection(child)) {
+                if (child == null || !seeded && !provesEmptyProjection(child, keys)) {
                     return InfinityRefreshTrace.decline("mixed.busChildProof", read.delegate());
                 }
             }

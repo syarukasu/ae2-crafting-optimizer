@@ -37,7 +37,15 @@ public final class GtInputAdmission {
     }
 
     public static boolean enabled(Class<?> buffer) {
-        if (!OrderedExecutionFeatures.crafting() || !BUFFER.equals(buffer.getName())
+        return OrderedExecutionFeatures.crafting() && ownsBuffer(buffer);
+    }
+
+    public static boolean enabledForWaves(Class<?> buffer) {
+        return OrderedExecutionFeatures.advancedCpuCountedWaves() && ownsBuffer(buffer);
+    }
+
+    private static boolean ownsBuffer(Class<?> buffer) {
+        if (!BUFFER.equals(buffer.getName())
                 || buffer.getClassLoader() != GtInputAdmission.class.getClassLoader()) return false;
         var server = ServerLifecycleHooks.getCurrentServer();
         return server != null && server.isSameThread() && BufferOwner.VERIFIED;

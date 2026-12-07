@@ -144,7 +144,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         if (simpleName.equals("CrazyCraftingResultCpuOrderMixin")) {
             return (Boolean.getBoolean("aco.measure.craftingResultCpuOrder")
                     || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
-                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
+                    || OrderedExecutionFeatures.advancedCpuCountedWavesRequested())
                     && isPinnedForge() && isPinnedAe2()
                     && !isUelmLoadedDuringBootstrap()
                     && matchesClass("crazyae2addons",
@@ -474,7 +474,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                             "2865a5653331f4e3fbb4e04f73dec6d7a0e69ceee15a3bff7cc926ba6043cfb1");
         }
         if (simpleName.equals("NativeCraftingSlotExtractionMixin")) {
-            if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+            if (OrderedExecutionFeatures.advancedCpuCountedWavesRequested()
                     && isPinnedAe2() && isPinnedForge() && !isUelmLoadedDuringBootstrap() && slotResourcesMatch()) {
                 CraftingMaterialFlowOwnership.registerOrderedItemSlot();
                 CraftingMaterialFlowOwnership.registerAdvancedPattern(matchesClass("advanced_ae",
@@ -499,7 +499,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             boolean readiness = (Boolean.getBoolean("aco.measure.advancedCraftingReadiness")
                     || Boolean.getBoolean("aco.measure.ownedCraftingFlow")
                     || OrderedExecutionFeatures.advancedCpuOrdinaryFirstRequested()
-                    || com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested())
+                    || OrderedExecutionFeatures.advancedCpuCountedWavesRequested())
                     && matchesClass("advanced_ae", "net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic.class",
                             "e6b7bb60ebef133ada86b5bcd40c68c2e4a505c8fe5d8631d9c734191c149b19");
             boolean verified = (material || readiness) && isPinnedAe2() && isPinnedForge()
@@ -599,13 +599,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                     };
         }
         if (simpleName.equals("EnergyProviderIteratorMixin")) {
-            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+            return OrderedExecutionFeatures.advancedCpuCountedWavesRequested()
                     && isPinnedForge() && isPinnedAe2()
                     && matchesClass("ae2", "appeng/me/service/EnergyService.class",
                             "a14a36cd900c075bac9dd22427f091e9d179e221db6b41a5866644fb558e0a9b");
         }
         if (simpleName.equals("EnergyCellWaveAccessor")) {
-            return com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+            return OrderedExecutionFeatures.advancedCpuCountedWavesRequested()
                     && isPinnedAe2() && matchesClass("ae2", "appeng/blockentity/networking/EnergyCellBlockEntity.class",
                             "dbecfb580d209a62adde241cce49e76ef067226b4fb1675ac8dba5559307f06f");
         }

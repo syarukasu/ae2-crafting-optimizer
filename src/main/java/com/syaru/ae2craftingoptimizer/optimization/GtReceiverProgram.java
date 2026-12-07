@@ -38,7 +38,8 @@ public final class GtReceiverProgram {
     }
 
     public static GtReceiverProgram compile(IPatternDetails pattern, GtReceiverProgram previous, int minimumInputs) {
-        if (!OrderedExecutionFeatures.crafting() || pattern == null || pattern.getClass() != AEProcessingPattern.class) return null;
+        if (!OrderedExecutionFeatures.advancedCpuCountedWaves()
+                || pattern == null || pattern.getClass() != AEProcessingPattern.class) return null;
         if (previous != null && previous.size() >= minimumInputs && previous.matches(pattern)) return previous;
         var live = pattern.getInputs();
         if (live.length < minimumInputs) return null;

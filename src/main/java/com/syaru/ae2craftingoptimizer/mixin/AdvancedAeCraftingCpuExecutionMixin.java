@@ -103,7 +103,7 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
             cir.setReturnValue(0);
             return;
         }
-        if (grant <= 1 || !OrderedExecutionFeatures.crafting() || !CountedProcessingTransfers.enabled()
+        if (grant <= 1 || !OrderedExecutionFeatures.advancedCpuCountedWaves() || !CountedProcessingTransfers.enabled()
                 || !(level instanceof ServerLevel server) || !server.getServer().isSameThread()
                 || cpu.getClass() != AdvCraftingCPU.class
                 || !getClass().getName().equals("net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic")
@@ -119,6 +119,7 @@ public abstract class AdvancedAeCraftingCpuExecutionMixin implements NativeCraft
             int accepted = AdvancedAeCountedWaves.execute(tasks, grant, service, energy, inventory, waiting,
                     AdvancedAeCountedWaves.jobGuard(this, currentJob, listeners), cpu::markDirty);
             if (accepted >= 0) {
+                InfinityRefreshTrace.count("craft.advancedCpuCountedExecutions", accepted);
                 cir.setReturnValue(accepted);
                 return;
             }

@@ -31,7 +31,8 @@ public abstract class NativeCraftingSlotExtractionMixin {
         if (ACOConfig.nativeExecutionQueriesEnabled() && source.getClass() == ListCraftingInventory.class
                 && source instanceof NativeCraftingExtractionAccess nativeSource && level instanceof ServerLevel server
                 && server.getServer().isSameThread()) {
-            if (OrderedExecutionFeatures.craftingRequested() && CraftingMaterialFlowOwnership.orderedItemSlotConfirmed()) {
+            if (OrderedExecutionFeatures.advancedCpuCountedWavesRequested()
+                    && CraftingMaterialFlowOwnership.orderedItemSlotConfirmed()) {
                 long count = nativeSource.aco$extractOrderedItemTemplates(template.key(), template.amount(), copies);
                 if (count != NativeCraftingExtractionAccess.NOT_HANDLED) {
                     if (MaterialExecutionTrace.ENABLED) MaterialExecutionTrace.record("ordered live item slot", pattern, source);

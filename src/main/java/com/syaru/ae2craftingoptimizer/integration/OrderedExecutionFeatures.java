@@ -12,6 +12,8 @@ public final class OrderedExecutionFeatures {
     private static final boolean ADVANCED_CPU_ORDINARY_FIRST = Boolean.getBoolean("aco.measure.advancedCpuOrdinaryFirst");
     private static final boolean ADVANCED_CPU_EMPTY_BATCH_CYCLE =
             ADVANCED_CPU_ORDINARY_FIRST && Boolean.getBoolean("aco.measure.advancedCpuEmptyBatchCycle");
+    private static final boolean ADVANCED_CPU_COUNTED_WAVES =
+            Boolean.getBoolean("aco.measure.advancedCpuCountedWaves");
 
     private OrderedExecutionFeatures() {}
 
@@ -33,6 +35,15 @@ public final class OrderedExecutionFeatures {
 
     public static boolean advancedCpuEmptyBatchCycleRequested() {
         return ADVANCED_CPU_EMPTY_BATCH_CYCLE;
+    }
+
+    /** Existing counted delivery can coexist with the ordinary provider router. */
+    public static boolean advancedCpuCountedWavesRequested() {
+        return CRAFTING || ADVANCED_CPU_COUNTED_WAVES;
+    }
+
+    public static boolean advancedCpuCountedWaves() {
+        return advancedCpuCountedWavesRequested() && ACOConfig.nativeExecutionQueriesEnabled();
     }
 
     public static boolean crafting() {

@@ -169,12 +169,15 @@ public final class StorageBusListing {
     boolean observePrecise(PreciseRead read, StorageBusReadSet<AEKey> child, StorageBusReadSet<AEKey> destination) {
         if (read.owner() != this || !read.isStillConfigured().getAsBoolean() || !child.stayedPublished()) return false;
         FilteredBusProjection view;
-        boolean empty = InfinityStorageReadSet.provesEmptyProjection(child);
-        if (empty) {
+        List<AEKey> emptyFilter = null;
+        if (!canObserve(read.delegate()) || InfinityStorageReadSet.provesEmptyProjection(child)) {
             var filter = projectedKeys(read.filter());
-            if (filter == null) return false;
+            if (filter != null && InfinityStorageReadSet.provesEmptyProjection(child, filter)) emptyFilter = filter;
+        }
+        boolean empty = emptyFilter != null;
+        if (empty) {
             bindDelegate(read.delegate());
-            view = new FilteredBusProjection(child, List.copyOf(filter), List.of());
+            view = new FilteredBusProjection(child, List.copyOf(emptyFilter), List.of());
         } else {
             if (!canObserve(read.delegate())) return false;
             view = projectedView != null && sameProjectedKeys(read.filter(), projectedView.filter())
@@ -426,7 +429,15 @@ public final class StorageBusListing {
             return freshListing(current);
         }
 
-        var observed = InfinityStorageReadSet.observeMixed(current, projectionKeys(seedFilter));
+        var filter = projectionKeys(seedFilter);
+        var observed = InfinityStorageReadSet.observeMixed(current, filter);
+        if (observed != null && projectedView == null && seedFilter != null
+                && InfinityStorageReadSet.provesEmptyProjection(observed, filter)
+                && sameProjectedKeys(seedFilter, filter)) {
+            projectedView = new FilteredBusProjection(observed, filter, List.of());
+            if (InfinityRefreshTrace.TICKS > 0) InfinityRefreshTrace.count("bus.emptyProjection", 1);
+            return new KeyCounter();
+        }
         if (observed != null && seedFilter != null && projectedView != null
                 && sameProjectedKeys(seedFilter, projectedView.filter())) {
             boolean single = projectedView.filter().size() == 1;
