@@ -170,7 +170,7 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
                 String provider = "appeng.helpers.patternprovider.PatternProviderLogic";
                 String ticker = provider + "$Ticker";
                 String expectedTarget = simpleName.equals("DirectPushProviderTickerMixin") ? ticker : provider;
-                return !OrderedExecutionFeatures.boundProviderSharesExecution() && targetClassName.equals(expectedTarget)
+                return !OrderedExecutionFeatures.craftingRequested() && targetClassName.equals(expectedTarget)
                         && Boolean.parseBoolean(System.getProperty("aco.measure.mekanismFaceBackoff", "true"))
                         && matchesClass("ae2", provider.replace('.', '/') + ".class",
                             "77132116b776d1ac237759986878758f5083d6ddfaec6cd163b71c7886c3fff6")

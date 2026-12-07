@@ -29,7 +29,7 @@ public final class OrderedExecutionFeatures {
     }
 
     public static boolean boundProviderRequested() {
-        return BOTH || DIRECT_PROVIDER;
+        return SHARED_PROVIDER || DIRECT_PROVIDER;
     }
 
     public static boolean boundProviderSharesExecution() {
