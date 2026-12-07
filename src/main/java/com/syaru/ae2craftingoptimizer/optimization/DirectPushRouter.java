@@ -288,6 +288,13 @@ public final class DirectPushRouter {
             sides.directResidual(null);
             return FALLBACK;
         }
+        if (OrderedExecutionFeatures.boundProviderSharesExecution() && !host.aco$directSendList().isEmpty()) {
+            // The initial accepted quantity is final. Let the installed provider own the first
+            // and later residual callbacks, including a destination change during the real offer.
+            sides.directResidual(null);
+            count("directPush.sharedNativeResidual");
+            return FALLBACK;
+        }
         var block = host.aco$directHostBlock();
         if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) {
             sides.directResidual(null);

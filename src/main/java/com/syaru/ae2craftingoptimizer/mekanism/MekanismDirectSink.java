@@ -10,6 +10,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.ExternalStorageFacade;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.optimization.DirectionInsertCache;
@@ -532,6 +533,11 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
     }
 
     @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {
+        if (OrderedExecutionFeatures.boundProviderSharesExecution()) {
+            // The integrated route promises a live physical offer, including zero-acceptance callbacks.
+            // The separate full-face backoff experiment still uses its own negative receipts.
+            return lane(key).insert(key, amount, mode, source);
+        }
         if (mode == Actionable.MODULATE && key instanceof AEItemKey itemKey) {
             if (blockedSlots != null || rejectedItems != null) {
                 var liveSlots = itemSlots.aco$liveInputSlots();
