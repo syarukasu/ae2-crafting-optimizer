@@ -98,6 +98,10 @@ public final class PhysicalMethodBindings {
         }
     }
 
+    public static void observeCompiledCraftingInputs(ClassNode node, boolean pinned) {
+        PhysicalMaterialWitness.observe(node, pinned);
+    }
+
     public static void observeAdvancedCpu(ClassNode node, boolean pinned) {
         if ("net/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic".equals(node.name)) {
             PhysicalMaterialWitness.observe(node, pinned, Set.of("ae2_crafting_optimizer.mixins.json:ThunderboltGtOriginMixin"));

@@ -224,7 +224,7 @@ public final class CraftingMaterialFlowOwnership {
         private static boolean confirm() {
             var helpers = acoOwners(HELPER_MIXINS);
             if (pinnedCrazyTracker) helpers.add("mixins.crazyae2addons.json:resourcetracking.MixinCraftingCpuHelper");
-            if (OrderedExecutionFeatures.craftingRequested()) {
+            if (OrderedExecutionFeatures.craftingRequested() || Boolean.getBoolean("aco.measure.compiledProcessingExecution")) {
                 return ScopedTransformOwners.matchesPhysical("appeng.crafting.execution.CraftingCpuHelper",
                                 Set.of(ACO_CONFIG + FLOW), helpers)
                         && ScopedTransformOwners.matchesPhysical("appeng.crafting.inv.ListCraftingInventory",

@@ -307,6 +307,7 @@ public final class CraftingExecutionTemplates {
         var payload = new KeyCounter[inputs.length];
         var inventoryEntries = nativeEntries(inventory);
         var extraction = inventory instanceof NativeCraftingExtractionAccess access ? access : null;
+        boolean fuseFixedDebit = COMPILED || OrderedExecutionFeatures.crafting();
         if (MaterialExecutionTrace.ENABLED) {
             MaterialExecutionTrace.record(program != null ? "program ready" : "no slot program", pattern, inventory);
         }
@@ -318,9 +319,9 @@ public final class CraftingExecutionTemplates {
             if (fixed != null && extraction != null && inventoryEntries instanceof ExactProcessingInputs lookup) {
                 var definition = fixed.template();
                 long unit = definition.amount();
-                var taken = OrderedExecutionFeatures.crafting()
-                        ? extraction.aco$takeFixedProcessingInput(fixed, level)
-                        : null;
+                // The fixed-input program can combine the representative lookup and quantity read
+                // independently of provider routing. The inventory still owns the write and notification.
+                var taken = fuseFixedDebit ? extraction.aco$takeFixedProcessingInput(fixed, level) : null;
                 var exact = taken == null ? lookup.aco$findExactProcessingInput(definition.what()) : null;
                 if (taken != null || exact != null) {
                     if (MaterialExecutionTrace.ENABLED) MaterialExecutionTrace.record(

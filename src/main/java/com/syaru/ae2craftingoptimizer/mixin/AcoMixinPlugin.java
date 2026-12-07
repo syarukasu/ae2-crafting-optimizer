@@ -1175,6 +1175,13 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
         }
         boolean stockTarget = targetClass.name.startsWith("appeng/api/stacks/")
                 || targetClass.name.equals("com/extendedae_plus/api/storage/InfinityBigIntegerCellInventory");
+        if (Boolean.getBoolean("aco.measure.compiledProcessingExecution")
+                && !com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
+                && (name.equals("CraftingCpuInputReadinessMixin") || name.equals("ListCraftingInventoryExactCountsMixin")
+                    || name.equals("KeyCounterEntryIterationMixin"))) {
+            com.syaru.ae2craftingoptimizer.integration.PhysicalMethodBindings.observeCompiledCraftingInputs(
+                    targetClass, slotResourcesMatch());
+        }
         if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
                 || stockTarget && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storageRequested()) {
             com.syaru.ae2craftingoptimizer.integration.PhysicalMethodBindings.observe(
