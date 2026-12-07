@@ -71,9 +71,7 @@ public abstract class AdvancedAeInputReadinessMixin {
 
     @Inject(method = "tickCraftingLogic", at = @At("HEAD"), require = 1)
     private void aco$attachBeforeThunderbolt(IEnergyService energy, CraftingService service, CallbackInfo ci) {
-        if (OrderedExecutionFeatures.crafting() || OrderedExecutionFeatures.advancedCpuOrdinaryFirstRequested()) {
-            aco$bindReadiness(cpu.getLevel());
-        }
+        if (OrderedExecutionFeatures.crafting()) aco$bindReadiness(cpu.getLevel());
     }
 
     @Unique

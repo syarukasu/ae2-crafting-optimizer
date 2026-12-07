@@ -100,55 +100,73 @@ public final class DirectPushRouter {
         var position = block.getBlockPos();
         // A remembered binding can survive removal or replacement by an addon machine.
         // Keep the native provider entry when none of its current faces can be owned.
-        boolean canOwn = false;
-        for (var direction : directions) {
-            if (sides.mayOwnFace(level, position, direction)) {
-                canOwn = true;
-                break;
-            }
-        }
-        if (!canOwn) {
-            count("directPush.nativeProvider");
-            return FALLBACK;
-        }
-
         var offer = sides.offer;
         try {
-            // An ICraftingMachine gets the first chance in native side order, even after
-            // other sides already contributed ordinary inventory targets.
-            for (var direction : directions) {
-                var sink = sides.route(level, position, direction, inputs);
-                if (sink == ProviderSideTable.EmptySink.INSTANCE) {
-                    count("directPush.emptyFaces");
-                    continue;
+            if (directions.size() == 1) {
+                var direction = directions.iterator().next();
+                if (!sides.routeSingle(level, position, direction, inputs, offer)) {
+                    count("directPush.nativeProvider");
+                    return FALLBACK;
                 }
-                if (sink != null) {
-                    offer.add(direction, sink);
-                    continue;
+                var sink = (Sink) offer.targets[0];
+                offer.clear();
+                if (collectTarget(host, provider, level, position, direction, pattern, inputs, offer, sink)) {
+                    return ACCEPTED;
                 }
-
-                var adjacent = position.relative(direction);
-                var blockEntity = level.getBlockEntity(adjacent);
-                var machine = CraftingMachineAdmission.nativeMachine(provider, level, adjacent,
-                        direction.getOpposite(), blockEntity);
-                if (machine != null && CraftingMachineAdmission.nativeAcceptsPlans(provider, machine)) {
-                    GTCountedInputPush.invalidateSharedTypes();
-                    if (machine.pushPattern(pattern, inputs, direction.getOpposite())) {
-                        host.aco$directOnSuccess(pattern);
-                        count("directPush.nativeMachineSuccess");
+            } else {
+                if (!canOwnFace(sides, level, position, directions)) {
+                    count("directPush.nativeProvider");
+                    return FALLBACK;
+                }
+                for (var direction : directions) {
+                    var sink = sides.route(level, position, direction, inputs);
+                    if (collectTarget(host, provider, level, position, direction, pattern, inputs, offer, sink)) {
                         return ACCEPTED;
                     }
-                    continue;
                 }
-                count("directPush.nativeFace");
-                var target = host.aco$directNativeTarget(direction, pattern, inputs, blockEntity == null);
-                if (target != null) offer.add(direction, target);
             }
             if (!pattern.supportsPushInputsToExternalInventory() || offer.size == 0) return REJECTED;
             return dispatch(host, sides, offer, level, position, pattern, inputs);
         } finally {
             offer.clear();
         }
+    }
+
+    // A crafting machine gets the first chance in native side order even after a previous
+    // side contributed an ordinary inventory target.
+    private static boolean collectTarget(Host host, ICraftingProvider provider, ServerLevel level, BlockPos position,
+            Direction direction, IPatternDetails pattern, KeyCounter[] inputs, Offer offer, Sink sink) {
+        if (sink == ProviderSideTable.EmptySink.INSTANCE) {
+            count("directPush.emptyFaces");
+            return false;
+        }
+        if (sink != null) {
+            offer.add(direction, sink);
+            return false;
+        }
+        var adjacent = position.relative(direction);
+        var blockEntity = level.getBlockEntity(adjacent);
+        var receiverSide = direction.getOpposite();
+        var machine = CraftingMachineAdmission.nativeMachine(provider, level, adjacent, receiverSide, blockEntity);
+        if (machine != null && CraftingMachineAdmission.nativeAcceptsPlans(provider, machine)) {
+            GTCountedInputPush.invalidateSharedTypes();
+            if (!machine.pushPattern(pattern, inputs, receiverSide)) return false;
+            host.aco$directOnSuccess(pattern);
+            count("directPush.nativeMachineSuccess");
+            return true;
+        }
+        count("directPush.nativeFace");
+        var target = host.aco$directNativeTarget(direction, pattern, inputs, blockEntity == null);
+        if (target != null) offer.add(direction, target);
+        return false;
+    }
+
+    private static boolean canOwnFace(ProviderSideTable sides, ServerLevel level, BlockPos position,
+            Set<Direction> directions) {
+        for (var side : directions) {
+            if (sides.mayOwnFace(level, position, side)) return true;
+        }
+        return false;
     }
 
     private static int dispatch(Host host, ProviderSideTable sides, Offer offer, ServerLevel level,

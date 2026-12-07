@@ -42,7 +42,7 @@ public abstract class FilteredStorageGroupMergeMixin {
                     && StorageBusRowTransfer.ownsFilter(getClass())) {
                 if (this instanceof StorageBusListing.PreciseProjection projection
                         && projection.aco$tryPreciseBusListing(listed, destination)) return Collections.emptyIterator();
-                if (partitionList != DefaultPriorityList.INSTANCE) return listed.iterator();
+                if (partitionList != DefaultPriorityList.INSTANCE) return FilteredStockMerge.orderedEntries(listed);
                 if (ACOConfig.enableCountedProcessingTransfers() && NativeStockCounterAccess.hasPinnedOpenHashTable()
                         && FilteredStockMerge.nativeOwners()) {
                     if (aco$filteredGroups == null) aco$filteredGroups = new FilteredStockMerge();
@@ -52,10 +52,10 @@ public abstract class FilteredStorageGroupMergeMixin {
                 }
                 var direct = StorageBusRowTransfer.forTarget(destination);
                 if (direct == null) {
-                    LiveFilterFold.visitIf(true, listed::iterator, this::aco$admitsEveryKey,
+                    LiveFilterFold.visitIf(true, () -> FilteredStockMerge.orderedEntries(listed), this::aco$admitsEveryKey,
                             this::canExtract, destination::add);
                 } else {
-                    LiveFilterFold.visitIf(true, listed::iterator, this::aco$admitsEveryKey,
+                    LiveFilterFold.visitIf(true, () -> FilteredStockMerge.orderedEntries(listed), this::aco$admitsEveryKey,
                             this::canExtract, destination::add, direct);
                 }
                 return Collections.emptyIterator();

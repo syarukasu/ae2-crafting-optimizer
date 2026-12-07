@@ -105,8 +105,12 @@ public final class ProviderSideTable {
             return false;
         }
         var entity = chunk.getBlockEntities().get(pos);
-        if (faces[side] != null && faces[side].sink instanceof MekanismDirectSink) return true;
-        return entity == null ? faces[side] != null
+        return mayOwnFace(chunk, pos, faces[side], entity);
+    }
+
+    private static boolean mayOwnFace(LevelChunk chunk, BlockPos pos, Entry known, BlockEntity entity) {
+        if (known != null && known.sink instanceof MekanismDirectSink) return true;
+        return entity == null ? known != null
                 || (chunk.getBlockState(pos).isAir() && ownsAirLookups())
                 : entity instanceof MekanismDirectSink.Owner
                     || AeInterfaceDirectSink.couldOwn(entity)
@@ -159,6 +163,28 @@ public final class ProviderSideTable {
         // The identity check handles a same-tick replacement without rebinding on
         // unrelated block updates or an active-state toggle in this chunk.
         var entity = chunk.getBlockEntities().get(pos);
+        return routeObserved(level, direction, inputs, chunk, pos, side, entity);
+    }
+
+    /** Only the single-face path has no prior receiver callback between the two checks. */
+    boolean routeSingle(ServerLevel level, BlockPos provider, Direction direction, KeyCounter[] inputs,
+            DirectPushRouter.Offer targets) {
+        var pos = provider.relative(direction);
+        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        int side = direction.ordinal();
+        if (chunk == null) {
+            forgetFace(side);
+            return false;
+        }
+        var entity = chunk.getBlockEntities().get(pos);
+        if (!mayOwnFace(chunk, pos, faces[side], entity)) return false;
+        // A null sink still enters the native face path.
+        targets.add(direction, routeObserved(level, direction, inputs, chunk, pos, side, entity));
+        return true;
+    }
+
+    private DirectPushRouter.Sink routeObserved(ServerLevel level, Direction direction, KeyCounter[] inputs,
+            LevelChunk chunk, BlockPos pos, int side, BlockEntity entity) {
         var known = faces[side];
         boolean sameReceiver = known != null && known.chunk == chunk && known.position.equals(pos)
                 && entity == known.entity;

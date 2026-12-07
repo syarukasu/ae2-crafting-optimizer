@@ -5,6 +5,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.me.helpers.InterestManager;
 import appeng.me.service.StorageService;
 import com.syaru.ae2craftingoptimizer.access.StorageWatcherHistoryAccess;
+import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageBusNetworkTotals;
 import com.syaru.ae2craftingoptimizer.integration.storage.StorageWatcherSparseProof;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
@@ -106,7 +107,7 @@ public abstract class StorageServiceWatcherHistoryMixin {
             require = 1, allow = 1)
     private Iterator<Object2LongMap.Entry<AEKey>> aco$watcherAmountsCopySource(KeyCounter current) {
         // Keep the native RETURN for return-time callbacks even when the copy has no work.
-        if (!aco$skipWatcherAmountsCopy) return current.iterator();
+        if (!aco$skipWatcherAmountsCopy) return FilteredStockMerge.orderedEntries(current);
         aco$skipWatcherAmountsCopy = false;
         return Collections.emptyIterator();
     }

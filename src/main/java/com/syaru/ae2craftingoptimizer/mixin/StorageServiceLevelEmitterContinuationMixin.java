@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
+import com.syaru.ae2craftingoptimizer.integration.storage.FilteredStockMerge;
 import com.syaru.ae2craftingoptimizer.integration.storage.NativePositiveLookup;
 import com.syaru.ae2craftingoptimizer.integration.storage.PositiveSlotPass;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
@@ -82,7 +83,7 @@ public abstract class StorageServiceLevelEmitterContinuationMixin implements Sto
                         NativePositiveLookup::pureFlatKey, proof::recordable, proof::opaque)) aco$positiveVisit = active;
             }
         }
-        return delivery == null ? counter.iterator() : delivery;
+        return delivery == null ? FilteredStockMerge.orderedEntries(counter) : delivery;
     }
 
     @Redirect(method = "updateCachedStacks", at = @At(value = "INVOKE",

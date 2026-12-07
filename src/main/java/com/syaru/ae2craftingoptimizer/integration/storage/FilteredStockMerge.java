@@ -2,12 +2,15 @@ package com.syaru.ae2craftingoptimizer.integration.storage;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.access.NativeStockCounterAccess;
+import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.ObjLongConsumer;
@@ -17,6 +20,14 @@ import org.spongepowered.asm.mixin.Mixins;
 /** Copies eligible native primary groups at their original positions in a filtered listing. */
 public final class FilteredStockMerge {
     public static boolean nativeOwners() { return Owners.CONFIRMED; }
+
+    /** The same live ordering without the native transform and concatenation iterators. */
+    public static Iterator<Object2LongMap.Entry<AEKey>> orderedEntries(KeyCounter counter) {
+        if (counter.getClass() == KeyCounter.class && OrderedExecutionFeatures.storage() && nativeOwners()) {
+            return NativeStockCounterAccess.storedEntries(counter);
+        }
+        return counter.iterator();
+    }
 
     private static final class Owners {
         private static final boolean CONFIRMED = confirm();

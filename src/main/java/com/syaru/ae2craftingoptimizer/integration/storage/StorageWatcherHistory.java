@@ -92,7 +92,8 @@ public final class StorageWatcherHistory {
     public boolean matches(KeyCounter current) {
         if (!stillValid()) return false;
         int index = 0;
-        for (var entry : current) {
+        for (var rows = FilteredStockMerge.orderedEntries(current); rows.hasNext();) {
+            var entry = rows.next();
             if (index == size || amounts[index] != entry.getLongValue()) return false;
             if (entry.getKey() != keys[index]) return false;
             index++;
@@ -125,7 +126,8 @@ public final class StorageWatcherHistory {
                 || previous.size() != size) return -1;
         int index = 0;
         int changes = 0;
-        for (var entry : current) {
+        for (var rows = FilteredStockMerge.orderedEntries(current); rows.hasNext();) {
+            var entry = rows.next();
             var key = entry.getKey();
             if (index == size || key != keys[index]) return -1;
             long amount = entry.getLongValue();
