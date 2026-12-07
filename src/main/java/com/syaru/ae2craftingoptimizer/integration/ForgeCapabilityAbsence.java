@@ -64,7 +64,7 @@ public final class ForgeCapabilityAbsence {
                 if (BlockEntity.class.getMethod("getCapability", Capability.class, Direction.class)
                                 .getDeclaringClass() != owner) return null;
                 boolean hasEjectHook = !nativeForge(owner, hash);
-                if (hasEjectHook && (!Boolean.getBoolean("aco.measure.directPushRouter")
+                if (hasEjectHook && (!OrderedExecutionFeatures.boundProviderRequested()
                         || !EjectHooks.matches(owner, hash))) {
                     DirectPushRouter.count("directPush.forgeAttachmentOwnerUnproven");
                     return null;

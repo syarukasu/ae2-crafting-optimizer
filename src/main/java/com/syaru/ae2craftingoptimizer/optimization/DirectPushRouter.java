@@ -61,19 +61,18 @@ public final class DirectPushRouter {
 
     private DirectPushRouter() {}
 
-    public static int pushBoundFace(Host host, ProviderSideTable sides, IPatternDetails pattern, KeyCounter[] inputs) {
-        if (!OrderedExecutionFeatures.crafting() || pattern == null || pattern.getClass() != AEProcessingPattern.class
-                || !host.aco$directSupportsMode()) return FALLBACK;
+    public static int pushBoundFace(Host host, ProviderSideTable sides, IPatternDetails pattern, KeyCounter[] inputs,
+            Direction side) {
+        if (pattern == null || pattern.getClass() != AEProcessingPattern.class || !host.aco$directSupportsMode()) {
+            return FALLBACK;
+        }
         var block = host.aco$directHostBlock();
         if (block == null || block.isRemoved() || !(block.getLevel() instanceof ServerLevel level)
                 || !level.getServer().isSameThread()) return FALLBACK;
-        if (!host.aco$directCanPush(pattern)) return REJECTED;
         if (!DirectPushMachineLookupWitness.verified() && !CraftingMachineAdmission.usesNativeMachineLookup()) {
             return FALLBACK;
         }
-        var directions = host.aco$directActiveSides();
-        if (directions.size() != 1 || !pattern.supportsPushInputsToExternalInventory()) return FALLBACK;
-        var side = directions.iterator().next();
+        if (!pattern.supportsPushInputsToExternalInventory()) return FALLBACK;
         var position = block.getBlockPos();
         var sink = sides.routeBoundFace(level, position, side, inputs);
         if (sink == null) return FALLBACK;

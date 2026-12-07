@@ -50,7 +50,7 @@ public final class MekanismSlotMethodWitness {
     private MekanismSlotMethodWitness() {}
 
     public static void observe(ClassNode woven) {
-        if (!Boolean.getBoolean("aco.measure.directPushRouter")) return;
+        if (!OrderedExecutionFeatures.boundProviderRequested()) return;
         var port = woven.name.equals("mekanism/api/chemical/BasicChemicalTank") ? Port.TANK : Port.ITEM;
         try {
             var physical = new ClassNode();

@@ -24,11 +24,13 @@ import com.syaru.ae2craftingoptimizer.intent.PatternIntentExtractor;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderSideTable;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBackoffTicker;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -36,6 +38,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -61,6 +64,7 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     @Unique private ProviderSideTable aco$directSides;
     @Unique private boolean aco$directPushing;
     @Unique private boolean aco$directSending;
+    @Unique private int aco$boundPushResult = DirectPushRouter.FALLBACK;
     @Unique private PatternIntentExtractor aco$directIntentDescriptions;
     @Unique private static final ClassValue<Boolean> ACO$PROVIDER_HOST = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
@@ -98,22 +102,69 @@ public abstract class DirectPushRouterMixin implements DirectPushRouter.Host {
     private void aco$pushAtEntry(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
         if (ProviderTransferTrace.REQUESTED || aco$directPushing || aco$directSending
                 || !(this instanceof ICraftingProvider provider) || CraftingMachineAdmission.ownsAttempt(provider)) return;
-        boolean shared = OrderedExecutionFeatures.boundProviderSharesExecution();
-        if (OrderedExecutionFeatures.craftingRequested() && !shared) return;
+        if (OrderedExecutionFeatures.craftingRequested()) return;
         if (aco$directSides == null) aco$directSides = new ProviderSideTable(this::aco$wakeDirect,
-                !shared && ProviderBackoffTicker.tickerApplied() && this instanceof ProviderBackoffTicker);
+                ProviderBackoffTicker.tickerApplied() && this instanceof ProviderBackoffTicker);
         aco$directPushing = true;
         try {
-            int result = shared ? DirectPushRouter.pushBoundFace(this, aco$directSides, pattern, inputs)
-                    : DirectPushRouter.push(this, aco$directSides, pattern, inputs);
+            int result = DirectPushRouter.push(this, aco$directSides, pattern, inputs);
             if (result == DirectPushRouter.FALLBACK) return;
-            if (result == DirectPushRouter.ACCEPTED && ACOConfig.capturePatternProviderRecipeIntents()) {
-                if (aco$directIntentDescriptions == null) aco$directIntentDescriptions = new PatternIntentExtractor();
-                PatternIntentCapture.captureSuccessfulPushFromLogic(this, pattern, inputs, aco$directIntentDescriptions);
-            }
+            aco$captureDirectIntent(pattern, inputs, result);
             cir.setReturnValue(result == DirectPushRouter.ACCEPTED);
         } finally {
             aco$directPushing = false;
+        }
+    }
+
+    @Redirect(method = "pushPattern", at = @At(value = "INVOKE", target =
+            "Lappeng/helpers/patternprovider/PatternProviderLogic;getActiveSides()Ljava/util/Set;"),
+            require = 0, allow = 1, remap = false)
+    private Set<Direction> aco$routeAe2Sides(PatternProviderLogic provider, IPatternDetails pattern, KeyCounter[] inputs) {
+        return aco$routeCheckedSides(pattern, inputs);
+    }
+
+    @Redirect(method = "pushPattern", at = @At(value = "INVOKE", target =
+            "Lnet/pedroksl/advanced_ae/common/logic/AdvPatternProviderLogic;getActiveSides()Ljava/util/Set;"),
+            require = 0, allow = 1, remap = false)
+    private Set<Direction> aco$routeAdvancedSides(AdvPatternProviderLogic provider, IPatternDetails pattern,
+            KeyCounter[] inputs) {
+        return aco$routeCheckedSides(pattern, inputs);
+    }
+
+    @Unique
+    private Set<Direction> aco$routeCheckedSides(IPatternDetails pattern, KeyCounter[] inputs) {
+        var active = getActiveSides();
+        if (!OrderedExecutionFeatures.boundProviderSharesExecution() || !OrderedExecutionFeatures.crafting()
+                || ProviderTransferTrace.REQUESTED || aco$directPushing || aco$directSending
+                || !(active instanceof EnumSet<?>) || active.size() != 1
+                || !(this instanceof ICraftingProvider provider) || CraftingMachineAdmission.ownsAttempt(provider)) {
+            return active;
+        }
+        if (aco$directSides == null) aco$directSides = new ProviderSideTable(this::aco$wakeDirect, false);
+        aco$directPushing = true;
+        try {
+            int result = DirectPushRouter.pushBoundFace(this, aco$directSides, pattern, inputs, active.iterator().next());
+            aco$captureDirectIntent(pattern, inputs, result);
+            aco$boundPushResult = result;
+            return active;
+        } finally {
+            aco$directPushing = false;
+        }
+    }
+
+    @Inject(method = "pushPattern", at = @At(value = "INVOKE", target = "Ljava/util/Set;iterator()Ljava/util/Iterator;",
+            ordinal = 0), cancellable = true, require = 1, remap = false)
+    private void aco$completeBoundPush(IPatternDetails pattern, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
+        int result = aco$boundPushResult;
+        aco$boundPushResult = DirectPushRouter.FALLBACK;
+        if (result != DirectPushRouter.FALLBACK) cir.setReturnValue(result == DirectPushRouter.ACCEPTED);
+    }
+
+    @Unique
+    private void aco$captureDirectIntent(IPatternDetails pattern, KeyCounter[] inputs, int result) {
+        if (result == DirectPushRouter.ACCEPTED && ACOConfig.capturePatternProviderRecipeIntents()) {
+            if (aco$directIntentDescriptions == null) aco$directIntentDescriptions = new PatternIntentExtractor();
+            PatternIntentCapture.captureSuccessfulPushFromLogic(this, pattern, inputs, aco$directIntentDescriptions);
         }
     }
 
