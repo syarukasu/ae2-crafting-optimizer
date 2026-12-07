@@ -217,11 +217,12 @@ public final class InfinityStorageReadSet {
                 InfinityRefreshTrace.decline("mixed.infinityListingOwner", leaf);
                 return null;
             }
-            if (registry.existingOwner(access) == null) {
+            var owner = registry.existingOwner(access);
+            if (owner == null) {
                 InfinityRefreshTrace.decline("mixed.infinityCellOwner", leaf);
                 return null;
             }
-            if (!registry.addObservation(access, result, true)) {
+            if (!registry.addOwnerObservation(access, owner, result, true)) {
                 InfinityRefreshTrace.decline("mixed.infinityJournal", leaf);
                 return null;
             }
@@ -501,6 +502,9 @@ public final class InfinityStorageReadSet {
             }
             return collect(delegate, leaves, path, depth + 1, filtered);
         }
+        // A mount that inherits the verified empty MEStorage listing contributes
+        // no rows or callbacks. It cannot invalidate the other mounts' read set.
+        if (leaves instanceof OrderedMounts && EMPTY_NATIVE_SINK.get(type)) return true;
         return InfinityRefreshTrace.decline("mixed.unknownLeaf", storage);
     }
 
@@ -586,18 +590,23 @@ public final class InfinityStorageReadSet {
                 if (data.getClass() != dataType) return false;
                 // Registry lookup is read-only. The normal getOrCreate path still runs on fallback.
                 if (!(amounts.get(data) instanceof InfinityStockOwnerMap<?, ?> owner)) return false;
-                var observed = owner.observe();
-                if (observed == null) return false;
-                if (result.requiresPublishedTarget()) {
-                    result.guard(() -> existingOwner(cell) == owner && owner.observe() == observed);
-                }
-                var source = observed.longDelta().source();
-                return exact ? result.addExact(source, key ->
-                        owner.get(key) instanceof BigInteger quantity ? quantity : BigInteger.ZERO)
-                        : result.add(source);
+                return addOwnerObservation(cell, owner, result, exact);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
                 return false;
             }
+        }
+
+        private boolean addOwnerObservation(ExtendedAePlusBigIntegerCellInventoryAccess cell,
+                InfinityStockOwnerMap<?, ?> owner, StorageBusReadSet<AEKey> result, boolean exact) {
+            var observed = owner.observe();
+            if (observed == null) return false;
+            if (result.requiresPublishedTarget()) {
+                result.guard(() -> existingOwner(cell) == owner && owner.observe() == observed);
+            }
+            var source = observed.longDelta().source();
+            return exact ? result.addExact(source, key ->
+                    owner.get(key) instanceof BigInteger quantity ? quantity : BigInteger.ZERO)
+                    : result.add(source);
         }
     }
 }

@@ -135,7 +135,7 @@ public final class StorageBusNetworkTotals {
     public boolean write(StorageBusReadSet<AEKey> current, KeyCounter target) {
         if (current.projectionOnly() || current.refreshesRepresentative() || publishedOnly
                 || !((Object) target instanceof KeyCounterPrimaryGroupsAccess groups)
-                || !target.isEmpty() || !current.stayedPublished()) {
+                || !target.isEmpty()) {
             return false;
         }
         // AE2 clear() preserves its primary index table. With all the groups already present
@@ -146,6 +146,7 @@ public final class StorageBusNetworkTotals {
             }
         }
         if (current.followsUnchanged(appliedMounts)) {
+            if (!current.stayedPublished()) return false;
             target.addAll(totals);
             appliedMounts = current;
             return true;
@@ -222,9 +223,9 @@ public final class StorageBusNetworkTotals {
 
     private List<Amount> advance(StorageBusReadSet<AEKey> current, KeyCounter target,
             Object2LongMap<AEKey> previous, Predicate<AEKey> hasNoWatcher) {
-        if (current.projectionOnly() || publishedOrder == null || target != publishedCounter
-                || !current.stayedPublished()) return null;
+        if (current.projectionOnly() || publishedOrder == null || target != publishedCounter) return null;
         if (current.followsUnchanged(appliedMounts)) {
+            if (!current.stayedPublished()) return null;
             appliedMounts = current;
             return List.of();
         }
