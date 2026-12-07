@@ -76,9 +76,11 @@ public final class CraftingExecutionTemplates {
     /** The private loop immediately consumes these templates and exposes only their key and amount. */
     public static Iterable<InputTemplate> forExecutionLoop(ICraftingInventory inventory, IPatternDetails.IInput input,
             Level level, CraftingInputObservations.Extraction extraction) {
-        if (!orderedCpu(level)) return get(inventory, input, level, extraction);
         var possible = extraction == null ? input.getPossibleInputs() : extraction.possibleInputs(input);
-        return candidates(inventory, input, level, extraction, possible, nativeEntries(inventory), true);
+        boolean physical = orderedCpu(level) || COMPILED && extraction == null
+                && level instanceof ServerLevel server && server.getServer().isSameThread()
+                && ProcessingExecutionProgram.ownsFixedInput(input);
+        return candidates(inventory, input, level, extraction, possible, nativeEntries(inventory), physical);
     }
 
     /** Return a selected template or exhaustion, or the original iterable for other input shapes. */
@@ -428,7 +430,7 @@ public final class CraftingExecutionTemplates {
         extracted.add(key, count * unit);
         // An extraction listener can replace the input slot. Read it where AE2 reads it.
         var liveInput = inputs[slot];
-        if (!OrderedExecutionFeatures.crafting() || !ProcessingExecutionProgram.ownsFixedInput(liveInput)) {
+        if (!(COMPILED || OrderedExecutionFeatures.crafting()) || !ProcessingExecutionProgram.ownsFixedInput(liveInput)) {
             var remainder = liveInput.getRemainingKey(key);
             if (remainder != null) containers.add(remainder, count);
         }

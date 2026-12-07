@@ -125,7 +125,7 @@ public final class GtThunderboltBridge {
         body.insertBefore(provider, replacement);
         for (var node : matched) body.remove(node);
         if (OrderedExecutionFeatures.craftingRequested() && OrderedExecutionFeatures.gtBufferBatchRequested()) {
-            finishEmptyBatchRoute(executor);
+            finishEmptyBatchRoute(executor, "batchIterator");
         }
         try {
             installAdvancedEntry(target);
@@ -135,7 +135,7 @@ public final class GtThunderboltBridge {
         return true;
     }
 
-    private static void finishEmptyBatchRoute(MethodNode method) {
+    private static void finishEmptyBatchRoute(MethodNode method, String bridge) {
         MethodInsnNode iterator = null;
         for (var instruction : method.instructions) {
             if (!(instruction instanceof MethodInsnNode providers) || providers.getOpcode() != Opcodes.INVOKEVIRTUAL
@@ -150,7 +150,7 @@ public final class GtThunderboltBridge {
             iterator = call;
         }
         if (iterator != null) method.instructions.set(iterator, new MethodInsnNode(Opcodes.INVOKESTATIC,
-                BRIDGE, "batchIterator", CYCLE, false));
+                BRIDGE, bridge, CYCLE, false));
     }
 
     /** Connects the exact registry class without changing normal provider selection or its public iterable. */
@@ -232,7 +232,8 @@ public final class GtThunderboltBridge {
     }
 
     public static <T> Iterator<T> newProviderCycle(Iterable<T> source) {
-        if (OrderedExecutionFeatures.crafting() && OrderedExecutionFeatures.gtBufferBatchRequested()
+        if ((OrderedExecutionFeatures.crafting() && OrderedExecutionFeatures.gtBufferBatchRequested()
+                || OrderedExecutionFeatures.advancedCpuEmptyBatchCycleRequested())
                 && source != null && source.getClass() == ArrayList.class
                 && ProviderCycleOwner.VERIFIED && CycleSemantics.PINNED) {
             return new ThunderboltProviderCycle<>((ArrayList<T>) source, GtThunderboltBridge::canProvideBatch);
@@ -251,6 +252,18 @@ public final class GtThunderboltBridge {
                 && providers.getClass().getClassLoader() == IPatternDetails.class.getClassLoader()
                 && ProviderCycleOwner.VERIFIED
                 && route.aco$finishNonBatchWave()) return Collections.emptyIterator();
+        return providers.iterator();
+    }
+
+    /** The ordinary CPU uses the same cycle without enabling GT bulk execution. */
+    public static Iterator<?> advancedBatchIterator(Iterable<?> providers) {
+        if (ACOConfig.nativeExecutionQueriesEnabled() && OrderedExecutionFeatures.advancedCpuEmptyBatchCycleRequested()
+                && providers instanceof ProviderCycleAccess route && providers.getClass().getName().equals(NATIVE_ROUTE_CLASS)
+                && providers.getClass().getClassLoader() == IPatternDetails.class.getClassLoader() && ProviderCycleOwner.VERIFIED
+                && route.aco$finishNonBatchWave()) {
+            InfinityRefreshTrace.count("craft.ordinaryCpuEmptyCycleSkipped", 1);
+            return Collections.emptyIterator();
+        }
         return providers.iterator();
     }
 
@@ -346,6 +359,9 @@ public final class GtThunderboltBridge {
             if (select != null) {
                 select.name = "advancedCandidate";
                 if (OrderedExecutionFeatures.advancedCpuOrdinaryFirstRequested()) bindOrdinaryCpuProbe(method);
+                if (OrderedExecutionFeatures.advancedCpuEmptyBatchCycleRequested()) {
+                    finishEmptyBatchRoute(method, "advancedBatchIterator");
+                }
                 if (useGtBufferPath()) {
                     for (var copy : copies) bindBulkExtract(copy);
                 }

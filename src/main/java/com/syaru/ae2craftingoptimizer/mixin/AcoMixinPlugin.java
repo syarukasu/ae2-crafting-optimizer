@@ -1131,8 +1131,8 @@ public final class AcoMixinPlugin implements IMixinConfigPlugin {
             }
         }
         if (name.equals("CountedProviderListMixin")
-                && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.craftingRequested()
-                && com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.gtBufferBatchRequested()
+                && (OrderedExecutionFeatures.craftingRequested() && OrderedExecutionFeatures.gtBufferBatchRequested()
+                    || OrderedExecutionFeatures.advancedCpuEmptyBatchCycleRequested())
                 && hasPinnedProviderMembership()
                 && com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge.hasProviderCycleOwners(targetClassName)) {
             com.syaru.ae2craftingoptimizer.integration.GtThunderboltBridge.installProviderCycle(targetClass);
