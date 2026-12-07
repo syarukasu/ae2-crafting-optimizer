@@ -1,4 +1,4 @@
-package com.syaru.ae2craftingoptimizer.optimization;
+package com.syaru.ae2craftingoptimizer.runtime.routing;
 
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;

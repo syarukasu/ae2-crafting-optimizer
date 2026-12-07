@@ -1,4 +1,4 @@
-package com.syaru.ae2craftingoptimizer.optimization;
+package com.syaru.ae2craftingoptimizer.runtime.routing;
 
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
@@ -13,7 +13,10 @@ import com.syaru.ae2craftingoptimizer.diagnostics.ProviderTransferTrace;
 import com.syaru.ae2craftingoptimizer.integration.DirectPushMachineLookupWitness;
 import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
+import com.syaru.ae2craftingoptimizer.optimization.CraftingMachineAdmission;
+import com.syaru.ae2craftingoptimizer.optimization.GTCountedInputPush;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -43,6 +46,8 @@ public final class DirectPushRouter {
         BlockEntity aco$directHostBlock();
         Set<Direction> aco$directActiveSides();
         boolean aco$directCanPush(IPatternDetails pattern);
+        boolean aco$directIsUnlocked();
+        boolean aco$directUsesRedstoneLock();
         IActionSource aco$directSource();
         int aco$directRoundRobinIndex();
         void aco$directRoundRobinIndex(int index);
@@ -62,19 +67,35 @@ public final class DirectPushRouter {
 
     private DirectPushRouter() {}
 
-    public static int pushBoundFace(Host host, ProviderSideTable sides, IPatternDetails pattern, KeyCounter[] inputs,
-            Direction side) {
+    public static int pushShared(Host host, ProviderSideTable sides, IPatternDetails pattern, KeyCounter[] inputs) {
         if (pattern == null || pattern.getClass() != AEProcessingPattern.class || !host.aco$directSupportsMode()) {
             return FALLBACK;
         }
+        if (host.aco$directUsesRedstoneLock()) return FALLBACK;
+        if (!host.aco$directCanPush(pattern)) return REJECTED;
         var block = host.aco$directHostBlock();
         if (block == null || block.isRemoved() || !(block.getLevel() instanceof ServerLevel level)
                 || !level.getServer().isSameThread()) return FALLBACK;
+        if (!host.aco$directIsUnlocked()) return REJECTED;
         if (!DirectPushMachineLookupWitness.verified() && !CraftingMachineAdmission.usesNativeMachineLookup()) {
             return FALLBACK;
         }
         if (!pattern.supportsPushInputsToExternalInventory()) return FALLBACK;
         var position = block.getBlockPos();
+        var active = host.aco$directActiveSides();
+        if (!(active instanceof EnumSet<?>)) {
+            count("directPush.sharedNativeSides");
+            return FALLBACK;
+        }
+        if (active.isEmpty()) return REJECTED;
+        if (active.size() > 1) {
+            if (!(host instanceof ICraftingProvider provider) || !canOwnFace(sides, level, position, active)) {
+                count("directPush.sharedNativeSides");
+                return FALLBACK;
+            }
+            return routeFaces(host, sides, provider, level, position, pattern, inputs, active);
+        }
+        Direction side = active.iterator().next();
         var sink = sides.routeBoundFace(level, position, side, inputs);
         if (sink == null) return FALLBACK;
         if (sink == ProviderSideTable.EmptySink.INSTANCE) return REJECTED;
@@ -129,13 +150,18 @@ public final class DirectPushRouter {
         var block = host.aco$directHostBlock();
         if (block == null || !(block.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread())
             return FALLBACK;
-        if (!host.aco$directCanPush(pattern)) return REJECTED;
+        if (!host.aco$directCanPush(pattern) || !host.aco$directIsUnlocked()) return REJECTED;
         if (!DirectPushMachineLookupWitness.verified() && !CraftingMachineAdmission.usesNativeMachineLookup()) {
             count("directPush.entryMachineLookupUnproven");
             return FALLBACK;
         }
         var directions = host.aco$directActiveSides();
         var position = block.getBlockPos();
+        return routeFaces(host, sides, provider, level, position, pattern, inputs, directions);
+    }
+
+    private static int routeFaces(Host host, ProviderSideTable sides, ICraftingProvider provider, ServerLevel level,
+            BlockPos position, IPatternDetails pattern, KeyCounter[] inputs, Set<Direction> directions) {
         // A remembered binding can survive removal or replacement by an addon machine.
         // Keep the native provider entry when none of its current faces can be owned.
         var offer = sides.offer;

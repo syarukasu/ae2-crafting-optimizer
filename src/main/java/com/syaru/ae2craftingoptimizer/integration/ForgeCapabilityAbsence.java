@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.integration;
 
 import appeng.capabilities.Capabilities;
 import com.syaru.ae2craftingoptimizer.optimization.OrderedBalmDispatch;
-import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
+import com.syaru.ae2craftingoptimizer.runtime.routing.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandle;

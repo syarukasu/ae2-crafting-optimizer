@@ -6,7 +6,7 @@ import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectIngress;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismNativeSlotAccess;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismPatternReceipt;
-import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
+import com.syaru.ae2craftingoptimizer.runtime.routing.DirectPushRouter;
 import java.util.List;
 import mekanism.api.Action;
 import mekanism.api.inventory.IInventorySlot;

@@ -1,4 +1,4 @@
-package com.syaru.ae2craftingoptimizer.optimization;
+package com.syaru.ae2craftingoptimizer.bridge.gtceu;
 
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
@@ -22,6 +22,8 @@ import com.syaru.ae2craftingoptimizer.integration.ForgeCapabilityAbsence;
 import com.syaru.ae2craftingoptimizer.integration.OptionalAddonMixinContracts;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
+import com.syaru.ae2craftingoptimizer.optimization.LiveInputReservation;
+import com.syaru.ae2craftingoptimizer.runtime.routing.DirectPushRouter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -31,8 +33,8 @@ import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.IItemHandler;
 
 /** Only ordinary native GT traits on an uncovered input face may own this route. */
-final class GtMachineDirectSink implements DirectPushRouter.Sink {
-    static final String BLOCK_ENTITY = "com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity";
+public final class GtMachineDirectSink implements DirectPushRouter.Sink {
+    public static final String BLOCK_ENTITY = "com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity";
 
     private record FaceTrait(MachineTrait trait, boolean enabled, IO capabilityIO) {}
     private final MetaMachineBlockEntity tile;
@@ -62,7 +64,7 @@ final class GtMachineDirectSink implements DirectPushRouter.Sink {
         this.fluid = fluid;
     }
 
-    static GtMachineDirectSink bind(BlockEntity entity, Direction side, KeyCounter[] inputs) {
+    public static GtMachineDirectSink bind(BlockEntity entity, Direction side, KeyCounter[] inputs) {
         var tile = (MetaMachineBlockEntity) entity;
         if (!(tile.getMetaMachine() instanceof SimpleTieredMachine machine)
                 || machine.getClass() != SimpleTieredMachine.class || !Owners.VERIFIED || !ordinarySide(machine, side)) {

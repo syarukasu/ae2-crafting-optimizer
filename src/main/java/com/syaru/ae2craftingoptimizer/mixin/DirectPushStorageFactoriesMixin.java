@@ -4,7 +4,7 @@ import appeng.api.behaviors.ExternalStorageStrategy;
 import appeng.api.stacks.AEKeyType;
 import appeng.parts.automation.StackWorldBehaviors;
 import appeng.util.CowMap;
-import com.syaru.ae2craftingoptimizer.optimization.ProviderSideTable;
+import com.syaru.ae2craftingoptimizer.runtime.routing.ProviderSideTable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

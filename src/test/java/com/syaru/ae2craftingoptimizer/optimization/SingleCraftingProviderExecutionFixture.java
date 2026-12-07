@@ -7,10 +7,12 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import appeng.helpers.patternprovider.PatternProviderLogic;
 import com.syaru.ae2craftingoptimizer.api.batch.CountedPatternBatchTarget;
 import com.syaru.ae2craftingoptimizer.access.ExactCraftingJobAccess;
 import com.syaru.ae2craftingoptimizer.engine.BigIntegerCraftingPlan;
 import com.syaru.ae2craftingoptimizer.engine.ExactCraftingJobState;
+import com.syaru.ae2craftingoptimizer.fallback.OverrideInspector;
 import com.syaru.ae2craftingoptimizer.mixin.CountedProviderListMixin;
 import com.syaru.ae2craftingoptimizer.mixin.UnorderedCraftingCandidatesMixin;
 import java.math.BigInteger;
@@ -33,7 +35,32 @@ public final class SingleCraftingProviderExecutionFixture {
         verifyOwnershipCheck();
         verifyRemainderContinuation();
         verifyUnorderedCraftingCandidates();
+        verifyRouterEntryOwnership();
+        verifyLiveReservation();
         System.out.println("R01 provider cursor, acceptance, remainder and input candidate fixture passed");
+    }
+
+    private static void verifyRouterEntryOwnership() {
+        check(OverrideInspector.ownsProviderEntry(PatternProviderLogic.class), "the native provider owns its entry");
+        check(OverrideInspector.ownsProviderEntry(InheritedProviderLogic.class), "inherited entry keeps its native owner");
+        check(!OverrideInspector.ownsProviderEntry(OverriddenProviderLogic.class), "a new owner keeps its override");
+    }
+
+    private static void verifyLiveReservation() {
+        var offer = new LiveInputReservation<String>(1);
+        check(offer.take(0, "iron", 4, 6) == 4, "the first material reserves real capacity");
+        check(offer.take(0, "gold", 1, 6) == 0, "a different material cannot reserve the same slot");
+        check(offer.take(0, "iron", 4, 6) == 2, "a second row sees only unreserved capacity");
+        offer.clear();
+        check(offer.take(0, "iron", 4, 0) == 0, "the next offer sees capacity consumed by a live external insert");
+    }
+
+    private abstract static class InheritedProviderLogic extends PatternProviderLogic {
+        InheritedProviderLogic() { super(null, null); }
+    }
+
+    private abstract static class OverriddenProviderLogic extends InheritedProviderLogic {
+        @Override public boolean pushPattern(IPatternDetails pattern, KeyCounter[] inputs) { return false; }
     }
 
     private static void verifyProviderCursor() throws ReflectiveOperationException {

@@ -1,4 +1,4 @@
-package com.syaru.ae2craftingoptimizer.optimization;
+package com.syaru.ae2craftingoptimizer.bridge.gtceu;
 
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableFluidTank;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableItemStackHandler;

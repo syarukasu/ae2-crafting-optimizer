@@ -14,7 +14,7 @@ import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.integration.ScopedTransformOwners;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import com.syaru.ae2craftingoptimizer.optimization.DirectionInsertCache;
-import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
+import com.syaru.ae2craftingoptimizer.runtime.routing.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.FullFaceBackoff;
 import com.syaru.ae2craftingoptimizer.optimization.LiveInputReservation;
 import com.syaru.ae2craftingoptimizer.optimization.ServerTickClock;

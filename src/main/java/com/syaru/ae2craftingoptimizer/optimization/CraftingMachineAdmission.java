@@ -109,7 +109,7 @@ public final class CraftingMachineAdmission {
                 && ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of());
     }
 
-    static boolean usesNativeMachineLookup() { return FactoryOwner.VERIFIED; }
+    public static boolean usesNativeMachineLookup() { return FactoryOwner.VERIFIED; }
 
     private static final class AssemblerOwner {
         private static final String TYPE = appeng.blockentity.crafting.MolecularAssemblerBlockEntity.class.getName();

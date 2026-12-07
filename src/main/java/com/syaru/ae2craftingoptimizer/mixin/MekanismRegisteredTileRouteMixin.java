@@ -4,7 +4,7 @@ import com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismRegistrationRoutes;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismChemicalCapabilityProof;
 import com.syaru.ae2craftingoptimizer.mekanism.MekanismDirectSink;
-import com.syaru.ae2craftingoptimizer.optimization.DirectPushRouter;
+import com.syaru.ae2craftingoptimizer.runtime.routing.DirectPushRouter;
 import com.syaru.ae2craftingoptimizer.optimization.ProviderBlockObservation;
 import com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace;
 import mekanism.common.capabilities.CapabilityCache;
