@@ -223,6 +223,12 @@ public abstract class StorageServiceCraftingPlanGenerationMixin
         boolean usedTotals = before != null && aco$networkTotals != null
                 && aco$networkTotals.write(before, cached);
         if (!usedTotals) {
+            if (com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.TICKS > 0) {
+                com.syaru.ae2craftingoptimizer.integration.storage.InfinityRefreshTrace.count(
+                        before == null ? "root.fresh.noReadSet"
+                                : aco$networkTotals == null ? before.hasMultipleMounts() ? "root.fresh.noTotals"
+                                        : "root.fresh.noTotals.singleMount" : "root.fresh.writeDeclined", 1);
+            }
             aco$networkTotals = null;
             aco$publishedHistoryTotals = null;
             if (com.syaru.ae2craftingoptimizer.integration.OrderedExecutionFeatures.storage()) {

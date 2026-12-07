@@ -426,6 +426,7 @@ public final class StorageBusListing {
         bindDelegate(current);
         if (retry > 0) {
             retry--;
+            InfinityRefreshTrace.count("bus.fresh.retry", 1);
             return freshListing(current);
         }
 
@@ -453,6 +454,11 @@ public final class StorageBusListing {
         if (observed != null && !observed.projectionOnly() && totals != null && totals.advanceBusListing(observed, listing)) {
             return listing;
         }
+        if (InfinityRefreshTrace.TICKS > 0) {
+            InfinityRefreshTrace.count(observed == null ? "bus.fresh.noReadSet"
+                    : observed.projectionOnly() ? "bus.fresh.projectionOnly"
+                    : totals == null ? "bus.fresh.noTotals" : "bus.fresh.advanceDeclined", 1);
+        }
         listing = null;
         totals = null;
         projectedStock = null;
@@ -473,7 +479,13 @@ public final class StorageBusListing {
             }
         }
         // Unrecognized subtrees still execute their full reads at the original call site.
-        if (totals == null && projectedView == null) retry = 15;
+        if (totals == null && projectedView == null) {
+            retry = 15;
+            if (InfinityRefreshTrace.TICKS > 0) {
+                InfinityRefreshTrace.count(observed == null ? "bus.armRetry.noReadSet"
+                        : observed.projectionOnly() ? "bus.armRetry.projectionOnly" : "bus.armRetry.captureDeclined", 1);
+            }
+        }
         return nativeListing;
     }
 

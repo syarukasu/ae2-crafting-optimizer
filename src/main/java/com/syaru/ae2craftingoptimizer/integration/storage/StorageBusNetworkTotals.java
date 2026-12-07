@@ -71,7 +71,10 @@ public final class StorageBusNetworkTotals {
             boolean retainPublishedOrder, StableVariantRanks ranks, boolean privateBusListing) {
         if (appliedMounts.projectionOnly()) return null;
         if (!retainPublishedOrder && !appliedMounts.hasMultipleMounts()) return null;
-        if (appliedMounts.requiresPublishedTarget() && (!retainPublishedOrder || ranks == null)) return null;
+        if (appliedMounts.requiresPublishedTarget() && (!retainPublishedOrder || ranks == null)) {
+            InfinityRefreshTrace.count("totals.capture.noPublishedOrder", 1);
+            return null;
+        }
         boolean publishedOnly = appliedMounts.requiresPublishedTarget();
         var liveFlux = appliedMounts.liveFlux();
         if (liveFlux != null && (!publishedOnly || seed.get(liveFlux.key()) != liveFlux.amount())) return null;
@@ -95,6 +98,7 @@ public final class StorageBusNetworkTotals {
                     && (liveFlux == null || !liveFlux.key().equals(key))) || amount <= 0
                     || (!appliedMounts.hasExactAmounts() && amount == Long.MAX_VALUE)
                     ) {
+                InfinityRefreshTrace.decline("totals.capture.unsupportedRow", key);
                 return null;
             }
             Object primary = key.getPrimaryKey();
@@ -103,7 +107,10 @@ public final class StorageBusNetworkTotals {
             boolean repeat = adjacentGroups ? samePrimary : !groups.add(primary);
             if (!adjacentGroups || !samePrimary) {
                 sorted = ranks != null && key.getClass() == AEItemKey.class && ranks.isSorted(seed, primary);
-                if (appliedMounts.requiresPublishedTarget() && !sorted && ranks.containsFuzzy(seed, primary)) return null;
+                if (appliedMounts.requiresPublishedTarget() && !sorted && ranks.containsFuzzy(seed, primary)) {
+                    InfinityRefreshTrace.count("totals.capture.unprovedFuzzyOrder", 1);
+                    return null;
+                }
             }
             previousPrimary = primary;
             if (sorted) {
@@ -293,10 +300,12 @@ public final class StorageBusNetworkTotals {
         boolean readExact = appliedMounts.hasExactAmounts() && current.hasExactAmounts();
         try {
             if (!current.collectChangesSince(appliedMounts, change -> {
-                if (frozen(change.key())) return false;
-                if (!isStockKey(change.key(), readExact)
-                        // A mount can change the representative or order when its membership changes.
-                        || change.before() <= 0 || change.after() <= 0) return false;
+                if (frozen(change.key())) return InfinityRefreshTrace.decline("totals.advance.frozenOrder", change.key());
+                if (!isStockKey(change.key(), readExact)) return InfinityRefreshTrace.decline("totals.advance.keyOwner", change.key());
+                // A mount can change the representative or order when its membership changes.
+                if (change.before() <= 0 || change.after() <= 0) {
+                    return InfinityRefreshTrace.decline("totals.advance.sourceMembership", change.key());
+                }
                 AEKey key = change.key();
                 if (publishedOrder != null) {
                     // Different mounts can hold distinct, equal keys. The mount journals guarantee that
@@ -320,6 +329,7 @@ public final class StorageBusNetworkTotals {
                         : Math.addExact(pending.amount, delta);
                 return true;
             })) {
+                InfinityRefreshTrace.count("totals.advance.changesDeclined", 1);
                 return null;
             }
             for (var change : changes.entrySet()) {
@@ -333,7 +343,10 @@ public final class StorageBusNetworkTotals {
                     after = verified ? boundedExactSum(before, pending.amount) : Long.MIN_VALUE;
                     if (after == Long.MIN_VALUE) {
                         var point = current.pointAmount(key);
-                        if (point == null) return null;
+                        if (point == null) {
+                            InfinityRefreshTrace.decline("totals.advance.pointAmount", key);
+                            return null;
+                        }
                         after = point.nativeAmount();
                         pending.exact = point.exact();
                     } else {

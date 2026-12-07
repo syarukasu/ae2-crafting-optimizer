@@ -35,17 +35,23 @@ public final class InfinityRefreshTrace {
         if (trace == null) return;
         count("listing.started", 1);
         count("listing.sourceRows", rows);
-        String caller = StackWalker.getInstance().walk(frames -> frames
-                .filter(frame -> {
-                    String name = frame.getClassName();
-                    return name.equals("appeng.me.storage.CompositeStorage$InventoryCache")
-                            || name.equals("appeng.me.storage.MEInventoryHandler")
-                            || name.equals("appeng.me.service.StorageService");
-                })
-                .map(frame -> frame.getClassName() + "#" + frame.getMethodName())
-                .findFirst().orElse("other"));
+        var callers = StackWalker.getInstance().walk(frames -> frames
+                .filter(frame -> switch (frame.getClassName()) {
+                    case "appeng.me.storage.CompositeStorage$InventoryCache", "appeng.me.storage.MEInventoryHandler",
+                            "appeng.me.service.StorageService", "com.syaru.ae2craftingoptimizer.integration.storage.StorageBusListing" -> true;
+                    default -> false;
+                }).map(frame -> frame.getClassName() + "#" + frame.getMethodName()).toList());
+        String caller = callers.isEmpty() ? "other" : callers.get(0);
         count("listing.calls:" + caller, 1);
         count("listing.rows:" + caller, rows);
+        String route = "other";
+        for (String frame : callers) {
+            if (frame.endsWith("StorageBusListing#freshListing")) { route = "nestedBus"; break; }
+            if (frame.endsWith("$InventoryCache#update")) { route = "composite"; break; }
+            if (frame.endsWith("StorageService#updateCachedStacks")) { route = "networkRoot"; break; }
+        }
+        count("listing.routeCalls." + route, 1);
+        count("listing.routeRows." + route, rows);
     }
 
     public static void count(String name, long amount) {
