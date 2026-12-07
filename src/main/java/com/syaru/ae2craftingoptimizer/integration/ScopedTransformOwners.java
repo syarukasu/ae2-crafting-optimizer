@@ -21,7 +21,12 @@ public final class ScopedTransformOwners {
     private static final String F_PREPARED = "prepared";
     private static final String F_TARGET_MAP = "mixinMapping";
 
-    private record AuditState(boolean loaded, boolean modified, Set<String> applied, boolean stockNoop) {}
+    private static final String EXTRAS_SLOT =
+            "com.jerry.mekanism_extras.common.inventory.slot.AdvancedFactoryInputInventorySlot";
+    private static final String ASTRAL_EXTRAS_MIXIN =
+            "astral_mekanism.mixins.json:mekanism_extras.ExtrasFactorySlotMixin";
+    private record AuditState(boolean loaded, boolean modified, Set<String> applied, boolean stockNoop,
+            boolean biggerStacks) {}
 
     private ScopedTransformOwners() {}
 
@@ -49,6 +54,30 @@ public final class ScopedTransformOwners {
 
     public static boolean matchesExactWovenMixins(String target, Set<String> expected) {
         return matchesWovenDefinition(target, expected, expected);
+    }
+
+    public static boolean matchesAstralExtrasWithBiggerStacks() {
+        // Pin the Forge transformer, its embedded library and inheritance rules as one artifact.
+        if (!OptionalAddonMixinContracts.matchesModJar("biggerstacks",
+                "7dfcbdad66b91362b5bfc9b18fe839458a199d11502551619709b75d94a97859")) return false;
+        var expected = Set.of(ASTRAL_EXTRAS_MIXIN);
+        return matchesWovenDefinition(EXTRAS_SLOT, expected, expected, true);
+    }
+
+    public static String describePhysicalAudit(String target) {
+        try {
+            var trail = Launcher.INSTANCE.environment().getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
+            if (trail == null) return "no audit trail";
+            var result = new StringJoiner(" | ");
+            for (String name : List.of(target, target.replace('.', '/'))) {
+                for (var activity : trail.getActivityFor(name)) {
+                    result.add(name + " " + activity.getType() + " " + Arrays.toString(activity.getContext()));
+                }
+            }
+            return "phase=" + MixinEnvironment.getCurrentEnvironment().getPhase() + " " + result;
+        } catch (RuntimeException | LinkageError unavailable) {
+            return unavailable.getClass().getSimpleName();
+        }
     }
 
     /** Mixin 0.8.5 records every selected owner before running any postApply callback. */
@@ -101,6 +130,11 @@ public final class ScopedTransformOwners {
     }
 
     private static boolean matchesWovenDefinition(String target, Set<String> required, Set<String> allowed) {
+        return matchesWovenDefinition(target, required, allowed, false);
+    }
+
+    private static boolean matchesWovenDefinition(String target, Set<String> required, Set<String> allowed,
+            boolean expectBiggerStacks) {
         try {
             var trail = Launcher.INSTANCE.environment().getProperty(IEnvironment.Keys.AUDITTRAIL.get()).orElse(null);
             var env = MixinEnvironment.getCurrentEnvironment();
@@ -113,11 +147,12 @@ public final class ScopedTransformOwners {
             var slash = trail.getActivityFor(internal);
             boolean hasDotted = dotted != null && !dotted.isEmpty();
             boolean hasSlash = slash != null && !slash.isEmpty();
-            var a = hasDotted ? parseActivities(dotted, true, target) : null;
-            var b = hasSlash ? parseActivities(slash, true, target) : null;
+            var a = hasDotted ? parseActivities(dotted, true, target, expectBiggerStacks) : null;
+            var b = hasSlash ? parseActivities(slash, true, target, expectBiggerStacks) : null;
             if (hasDotted && a == null || hasSlash && b == null || a != null && b != null && !a.equals(b)) return false;
             var result = a == null ? b : a;
             return result != null && result.loaded() && result.modified() && !result.stockNoop()
+                    && result.biggerStacks() == expectBiggerStacks
                     && allowed.containsAll(result.applied()) && result.applied().containsAll(required);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return false;
@@ -271,8 +306,14 @@ public final class ScopedTransformOwners {
     }
 
     private static AuditState parseActivities(List<ITransformerActivity> acts, boolean physical, String dot) {
+        return parseActivities(acts, physical, dot, false);
+    }
+
+    private static AuditState parseActivities(List<ITransformerActivity> acts, boolean physical, String dot,
+            boolean expectBiggerStacks) {
         boolean loaded = false, modified = false;
         boolean stockNoop = false;
+        boolean biggerStacks = false;
         Set<String> applied = new HashSet<>();
         for (ITransformerActivity a : acts) {
             if (a == null) return null;
@@ -288,6 +329,10 @@ public final class ScopedTransformOwners {
                 } else if (ctx.length == 2 && "A".equals(ctx[1])) {
                     modified = true;
                 } else return null;
+            } else if (expectBiggerStacks && !biggerStacks && loaded && applied.isEmpty() && !modified
+                    && EXTRAS_SLOT.equals(dot) && a.getType() == ITransformerActivity.Type.PLUGIN
+                    && ctx.length == 2 && "biggerstacks_transformer".equals(ctx[0]) && "B".equals(ctx[1])) {
+                biggerStacks = true;
             } else if (a.getType() == ITransformerActivity.Type.TRANSFORMER
                     && physical && !stockNoop && VerifiedNoOpCounter.permits(dot, ctx)) {
                 stockNoop = true;
@@ -295,7 +340,7 @@ public final class ScopedTransformOwners {
                 return null;
             }
         }
-        return new AuditState(loaded, modified, Set.copyOf(applied), stockNoop);
+        return new AuditState(loaded, modified, Set.copyOf(applied), stockNoop, biggerStacks);
     }
 
     private static boolean hasClassLoadReason(List<ITransformerActivity> acts) {

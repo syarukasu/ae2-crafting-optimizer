@@ -359,12 +359,21 @@ public final class MekanismDirectSink implements DirectPushRouter.Sink {
                 return InfinityRefreshTrace.decline("directPush.backoffExtraTierOwner", null);
             }
             if (ScopedTransformOwners.matchesPhysical(TYPE, Set.of(), Set.of())) return true;
-            if (OptionalAddonMixinContracts.matchesClass("astral_mekanism",
+            boolean astralSource = OptionalAddonMixinContracts.matchesClass("astral_mekanism",
                     "astral_mekanism/mixin/mekanism_extras/ExtrasFactorySlotMixin.class",
-                    "98e18ea1e922c217e92f0cdb3ce2a0775549a209bbc31a2fcd729905ccc34d01")
-                    && ScopedTransformOwners.matchesSingleWovenMixin(TYPE, ASTRAL_MIXIN)) {
+                    "98e18ea1e922c217e92f0cdb3ce2a0775549a209bbc31a2fcd729905ccc34d01");
+            if (astralSource && ScopedTransformOwners.matchesSingleWovenMixin(TYPE, ASTRAL_MIXIN)) {
                 DirectPushRouter.count("directPush.backoffExtraAstralCertified");
                 return true;
+            }
+            if (astralSource && ScopedTransformOwners.matchesAstralExtrasWithBiggerStacks()) {
+                DirectPushRouter.count("directPush.backoffExtraAstralCertified");
+                DirectPushRouter.count("directPush.backoffExtraBiggerStacksCertified");
+                return true;
+            }
+            if (InfinityRefreshTrace.TICKS > 0) {
+                org.apache.logging.log4j.LogManager.getLogger("ACO").info("ACO_EXTRAS_SLOT_AUDIT source={} {}",
+                        astralSource, ScopedTransformOwners.describePhysicalAudit(TYPE));
             }
             return InfinityRefreshTrace.decline("directPush.backoffExtraSlotOwner", null);
         }

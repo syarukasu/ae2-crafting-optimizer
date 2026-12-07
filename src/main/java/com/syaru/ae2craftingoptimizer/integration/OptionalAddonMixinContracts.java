@@ -128,4 +128,18 @@ public final class OptionalAddonMixinContracts {
             return input.readAllBytes();
         }
     }
+
+    static boolean matchesModJar(String modId, String expectedHash) {
+        try {
+            var loading = FMLLoader.getLoadingModList();
+            var owner = loading == null ? null : loading.getModFileById(modId);
+            if (owner == null) return false;
+            try (var input = Files.newInputStream(owner.getFile().getFilePath())) {
+                var digest = MessageDigest.getInstance("SHA-256").digest(input.readAllBytes());
+                return expectedHash.equals(HexFormat.of().formatHex(digest));
+            }
+        } catch (IOException | NoSuchAlgorithmException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
 }
