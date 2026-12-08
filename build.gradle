@@ -102,6 +102,15 @@ jar {
     finalizedBy 'reobfJar'
 }
 
+// The release artifact CI checks and uploads: the reobfuscated jar under its published name.
+tasks.register('distributionJar', Copy) {
+    dependsOn 'reobfJar'
+    from(tasks.named('jar').flatMap { it.archiveFile })
+    into layout.buildDirectory.dir("distributions/${mod_version}")
+    rename { "aco${mod_version}_${minecraft_version}.jar" }
+}
+tasks.named('assemble') { dependsOn 'distributionJar' }
+
 processResources {
     inputs.property 'version', project.version
     filesMatching('META-INF/mods.toml') {
