@@ -1,0 +1,49 @@
+package com.syaru.ae2craftingoptimizer.big;
+
+import java.math.BigInteger;
+
+/**
+ * One planning attempt's budget and long check. Every product or sum that AE2 computes in {@code long}
+ * goes through here, and any result outside the long range marks the attempt as one AE2 could not run.
+ */
+final class Guard {
+    private final long limit;
+    private long steps;
+    private boolean wide;
+
+    Guard(long limit) {
+        this.limit = limit;
+    }
+
+    /** Whether {@code value} lies outside the range of {@code long}. */
+    static boolean outside(BigInteger value) {
+        return value.bitLength() > Long.SIZE - 1;
+    }
+
+    BigInteger mul(BigInteger a, BigInteger b) {
+        return note(a.multiply(b));
+    }
+
+    BigInteger add(BigInteger a, BigInteger b) {
+        return note(a.add(b));
+    }
+
+    BigInteger note(BigInteger value) {
+        if (outside(value)) {
+            wide = true;
+        }
+        return value;
+    }
+
+    /** One more node or process request; past the budget the attempt is abandoned. */
+    void step() throws TooComplex {
+        steps++;
+        if (steps > limit) {
+            throw TooComplex.INSTANCE;
+        }
+    }
+
+    boolean wide() {
+        return wide;
+    }
+}
