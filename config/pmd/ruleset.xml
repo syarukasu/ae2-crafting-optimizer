@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<ruleset name="aco-v2"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+    <description>ACO v2 deterministic gate. Every finding fails the build.</description>
+
+    <rule ref="category/java/design.xml/CognitiveComplexity">
+        <properties>
+            <property name="reportLevel" value="8"/>
+        </properties>
+    </rule>
+    <rule ref="category/java/design.xml/TooManyFields">
+        <properties>
+            <property name="maxfields" value="6"/>
+        </properties>
+    </rule>
+    <rule ref="category/java/performance.xml/AvoidInstantiatingObjectsInLoops"/>
+    <rule ref="category/java/bestpractices.xml/UnusedLocalVariable"/>
+    <rule ref="category/java/bestpractices.xml/UnusedPrivateField"/>
+    <!-- Mixin injector handlers are called by the transformed target, never by name. -->
+    <rule ref="category/java/bestpractices.xml/UnusedPrivateMethod">
+        <properties>
+            <property name="ignoredAnnotations"
+                      value="java.lang.Deprecated,org.spongepowered.asm.mixin.injection.Inject,org.spongepowered.asm.mixin.injection.Redirect"/>
+        </properties>
+    </rule>
+    <!-- Injector and shadow signatures are fixed by the target method. -->
+    <rule ref="category/java/bestpractices.xml/UnusedFormalParameter">
+        <properties>
+            <property name="violationSuppressXPath"
+                      value="./ancestor-or-self::MethodDeclaration[pmd-java:hasAnnotation('org.spongepowered.asm.mixin.injection.Inject') or pmd-java:hasAnnotation('org.spongepowered.asm.mixin.injection.Redirect') or pmd-java:hasAnnotation('org.spongepowered.asm.mixin.Shadow')]"/>
+        </properties>
+    </rule>
+    <rule ref="category/java/errorprone.xml/EmptyCatchBlock"/>
+</ruleset>

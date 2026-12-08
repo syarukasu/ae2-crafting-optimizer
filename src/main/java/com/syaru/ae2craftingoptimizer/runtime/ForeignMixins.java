@@ -1,0 +1,113 @@
+package com.syaru.ae2craftingoptimizer.runtime;
+
+import com.mojang.logging.LogUtils;
+import cpw.mods.modlauncher.Launcher;
+import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
+import java.util.Set;
+import org.objectweb.asm.Opcodes;
+import org.slf4j.Logger;
+import org.spongepowered.asm.mixin.Mixins;
+import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
+import org.spongepowered.asm.service.MixinService;
+import org.spongepowered.asm.service.ServiceNotAvailableError;
+
+/**
+ * Fail-closed guard against unknown mixins of other mods on the classes whose semantics a fast path
+ * reproduces. Only mixins whose source was read and found compatible are listed; accessor-only
+ * (interface) mixins never change behaviour. A class with any other foreign mixin keeps vanilla.
+ */
+public final class ForeignMixins {
+    private static final Logger LOG = LogUtils.getLogger();
+    private static final String OWN = "com.syaru.ae2craftingoptimizer.";
+    private static final String TB = "com.moakiee.thunderbolt.ae2.mixin.";
+    private static final String LT = "com.moakiee.ae2lt.mixin.";
+    /**
+     * Compatible with the insertIntoCpus gate (overloads are probed, extra CPUs are listed by getCpus)
+     * and with the executeCrafting gate: their push wrappers keep the vanilla call, their batch
+     * dispatch serves only their own batch providers, and replays require no pending overload.
+     */
+    private static final Set<String> WAITING = Set.of(
+            "net.pedroksl.advanced_ae.mixins.cpu.MixinCraftingService",
+            TB + "ExtendedCraftingCpuServiceMixin", TB + "CraftingCpuLogicMixin", TB + "CraftingCpuLogicBatchMixin",
+            TB + "AdvCraftingCpuLogicMixin", TB + "AdvCraftingCpuLogicBatchMixin",
+            LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin");
+    /** Compatible with the network ledger: pattern migration refunds touch insert and mounting only. */
+    private static final Set<String> LEDGER = Set.of(
+            LT + "PatternMigrationRefundMixin", LT + "PatternMigrationStorageMountMixin");
+    /** Compatible with batch replay of a pattern provider: pattern decoding and returned stacks only. */
+    private static final Set<String> PROVIDER = Set.of(
+            LT + "PatternProviderLogicMixin", LT + "PatternMigrationProviderBatchMixin");
+    private static final Object2BooleanOpenHashMap<String> CACHE = new Object2BooleanOpenHashMap<>();
+    /** Without a mixin service (plain JVM fixtures) no class can carry any mixin at all. */
+    private static final boolean SERVICE = serviceAvailable();
+
+    private ForeignMixins() {
+    }
+
+    /** Whether the CPU or crafting service class carries a mixin the waiting gate cannot account for. */
+    public static boolean waitingVetoed(Class<?> type) {
+        return vetoed(type.getName(), WAITING);
+    }
+
+    /** Whether storage classes carry a mixin that could change listings or mounts. */
+    public static boolean ledgerVetoed(Class<?> type) {
+        return vetoed(type.getName(), LEDGER);
+    }
+
+    /** Whether a pattern provider class carries a mixin that could change a push. */
+    public static boolean providerVetoed(Class<?> type) {
+        return vetoed(type.getName(), PROVIDER);
+    }
+
+    /** Whether a CPU logic class carries a mixin that could change its executeCrafting pass. */
+    public static boolean cpuVetoed(Class<?> type) {
+        return vetoed(type.getName(), WAITING);
+    }
+
+    /** Whether a pattern class carries a mixin that could change its inputs or outputs. */
+    public static boolean patternVetoed(Class<?> type) {
+        return vetoed(type.getName(), Set.of());
+    }
+
+    /** Whether the extraction helper or the CPU inventory carry a foreign mixin. */
+    static boolean gateVetoed() {
+        return vetoed("appeng.crafting.execution.CraftingCpuHelper", Set.of())
+                | vetoed("appeng.crafting.inv.ListCraftingInventory", Set.of());
+    }
+
+    private static boolean serviceAvailable() {
+        try {
+            return Launcher.INSTANCE != null && MixinService.getService() != null;
+        } catch (ServiceNotAvailableError absent) {
+            return false;
+        }
+    }
+
+    private static boolean vetoed(String className, Set<String> allowed) {
+        if (!SERVICE) {
+            return false;
+        }
+        if (CACHE.containsKey(className)) {
+            return CACHE.getBoolean(className);
+        }
+        boolean veto = scan(className, allowed);
+        CACHE.put(className, veto);
+        return veto;
+    }
+
+    private static boolean scan(String className, Set<String> allowed) {
+        boolean veto = false;
+        for (IMixinInfo info : Mixins.getMixinsForClass(className)) {
+            if (!info.getClassName().startsWith(OWN) && !allowed.contains(info.getClassName())
+                    && !accessorOnly(info)) {
+                LOG.info("ACO v2 keeps vanilla on {} because of foreign mixin {}", className, info.getClassName());
+                veto = true;
+            }
+        }
+        return veto;
+    }
+
+    private static boolean accessorOnly(IMixinInfo info) {
+        return (info.getClassNode(0).access & Opcodes.ACC_INTERFACE) != 0;
+    }
+}

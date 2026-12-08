@@ -1,0 +1,148 @@
+package com.syaru.ae2craftingoptimizer.runtime;
+
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.MEStorage;
+import com.syaru.ae2craftingoptimizer.api.LedgerHost;
+import com.syaru.ae2craftingoptimizer.api.MountTable;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
+import java.util.List;
+
+/**
+ * M3: replaces {@code StorageService.updateCachedStacks} by a per-mount difference update.
+ *
+ * <p>Mounts are kept apart: tracked cells (infinity and basic cells) contribute through their change
+ * journal and are never listed while unchanged; every other mount (storage buses and anything
+ * unknown) is listed like AE2 does and only its difference reaches the totals. An inventory mounted
+ * twice counts twice, as in AE2's listing. Mounting, unmounting and cell swaps change the mount table
+ * and are resynchronised in the same update.</p>
+ *
+ * <p>The totals are exact: rows of a single infinity cell beyond {@code Long.MAX_VALUE} add their
+ * excess as a BigInteger. With {@code -Daco.diag=true} they are compared, for every key, with a sum
+ * computed independently from the raw cell rows ({@link LedgerTruth}).</p>
+ */
+public final class FlatNetworkLedger {
+    private static final int RECONCILE_PERIOD = 100;
+
+    private final LedgerTotals totals = new LedgerTotals();
+    private final Reference2ObjectOpenHashMap<MEStorage, MountLedger> mounts = new Reference2ObjectOpenHashMap<>();
+    private final LedgerScratch scratch = new LedgerScratch();
+    private long pass;
+    private int mountGeneration;
+    private long nextResyncTick;
+
+    /** Returns false when AE2's own update must run (re-entrant use, foreign mixins); the ledger then resets. */
+    public boolean update(LedgerHost host, long tick) {
+        if (!(host.aco$storage() instanceof MountTable table) || !usable(host, table)) {
+            pass = 0;
+            return false;
+        }
+        if (pass == 0) {
+            reset(host);
+        }
+        pass++;
+        refreshMounts(table, startResync(tick));
+        totals.flush(host);
+        if (AcoFlags.ENABLE_DIAG && pass % RECONCILE_PERIOD == 0) {
+            Diag.add(Diag.Counter.LEDGER_RECONCILE_ERRORS, reconcile(host));
+            Diag.add(Diag.Counter.LEDGER_BIGINT_ERRORS, totals.mismatches(LedgerTruth.of(table)));
+        }
+        return true;
+    }
+
+    private static boolean usable(LedgerHost host, MountTable table) {
+        return !table.aco$mountsInUse() && !ForeignMixins.ledgerVetoed(host.getClass())
+                && !ForeignMixins.ledgerVetoed(table.getClass());
+    }
+
+    private boolean startResync(long tick) {
+        if (tick < nextResyncTick) {
+            return false;
+        }
+        nextResyncTick = tick + AcoFlags.RESYNC_TICKS;
+        countDiag(Diag.Counter.LEDGER_PERIODIC_RESYNCS, 1);
+        return true;
+    }
+
+    private void refreshMounts(MountTable table, boolean resync) {
+        for (List<MEStorage> priority : table.aco$mounts().values()) {
+            for (MEStorage mount : priority) {
+                occurrence(mount).refresh(totals, scratch, pass, resync);
+            }
+        }
+        if (table.aco$mountGeneration() != mountGeneration) {
+            mountGeneration = table.aco$mountGeneration();
+            withdrawUnmounted();
+        }
+    }
+
+    /** AE2's own update ran or must run next; the next ledger update starts from scratch. */
+    public void invalidate() {
+        pass = 0;
+    }
+
+    /** The ledger of the first occurrence of {@code storage} not yet refreshed in this pass. */
+    private MountLedger occurrence(MEStorage storage) {
+        MountLedger ledger = mounts.get(storage);
+        if (ledger == null) {
+            ledger = new MountLedger(storage, CellBinding.bind(storage));
+            mounts.put(storage, ledger);
+        }
+        while (ledger.pass() == pass) {
+            ledger = ledger.duplicate();
+        }
+        return ledger;
+    }
+
+    private void withdrawUnmounted() {
+        ObjectIterator<Reference2ObjectMap.Entry<MEStorage, MountLedger>> iterator =
+                mounts.reference2ObjectEntrySet().fastIterator();
+        while (iterator.hasNext()) {
+            if (iterator.next().getValue().withdrawStale(totals, pass)) {
+                iterator.remove();
+            }
+        }
+    }
+
+    private void reset(LedgerHost host) {
+        for (MountLedger ledger : mounts.values()) {
+            ledger.withdraw(totals);
+        }
+        mounts.clear();
+        totals.reset();
+        for (AEKey published : host.aco$cachedAmounts().keySet()) {
+            totals.touch(published);
+        }
+        mountGeneration = Integer.MIN_VALUE;
+        nextResyncTick = Long.MIN_VALUE;
+    }
+
+    /** Diagnostics: compares the cached inventory with a full AE2 listing; returns the mismatching keys. */
+    private long reconcile(LedgerHost host) {
+        KeyCounter fresh = new KeyCounter();
+        host.aco$storage().getAvailableStacks(fresh);
+        KeyCounter cached = host.aco$cachedStacks();
+        long errors = 0;
+        for (Object2LongMap.Entry<AEKey> entry : fresh) {
+            errors += cached.get(entry.getKey()) == expected(entry) ? 0 : 1;
+        }
+        for (Object2LongMap.Entry<AEKey> entry : cached) {
+            errors += fresh.get(entry.getKey()) == 0 && entry.getLongValue() != 0 ? 1 : 0;
+        }
+        return errors;
+    }
+
+    /** AE2 wraps sums beyond Long.MAX_VALUE; the ledger saturates them, so such rows compare to its total. */
+    private long expected(Object2LongMap.Entry<AEKey> listed) {
+        return listed.getLongValue() < 0 ? totals.published(listed.getKey()) : listed.getLongValue();
+    }
+
+    private static void countDiag(Diag.Counter counter, long amount) {
+        if (AcoFlags.ENABLE_DIAG) {
+            Diag.add(counter, amount);
+        }
+    }
+}

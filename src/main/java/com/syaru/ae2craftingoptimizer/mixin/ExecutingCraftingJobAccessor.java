@@ -1,0 +1,21 @@
+package com.syaru.ae2craftingoptimizer.mixin;
+
+import appeng.api.crafting.IPatternDetails;
+import appeng.crafting.execution.ExecutingCraftingJob;
+import appeng.crafting.inv.ListCraftingInventory;
+import com.syaru.ae2craftingoptimizer.api.JobAccess;
+import java.util.Map;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
+
+/** Read access to the AE2 job's waiting list and task map. */
+@Mixin(value = ExecutingCraftingJob.class, remap = false)
+public interface ExecutingCraftingJobAccessor extends JobAccess {
+    @Override
+    @Accessor("waitingFor")
+    ListCraftingInventory aco$waitingFor();
+
+    @Override
+    @Accessor("tasks")
+    Map<IPatternDetails, ?> aco$tasks();
+}
