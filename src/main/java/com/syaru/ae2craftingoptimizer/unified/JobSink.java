@@ -8,6 +8,9 @@ import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
+import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
+import com.syaru.ae2craftingoptimizer.runtime.Diag;
+import com.syaru.ae2craftingoptimizer.runtime.InsertOutcome;
 import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchSink;
@@ -55,6 +58,11 @@ public final class JobSink implements BatchSink {
         return context.storageVersion();
     }
 
+    /**
+     * Draws inputs into the job's CPU inventory. A draw changes what the CPU saves (held and owed);
+     * {@code UnifiedJobs} marks the CPU dirty after the tick whenever either version moved, whether or
+     * not anything is pushed, so the network and the CPU are always saved together.
+     */
     @Override
     public boolean drawInputs(FlatPattern pattern, long executions) {
         return draws.draw(pattern.patternId(), executions, context);
@@ -83,11 +91,21 @@ public final class JobSink implements BatchSink {
         return entry.sink().probeMaxBatches(flat, maxBatch);
     }
 
-    /** The probe bounds the batch by what the target takes; any remainder is a few stacks at most. */
+    /**
+     * The probe bounds the batch by what the target takes. {@link InsertOutcome#REFUSED} is false:
+     * nothing inserted, nothing booked. {@link InsertOutcome#COMPLETE} and {@link
+     * InsertOutcome#PARTIAL_QUEUED} (a remainder joined the send list on the sink's side) are true: the
+     * inputs are committed exactly once.
+     */
     @Override
     public boolean pushFastBatch(ProviderBinding binding, FlatPattern pattern, long batchCount) {
-        bindings.sink(binding).insertBatches(v2(pattern), batchCount);
-        return true;
+        com.syaru.ae2craftingoptimizer.runtime.FlatPattern flat = v2(pattern);
+        InsertOutcome outcome = flat == null ? InsertOutcome.REFUSED
+                : bindings.sink(binding).insertBatches(flat, batchCount);
+        if (outcome == InsertOutcome.PARTIAL_QUEUED && AcoFlags.ENABLE_DIAG) {
+            Diag.add(Diag.Counter.BATCH_REMAINDERS, 1);
+        }
+        return outcome != InsertOutcome.REFUSED;
     }
 
     @Override

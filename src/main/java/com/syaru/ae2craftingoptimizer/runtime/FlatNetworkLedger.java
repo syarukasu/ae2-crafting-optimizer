@@ -38,6 +38,7 @@ public final class FlatNetworkLedger {
     public boolean update(LedgerHost host, long tick) {
         if (!(host.aco$storage() instanceof MountTable table) || !usable(host, table)) {
             pass = 0;
+            clock.changed();
             return false;
         }
         if (pass == 0) {
@@ -79,11 +80,15 @@ public final class FlatNetworkLedger {
     }
 
     /**
-     * The storage version: it changes whenever a key's published amount changes, by the ledger's
-     * update or AE2's own. A task waiting for materials sleeps until it changes.
+     * The storage version. It is read from the ledger's exact totals ({@link LedgerTotals#truthVersion}, the
+     * {@code BigCountTable} versions, moved by every true change including infinity rows beyond
+     * {@code Long.MAX_VALUE}) and from every published change, the ledger's or AE2's own. It does not
+     * depend on a watcher notification: a saturated {@code long} that does not change still moves it
+     * when the truth behind it does. While the ledger is not in use (AE2's own update runs), the version
+     * moves at every update, so a task waiting for materials never sleeps on a truth nobody tracks.
      */
     public long version() {
-        return clock.version();
+        return clock.version() + totals.truthVersion();
     }
 
     /** A key's published amount changed. */

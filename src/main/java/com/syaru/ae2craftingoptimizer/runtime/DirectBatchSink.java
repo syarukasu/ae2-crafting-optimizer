@@ -6,10 +6,19 @@ public interface DirectBatchSink {
     long probeMaxBatches(FlatPattern pattern, long limit);
 
     /**
-     * Inserts {@code copies} copies; a remainder, which a successful probe rules out, joins the
-     * provider's send list exactly as AE2 handles one. Returns whether everything was inserted.
+     * Whether {@link #insertBatches} may start: the sink knows the side a remainder is sent to and
+     * nothing waits in the provider's send list.
      */
-    boolean insertBatches(FlatPattern pattern, long copies);
+    boolean ready();
+
+    /**
+     * Inserts {@code copies} copies. {@link InsertOutcome#COMPLETE}: all taken. {@link
+     * InsertOutcome#PARTIAL_QUEUED}: a remainder, which a successful probe rules out, joined the
+     * provider's send list with the send list's side set, exactly as AE2 handles one; the inputs are
+     * committed. {@link InsertOutcome#REFUSED}: nothing inserted or queued; the caller keeps the inputs
+     * and the push counts as refused.
+     */
+    InsertOutcome insertBatches(FlatPattern pattern, long copies);
 
     /** Packed position of the target block, used to keep two replays off one target. */
     long targetPos();

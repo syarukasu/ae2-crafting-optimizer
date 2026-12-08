@@ -6,6 +6,7 @@ import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
+import net.minecraft.core.Direction;
 import java.util.List;
 import java.util.Map;
 
@@ -30,6 +31,7 @@ public final class SingleCraftingProviderExecutionFixture {
         unknownPatternsAndProvidersStaySlow();
         pushResultIsPassedThrough();
         adapterRemainderGoesToTheSendList();
+        remainderNeverWithoutSide();
         pendingSendsBlockFastPushes();
         providerFaultPropagates();
         System.out.println("R01 single crafting provider execution fixture passed");
@@ -97,21 +99,67 @@ public final class SingleCraftingProviderExecutionFixture {
         check(!PassContext.skipExtraction(world.inventory, pattern), "a closed pass never skips");
     }
 
-    /** The batch sink inserts like the provider: the remainder goes to the send list, probes are exact. */
+    /**
+     * The batch sink inserts like the provider: a remainder (the target took less than its SIMULATE
+     * promised) goes to the send list with the send list's side set, so AE2's {@code sendStacksOut}
+     * delivers it instead of throwing; probes are exact.
+     */
     private static void adapterRemainderGoesToTheSendList() {
         CpuWorld world = new CpuWorld(true);
         CpuWorld.Provider provider = world.provider(1);
         provider.machine.capacity.put(X, 10L);
         FlatPattern pattern = FlatPatterns.build(world.pattern(out(Z, 1), in(X, 3)));
-        AdapterSink sink = new AdapterSink(provider, provider.machine, 7);
+        AdapterSink sink = new AdapterSink(provider, provider.machine, provider.side, 7);
         check(sink.probeMaxBatches(pattern, 100) == 3, "probe: 3 copies of 3 fit into 10");
         check(sink.probeMaxBatches(pattern, 2) == 2, "probe is limited by the caller");
-        check(sink.insertBatches(pattern, 3), "3 copies are inserted whole");
+        check(sink.insertBatches(pattern, 3) == InsertOutcome.COMPLETE && provider.sendDirection == null,
+                "3 copies are inserted whole");
         check(sink.probeMaxBatches(pattern, 100) == 0, "a single X left: nothing fits");
-        check(!sink.insertBatches(pattern, 2), "a partial insert reports the remainder");
+        check(sink.insertBatches(pattern, 2) == InsertOutcome.PARTIAL_QUEUED, "a partial insert is still a push, as in AE2");
         check(provider.machine.contents.getLong(X) == 10 && provider.sendList.getLong(X) == 5,
                 "the remainder is in the send list, as PatternProviderLogic keeps it");
+        check(provider.sendDirection == provider.side, "the send list's side is set with the remainder");
         check(provider.isBusy() && sink.targetPos() == 7, "the provider is busy with its send list");
+        provider.flush();
+        provider.machine.capacity.put(X, 100L);
+        provider.flush();
+        check(!provider.isBusy() && provider.machine.contents.getLong(X) == 15 && provider.sendDirection == null,
+                "the provider's own tick delivers the remainder to that side (no exception)");
+    }
+
+    /**
+     * Regression of #262: a remainder must never sit in a send list without a side. A sink with no side,
+     * or whose provider still has a send list, or whose target takes nothing of the first key, inserts
+     * nothing and refuses (the caller keeps its inputs and falls back); a fast lane never adds to a
+     * pending send list, and a partial accept queues its remainder with the sink's side.
+     */
+    static void remainderNeverWithoutSide() {
+        CpuWorld world = new CpuWorld(true);
+        CpuWorld.Provider provider = world.provider(1);
+        FlatPattern pattern = FlatPatterns.build(world.pattern(out(Z, 1), in(X, 3)));
+        AdapterSink sideless = new AdapterSink(provider, provider.machine, null, 7);
+        check(!sideless.ready() && sideless.insertBatches(pattern, 2) == InsertOutcome.REFUSED
+                && provider.machine.contents.isEmpty() && provider.sendList.isEmpty(),
+                "a sink without a side inserts nothing");
+        provider.sendList.put(X, 1);
+        provider.sendDirection = Direction.EAST;
+        AdapterSink north = new AdapterSink(provider, provider.machine, Direction.NORTH, 7);
+        check(!north.ready() && north.insertBatches(pattern, 2) == InsertOutcome.REFUSED,
+                "another side's send list refuses the batch");
+        check(provider.machine.contents.isEmpty() && provider.sendList.getLong(X) == 1
+                && provider.sendDirection == Direction.EAST, "and leaves the provider untouched");
+        provider.sendDirection = Direction.NORTH;
+        check(!north.ready(), "a send list on the sink's own side refuses too: fast pushes never add to one");
+        provider.sendList.clear();
+        provider.sendDirection = null;
+        provider.machine.capacity.put(X, 0L);
+        check(north.insertBatches(pattern, 2) == InsertOutcome.REFUSED && provider.sendList.isEmpty()
+                && provider.sendDirection == null, "a target that takes nothing: refused, no side effect");
+        provider.machine.capacity.put(X, 4L);
+        check(north.insertBatches(pattern, 2) == InsertOutcome.PARTIAL_QUEUED && provider.sendList.getLong(X) == 2
+                && provider.sendDirection == Direction.NORTH, "a lying target's remainder gets the side");
+        provider.flush();
+        check(provider.sendList.getLong(X) == 2, "sendStacksOut with a side keeps the rest without throwing");
     }
 
     /**
@@ -122,7 +170,7 @@ public final class SingleCraftingProviderExecutionFixture {
         CpuWorld world = new CpuWorld(true);
         CpuWorld.Provider provider = world.provider(1);
         FlatPattern pattern = FlatPatterns.build(world.pattern(out(Z, 1), in(X, 3)));
-        AdapterSink sink = new AdapterSink(provider, provider.machine, 7);
+        AdapterSink sink = new AdapterSink(provider, provider.machine, provider.side, 7);
         check(sink.probeMaxBatches(pattern, 10) == 10, "an idle provider takes the batch");
         provider.sendList.put(X, 1);
         check(sink.probeMaxBatches(pattern, 10) == 0, "items still to send: no fast push adds to them");
@@ -131,7 +179,8 @@ public final class SingleCraftingProviderExecutionFixture {
         FlatPattern heavy = FlatPatterns.build(world.pattern(out(Z, 1), in(X, amount)));
         long fit = sink.probeMaxBatches(heavy, Long.MAX_VALUE);
         check(fit > 0 && fit <= Long.MAX_VALUE / amount, "a huge budget never overflows a long: " + fit);
-        check(sink.insertBatches(heavy, fit) && provider.sendList.isEmpty(), "the probed batch fits whole");
+        check(sink.insertBatches(heavy, fit) == InsertOutcome.COMPLETE && provider.sendList.isEmpty(),
+                "the probed batch fits whole");
     }
 
     /** A provider that throws: the exception leaves executeCrafting as in AE2 and the next pass runs. */

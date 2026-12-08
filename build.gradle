@@ -164,13 +164,16 @@ tasks.named('spotbugsMain') {
 def fixtureClasses = [
     'WaitingBitMaskFixture': [:],
     'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
-    'BatchExecutorFixture': [:],
+    // Compared with AE2 pass for pass: the push guard must not bind there (CpuPushGuardFixture tests it).
+    'BatchExecutorFixture': ['aco.v3.slowPathTickBudget': '1000000'],
     'MixinTargetFixture': [:],
     'SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
     'CpuPushGuardFixture': [:],
     'UnifiedJobFixture': [:],
+    // Issue #262 audit regressions: field budget (ASM), saturated wake, sided remainder, dirty draw, break/unload.
+    'Audit262RegressionFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]

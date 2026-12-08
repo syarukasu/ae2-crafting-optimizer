@@ -79,6 +79,6 @@ public final class Lanes {
         PatternProviderTarget target = access.aco$findAdapter(side);
         long targetPos = BlockPos.offset(host.getBlockPos().asLong(), side);
         return target == null ? DispatchLane.SLOW
-                : new DispatchLane.FastBatch(flat, new AdapterSink(access, target, targetPos));
+                : new DispatchLane.FastBatch(flat, new AdapterSink(access, target, side, targetPos));
     }
 }

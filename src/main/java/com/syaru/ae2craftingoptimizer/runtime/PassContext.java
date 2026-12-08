@@ -9,6 +9,7 @@ import appeng.api.crafting.IPatternDetails;
  */
 public final class PassContext {
     private static TaskGate active;
+    private static CpuPushGuard guard;
     private static Object reinjecting;
 
     private PassContext() {
@@ -21,6 +22,26 @@ public final class PassContext {
 
     static void close() {
         active = null;
+        guard = null;
+    }
+
+    /** The running pass's push guard; set after {@link TaskGate#begin}, cleared with the pass. */
+    static void guard(CpuPushGuard pushGuard) {
+        guard = pushGuard;
+    }
+
+    /** {@code PatternProviderLogic.pushPattern} HEAD: true when the running pass's guard answers false. */
+    public static boolean refuses(Object provider) {
+        CpuPushGuard current = guard;
+        return current != null && current.refuses(provider);
+    }
+
+    /** {@code PatternProviderLogic.pushPattern} returned false during the running pass. */
+    public static void onRefused(Object provider) {
+        CpuPushGuard current = guard;
+        if (current != null) {
+            current.refused(provider);
+        }
     }
 
     /** {@code CraftingCpuHelper.extractPatternInputs} HEAD: true when the gate knows it fails. */

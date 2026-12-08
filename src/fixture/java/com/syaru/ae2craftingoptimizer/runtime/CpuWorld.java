@@ -48,6 +48,7 @@ final class CpuWorld {
     final Energy energy = new Energy();
     final List<Integer> opsPerTick = new ArrayList<>();
     final TaskGate gate;
+    final CpuPushGuard pushGuard = new CpuPushGuard();
     private final Cpu cpu = new Cpu();
     long tick;
     int passes;
@@ -63,7 +64,7 @@ final class CpuWorld {
     private DispatchLane classify(Object provider, IPatternDetails details) {
         FlatPattern flat = FlatPatterns.build(details);
         return flat != FlatPattern.NONE && provider instanceof Provider plain && !plain.isBusy()
-                ? new DispatchLane.FastBatch(flat, new AdapterSink(plain, plain.machine, plain.position))
+                ? new DispatchLane.FastBatch(flat, new AdapterSink(plain, plain.machine, plain.side, plain.position))
                 : DispatchLane.SLOW;
     }
 
@@ -105,16 +106,27 @@ final class CpuWorld {
         opsPerTick.add(operations - remaining);
     }
 
-    int executeCrafting(int maxPatterns) {
+    /**
+     * AE2's {@code executeCrafting} as compiled, with the ACO hooks where the mixins put them: the HEAD
+     * inject (budget exit, gate), the {@code maxPatterns} argument change and the RETURN inject. The task
+     * loop's {@code next()} and the provider's {@code pushPattern} call are not redirected.
+     */
+    int executeCrafting(int requestedPatterns) {
         passes++;
+        int maxPatterns = requestedPatterns;
         if (aco) {
+            if (!pushGuard.allows(tick)) {
+                return 0;
+            }
+            maxPatterns = pushGuard.clamp(maxPatterns, tick);
             gate.begin(cpu, inventory, providers::get, tick);
+            pushGuard.open();
         }
         int pushed = 0;
         Iterator<Map.Entry<IPatternDetails, Task>> it = tasks.entrySet().iterator();
         outer:
         while (it.hasNext()) {
-            Map.Entry<IPatternDetails, Task> task = aco ? cast(gate.next(it)) : it.next();
+            Map.Entry<IPatternDetails, Task> task = it.next();
             if (task.getValue().value <= 0) {
                 it.remove();
                 continue;
@@ -151,7 +163,7 @@ final class CpuWorld {
                         continue outer;
                     }
                     if (pushed == maxPatterns) {
-                        return finish(maxPatterns, pushed);
+                        return finish(pushed);
                     }
                     outputs.reset();
                     containers.reset();
@@ -162,16 +174,15 @@ final class CpuWorld {
                 reinject(inputs);
             }
         }
-        return finish(maxPatterns, pushed);
+        return finish(pushed);
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map.Entry<IPatternDetails, Task> cast(Object entry) {
-        return (Map.Entry<IPatternDetails, Task>) entry;
-    }
-
-    private int finish(int maxPatterns, int pushed) {
-        return aco ? pushed + BatchExecutor.finishPass(gate, maxPatterns, pushed, energy) : pushed;
+    private int finish(int pushed) {
+        if (!aco) {
+            return pushed;
+        }
+        pushGuard.spent(pushed);
+        return pushed + BatchExecutor.finishPass(gate, pushGuard, pushed, energy);
     }
 
     /** {@code CraftingCpuHelper.extractPatternInputs}: all inputs or nothing (taken ones reinjected). */
@@ -442,7 +453,10 @@ final class CpuWorld {
         final Machine machine;
         final Object2LongOpenHashMap<AEKey> sendList = new Object2LongOpenHashMap<>();
         final long position;
+        final Direction side = Direction.NORTH;
+        Direction sendDirection;
         RuntimeException failure;
+        int pushCalls;
 
         Provider(long position, Machine machine) {
             this.position = position;
@@ -453,7 +467,22 @@ final class CpuWorld {
             return !sendList.isEmpty();
         }
 
+        /** {@code PatternProviderLogic.pushPattern} with the HEAD and RETURN injects of the push mixin. */
         boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+            if (aco && PassContext.refuses(this)) {
+                return false;
+            }
+            pushCalls++;
+            boolean pushed = push(inputs);
+            if (aco && pushed) {
+                PassContext.onPushed(this, details);
+            } else if (aco) {
+                PassContext.onRefused(this);
+            }
+            return pushed;
+        }
+
+        private boolean push(KeyCounter[] inputs) {
             if (failure != null) {
                 throw failure;
             }
@@ -468,18 +497,26 @@ final class CpuWorld {
                 for (Object2LongMap.Entry<AEKey> row : slot) {
                     long inserted = machine.insert(row.getKey(), row.getLongValue(), Actionable.MODULATE);
                     if (inserted < row.getLongValue()) {
-                        aco$addToSendList(row.getKey(), row.getLongValue() - inserted);
+                        aco$appendToSendList(row.getKey(), row.getLongValue() - inserted);
                     }
                 }
             }
-            if (aco) {
-                PassContext.onPushed(this, details);
-            }
+            sendDirection = side;
+            flush();
             return true;
         }
 
-        /** The provider's tick: the send list is flushed when the machine has room. */
+        /**
+         * {@code sendStacksOut}, the provider's tick: the send list is flushed when the machine has room.
+         * As in AE2 a non-empty send list without a side is a broken provider state and throws.
+         */
         void flush() {
+            if (sendDirection == null) {
+                if (!sendList.isEmpty()) {
+                    throw new IllegalStateException("Invalid pattern provider state, this is a bug.");
+                }
+                return;
+            }
             for (AEKey key : new ArrayList<>(sendList.keySet())) {
                 long left = sendList.getLong(key) - machine.insert(key, sendList.getLong(key), Actionable.MODULATE);
                 if (left == 0) {
@@ -487,6 +524,9 @@ final class CpuWorld {
                 } else {
                     sendList.put(key, left);
                 }
+            }
+            if (sendList.isEmpty()) {
+                sendDirection = null;
             }
         }
 
@@ -501,7 +541,7 @@ final class CpuWorld {
         }
 
         @Override
-        public void aco$addToSendList(AEKey what, long amount) {
+        public void aco$appendToSendList(AEKey what, long amount) {
             sendList.addTo(what, amount);
         }
 
@@ -513,6 +553,16 @@ final class CpuWorld {
         @Override
         public boolean aco$sendsPending() {
             return isBusy();
+        }
+
+        @Override
+        public Direction aco$sendDirection() {
+            return sendDirection;
+        }
+
+        @Override
+        public void aco$setSendDirection(Direction direction) {
+            sendDirection = direction;
         }
     }
 

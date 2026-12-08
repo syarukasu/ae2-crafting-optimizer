@@ -1,18 +1,27 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.config.Actionable;
+import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.api.ProviderAccess;
+import net.minecraft.core.Direction;
 
-/** {@link DirectBatchSink} over the AE2 adapter that the provider itself pushes into. */
+/**
+ * {@link DirectBatchSink} over the AE2 adapter that the provider itself pushes into, on the provider's
+ * side {@code side}. A remainder is handled as {@code PatternProviderLogic.pushPattern} handles one: it
+ * joins the send list and the send list's side is set to {@code side}, so AE2's {@code sendStacksOut}
+ * always finds a side for a non-empty send list.
+ */
 final class AdapterSink implements DirectBatchSink {
     private final ProviderAccess provider;
     private final PatternProviderTarget target;
+    private final Direction side;
     private final long targetPos;
 
-    AdapterSink(ProviderAccess provider, PatternProviderTarget target, long targetPos) {
+    AdapterSink(ProviderAccess provider, PatternProviderTarget target, Direction side, long targetPos) {
         this.provider = provider;
         this.target = target;
+        this.side = side;
         this.targetPos = targetPos;
     }
 
@@ -54,18 +63,43 @@ final class AdapterSink implements DirectBatchSink {
         return true;
     }
 
+    /** The sink knows its side and the provider's send list is empty: a batch may start. */
     @Override
-    public boolean insertBatches(FlatPattern pattern, long copies) {
-        boolean complete = true;
-        for (int i = 0; i < pattern.keys().length; i++) {
-            long amount = copies * pattern.amounts()[i];
-            long inserted = target.insert(pattern.keys()[i], amount, Actionable.MODULATE);
-            if (inserted < amount) {
-                provider.aco$addToSendList(pattern.keys()[i], amount - inserted);
-                complete = false;
-            }
+    public boolean ready() {
+        return side != null && !provider.aco$sendsPending();
+    }
+
+    /**
+     * Inserts {@code copies} copies. {@link InsertOutcome#REFUSED}, with nothing inserted or queued, when
+     * the sink is not {@link #ready} or the first key is not taken at all. A remainder, which a successful
+     * probe rules out, joins the send list on this sink's side ({@link InsertOutcome#PARTIAL_QUEUED}).
+     */
+    @Override
+    public InsertOutcome insertBatches(FlatPattern pattern, long copies) {
+        if (copies <= 0 || !ready()) {
+            return InsertOutcome.REFUSED;
         }
-        return complete;
+        long first = copies * pattern.amounts()[0];
+        long inserted = target.insert(pattern.keys()[0], first, Actionable.MODULATE);
+        if (inserted == 0) {
+            return InsertOutcome.REFUSED;
+        }
+        boolean complete = queueRemainder(pattern.keys()[0], first, inserted);
+        for (int i = 1; i < pattern.keys().length; i++) {
+            long amount = copies * pattern.amounts()[i];
+            complete &= queueRemainder(pattern.keys()[i], amount, target.insert(pattern.keys()[i], amount,
+                    Actionable.MODULATE));
+        }
+        return complete ? InsertOutcome.COMPLETE : InsertOutcome.PARTIAL_QUEUED;
+    }
+
+    /** Queues what the target did not take on this sink's side; returns whether it took everything. */
+    private boolean queueRemainder(AEKey key, long amount, long inserted) {
+        if (inserted >= amount) {
+            return true;
+        }
+        provider.aco$addToSendList(key, amount - inserted, side);
+        return false;
     }
 
     @Override

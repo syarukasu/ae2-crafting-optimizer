@@ -12,14 +12,11 @@ import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
  * {@code waitingFor} list (unknown CPU types, pending overload claims, unknown foreign mixins).
  */
 public final class GridWaiting {
-    private static int censusEpoch;
-
     private final ReferenceArrayList<CpuWaitingHost> tracked = new ReferenceArrayList<>();
     private final CpuCensus census;
     private final Class<?> serviceType;
+    private final CensusStamp stamp = new CensusStamp();
     private int specialWaiters;
-    private int seenEpoch = -1;
-    private long seenTick = -1;
     private boolean eligible;
 
     public GridWaiting(Object service, CpuCensus census) {
@@ -29,18 +26,18 @@ public final class GridWaiting {
 
     /** A job started, finished or was restored somewhere: every grid recounts before its next skip. */
     public static void bumpEpoch() {
-        censusEpoch++;
+        CensusStamp.bump();
     }
 
     /** CPU membership of this grid may have changed. */
     public void markDirty() {
-        seenEpoch = -1;
+        stamp.invalidate();
     }
 
     /** HEAD of {@code insertIntoCpus}: true when no CPU of this grid can take {@code what}. */
     public boolean bypass(AEKey what, long tick) {
-        if (seenEpoch != censusEpoch || seenTick != tick) {
-            recount(tick);
+        if (stamp.due(tick)) {
+            recount();
         }
         eligible = specialWaiters == 0 && !WaitingBitMask.isWaited(KeyIndex.GLOBAL.peek(what))
                 && !anyOverloadPending();
@@ -63,9 +60,7 @@ public final class GridWaiting {
         return specialWaiters;
     }
 
-    private void recount(long tick) {
-        seenEpoch = censusEpoch;
-        seenTick = tick;
+    private void recount() {
         tracked.clear();
         specialWaiters = ForeignMixins.waitingVetoed(serviceType) ? 1 : 0;
         for (ICraftingCPU cpu : census.cpus()) {

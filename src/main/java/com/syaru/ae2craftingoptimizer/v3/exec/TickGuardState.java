@@ -110,6 +110,23 @@ public final class TickGuardState {
         return true;
     }
 
+    /**
+     * Charges {@code calls} slow-path calls made without asking first, as a whole pass reports them.
+     *
+     * @param calls non-negative call count
+     */
+    public void consumeSlowPathBudget(final int calls) {
+        this.slowPathRemaining = Math.max(0, this.slowPathRemaining - Math.max(0, calls));
+        if (this.slowPathRemaining == 0) {
+            this.budgetExhausted = true;
+        }
+    }
+
+    /** Slow-path calls this tick still allows. */
+    public int slowPathRemaining() {
+        return this.slowPathRemaining;
+    }
+
     public boolean isSlowPathBudgetExhausted() {
         return this.budgetExhausted;
     }

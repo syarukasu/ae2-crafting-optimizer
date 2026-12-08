@@ -24,7 +24,7 @@ public interface PatternProviderAccessor extends ProviderAccess {
 
     @Override
     @Invoker("addToSendList")
-    void aco$addToSendList(AEKey what, long amount);
+    void aco$appendToSendList(AEKey what, long amount);
 
     @Override
     @Accessor("host")
@@ -33,4 +33,12 @@ public interface PatternProviderAccessor extends ProviderAccess {
     @Override
     @Invoker("isBusy")
     boolean aco$sendsPending();
+
+    @Override
+    @Accessor("sendDirection")
+    Direction aco$sendDirection();
+
+    @Override
+    @Accessor("sendDirection")
+    void aco$setSendDirection(Direction side);
 }

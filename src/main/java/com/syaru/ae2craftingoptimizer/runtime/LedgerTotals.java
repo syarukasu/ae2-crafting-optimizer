@@ -83,6 +83,15 @@ final class LedgerTotals {
         deficit.drainDirty(id -> { });
     }
 
+    /**
+     * The truth version: it moves with every change of a true sum (each change marks its key dirty in
+     * the surplus table, which counts it), clamped or not, so a sum beyond {@code Long.MAX_VALUE} that
+     * grows while its published value stays saturated still moves it.
+     */
+    long truthVersion() {
+        return surplus.version() + deficit.version();
+    }
+
     /** The clamped value AE2 consumers see. */
     long published(AEKey key) {
         int id = index.peek(key);

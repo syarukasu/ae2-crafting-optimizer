@@ -33,6 +33,11 @@ import org.objectweb.asm.tree.MethodNode;
  * ordinal), handler signatures, {@code @Shadow}, {@code @Accessor} and {@code @Invoker} members, and SRG
  * aliases against the official names through the Forge SRG map. A {@code @Pseudo} target that is not on
  * the classpath cannot be checked here and is reported with the members it relies on.
+ *
+ * <p>No mixin of the mod may use {@code @Redirect}: Mixin applies only one redirect per call, so a
+ * second mod redirecting the same call (AE2 Machines on Advanced AE's {@code pushPattern}) fails its
+ * required injection and the game does not start. Arguments are changed with {@code @ModifyVariable}
+ * (argsOnly, HEAD), which leaves every call of the target method as compiled.</p>
  */
 public final class MixinTargetFixture {
     private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
@@ -40,6 +45,7 @@ public final class MixinTargetFixture {
     private static final String SHADOW = "Lorg/spongepowered/asm/mixin/Shadow;";
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
     private static final String REDIRECT = "Lorg/spongepowered/asm/mixin/injection/Redirect;";
+    private static final String MODIFY_VARIABLE = "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;";
     private static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
     private static final String INVOKER = "Lorg/spongepowered/asm/mixin/gen/Invoker;";
     private static final String CALLBACK = "org/spongepowered/asm/mixin/injection/callback/CallbackInfo";
@@ -198,10 +204,13 @@ public final class MixinTargetFixture {
             injectors++;
             checkInject(target, method, inject, where);
         }
-        AnnotationNode redirect = find(method.invisibleAnnotations, method.visibleAnnotations, REDIRECT);
-        if (redirect != null) {
+        checkInjectorKinds(method, where);
+        check(find(method.invisibleAnnotations, method.visibleAnnotations, REDIRECT) == null,
+                where + ": no @Redirect (another mod's redirect of the same call would fail to apply)");
+        AnnotationNode modify = find(method.invisibleAnnotations, method.visibleAnnotations, MODIFY_VARIABLE);
+        if (modify != null) {
             injectors++;
-            checkRedirect(target, method, redirect, where);
+            checkModifyArgument(target, method, modify, where);
         }
     }
 
@@ -300,32 +309,41 @@ public final class MixinTargetFixture {
         }
     }
 
-    /**
-     * A redirect of the task loop's {@code Iterator.next()}: the call is the ordinal-th one, and it comes
-     * before the first input extraction, so it is the task walk and not a provider or output loop.
-     */
-    private void checkRedirect(ClassNode target, MethodNode handler, AnnotationNode redirect, String where) {
-        List<MethodNode> matched = selected(target, list(value(redirect, "method")), where);
-        Object require = value(redirect, "require");
-        check(require == null || matched.size() >= (Integer) require, where + ": require " + require);
-        AnnotationNode at = (AnnotationNode) value(redirect, "at");
-        for (MethodNode method : matched) {
-            checkPoint(method, at, where);
-            String targetDesc = (String) value(at, "target");
-            int ordinal = value(at, "ordinal") instanceof Integer explicit ? explicit : 0;
-            MethodInsnNode call = invocations(method, targetDesc).get(ordinal);
-            Type[] expected = Type.getArgumentTypes(call.desc);
-            Type[] actual = Type.getArgumentTypes(handler.desc);
-            int receiver = call.getOpcode() == Opcodes.INVOKESTATIC ? 0 : 1;
-            check(actual.length >= expected.length + receiver
-                    && Arrays.equals(Arrays.copyOfRange(actual, receiver, receiver + expected.length), expected)
-                    && Type.getReturnType(handler.desc).equals(Type.getReturnType(call.desc)),
-                    where + ": redirect handler " + handler.desc + " fits " + call.owner + "." + call.name + call.desc);
-            if ("java/util/Iterator".equals(call.owner) && "next".equals(call.name)) {
-                int extraction = firstCall(method, "extractPatternInputs");
-                check(extraction >= 0 && method.instructions.indexOf(call) < extraction,
-                        where + ": Iterator.next ordinal " + ordinal + " is the task loop's (before extraction)");
+    /** Only @Inject and @ModifyVariable change target code; nothing overwrites or replaces a call or constant. */
+    private static void checkInjectorKinds(MethodNode method, String where) {
+        for (List<AnnotationNode> nodes : Arrays.asList(method.invisibleAnnotations, method.visibleAnnotations)) {
+            for (AnnotationNode node : nodes == null ? List.<AnnotationNode>of() : nodes) {
+                boolean injector = node.desc.startsWith("Lorg/spongepowered/asm/mixin/injection/")
+                        || node.desc.equals("Lorg/spongepowered/asm/mixin/Overwrite;");
+                check(!injector || node.desc.equals(INJECT) || node.desc.equals(MODIFY_VARIABLE),
+                        where + ": non-destructive injectors only, found " + node.desc);
             }
+        }
+    }
+
+    /**
+     * An argument change: argsOnly at HEAD, the handler takes and returns the argument's type, and the
+     * target method has an argument of that type at the given ordinal.
+     */
+    private void checkModifyArgument(ClassNode target, MethodNode handler, AnnotationNode modify, String where) {
+        List<MethodNode> matched = selected(target, list(value(modify, "method")), where);
+        Object require = value(modify, "require");
+        check(require == null || matched.size() >= (Integer) require, where + ": require " + require);
+        check(Boolean.TRUE.equals(value(modify, "argsOnly")), where + ": @ModifyVariable is argsOnly");
+        AnnotationNode at = (AnnotationNode) value(modify, "at");
+        check("HEAD".equals(value(at, "value")), where + ": @ModifyVariable at HEAD");
+        Type[] handlerArgs = Type.getArgumentTypes(handler.desc);
+        check(handlerArgs.length == 1 && handlerArgs[0].equals(Type.getReturnType(handler.desc)),
+                where + ": handler " + handler.desc + " takes and returns one value");
+        int ordinal = value(modify, "ordinal") instanceof Integer explicit ? explicit : 0;
+        for (MethodNode method : matched) {
+            check(isStatic(method) == isStatic(handler), where + ": static matches " + method.name);
+            int seen = 0;
+            for (Type arg : Type.getArgumentTypes(method.desc)) {
+                seen += arg.equals(handlerArgs[0]) ? 1 : 0;
+            }
+            check(seen > ordinal, where + ": " + method.name + method.desc + " has argument " + handlerArgs[0]
+                    + " #" + ordinal);
         }
     }
 
@@ -342,15 +360,6 @@ public final class MixinTargetFixture {
             }
         }
         return calls;
-    }
-
-    private static int firstCall(MethodNode method, String name) {
-        for (AbstractInsnNode insn : method.instructions) {
-            if (insn instanceof MethodInsnNode call && call.name.equals(name)) {
-                return method.instructions.indexOf(insn);
-            }
-        }
-        return -1;
     }
 
     private static int returns(MethodNode method) {

@@ -9,6 +9,7 @@ import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSlot;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import net.minecraft.nbt.CompoundTag;
@@ -72,6 +73,16 @@ public abstract class CraftingCpuClusterUnifiedMixin implements UnifiedHost {
         if (aco$slot.busy()) {
             cir.setReturnValue(CraftingSubmitResult.CPU_BUSY);
         }
+    }
+
+    /**
+     * The CPU's blocks are broken apart ({@code breakCluster}, not a chunk unload, which only drops the
+     * live job and keeps its saved state): the v3 job is cancelled, held items return to the network and
+     * what it cannot take goes to the return store at once.
+     */
+    @Inject(method = "breakCluster", at = @At("HEAD"), require = 1)
+    private void aco$returnOnBreak(CallbackInfo ci) {
+        UnifiedJobs.onClusterBroken(this);
     }
 
     @Inject(method = "writeToNBT", at = @At("TAIL"), require = 1)

@@ -75,6 +75,7 @@ public final class UnifiedJobFixture {
         runsToTheEnd();
         drawsAsNeeded();
         waitsForMaterialsWithoutPolling();
+        drawMarksTheCpuDirty();
         survivesSave();
         cancelReturnsEverything();
         stalePlanTakesNothing();
@@ -102,6 +103,7 @@ public final class UnifiedJobFixture {
         static final int EXTRACTS = 1;
         static final int LOOKUPS = 2;
         static final int GENERATION = 3;
+        static final int DIRTY = 4;
         final int number = ++WORLDS[0];
         final BigWorld planner = new BigWorld();
         final Map<AEKey, BigInteger> stock = new LinkedHashMap<>();
@@ -118,8 +120,11 @@ public final class UnifiedJobFixture {
         final UnifiedHost cpu;
         final GridRuntime<AEKey> runtime;
         final List<GenericStack> machine = new java.util.ArrayList<>();
-        final long[] counters = new long[4];
+        final long[] counters = new long[5];
         long acceptPerCall = Long.MAX_VALUE;
+        boolean refusePushes;
+        /** The CPU's blocks are no longer there (chunk unload or re-form): the ticker drops the live job. */
+        boolean gone;
         BigPlan lastPlan;
         int pushes;
 
@@ -133,7 +138,7 @@ public final class UnifiedJobFixture {
             stock.put(leaf, BigInteger.valueOf(1000));
             stock.put(subB, BigInteger.valueOf(100));
             ICraftingProvider provider = proxy(ICraftingProvider.class, (m, a) -> switch (m.getName()) {
-                case "pushPattern" -> craft((IPatternDetails) a[0], (KeyCounter[]) a[1]);
+                case "pushPattern" -> !refusePushes && craft((IPatternDetails) a[0], (KeyCounter[]) a[1]);
                 case "isBusy" -> false;
                 default -> throw new AssertionError(m.getName());
             });
@@ -172,10 +177,15 @@ public final class UnifiedJobFixture {
             cpu = (UnifiedHost) Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[] {ICraftingCPU.class, UnifiedHost.class}, (p, m, a) -> switch (m.getName()) {
                         case "aco$slot" -> slot;
-                        case "aco$cpuGone", "aco$ownJobs" -> false;
+                        case "aco$cpuGone" -> gone;
+                        case "aco$ownJobs" -> false;
                         case "aco$cpuActive" -> true;
                         case "aco$grid" -> grid;
-                        case "aco$level", "aco$markDirty" -> null;
+                        case "aco$level" -> null;
+                        case "aco$markDirty" -> {
+                            counters[DIRTY]++;
+                            yield null;
+                        }
                         case "aco$src" -> src;
                         case "aco$coProcessors" -> 7;
                         case "aco$freeBytes" -> Long.MAX_VALUE;
@@ -337,6 +347,25 @@ public final class UnifiedJobFixture {
         world.counters[World.VERSION]++;
         world.tickUntilIdle(500);
         check(!world.slot.busy() && world.stock(world.top).intValue() == 10, "it runs on once leaf is back");
+    }
+
+    /**
+     * Regression of #262: a tick that draws inputs but pushes nothing still marks the CPU dirty, so the
+     * CPU's held items are saved with the network they left.
+     */
+    static void drawMarksTheCpuDirty() {
+        World world = new World();
+        check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
+        world.refusePushes = true;
+        long dirty = world.counters[World.DIRTY];
+        UnifiedTicker.tick(1);
+        int leaf = KeyIndex.GLOBAL.id(world.leaf);
+        check(world.pushes == 0 && world.slot.job().cpuInventory().getLongClamped(leaf) > 0,
+                "inputs drawn, nothing pushed");
+        check(world.counters[World.DIRTY] > dirty, "the draw marked the CPU dirty without a push");
+        world.refusePushes = false;
+        world.tickUntilIdle(500);
+        check(!world.slot.busy() && world.stock(world.top).intValue() == 10, "and the job runs on");
     }
 
     private static int executions(UnifiedPlan plan, String pattern) {

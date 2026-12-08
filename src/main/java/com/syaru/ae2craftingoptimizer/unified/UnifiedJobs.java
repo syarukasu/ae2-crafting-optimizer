@@ -7,10 +7,17 @@ import java.util.UUID;
 
 /**
  * The life of a CPU's v3 job: each tick it is restored if saved, registered with its CPU's current
- * grid, and run by the v3 executor with the CPU's operation budget (co-processors + 1, as AE2), all
- * pushes going through the executor's {@code TickGuardState} and inputs drawn as tasks need them. A
- * finished or cancelled job returns what it holds to the network; what the network cannot take goes
- * to the {@link ReturnStore} at once, and the CPU is free.
+ * grid, and run by the v3 executor with the CPU's operation budget (co-processors + 1, as AE2).
+ *
+ * <p>Save-safety invariants:
+ * <ul>
+ *   <li>Any mutation to held inventory or owed counts (including ticks where {@code JobDraws} drew
+ *       materials but {@code pushed == 0}) marks the host dirty so CPU NBT stays in sync with the
+ *       network.</li>
+ *   <li>Actual block destruction invokes {@link #onClusterBroken(UnifiedHost)}, which cancels the
+ *       job and moves unreturnable items to {@link ReturnStore}; chunk unload only calls
+ *       {@code slot.drop()} after NBT save so reload never duplicates items.</li>
+ * </ul>
  */
 public final class UnifiedJobs {
     private UnifiedJobs() {
@@ -40,17 +47,30 @@ public final class UnifiedJobs {
         }
         UUID id = job.meta().jobId();
         GridRuntime<AEKey> runtime = slot.runtime();
+        long heldBefore = job.cpuInventory().version();
+        long owedBefore = slot.tables().owed().version();
         slot.sink().begin(host, runtime.waitingMask(), serverTick);
         long pushed = runtime.tickJob(id, host.aco$coProcessors() + 1L, slot.sink(), storage(host, slot));
         if (runtime.jobs().get(id) == null) {
             end(host, slot);
-        } else if (pushed > 0) {
+        } else if (pushed > 0
+                || job.cpuInventory().version() != heldBefore
+                || slot.tables().owed().version() != owedBefore) {
             host.aco$markDirty();
         }
     }
 
     private static UnifiedStorage storage(UnifiedHost host, UnifiedSlot slot) {
         return new UnifiedStorage(host.aco$grid(), host.aco$src(), slot.tables().leftovers());
+    }
+
+    /**
+     * Called from {@code breakCluster()} when a CPU or Quantum Computer block is actually broken
+     * in the world (not on chunk unload): returns held items to the network and stashes any
+     * overflow into {@link ReturnStore} immediately so nothing is lost.
+     */
+    public static void onClusterBroken(UnifiedHost host) {
+        cancel(host);
     }
 
     /**
@@ -67,7 +87,12 @@ public final class UnifiedJobs {
         if (job == null) {
             return false;
         }
-        slot.runtime().cancel(job.meta().jobId(), storage(host, slot));
+        if (slot.runtime() != null) {
+            slot.runtime().cancel(job.meta().jobId(), storage(host, slot));
+        } else {
+            // Cluster broke while grid was already offline: flush held items directly into ReturnStore.
+            job.flushCpuInventory(storage(host, slot));
+        }
         end(host, slot);
         return true;
     }

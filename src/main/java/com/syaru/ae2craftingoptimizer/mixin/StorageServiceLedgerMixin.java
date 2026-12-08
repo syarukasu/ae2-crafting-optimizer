@@ -74,7 +74,9 @@ public abstract class StorageServiceLedgerMixin implements LedgerHost, StorageVe
 
     @Inject(method = "updateCachedStacks", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$updateByDifference(CallbackInfo ci) {
-        if (AcoFlags.ENABLE_FLAT_LEDGER && aco$ledger.update(this, TickHandler.instance().getCurrentTick())) {
+        if (!AcoFlags.ENABLE_FLAT_LEDGER) {
+            aco$ledger.changed();
+        } else if (aco$ledger.update(this, TickHandler.instance().getCurrentTick())) {
             cachedStacksNeedUpdate = false;
             ci.cancel();
         }

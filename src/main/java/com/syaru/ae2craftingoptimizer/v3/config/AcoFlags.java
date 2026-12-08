@@ -4,25 +4,28 @@ package com.syaru.ae2craftingoptimizer.v3.config;
  * Compile-time / startup-time feature gates for the ACO v3 unified engine.
  *
  * <p>All boolean flags are {@code static final} so the JIT completely eliminates
- * diagnostic branches from hot paths when {@link #ENABLE_DIAG} is {@code false}.
+ * diagnostic branches from hot paths when {@link #ENABLE_DIAG} is {@code false}. Each boolean accepts
+ * both its {@code aco.*} name and its {@code aco.v3.*} name, in that order, exactly as the runtime
+ * layer's {@link com.syaru.ae2craftingoptimizer.runtime.AcoFlags} reads them, so one switch turns a
+ * layer on or off in both.
  */
 public final class AcoFlags {
 
     /** Enables O(1) CPU waiting bitmask short-circuiting (M2). */
     public static final boolean ENABLE_WAITING_MASK =
-            readBool("aco.v3.enableWaitingMask", true);
+            readBool("aco.waitingMask", "aco.v3.enableWaitingMask", true);
 
     /** Enables differential flat network ledger and infinity cell binding (M3). */
     public static final boolean ENABLE_FLAT_LEDGER =
-            readBool("aco.v3.enableFlatLedger", true);
+            readBool("aco.flatLedger", "aco.v3.enableFlatLedger", true);
 
     /** Enables unified N-way batch executor and watchdog guards (M5). */
     public static final boolean ENABLE_BATCH_EXEC =
-            readBool("aco.v3.enableBatchExec", true);
+            readBool("aco.batchExecutor", "aco.v3.enableBatchExec", true);
 
     /** Enables diagnostic counters and independent BigInteger truth verification. */
     public static final boolean ENABLE_DIAG =
-            readBool("aco.v3.enableDiag", false);
+            readBool("aco.diag", "aco.v3.enableDiag", false);
 
     /**
      * Hard per-tick budget for slow-path pushPattern invocations per CPU.
@@ -52,12 +55,13 @@ public final class AcoFlags {
     private AcoFlags() {
     }
 
-    private static boolean readBool(final String key, final boolean defaultValue) {
-        final String raw = System.getProperty(key);
-        if (raw == null || raw.isEmpty()) {
-            return defaultValue;
+    private static boolean readBool(final String primary, final String alias, final boolean defaultValue) {
+        final String raw = System.getProperty(primary);
+        if (raw != null && !raw.isEmpty()) {
+            return Boolean.parseBoolean(raw);
         }
-        return Boolean.parseBoolean(raw);
+        final String alt = System.getProperty(alias);
+        return alt == null || alt.isEmpty() ? defaultValue : Boolean.parseBoolean(alt);
     }
 
     private static int readPositiveInt(final String key, final int defaultValue) {

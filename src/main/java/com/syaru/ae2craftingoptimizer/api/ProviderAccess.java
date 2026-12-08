@@ -12,10 +12,26 @@ public interface ProviderAccess {
 
     PatternProviderTarget aco$findAdapter(Direction side);
 
-    void aco$addToSendList(AEKey what, long amount);
+    /** AE2's own {@code addToSendList}: appends to the send list without setting its side. */
+    void aco$appendToSendList(AEKey what, long amount);
+
+    /**
+     * Queues a remainder as {@code PatternProviderLogic.pushPattern} does: the send list's side is set to
+     * {@code side} first, so AE2's {@code sendStacksOut} never meets a non-empty send list without a side.
+     */
+    default void aco$addToSendList(AEKey what, long amount, Direction side) {
+        aco$setSendDirection(side);
+        aco$appendToSendList(what, amount);
+    }
 
     PatternProviderLogicHost aco$host();
 
     /** Whether the provider's send list still holds items ({@code isBusy}): no fast push may add to it. */
     boolean aco$sendsPending();
+
+    /** The side the send list is delivered to; AE2 requires it whenever the send list holds items. */
+    Direction aco$sendDirection();
+
+    /** Sets the send list's side, as {@code PatternProviderLogic.pushPattern} does after a push. */
+    void aco$setSendDirection(Direction side);
 }
