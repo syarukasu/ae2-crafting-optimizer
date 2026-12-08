@@ -71,6 +71,16 @@ public final class BigOrders {
         return stack == null ? 0 : stack.orders().size();
     }
 
+    /**
+     * How many of the CPU's jobs are big order windows (0 or 1): a display that counts big orders
+     * separately can leave these out of its ordinary job count.
+     */
+    public static int windows(Object cpu) {
+        OrderStack stack = of(cpu);
+        return stack == null || stack.isEmpty() || stack.orders().get(stack.orders().size() - 1).status()
+                != BigOrder.RUNNING ? 0 : 1;
+    }
+
     public static boolean cancel(Object cpu) {
         OrderStack stack = of(cpu);
         if (stack == null) {
