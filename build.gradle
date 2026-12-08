@@ -1,21 +1,12 @@
 plugins {
     id 'net.minecraftforge.gradle' version '6.0.54'
+    id 'checkstyle'
+    id 'pmd'
+    id 'com.github.spotbugs' version '6.0.26'
 }
 
 group = mod_group
 version = mod_version
-
-// Issue #208: isolated fork library only; never run the upstream mod build.
-def exactVmProjectDir = file(findProperty('acoExactVmDir')
-        ?: '../../references/AE2-VM-aco-exact/exact-engine')
-def exactVmVersion = '0.1.3'
-def nativeVmProjectDir = new File(exactVmProjectDir.parentFile, 'native-engine')
-def nativeVmVersion = '0.3.1'
-def exactVmJar = new File(exactVmProjectDir, "build/libs/aco-exact-vm-${exactVmVersion}.jar")
-tasks.register('buildExactVm', GradleBuild) {
-    dir = exactVmProjectDir
-    tasks = ['jar', 'sourcesJar']
-}
 
 base {
     archivesName = "aco${mod_version}_${minecraft_version}"
@@ -25,237 +16,84 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(17)
 }
 
+// Compile-only signatures of optional mods without a Maven artifact; never bundled.
 sourceSets {
-    vmNative {
-        java.srcDir new File(nativeVmProjectDir, 'src/main/java')
-        java.srcDir new File(exactVmProjectDir.parentFile, 'src/main/java')
-        java.include 'com/ae2vm/addon/nativeengine/**'
-        java.include 'com/ae2vm/addon/vm/CraftingBytecode.java', 'com/ae2vm/addon/vm/Opcode.java',
-                'com/ae2vm/addon/compiler/PatternCompiler.java', 'com/ae2vm/addon/compiler/IFiniteUseInput.java',
-                'com/ae2vm/addon/vm/CraftingVM.java'
-        java.include 'com/ae2vm/addon/vm/Vm*.java'
-        resources.srcDir new File(nativeVmProjectDir, 'src/main/resources')
-        compileClasspath = configurations.compileClasspath
-        runtimeClasspath += configurations.runtimeClasspath
-    }
+    stubs
 }
-sourceSets.main.compileClasspath += sourceSets.vmNative.output
-sourceSets.main.runtimeClasspath += sourceSets.vmNative.output
 
 minecraft {
     mappings channel: 'official', version: '1.20.1'
-
     runs {
-        client {
-            workingDirectory project.file('run')
-            property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'info'
-            mods {
-                ae2_crafting_optimizer {
-                    source sourceSets.main
-                }
-            }
-        }
         server {
             workingDirectory project.file('run-server')
-            property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'info'
             args '--nogui'
-            mods {
-                ae2_crafting_optimizer {
-                    source sourceSets.main
-                }
-            }
+            property 'forge.logging.console.level', 'info'
+            mods { ae2_crafting_optimizer { source sourceSets.main } }
         }
     }
 }
 
 repositories {
     mavenCentral()
-    flatDir {
-        name = 'acoExactVmFork'
-        dirs new File(exactVmProjectDir, 'build/libs')
-        dirs new File(nativeVmProjectDir, 'build/libs')
-        content { includeGroup 'com.syaru.ae2vm' }
-    }
     maven {
         name = 'ModMaven'
         url = 'https://modmaven.dev/'
-        content {
-            includeGroup 'appeng'
-        }
-    }
-    maven {
-        name = 'ExpandiumReleases'
-        url = 'https://repo.expandium.net/releases'
-        content {
-            includeGroup 'appeng'
-        }
+        content { includeGroup 'appeng'; includeGroup 'mekanism' }
     }
     maven {
         name = 'GTCEu'
         url = 'https://maven.gtceu.com/'
-        content {
-            includeGroup 'com.gregtechceu.gtceu'
-        }
+        content { includeGroup 'com.gregtechceu.gtceu' }
     }
     maven {
         name = 'FirstDarkDev'
         url = 'https://maven.firstdark.dev/snapshots'
-        content {
-            includeGroup 'com.lowdragmc.ldlib'
-        }
+        content { includeGroup 'com.lowdragmc.ldlib' }
     }
     maven {
         name = 'CurseMaven'
         url = 'https://www.cursemaven.com'
-        content {
-            includeGroup 'curse.maven'
-        }
+        content { includeGroup 'curse.maven' }
     }
 }
 
+// Jars of the installed pack that have no Maven source (for example ExtendedAE Plus) may be dropped
+// into libs/ so that the mixin target fixture can inspect them. They are never bundled.
+def packJars = fileTree(dir: 'libs', include: '*.jar')
+
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.18'
-    implementation files(exactVmJar).builtBy(tasks.named('buildExactVm'))
-
-    def ae2Variant = (findProperty('ae2Variant') ?: 'upstream').toString().toLowerCase()
-    if (!(ae2Variant in ['upstream', 'uelm'])) {
-        throw new GradleException("ae2Variant must be 'upstream' or 'uelm', got ${ae2Variant}")
-    }
-    def ae2Version = ae2Variant == 'uelm' ? '15.5.0-uelm' : '15.4.10'
-    def localModsDir = file(findProperty('acoLocalModsDir') ?: '../../mods')
-    def localAe2 = new File(localModsDir, "appliedenergistics2-forge-${ae2Version}.jar")
-    def localGtceu = new File(localModsDir, 'gtceu-1.20.1-7.5.3.jar')
-    def localLdlib = new File(localModsDir, 'ldlib-forge-1.20.1-1.0.50.jar')
-    def localAdvancedAe = new File(localModsDir, 'AdvancedAE-1.3.5-1.20.1.jar')
-
-    if (localAe2.isFile() && localGtceu.isFile() && localLdlib.isFile()
-            && localAdvancedAe.isFile()) {
-        // A checked-out pack can build reproducibly even when an optional mod Maven is unavailable.
-        repositories.flatDir {
-            name = 'acoLocalMods'
-            dirs localModsDir
-            content { includeGroup 'aco.local' }
-        }
-        // Issue #182: distribution JARs use SRG names, not the names in the test runtime.
-        implementation fg.deobf("aco.local:appliedenergistics2-forge:${ae2Version}")
-        compileOnly fg.deobf('aco.local:gtceu-1.20.1:7.5.3')
-        compileOnly fg.deobf('aco.local:ldlib-forge-1.20.1:1.0.50')
-        compileOnly fg.deobf('aco.local:AdvancedAE:1.3.5-1.20.1')
-    } else {
-        implementation fg.deobf("appeng:appliedenergistics2-forge:${ae2Version}")
-        def gtceuDependency = project.dependencies.create('com.gregtechceu.gtceu:gtceu-1.20.1:7.5.3') {
-            transitive = false
-        }
-        def ldlibDependency = project.dependencies.create('com.lowdragmc.ldlib:ldlib-forge-1.20.1:1.0.40.b') {
-            transitive = false
-        }
-        def advancedAeDependency = project.dependencies.create('curse.maven:advancedae-1084104:7939754') {
-            transitive = false
-        }
-
-        compileOnly fg.deobf(gtceuDependency)
-        compileOnly fg.deobf(ldlibDependency)
-        compileOnly fg.deobf(advancedAeDependency)
-    }
+    implementation fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
+    def advancedAe = project.dependencies.create('curse.maven:advancedae-1084104:7939754') { transitive = false }
+    def gtceu = project.dependencies.create('com.gregtechceu.gtceu:gtceu-1.20.1:7.5.3') { transitive = false }
+    def ldlib = project.dependencies.create('com.lowdragmc.ldlib:ldlib-forge-1.20.1:1.0.40.b') { transitive = false }
+    compileOnly fg.deobf(advancedAe)
+    compileOnly fg.deobf(gtceu)
+    compileOnly fg.deobf(ldlib)
+    compileOnly fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
+    testImplementation fg.deobf(advancedAe)
+    testImplementation fg.deobf(gtceu)
+    testImplementation fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
+    compileOnly sourceSets.stubs.output
+    testRuntimeOnly packJars
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
-
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-tasks.register('verifyMixinPackageBoundary') {
-    doLast {
-        def sourceRoot = file('src/main/java')
-        def forbiddenReference = ~/com\.syaru\.ae2craftingoptimizer\.mixin\.[A-Za-z0-9_.$]+/
-        def violations = []
-
-        fileTree(sourceRoot).matching { include '**/*.java' }.files.each { sourceFile ->
-            def relativePath = sourceRoot.toPath().relativize(sourceFile.toPath()).toString()
-            if (relativePath.replace('\\', '/').startsWith('com/syaru/ae2craftingoptimizer/mixin/')) {
-                return
-            }
-            sourceFile.eachLine { line, lineNumber ->
-                if (line =~ forbiddenReference) {
-                    violations << "${relativePath}:${lineNumber}: ${line.trim()}"
-                }
-            }
-        }
-
-        if (!violations.isEmpty()) {
-            throw new GradleException(
-                    'Production code must not directly reference classes in the Mixin package:\n'
-                            + violations.join('\n'))
-        }
+jar {
+    manifest {
+        attributes(
+            'Specification-Title': mod_id,
+            'Implementation-Title': project.name,
+            'Implementation-Version': project.version,
+            'MixinConfigs': 'ae2_crafting_optimizer.mixins.json'
+        )
     }
+    finalizedBy 'reobfJar'
 }
-
-tasks.named('compileJava') {
-    dependsOn 'verifyMixinPackageBoundary', 'buildExactVm'
-}
-tasks.named('compileVmNativeJava') { dependsOn 'buildExactVm' }
-tasks.register('vmNativeJar', Jar) {
-    from sourceSets.vmNative.output
-    from(exactVmProjectDir.parentFile) {
-        include 'LICENSE'
-        into 'META-INF'
-    }
-    archiveFileName = "aco-vm-native-${nativeVmVersion}.jar"
-    destinationDirectory = new File(nativeVmProjectDir, 'build/libs')
-    manifest { attributes 'MixinConfigs': 'ae2vm-aco-native.mixins.json' }
-}
-tasks.register('vmNativeSourcesJar', Jar) {
-    from sourceSets.vmNative.allSource
-    from(exactVmProjectDir.parentFile) { include 'LICENSE'; into 'META-INF' }
-    from(nativeVmProjectDir) { include 'README.md' }
-    archiveFileName = "aco-vm-native-${nativeVmVersion}-sources.jar"
-    destinationDirectory = layout.buildDirectory.dir('vm-sources')
-    preserveFileTimestamps = false
-    reproducibleFileOrder = true
-}
-reobf {
-    vmNativeJar { }
-}
-
-tasks.register('vmBundleMetadata') {
-    def target = layout.buildDirectory.file('vm-metadata/META-INF/jarjar/metadata.json')
-    outputs.file target
-    inputs.property 'exactVersion', exactVmVersion
-    inputs.property 'nativeVersion', nativeVmVersion
-    doLast {
-        def artifacts = [
-                ['aco-exact-vm', exactVmVersion, '0.2.0'],
-                ['aco-vm-native', nativeVmVersion, '0.4.0']]
-        def metadata = [jars: artifacts.collect { artifact, selected, upper ->
-            [identifier: [group: 'com.syaru.ae2vm', artifact: artifact],
-             version: [range: "[${selected},${upper})", artifactVersion: selected],
-             path: "META-INF/jarjar/${artifact}-${selected}.jar", isObfuscated: false]
-        }]
-        target.get().asFile.parentFile.mkdirs()
-        target.get().asFile.setText(groovy.json.JsonOutput.prettyPrint(
-                groovy.json.JsonOutput.toJson(metadata)), 'UTF-8')
-    }
-}
-
-// Both nested artifacts are built before packaging; no pre-existing flatDir JAR is required.
-tasks.register('bundleVm', Jar) {
-    dependsOn 'reobfJar', 'reobfVmNativeJar', 'buildExactVm', 'vmBundleMetadata'
-    from({ zipTree(tasks.named('jar').get().archiveFile.get().asFile) }) {
-        exclude 'META-INF/MANIFEST.MF'
-    }
-    from(exactVmJar) { into 'META-INF/jarjar' }
-    from(tasks.named('vmNativeJar').flatMap { it.archiveFile }) { into 'META-INF/jarjar' }
-    from(layout.buildDirectory.dir('vm-metadata'))
-    manifest.from(tasks.named('jar').get().manifest)
-    preserveFileTimestamps = false
-    reproducibleFileOrder = true
-    destinationDirectory = layout.buildDirectory.dir("distributions/${mod_version}")
-    archiveFileName = "aco${mod_version}_${minecraft_version}.jar"
-}
-
 
 processResources {
     inputs.property 'version', project.version
@@ -264,94 +102,64 @@ processResources {
     }
 }
 
-jar {
-    destinationDirectory = layout.buildDirectory.dir('intermediates/jars')
-    archiveClassifier = 'NOT-FOR-INSTALLATION'
-    // 配布JAR内のMinecraft参照を、本番環境で使われる難読化名へ必ず変換する。
-    finalizedBy 'reobfJar'
-    manifest {
-        attributes([
-            'Specification-Title': mod_id,
-            'Specification-Vendor': 'syaru',
-            'Specification-Version': '1',
-            'Implementation-Title': project.name,
-            'Implementation-Version': project.version,
-            'Implementation-Vendor': 'syaru',
-            'MixinConfigs': 'ae2_crafting_optimizer.mixins.json'
-        ])
-    }
+// --- Deterministic lint gate over all of src/main/java: any finding fails the build. ---
+checkstyle {
+    toolVersion = '10.20.2'
+    configFile = file('config/checkstyle/checkstyle.xml')
+    maxWarnings = 0
+    maxErrors = 0
+    ignoreFailures = false
 }
+tasks.named('checkstyleTest') { enabled = false }
+tasks.named('checkstyleStubs') { enabled = false }
 
-tasks.named('build') {
-    dependsOn 'bundleVm', 'vmNativeSourcesJar'
-    finalizedBy 'verifyExactVmBundle'
+pmd {
+    toolVersion = '7.7.0'
+    ruleSetFiles = files('config/pmd/ruleset.xml')
+    ruleSets = []
+    consoleOutput = true
+    ignoreFailures = false
 }
+tasks.named('pmdTest') { enabled = false }
+tasks.named('pmdStubs') { enabled = false }
 
-
-tasks.register('verifyExactVmBundle') {
-
-    dependsOn 'bundleVm'
+spotbugs {
+    toolVersion = '4.8.6'
+    effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
+    reportLevel = com.github.spotbugs.snom.Confidence.valueOf('LOW')
+    excludeFilter = file('config/spotbugs/exclude.xml')
+    ignoreFailures = false
+}
+tasks.named('spotbugsTest') { enabled = false }
+tasks.named('spotbugsStubs') { enabled = false }
+tasks.named('spotbugsMain') {
+    reports { text { required = true } }
     doLast {
-        def distribution = tasks.named('bundleVm').get().archiveFile.get().asFile
-        if (distribution.parentFile.listFiles().findAll { it.name.endsWith('.jar') }.size() != 1)
-            throw new GradleException('Distribution directory must contain only the installable VM bundle')
-        new java.util.zip.ZipFile(distribution).withCloseable { outer ->
-            def metadataEntry = outer.getEntry('META-INF/jarjar/metadata.json')
-            if (metadataEntry == null) throw new GradleException('Missing Jar-in-Jar metadata')
-            def metadata = outer.getInputStream(metadataEntry).withCloseable {
-                new groovy.json.JsonSlurper().parse(it)
-            }
-            def entries = metadata.jars.findAll {
-                it.identifier.group == 'com.syaru.ae2vm' && it.identifier.artifact == 'aco-exact-vm'
-            }
-            if (entries.size() != 1 || entries[0].version.artifactVersion != exactVmVersion)
-                throw new GradleException('Exact VM library version is missing or ambiguous')
-            def libraryEntry = outer.getEntry(entries[0].path)
-            if (libraryEntry == null) throw new GradleException('Embedded exact VM library is missing')
-            byte[] library = outer.getInputStream(libraryEntry).withCloseable { it.readAllBytes() }
-            if (!java.util.Arrays.equals(library, exactVmJar.bytes))
-                throw new GradleException('Embedded VM differs from the tested local library')
-            new java.util.jar.JarInputStream(new ByteArrayInputStream(library)).withCloseable { inner ->
-                def attributes = inner.manifest?.mainAttributes
-                if (attributes?.getValue('FMLModType') != 'GAMELIBRARY'
-                        || attributes.getValue('MixinConfigs') != null)
-                    throw new GradleException('VM must be a library without a second mod interception')
-                def names = [] as Set
-                for (def entry = inner.nextJarEntry; entry != null; entry = inner.nextJarEntry) names.add(entry.name)
-                if (!names.containsAll(['com/syaru/ae2vm/exact/ExactCraftingVM.class',
-                        'com/syaru/ae2vm/exact/ExactBranchBytecode.class',
-                        'com/syaru/ae2vm/exact/ExactBytecode.class', 'META-INF/LICENSE-AE2-VM', 'META-INF/NOTICE.txt'])
-                        || names.any { it == 'META-INF/mods.toml' || it.endsWith('.mixins.json')
-                            || it.startsWith('com/ae2vm/addon/') || it.contains('ExactBranchVM') })
-                    throw new GradleException('VM library content/license boundary violated')
-            }
-            def nativeEntries = metadata.jars.findAll {
-                it.identifier.group == 'com.syaru.ae2vm' && it.identifier.artifact == 'aco-vm-native'
-            }
-            if (nativeEntries.size() != 1 || nativeEntries[0].version.artifactVersion != nativeVmVersion)
-                throw new GradleException('Native VM mod is missing or ambiguous')
-            def nativeEntry = outer.getEntry(nativeEntries[0].path)
-            if (nativeEntry == null) throw new GradleException('Native VM JAR is missing')
-            byte[] nativeBytes = outer.getInputStream(nativeEntry).withCloseable { it.readAllBytes() }
-            if (!java.util.Arrays.equals(nativeBytes, tasks.named('vmNativeJar').get().archiveFile.get().asFile.bytes))
-                throw new GradleException('Native VM differs from the reobfuscated local artifact')
-            new java.util.jar.JarInputStream(new ByteArrayInputStream(nativeBytes)).withCloseable { inner ->
-                if (inner.manifest?.mainAttributes?.getValue('MixinConfigs') != 'ae2vm-aco-native.mixins.json')
-                    throw new GradleException('Native VM bootstrap is not declared')
-                def names = [] as Set
-                for (def entry = inner.nextJarEntry; entry != null; entry = inner.nextJarEntry) names.add(entry.name)
-                if (!names.containsAll(['META-INF/mods.toml', 'META-INF/LICENSE',
-                        'ae2vm-aco-native.mixins.json',
-                        'com/ae2vm/addon/nativeengine/NativeVm.class',
-                        'com/ae2vm/addon/nativeengine/NativeVmCapture.class',
-                        'com/ae2vm/addon/vm/CraftingVM.class',
-                        'com/ae2vm/addon/vm/VmInstructionExecution.class',
-                        'com/ae2vm/addon/compiler/PatternCompiler.class',
-                        'com/ae2vm/addon/nativeengine/mixin/NativeCraftingServiceMixin.class'])
-                        || names.any { it.startsWith('com/syaru/ae2craftingoptimizer/') })
-                    throw new GradleException('Native VM content/license boundary violated')
-            }
+        def report = reports.getByName('text').outputLocation.get().asFile
+        if (report.exists() && report.text.trim()) {
+            println report.text
         }
-        logger.lifecycle("Verified exact VM ${exactVmVersion} and native VM ${nativeVmVersion}: nested bytes, bootstrap, classes, licenses")
     }
 }
+
+// --- Non-startup fixtures: plain main classes, no Minecraft bootstrap. ---
+def fixtureClasses = [
+    'WaitingBitMaskFixture',
+    'FlatNetworkLedgerFixture',
+    'BatchExecutorFixture',
+    'MixinTargetFixture'
+]
+def fixtureTasks = fixtureClasses.collect { simpleName ->
+    tasks.register("fixture${simpleName}", JavaExec) {
+        group = 'verification'
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "com.syaru.ae2craftingoptimizer.fixture.${simpleName}"
+        jvmArgs '-ea'
+        systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
+    }
+}
+tasks.register('fixtures') {
+    group = 'verification'
+    dependsOn fixtureTasks
+}
+tasks.named('check') { dependsOn 'fixtures' }
