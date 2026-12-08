@@ -160,8 +160,8 @@ def fixtureClasses = [
     'SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
-    'BigOrderFixture': [:],
     'CpuPushGuardFixture': [:],
+    'UnifiedJobFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]

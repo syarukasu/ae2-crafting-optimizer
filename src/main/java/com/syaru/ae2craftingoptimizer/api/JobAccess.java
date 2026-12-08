@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.api;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.crafting.CraftingLink;
 import appeng.crafting.inv.ListCraftingInventory;
 import java.util.Map;
 
@@ -9,4 +10,10 @@ public interface JobAccess {
     ListCraftingInventory aco$waitingFor();
 
     Map<IPatternDetails, ?> aco$tasks();
+
+    /** How much of the final output the job still awaits. */
+    long aco$remainingAmount();
+
+    /** The job's crafting link (its id is the job's). */
+    CraftingLink aco$link();
 }

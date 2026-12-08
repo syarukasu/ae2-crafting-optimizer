@@ -538,6 +538,16 @@ final class CpuWorld {
         public Map<IPatternDetails, ?> aco$tasks() {
             return tasks;
         }
+
+        @Override
+        public long aco$remainingAmount() {
+            return 0;
+        }
+
+        @Override
+        public appeng.crafting.CraftingLink aco$link() {
+            return null;
+        }
     }
 
     /** Grid energy: SIMULATE answers what MODULATE would take. */

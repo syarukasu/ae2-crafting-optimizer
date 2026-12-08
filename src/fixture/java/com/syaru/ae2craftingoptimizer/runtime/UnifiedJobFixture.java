@@ -1,0 +1,425 @@
+package com.syaru.ae2craftingoptimizer.runtime;
+
+import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
+
+import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingCPU;
+import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.networking.crafting.ICraftingService;
+import appeng.api.networking.energy.IEnergyService;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.networking.storage.IStorageService;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.MEStorage;
+import com.syaru.ae2craftingoptimizer.big.BigCalculation;
+import com.syaru.ae2craftingoptimizer.big.BigPlan;
+import com.syaru.ae2craftingoptimizer.big.BigStock;
+import com.syaru.ae2craftingoptimizer.unified.GridCatalog;
+import com.syaru.ae2craftingoptimizer.unified.JobCodec;
+import com.syaru.ae2craftingoptimizer.unified.JobCodecs;
+import com.syaru.ae2craftingoptimizer.unified.PatternIds;
+import com.syaru.ae2craftingoptimizer.unified.Providers;
+import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedCommand;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedPlanner;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedSlot;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedStorage;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
+import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
+import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import com.syaru.ae2craftingoptimizer.v3.plan.PlannedTask;
+import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
+import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder;
+import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
+import java.lang.reflect.Proxy;
+import java.math.BigInteger;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
+
+/**
+ * The Forge layer of v3 jobs on a simulated grid: an exact plan becomes a {@link UnifiedPlan} in AE2's
+ * craft order, is submitted to an idle CPU (network items taken at once), and runs to the end through
+ * the real sink, whose slow lane is AE2's own input extraction (substitutes, container items) over the
+ * job's table; machine outputs come back through the v3 insert route. The CPU's job survives a save,
+ * cancelling and a stale plan return every item, the insert route takes only what jobs await, and
+ * returns beyond what storage takes stay as leftovers, a bounded amount per tick.
+ */
+public final class UnifiedJobFixture {
+    private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
+
+    private UnifiedJobFixture() {
+    }
+
+    public static void main(String[] args) {
+        FixtureSupport.markBootstrapped();
+        amountsParse();
+        runsToTheEnd();
+        survivesSave();
+        cancelReturnsEverything();
+        stalePlanTakesNothing();
+        insertRouteTakesOnlyAwaited();
+        returnsAreBounded();
+        System.out.println("Unified job fixture passed (plan, submit, AE2 extraction, save, cancel, routing)");
+    }
+
+    private static void amountsParse() {
+        check(UnifiedCommand.amount("0") == null && UnifiedCommand.amount("-1") == null, "non-positive refused");
+        check(BigInteger.ONE.equals(UnifiedCommand.amount("1")), "1 parses");
+        String limit = "1" + "0".repeat(1024);
+        check(new BigInteger(limit).equals(UnifiedCommand.amount(limit)), "10^1024 parses");
+        check(UnifiedCommand.amount(limit.substring(0, 1024) + "1") == null, "beyond 10^1024 refused");
+    }
+
+    /**
+     * A simulated network with one CPU: top needs 2 mid and a substitutable sub; mid needs 3 leaf in
+     * buckets. The machine returns outputs and containers into the network at the start of the next tick.
+     */
+    static final class World {
+        static final int[] WORLDS = {0};
+        final int number = ++WORLDS[0];
+        final BigWorld planner = new BigWorld();
+        final Map<AEKey, BigInteger> stock = new LinkedHashMap<>();
+        final AEKey top = key("top", null);
+        final AEKey mid = key("mid", null);
+        final AEKey leaf = key("leaf", null);
+        final AEKey bucket = key("bucket", null);
+        final Object family = new Object();
+        final AEKey subA = key("subA", family);
+        final AEKey subB = key("subB", family);
+        final UnifiedSlot slot = new UnifiedSlot();
+        final ICraftingService service;
+        final IGrid grid;
+        final UnifiedHost cpu;
+        final GridRuntime<AEKey> runtime;
+        final List<GenericStack> machine = new java.util.ArrayList<>();
+        long acceptPerCall = Long.MAX_VALUE;
+        BigPlan lastPlan;
+        int pushes;
+
+        World() {
+            planner.add(new BigWorld.Pattern("mid", new GenericStack[] {new GenericStack(mid, 1)},
+                    new BigWorld.Input[] {new BigWorld.Input(new GenericStack[] {new GenericStack(leaf, 1)}, 3, bucket,
+                            false)}));
+            planner.add(new BigWorld.Pattern("top", new GenericStack[] {new GenericStack(top, 1)},
+                    new BigWorld.Input[] {input(mid, 2), new BigWorld.Input(new GenericStack[] {
+                        new GenericStack(subA, 1)}, 1, null, true)}));
+            stock.put(leaf, BigInteger.valueOf(1000));
+            stock.put(subB, BigInteger.valueOf(100));
+            ICraftingProvider provider = proxy(ICraftingProvider.class, (m, a) -> switch (m.getName()) {
+                case "pushPattern" -> craft((IPatternDetails) a[0], (KeyCounter[]) a[1]);
+                case "isBusy" -> false;
+                default -> throw new AssertionError(m.getName());
+            });
+            Object[] holder = new Object[2];
+            service = (ICraftingService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[] {ICraftingService.class, RuntimeHost.class, Providers.class},
+                    (p, m, a) -> switch (m.getName()) {
+                        case "aco$runtime" -> holder[0];
+                        case "of" -> List.of(provider);
+                        case "getCpus" -> com.google.common.collect.ImmutableSet.of(holder[1]);
+                        case "getCraftingFor" -> planner.service.getCraftingFor((AEKey) a[0]);
+                        default -> throw new AssertionError(m.getName());
+                    });
+            runtime = GridCatalog.runtime(service);
+            holder[0] = runtime;
+            MEStorage inventory = proxy(MEStorage.class, (m, a) -> switch (m.getName()) {
+                case "insert" -> insert((AEKey) a[0], (Long) a[1], (Actionable) a[2]);
+                case "extract" -> extract((AEKey) a[0], (Long) a[1], (Actionable) a[2]);
+                default -> throw new AssertionError(m.getName());
+            });
+            IStorageService storage = proxy(IStorageService.class, (m, a) -> inventory);
+            IEnergyService energy = proxy(IEnergyService.class, (m, a) -> a[0]);
+            grid = proxy(IGrid.class, (m, a) -> switch (m.getName()) {
+                case "getCraftingService" -> service;
+                case "getStorageService" -> storage;
+                case "getEnergyService" -> energy;
+                default -> throw new AssertionError(m.getName());
+            });
+            IActionSource src = proxy(IActionSource.class, (m, a) -> null);
+            cpu = (UnifiedHost) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[] {ICraftingCPU.class, UnifiedHost.class}, (p, m, a) -> switch (m.getName()) {
+                        case "aco$slot" -> slot;
+                        case "aco$cpuGone", "aco$ownJobs" -> false;
+                        case "aco$cpuActive" -> true;
+                        case "aco$grid" -> grid;
+                        case "aco$level", "aco$markDirty" -> null;
+                        case "aco$src" -> src;
+                        case "aco$coProcessors" -> 7;
+                        case "aco$freeBytes" -> Long.MAX_VALUE;
+                        case "hashCode" -> System.identityHashCode(p);
+                        case "equals" -> p == a[0];
+                        default -> throw new AssertionError(m.getName());
+                    });
+            holder[1] = cpu;
+        }
+
+        /** The machine crafts at once; outputs and container items go into the network. */
+        private boolean craft(IPatternDetails details, KeyCounter[] inputs) {
+            pushes++;
+            IPatternDetails.IInput[] slots = details.getInputs();
+            for (int x = 0; x < slots.length; x++) {
+                for (var entry : inputs[x]) {
+                    AEKey container = slots[x].getRemainingKey(entry.getKey());
+                    if (container != null) {
+                        machine.add(new GenericStack(container, entry.getLongValue()));
+                    }
+                }
+            }
+            machine.addAll(List.of(details.getOutputs()));
+            return true;
+        }
+
+        void deliver() {
+            List<GenericStack> out = List.copyOf(machine);
+            machine.clear();
+            for (GenericStack stack : out) {
+                insert(stack.what(), stack.amount(), Actionable.MODULATE);
+            }
+        }
+
+        /** As AE2's network: the crafting service's storage first (the v3 jobs), then the cells. */
+        private long insert(AEKey key, long amount, Actionable mode) {
+            long accepted = Math.min(amount, acceptPerCall);
+            long jobs = RuntimeHost.take(runtime, key, accepted, mode);
+            if (mode == Actionable.MODULATE) {
+                stock.merge(key, BigInteger.valueOf(accepted - jobs), BigInteger::add);
+            }
+            return accepted;
+        }
+
+        private long extract(AEKey key, long amount, Actionable mode) {
+            long taken = stock.getOrDefault(key, BigInteger.ZERO).min(BigInteger.valueOf(amount)).longValue();
+            if (mode == Actionable.MODULATE) {
+                stock.merge(key, BigInteger.valueOf(-taken), BigInteger::add);
+            }
+            return taken;
+        }
+
+        BigInteger stock(AEKey key) {
+            return stock.getOrDefault(key, BigInteger.ZERO);
+        }
+
+        UnifiedPlan plan(AEKey what, long amount) {
+            planner.stock.clear();
+            stock.forEach((key, value) -> planner.stock.add(key, value.min(LONG_MAX).longValue()));
+            BigPlan plan = new BigCalculation(planner.service, null, BigStock.of(planner.stock), what)
+                    .run(BigInteger.valueOf(amount), false, 1_000_000);
+            lastPlan = plan;
+            return UnifiedPlanner.convert(plan);
+        }
+
+        void tickUntilIdle(int maxTicks) {
+            for (int tick = 1; tick <= maxTicks && slot.busy(); tick++) {
+                deliver();
+                UnifiedTicker.tick(tick);
+            }
+            deliver();
+        }
+
+        /** Keys are named per world: the codec finds a key by name. */
+        private static AEKey key(String name, Object family) {
+            return new BigWorld.Key(name + "#" + WORLDS[0], BigWorld.ITEMS, family, 0, 0);
+        }
+
+        private static BigWorld.Input input(AEKey key, long multiplier) {
+            return new BigWorld.Input(new GenericStack[] {new GenericStack(key, 1)}, multiplier, null, false);
+        }
+    }
+
+    private static void runsToTheEnd() {
+        World world = new World();
+        UnifiedPlan plan = world.plan(world.top, 10);
+        check(plan.isComplete(), "the plan is complete (subB substitutes subA)");
+        List<IPatternDetails> order = List.copyOf(world.lastPlan.items().crafts().keySet());
+        check(plan.tasks().size() == 2 && PatternIds.details(plan.tasks().get(0).patternId()) == order.get(0)
+                && PatternIds.details(plan.tasks().get(1).patternId()) == order.get(1),
+                "tasks keep the planner's craft order");
+        check(executions(plan, "mid") == 20 && executions(plan, "top") == 10, "20 mid and 10 top crafts");
+        AcoSubmitResult result = UnifiedSubmit.submit(world.grid, plan, -1, 0);
+        check(result.isAccepted(), "submitted: " + result.status());
+        check(world.stock(world.leaf).intValue() == 940 && world.stock(world.subB).intValue() == 90,
+                "the job takes its network items at submit");
+        world.tickUntilIdle(500);
+        check(!world.slot.busy() && world.runtime.jobs().size() == 0, "the job ends and the CPU is free");
+        check(world.stock(world.top).intValue() == 10, "10 top delivered: " + world.stock(world.top));
+        check(world.stock(world.bucket).intValue() == 60, "60 buckets returned");
+        check(world.stock(world.mid).signum() == 0 && world.stock(world.leaf).intValue() == 940
+                && world.stock(world.subB).intValue() == 90, "nothing else changed");
+        check(world.pushes == 30, "30 pushes");
+        for (AEKey key : List.of(world.top, world.mid, world.bucket)) {
+            check(WaitingBitMask.refCount(KeyIndex.GLOBAL.peek(key)) == 0, "no wait left on " + key);
+        }
+    }
+
+    private static int executions(UnifiedPlan plan, String pattern) {
+        for (PlannedTask task : plan.tasks()) {
+            if (pattern.equals(PatternIds.details(task.patternId()).toString())) {
+                return task.executions().intValueExact();
+            }
+        }
+        return 0;
+    }
+
+    private static void survivesSave() {
+        World world = new World();
+        check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
+        UnifiedTicker.tick(1);
+        UnifiedJob job = world.slot.job();
+        AEKey extra = World.key("extra", null);
+        BigInteger huge = BigInteger.TEN.pow(30);
+        job.cpuInventory().addBig(KeyIndex.GLOBAL.id(extra), huge);
+        Codecs codecs = new Codecs(world);
+        UnifiedJob back = JobCodec.read(JobCodec.write(job, codecs), 42, null, codecs);
+        check(back.meta().jobId().equals(job.meta().jobId()) && back.meta().cpuSlotId() == 42, "id and slot");
+        check(back.meta().totalTarget().equals(job.meta().totalTarget())
+                && back.meta().completedTarget().equals(job.meta().completedTarget()), "target and progress");
+        check(back.cpuInventory().getBig(KeyIndex.GLOBAL.id(extra)).equals(huge), "10^30 held exactly");
+        check(same(job.cpuInventory(), back.cpuInventory()) && same(job.waitingFor(), back.waitingFor()),
+                "inventory and waits");
+        List<TaskState> before = job.tasks();
+        List<TaskState> after = back.tasks();
+        int open = 0;
+        for (TaskState task : before) {
+            open += task.isDone() ? 0 : 1;
+        }
+        check(after.size() == open, "open tasks saved");
+        world.tickUntilIdle(50);
+        BigInteger perTick = LONG_MAX.multiply(BigInteger.valueOf(64));
+        BigInteger stored = world.stock(extra);
+        BigInteger left = world.slot.tables().leftovers().getBig(KeyIndex.GLOBAL.id(extra));
+        check(stored.add(left).equals(huge), "10^30 conserved between storage and leftovers");
+        check(stored.mod(perTick).signum() == 0 && stored.signum() > 0, "returned in bounded steps: " + stored);
+        check(world.slot.busy() && world.slot.job() == null, "leftovers keep the CPU busy");
+        world.slot.tables().leftovers().clearAll();
+    }
+
+    private static boolean same(BigCountTable a, BigCountTable b) {
+        boolean[] same = {a.nonZeroCount() == b.nonZeroCount()};
+        a.forEachNonZero(id -> same[0] &= a.getBig(id).equals(b.getBig(id)));
+        return same[0];
+    }
+
+    /** Names for keys and patterns: the fixture's keys cannot be written as AE2 tags. */
+    private record Codecs(World world) implements JobCodecs {
+        @Override
+        public CompoundTag keyTag(AEKey key) {
+            CompoundTag tag = new CompoundTag();
+            tag.putString("n", key.toString());
+            return tag;
+        }
+
+        @Override
+        public AEKey key(CompoundTag tag) {
+            for (int id = 0; id < KeyIndex.GLOBAL.size(); id++) {
+                AEKey key = KeyIndex.GLOBAL.key(id);
+                if (key != null && key.toString().equals(tag.getString("n"))) {
+                    return key;
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public CompoundTag patternTag(IPatternDetails details) {
+            CompoundTag tag = new CompoundTag();
+            tag.putString("n", details.toString());
+            return tag;
+        }
+
+        @Override
+        public IPatternDetails pattern(CompoundTag tag, Level level) {
+            for (List<IPatternDetails> list : world.planner.patterns.values()) {
+                for (IPatternDetails details : list) {
+                    if (details.toString().equals(tag.getString("n"))) {
+                        return details;
+                    }
+                }
+            }
+            return null;
+        }
+    }
+
+    private static void cancelReturnsEverything() {
+        World world = new World();
+        Map<AEKey, BigInteger> initial = new HashMap<>(world.stock);
+        check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
+        check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 1), -1, 0).status()
+                == AcoSubmitResult.Status.NO_AVAILABLE_CPU, "a busy CPU takes no second job");
+        check(UnifiedJobs.cancel(world.cpu), "cancelled");
+        check(!world.slot.busy() && world.runtime.jobs().size() == 0, "the CPU is free");
+        world.stock.values().removeIf(value -> value.signum() == 0);
+        check(world.stock.equals(initial), "every item back: " + world.stock);
+    }
+
+    private static void stalePlanTakesNothing() {
+        World world = new World();
+        UnifiedPlan plan = world.plan(world.top, 10);
+        world.stock.put(world.leaf, BigInteger.valueOf(50));
+        Map<AEKey, BigInteger> initial = new HashMap<>(world.stock);
+        check(UnifiedSubmit.submit(world.grid, plan, -1, 0).status()
+                == AcoSubmitResult.Status.INSUFFICIENT_NETWORK_STOCK, "a shortfall is refused");
+        world.stock.values().removeIf(value -> value.signum() == 0);
+        check(world.stock.equals(initial) && !world.slot.busy(), "nothing taken, the CPU is free");
+    }
+
+    private static void insertRouteTakesOnlyAwaited() {
+        World world = new World();
+        UnifiedJob job = world.runtime.submitDirect(0,
+                new UnifiedPlanBuilder(KeyIndex.GLOBAL.id(world.top), BigInteger.valueOf(7)).build(BigInteger.ZERO,
+                        false), 0);
+        int mid = KeyIndex.GLOBAL.id(world.mid);
+        int top = KeyIndex.GLOBAL.id(world.top);
+        job.expectOutput(mid, BigInteger.valueOf(5), world.runtime.waitingMask());
+        job.expectOutput(top, BigInteger.valueOf(7), world.runtime.waitingMask());
+        check(RuntimeHost.take(world.runtime, world.mid, 8, Actionable.SIMULATE) == 5, "simulate offers 5");
+        check(job.cpuInventory().isZero(mid), "simulate changes nothing");
+        check(RuntimeHost.take(world.runtime, world.mid, 8, Actionable.MODULATE) == 5, "the job takes 5 of 8");
+        check(job.cpuInventory().getLongClamped(mid) == 5 && RuntimeHost.take(world.runtime, world.mid, 8,
+                Actionable.MODULATE) == 0, "held, and no longer awaited");
+        check(RuntimeHost.take(world.runtime, world.top, 3, Actionable.MODULATE) == 0
+                && job.meta().completedTarget().intValue() == 3, "the final output counts and goes on to storage");
+        check(RuntimeHost.take(world.runtime, world.leaf, 3, Actionable.MODULATE) == 0, "unawaited keys pass");
+        world.runtime.cancel(job.meta().jobId(), (id, amount) -> { });
+    }
+
+    private static void returnsAreBounded() {
+        World world = new World();
+        world.acceptPerCall = 10;
+        BigCountTable leftovers = new BigCountTable();
+        UnifiedStorage storage = new UnifiedStorage(world.grid, null, leftovers);
+        int leaf = KeyIndex.GLOBAL.id(world.leaf);
+        storage.returnToNetwork(leaf, BigInteger.valueOf(1000));
+        check(leftovers.getLongClamped(leaf) == 990 && world.stock(world.leaf).intValue() == 1010,
+                "a full storage keeps the rest as leftovers");
+        storage.retryLeftovers();
+        check(leftovers.getLongClamped(leaf) == 980, "retried later");
+    }
+
+    private static <T> T proxy(Class<T> type, Handler handler) {
+        return type.cast(Proxy.newProxyInstance(UnifiedJobFixture.class.getClassLoader(), new Class<?>[] {type},
+                (p, m, a) -> switch (m.getName()) {
+                    case "hashCode" -> System.identityHashCode(p);
+                    case "equals" -> p == a[0];
+                    case "toString" -> type.getSimpleName();
+                    default -> handler.handle(m, a);
+                }));
+    }
+
+    @FunctionalInterface
+    private interface Handler {
+        Object handle(java.lang.reflect.Method method, Object[] args);
+    }
+}
