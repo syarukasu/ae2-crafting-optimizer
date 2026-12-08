@@ -1,0 +1,16 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "plugin": "com.syaru.ae2craftingoptimizer.mixin.waiting.WaitingIndexMixinPlugin",
+  "package": "com.syaru.ae2craftingoptimizer.mixin.waiting",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "CraftingServiceWaitingIndexMixin",
+    "CraftingCpuLogicWaitingMixin",
+    "AdvancedAeLogicWaitingMixin",
+    "AdvancedAeCpuWaitingMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

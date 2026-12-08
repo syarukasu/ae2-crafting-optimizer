@@ -1,5 +1,7 @@
 plugins {
     id 'net.minecraftforge.gradle' version '6.0.54'
+    id 'checkstyle'
+    id 'pmd'
 }
 
 group = mod_group
@@ -51,6 +53,7 @@ minecraft {
         client {
             workingDirectory project.file('run')
             args '--mixin', 'ae2_crafting_optimizer.mixins.json'
+            args '--mixin', 'ae2_crafting_optimizer.waiting.mixins.json'
             args '--mixin', 'ae2vm-aco-native.mixins.json'
             property 'mixin.env.remapRefMap', 'true'
             property 'mixin.env.refMapRemappingFile', project.file('build/createSrgToMcp/output.srg').absolutePath
@@ -66,6 +69,7 @@ minecraft {
         server {
             workingDirectory project.file('run-server')
             args '--mixin', 'ae2_crafting_optimizer.mixins.json'
+            args '--mixin', 'ae2_crafting_optimizer.waiting.mixins.json'
             args '--mixin', 'ae2vm-aco-native.mixins.json'
             property 'mixin.env.remapRefMap', 'true'
             property 'mixin.env.refMapRemappingFile', project.file('build/createSrgToMcp/output.srg').absolutePath
@@ -322,9 +326,64 @@ jar {
             'Implementation-Title': project.name,
             'Implementation-Version': project.version,
             'Implementation-Vendor': 'syaru',
-            'MixinConfigs': 'ae2_crafting_optimizer.mixins.json'
+            'MixinConfigs': 'ae2_crafting_optimizer.mixins.json,ae2_crafting_optimizer.waiting.mixins.json'
         ])
     }
+}
+
+// Patch-scoped lint: only Java files changed since -PacoBaseRef (default HEAD~1) and untracked sources.
+// Existing sources are not part of check/build here; the strict rules apply to the patch alone.
+checkstyle {
+    toolVersion = '10.17.0'
+    sourceSets = []
+}
+pmd {
+    toolVersion = '7.4.0'
+    sourceSets = []
+    consoleOutput = true
+}
+
+def acoPatchJavaFiles = {
+    def base = (findProperty('acoBaseRef') ?: 'HEAD~1').toString()
+    def lines = { List<String> command ->
+        def process = command.execute(null, projectDir)
+        def out = process.inputStream.text
+        if (process.waitFor() != 0) throw new GradleException("${command.join(' ')} failed: ${process.errorStream.text}")
+        out.readLines().findAll { !it.isBlank() }
+    }
+    def changed = lines(['git', 'diff', '--name-only', '--diff-filter=ACMR', base, '--', '*.java'])
+    def untracked = lines(['git', 'ls-files', '--others', '--exclude-standard', '--', 'src/main/java', 'src/test/java'])
+    (changed + untracked).findAll { it.endsWith('.java') }.unique().collect { file(it) }.findAll { it.isFile() }
+}
+
+tasks.register('checkstylePatch', Checkstyle) {
+    group = 'verification'
+    description = 'Checkstyle over Java files changed since -PacoBaseRef.'
+    configFile = file('config/checkstyle/patch.xml')
+    source = files(acoPatchJavaFiles)
+    classpath = files()
+    maxWarnings = 0
+    maxErrors = 0
+    ignoreFailures = false
+    showViolations = true
+}
+
+tasks.register('pmdPatch', Pmd) {
+    group = 'verification'
+    description = 'PMD over Java files changed since -PacoBaseRef.'
+    ruleSetFiles = files('config/pmd/patch.xml')
+    ruleSets = []
+    source = files(acoPatchJavaFiles)
+    classpath = sourceSets.main.compileClasspath + sourceSets.main.output
+    maxFailures = 0
+    ignoreFailures = false
+    dependsOn 'classes'
+}
+
+tasks.register('checkPatch') {
+    group = 'verification'
+    description = 'Strict lint of the current patch only (Checkstyle + PMD, zero warnings).'
+    dependsOn 'checkstylePatch', 'pmdPatch'
 }
 
 tasks.named('build') {

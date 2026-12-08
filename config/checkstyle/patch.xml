@@ -1,0 +1,76 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!-- Patch-scoped quality gate (checkPatch). Applied only to Java files changed by the patch. -->
+<module name="Checker">
+    <property name="charset" value="UTF-8"/>
+    <property name="severity" value="error"/>
+
+    <!-- Mixin classes are held to a stricter complexity limit (3); other files use 6. -->
+    <module name="SuppressionSingleFilter">
+        <property name="id" value="mixinComplexity"/>
+        <property name="files" value="^((?![\\/]mixin[\\/]).)*$"/>
+    </module>
+
+    <module name="FileLength">
+        <property name="max" value="250"/>
+    </module>
+
+    <!-- Lint suppressions are not allowed in the patch. -->
+    <module name="RegexpSingleline">
+        <property name="format" value="@SuppressWarnings|NOPMD|CHECKSTYLE:OFF|CHECKSTYLE.OFF"/>
+        <property name="message" value="Lint suppression is not allowed."/>
+    </module>
+    <!-- Hot-path bans: streams, Optional, StackWalker and reflection. -->
+    <module name="RegexpSingleline">
+        <property name="format" value="\.stream\(\)|\bOptional\b|\bStackWalker\b|java\.lang\.reflect|\bClass\.forName\b|\.getDeclared(Method|Field|Constructor)s?\(|\.setAccessible\("/>
+        <property name="message" value="Streams, Optional, StackWalker and reflection are not allowed."/>
+    </module>
+
+    <module name="TreeWalker">
+        <module name="MethodLength">
+            <property name="max" value="35"/>
+        </module>
+        <module name="ParameterNumber">
+            <property name="max" value="4"/>
+            <property name="tokens" value="METHOD_DEF, CTOR_DEF"/>
+        </module>
+        <module name="CyclomaticComplexity">
+            <property name="max" value="6"/>
+            <property name="switchBlockAsSingleDecisionPoint" value="true"/>
+        </module>
+        <module name="CyclomaticComplexity">
+            <property name="id" value="mixinComplexity"/>
+            <property name="max" value="3"/>
+            <property name="switchBlockAsSingleDecisionPoint" value="true"/>
+        </module>
+        <module name="NestedIfDepth">
+            <property name="max" value="1"/>
+        </module>
+        <module name="NestedForDepth">
+            <property name="max" value="1"/>
+        </module>
+        <module name="NestedTryDepth">
+            <property name="max" value="1"/>
+        </module>
+        <!-- General nesting depth 2: no control statement may sit inside two others (else-if chains excluded). -->
+        <module name="MatchXpath">
+            <property name="query" value="//*[self::LITERAL_IF[not(parent::LITERAL_ELSE)] or self::LITERAL_FOR or self::LITERAL_WHILE or self::LITERAL_DO or self::LITERAL_SWITCH or self::LITERAL_TRY][count(ancestor::*[self::LITERAL_IF[not(parent::LITERAL_ELSE)] or self::LITERAL_FOR or self::LITERAL_WHILE or self::LITERAL_DO or self::LITERAL_SWITCH or self::LITERAL_TRY]) &gt;= 2]"/>
+            <message key="matchxpath.match" value="Nesting depth exceeds 2."/>
+        </module>
+        <!-- At most 6 fields of state per class: instance fields and mutable static fields. -->
+        <module name="MatchXpath">
+            <property name="query" value="//OBJBLOCK[count(VARIABLE_DEF[not(MODIFIERS/LITERAL_STATIC and MODIFIERS/FINAL)]) &gt; 6]"/>
+            <message key="matchxpath.match" value="More than 6 fields."/>
+        </module>
+        <!-- No object allocation inside loops. -->
+        <module name="MatchXpath">
+            <property name="query" value="//LITERAL_NEW[ancestor::LITERAL_FOR or ancestor::LITERAL_WHILE or ancestor::LITERAL_DO]"/>
+            <message key="matchxpath.match" value="Allocation inside a loop is not allowed."/>
+        </module>
+        <module name="IllegalImport">
+            <property name="illegalPkgs" value="java.lang.reflect"/>
+            <property name="illegalClasses" value="java.util.Optional, java.util.OptionalInt, java.util.OptionalLong, java.util.stream.Stream"/>
+        </module>
+    </module>
+</module>
