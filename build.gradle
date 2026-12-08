@@ -160,13 +160,16 @@ def fixtureClasses = [
     'SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
-    'BigOrderFixture': [:]
+    'BigOrderFixture': [:],
+    // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
+    'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]
 def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
-    tasks.register("fixture${simpleName}", JavaExec) {
+    def taskName = simpleName.contains('.') ? simpleName.substring(simpleName.lastIndexOf('.') + 1) : simpleName
+    tasks.register("fixture${taskName}", JavaExec) {
         group = 'verification'
         classpath = sourceSets.test.runtimeClasspath
-        mainClass = "com.syaru.ae2craftingoptimizer.runtime.${simpleName}"
+        mainClass = simpleName.contains('.') ? simpleName : "com.syaru.ae2craftingoptimizer.runtime.${simpleName}"
         jvmArgs '-ea'
         if (System.getProperty('aco.bigSeed')) { systemProperty 'aco.bigSeed', System.getProperty('aco.bigSeed') }
         systemProperties properties

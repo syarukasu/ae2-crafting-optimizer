@@ -1,0 +1,250 @@
+package com.syaru.ae2craftingoptimizer.v3.core;
+
+import java.math.BigInteger;
+import java.util.Objects;
+import java.util.function.IntConsumer;
+
+/**
+ * Unified Small-Int + BigInteger count table shared across storage, CPU inventory, planning and tasks:
+ * values in {@code [0, Long.MAX_VALUE]} live in a primitive {@code long[]} without allocation; larger
+ * values (up to {@code 10^1024}) move to a lazily allocated {@code BigInteger[]} lane and move back once
+ * they fit again ({@link CountSlots}). Every change sets the slot's dirty bit, drained in ascending id
+ * order with {@link Long#numberOfTrailingZeros}. Counts never go below zero. See {@link BigCounts}.
+ */
+public final class BigCountTable {
+    private static final int INITIAL_CAPACITY = 64;
+
+    private final CountSlots slots;
+    private final DirtyBits dirtyBits;
+    private int nonZeroCount;
+    private long version;
+
+    public BigCountTable() {
+        this(INITIAL_CAPACITY);
+    }
+
+    public BigCountTable(final int initialCapacity) {
+        this.slots = new CountSlots(Math.max(INITIAL_CAPACITY, initialCapacity));
+        this.dirtyBits = new DirtyBits(this.slots.capacity());
+    }
+
+    /** Monotonic mutation counter for O(1) staleness checks. */
+    public long version() {
+        return this.version;
+    }
+
+    /** Number of slots holding a strictly positive count. */
+    public int nonZeroCount() {
+        return this.nonZeroCount;
+    }
+
+    public int capacity() {
+        return this.slots.capacity();
+    }
+
+    public boolean isZero(final int id) {
+        return this.slots.isZero(id);
+    }
+
+    /** Whether the slot currently exceeds {@link Long#MAX_VALUE}. */
+    public boolean isOverflow(final int id) {
+        return this.slots.isOverflow(id);
+    }
+
+    /** The value clamped to {@code [0, Long.MAX_VALUE]}, without allocation. */
+    public long getLongClamped(final int id) {
+        return this.slots.clamped(id);
+    }
+
+    /** The exact value in {@code [0, 10^1024]}. */
+    public BigInteger getBig(final int id) {
+        return this.slots.get(id);
+    }
+
+    /** Whether the slot holds at least {@code required}, without allocation. */
+    public boolean hasAtLeastLong(final int id, final long required) {
+        return required <= 0L || this.slots.isOverflow(id) || this.slots.clamped(id) >= required;
+    }
+
+    public boolean hasAtLeastBig(final int id, final BigInteger required) {
+        Objects.requireNonNull(required, "required");
+        return required.signum() <= 0 || getBig(id).compareTo(required) >= 0;
+    }
+
+    /** Adds a non-negative {@code delta}, promoting to the overflow lane beyond 64 bits. */
+    public void addLong(final int id, final long delta) {
+        requireValidId(id);
+        requireNonNegative(delta, "delta");
+        if (delta == 0L) {
+            return;
+        }
+        this.slots.grow(id + 1);
+        final long current = this.slots.small(id);
+        if (!this.slots.isOverflow(id) && Long.MAX_VALUE - current >= delta) {
+            applySmall(id, current, current + delta);
+            return;
+        }
+        applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), BigInteger.valueOf(delta)));
+    }
+
+    /** Adds a non-negative {@code delta} up to {@code 10^1024}; the sum must stay within the limit. */
+    public void addBig(final int id, final BigInteger delta) {
+        requireValidId(id);
+        AmountMath.requireNonNegativeWithinLimit(delta, "delta");
+        if (delta.signum() == 0) {
+            return;
+        }
+        this.slots.grow(id + 1);
+        applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), delta));
+    }
+
+    /** Subtracts {@code amount} if the slot holds that much; returns whether it did. */
+    public boolean trySubLong(final int id, final long amount) {
+        requireValidId(id);
+        requireNonNegative(amount, "amount");
+        if (amount == 0L) {
+            return true;
+        }
+        if (this.slots.isOverflow(id)) {
+            applyBig(id, this.slots.get(id).subtract(BigInteger.valueOf(amount)));
+            return true;
+        }
+        final long current = this.slots.clamped(id);
+        if (current < amount) {
+            return false;
+        }
+        applySmall(id, current, current - amount);
+        return true;
+    }
+
+    /** Subtracts {@code amount} if the slot holds that much; returns whether it did. */
+    public boolean trySubBig(final int id, final BigInteger amount) {
+        requireValidId(id);
+        AmountMath.requireNonNegativeWithinLimit(amount, "amount");
+        if (amount.signum() == 0) {
+            return true;
+        }
+        final BigInteger current = this.slots.get(id);
+        if (current.compareTo(amount) < 0) {
+            return false;
+        }
+        applyBig(id, current.subtract(amount));
+        return true;
+    }
+
+    /** Applies a signed delta: positive adds, negative subtracts clamped at zero; returns the magnitude applied. */
+    public long applySignedLong(final int id, final long signedDelta) {
+        if (signedDelta >= 0L) {
+            addLong(id, signedDelta);
+            return signedDelta;
+        }
+        if (signedDelta == Long.MIN_VALUE) {
+            return AmountMath.clampToLong(subtractUpToBig(id, AmountMath.MAX_LONG_BIG.add(BigInteger.ONE)));
+        }
+        return subtractUpToLong(id, -signedDelta);
+    }
+
+    /** Subtracts up to {@code maxAmount}, never below zero; returns the amount taken. */
+    public long subtractUpToLong(final int id, final long maxAmount) {
+        requireValidId(id);
+        if (maxAmount <= 0L || this.slots.isZero(id)) {
+            return 0L;
+        }
+        if (this.slots.isOverflow(id)) {
+            applyBig(id, this.slots.get(id).subtract(BigInteger.valueOf(maxAmount)));
+            return maxAmount;
+        }
+        final long available = this.slots.small(id);
+        final long taken = Math.min(available, maxAmount);
+        applySmall(id, available, available - taken);
+        return taken;
+    }
+
+    /** Subtracts up to {@code maxAmount}, never below zero; returns the exact amount taken. */
+    public BigInteger subtractUpToBig(final int id, final BigInteger maxAmount) {
+        requireValidId(id);
+        AmountMath.requireNonNegativeWithinLimit(maxAmount, "maxAmount");
+        final BigInteger current = this.slots.get(id);
+        final BigInteger taken = current.min(maxAmount);
+        if (taken.signum() != 0) {
+            applyBig(id, current.subtract(taken));
+        }
+        return taken;
+    }
+
+    /** Replaces the slot with an exact value within {@code [0, 10^1024]}. */
+    public void setExact(final int id, final BigInteger exactValue) {
+        requireValidId(id);
+        AmountMath.requireNonNegativeWithinLimit(exactValue, "exactValue");
+        if (exactValue.signum() == 0 && !this.slots.inRange(id) || this.slots.get(id).equals(exactValue)) {
+            return;
+        }
+        this.slots.grow(id + 1);
+        applyBig(id, exactValue);
+    }
+
+    /** Marks {@code id} dirty without changing its value (for consumers that must recompare it). */
+    public void markDirty(final int id) {
+        requireValidId(id);
+        this.dirtyBits.set(id);
+        this.version++;
+    }
+
+    /** Drains every dirty id in ascending order (TZCNT); returns how many were drained. */
+    public int drainDirty(final IntConsumer consumer) {
+        return this.dirtyBits.drain(Objects.requireNonNull(consumer, "consumer"));
+    }
+
+    /** Visits every non-zero id in ascending order. */
+    public void forEachNonZero(final IntConsumer consumer) {
+        Objects.requireNonNull(consumer, "consumer");
+        for (int id = 0; id < this.slots.capacity() && this.nonZeroCount > 0; id++) {
+            if (!this.slots.isZero(id)) {
+                consumer.accept(id);
+            }
+        }
+    }
+
+    /** Resets every count to zero; changed slots become dirty. */
+    public void clearAll() {
+        for (int id = 0; id < this.slots.capacity() && this.nonZeroCount > 0; id++) {
+            if (!this.slots.isZero(id)) {
+                this.slots.clear(id);
+                this.nonZeroCount--;
+                this.dirtyBits.set(id);
+            }
+        }
+        this.version++;
+    }
+
+    private void applySmall(final int id, final long before, final long after) {
+        this.slots.setSmall(id, after);
+        countTransition(before == 0L, after == 0L);
+        markDirty(id);
+    }
+
+    private void applyBig(final int id, final BigInteger next) {
+        final boolean wasZero = this.slots.isZero(id);
+        this.slots.store(id, next);
+        countTransition(wasZero, next.signum() == 0);
+        markDirty(id);
+    }
+
+    private void countTransition(final boolean wasZero, final boolean nowZero) {
+        if (wasZero != nowZero) {
+            this.nonZeroCount += nowZero ? -1 : 1;
+        }
+    }
+
+    private static void requireNonNegative(final long value, final String label) {
+        if (value < 0L) {
+            throw new IllegalArgumentException(label + " must be non-negative: " + value);
+        }
+    }
+
+    private static void requireValidId(final int id) {
+        if (id < 0) {
+            throw new IllegalArgumentException("keyId must be non-negative: " + id);
+        }
+    }
+}

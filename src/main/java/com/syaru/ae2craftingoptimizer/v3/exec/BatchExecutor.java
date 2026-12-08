@@ -1,0 +1,89 @@
+package com.syaru.ae2craftingoptimizer.v3.exec;
+
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import com.syaru.ae2craftingoptimizer.v3.plan.PatternCatalog;
+import java.util.Objects;
+
+/**
+ * Unified N-way batch executor for {@link UnifiedJob} (M5).
+ *
+ * <p>Processes both small and {@code 10^1024} jobs on the exact same hot path: derives the safe
+ * {@code long} batch multiplier {@code K} bounded by remaining BigInteger executions, CPU inventory,
+ * AE energy, per-tick ops, and target capacity, then subtracts and dispatches in bulk
+ * ({@link TaskStep}). Protected against 180s Watchdog stalls via {@link TickGuardState}: same-tick
+ * negative cache, slow-path budget, zero-progress exit and a cap on passes per tick.</p>
+ */
+public final class BatchExecutor {
+    private final PatternCatalog catalog;
+    private final TickGuardState guard;
+    private final BatchExecDiag diag;
+
+    /**
+     * Creates a batch executor.
+     *
+     * @param catalog pattern lookup catalog
+     */
+    public BatchExecutor(final PatternCatalog catalog) {
+        this(catalog, new TickGuardState());
+    }
+
+    /**
+     * Creates a batch executor with an explicit guard configuration.
+     *
+     * @param catalog pattern lookup catalog
+     * @param guard reusable per-tick structural guard
+     */
+    public BatchExecutor(final PatternCatalog catalog, final TickGuardState guard) {
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
+        this.guard = Objects.requireNonNull(guard, "guard");
+        this.diag = AcoFlags.ENABLE_DIAG ? new BatchExecDiag() : null;
+    }
+
+    /**
+     * Executes up to {@code opsBudget} operations for {@code job} within one server tick.
+     *
+     * @param job live unified job
+     * @param opsBudget positive CPU / Quantum Computer operation budget for this tick
+     * @param sink external AE2 / machine sink
+     * @param mask network-wide waiting bitmask
+     * @return total number of pattern executions pushed during this tick
+     */
+    public long executeTick(
+            final UnifiedJob job,
+            final long opsBudget,
+            final BatchSink sink,
+            final WaitingBitMask mask) {
+        Objects.requireNonNull(job, "job");
+        Objects.requireNonNull(sink, "sink");
+        Objects.requireNonNull(mask, "mask");
+        if (job.isCancelled() || opsBudget <= 0L) {
+            return 0L;
+        }
+        this.guard.resetForTick();
+        final TaskStep step = new TaskStep(this, job, sink, mask);
+        long remainingOps = opsBudget;
+        while (remainingOps > 0L && this.guard.tryBeginPass()) {
+            final long executed = step.runPass(remainingOps);
+            // Zero-progress early exit prevents spinning high ops on full/stalled providers.
+            if (executed == 0L) {
+                break;
+            }
+            remainingOps -= executed;
+        }
+        return opsBudget - remainingOps;
+    }
+
+    public BatchExecDiag diagOrNull() {
+        return this.diag;
+    }
+
+    PatternCatalog catalog() {
+        return this.catalog;
+    }
+
+    TickGuardState guard() {
+        return this.guard;
+    }
+}
