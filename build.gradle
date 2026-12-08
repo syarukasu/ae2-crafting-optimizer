@@ -159,7 +159,8 @@ def fixtureClasses = [
     'MixinTargetFixture': [:],
     'SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
-    'BigPlannerFixture': [:]
+    'BigPlannerFixture': [:],
+    'BigOrderFixture': [:]
 ]
 def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
     tasks.register("fixture${simpleName}", JavaExec) {

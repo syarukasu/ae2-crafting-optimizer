@@ -1,20 +1,27 @@
 package com.syaru.ae2craftingoptimizer;
 
+import com.syaru.ae2craftingoptimizer.big.BigOrderCommand;
 import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** ACO v2 entry point. All behaviour lives in mixins; this class only wires diagnostics. */
+/** ACO v2 entry point. Behaviour lives in mixins; this class wires diagnostics and the big order command. */
 @Mod(AcoMod.MOD_ID)
 public final class AcoMod {
     public static final String MOD_ID = "ae2_crafting_optimizer";
 
     public AcoMod() {
+        MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
         if (AcoFlags.ENABLE_DIAG) {
             MinecraftForge.EVENT_BUS.addListener(this::onServerTick);
         }
+    }
+
+    private void onRegisterCommands(RegisterCommandsEvent event) {
+        BigOrderCommand.register(event.getDispatcher(), event.getBuildContext());
     }
 
     private void onServerTick(TickEvent.ServerTickEvent event) {
