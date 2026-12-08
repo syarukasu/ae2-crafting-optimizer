@@ -47,7 +47,9 @@ public final class BigPlannerFixture {
         int simulated = 0;
         int multi = 0;
         int failures = 0;
-        for (int seed = 1; seed <= 4000; seed++) {
+        int first = Integer.getInteger("aco.bigSeed", 1);
+        int last = Integer.getInteger("aco.bigSeed", 4000);
+        for (int seed = first; seed <= last; seed++) {
             Random random = new Random(seed);
             Generated network = generate(random);
             AEKey what = network.items.get(random.nextInt(Math.min(3, network.items.size())));
@@ -69,7 +71,7 @@ public final class BigPlannerFixture {
             simulated += ae2.simulation() ? 1 : 0;
             multi += ae2.multiplePaths() ? 1 : 0;
         }
-        check(compared > 3000 && simulated > 300 && multi > 300, "the random networks cover the planner: " + compared
+        check(first == last || compared > 3000 && simulated > 300 && multi > 300, "the random networks cover the planner: " + compared
                 + " compared, " + simulated + " simulated, " + multi + " with several paths");
         System.out.println("  random networks: " + compared + " plans equal to AE2 (" + simulated + " simulated, "
                 + multi + " with several paths, " + failures + " failing in both)");

@@ -168,6 +168,7 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "com.syaru.ae2craftingoptimizer.runtime.${simpleName}"
         jvmArgs '-ea'
+        if (System.getProperty('aco.bigSeed')) { systemProperty 'aco.bigSeed', System.getProperty('aco.bigSeed') }
         systemProperties properties
         systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
         systemProperty 'aco.mixinClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath

@@ -3,8 +3,9 @@ package com.syaru.ae2craftingoptimizer.big;
 import appeng.api.config.FuzzyMode;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import it.unimi.dsi.fastutil.objects.AbstractObject2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
-import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
@@ -14,7 +15,7 @@ import java.math.BigInteger;
  * the order of fuzzy lookups are exactly AE2's; the amounts are BigInteger.
  */
 public final class BigCounter {
-    private final Object2ObjectLinkedOpenHashMap<AEKey, BigInteger> values = new Object2ObjectLinkedOpenHashMap<>();
+    private final Object2ObjectOpenHashMap<AEKey, BigInteger> values = new Object2ObjectOpenHashMap<>();
     private final KeyCounter keys = new KeyCounter();
     private boolean wide;
 
@@ -49,8 +50,17 @@ public final class BigCounter {
         return keys.findFuzzy(key, FuzzyMode.IGNORE_ALL).isEmpty();
     }
 
-    public Iterable<Object2ObjectMap.Entry<AEKey, BigInteger>> entries() {
-        return values.object2ObjectEntrySet();
+    /**
+     * The entries in the order AE2's {@code KeyCounter} iterates them (by primary key, then by the
+     * variant map's slots), not in insertion order: the order deltas are applied in decides which
+     * variant a later fuzzy lookup meets first.
+     */
+    public ObjectArrayList<Object2ObjectMap.Entry<AEKey, BigInteger>> entries() {
+        ObjectArrayList<Object2ObjectMap.Entry<AEKey, BigInteger>> entries = new ObjectArrayList<>(values.size());
+        for (Object2LongMap.Entry<AEKey> entry : keys) {
+            entries.add(new AbstractObject2ObjectMap.BasicEntry<>(entry.getKey(), values.get(entry.getKey())));
+        }
+        return entries;
     }
 
     public boolean isEmpty() {
