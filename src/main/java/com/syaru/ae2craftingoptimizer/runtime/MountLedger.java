@@ -6,11 +6,16 @@ import appeng.api.storage.MEStorage;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 
-/** The last known contribution of one mounted inventory to the network totals. */
+/**
+ * The last known contribution of one occurrence of a mounted inventory to the network totals. AE2
+ * lists an inventory mounted twice twice; every further occurrence has its own ledger in the chain.
+ */
 final class MountLedger {
     private final MEStorage storage;
     private final CellBinding cell;
+    private final ExcessRows excess = new ExcessRows();
     private Object2LongOpenHashMap<AEKey> rows = new Object2LongOpenHashMap<>();
+    private MountLedger next;
     private long pass;
 
     MountLedger(MEStorage storage, CellBinding cell) {
@@ -20,6 +25,14 @@ final class MountLedger {
 
     long pass() {
         return pass;
+    }
+
+    /** The ledger of the next occurrence of the same inventory. */
+    MountLedger duplicate() {
+        if (next == null) {
+            next = new MountLedger(storage, CellBinding.bind(storage));
+        }
+        return next;
     }
 
     /**
@@ -37,22 +50,40 @@ final class MountLedger {
         if (mode == CellBinding.UNCHANGED) {
             diag(Diag.Counter.LEDGER_CELL_SKIPS, 1);
         } else if (mode == CellBinding.JOURNAL) {
-            diag(Diag.Counter.LEDGER_DIRTY_KEYS, cell.drain(rows, totals));
+            diag(Diag.Counter.LEDGER_DIRTY_KEYS, cell.drain(rows, excess, totals));
         } else {
             relist(totals, scratch);
+            excess.relisted(rows, cell.cell(), totals);
             diag(Diag.Counter.LEDGER_FULL_CELL_SCANS, 1);
             cell.afterFullListing(this, rows);
         }
     }
 
-    /** The mount left the network: its rows leave the totals. */
+    /** Withdraws the occurrences not refreshed in {@code currentPass}; true when this one left. */
+    boolean withdrawStale(LedgerTotals totals, long currentPass) {
+        if (next != null && next.withdrawStale(totals, currentPass)) {
+            next = null;
+        }
+        if (pass == currentPass) {
+            return false;
+        }
+        withdraw(totals);
+        return true;
+    }
+
+    /** The inventory left the network: the rows of this and every further occurrence leave the totals. */
     void withdraw(LedgerTotals totals) {
         for (Object2LongMap.Entry<AEKey> row : rows.object2LongEntrySet()) {
             totals.add(row.getKey(), -row.getLongValue());
         }
         rows.clear();
+        excess.withdraw(totals);
         if (cell != null) {
             cell.unbind(this);
+        }
+        if (next != null) {
+            next.withdraw(totals);
+            next = null;
         }
     }
 
@@ -60,11 +91,11 @@ final class MountLedger {
         KeyCounter listing = scratch.listing();
         listing.clear();
         storage.getAvailableStacks(listing);
-        Object2LongOpenHashMap<AEKey> next = scratch.takeSpare();
+        Object2LongOpenHashMap<AEKey> fresh = scratch.takeSpare();
         for (Object2LongMap.Entry<AEKey> entry : listing) {
             long now = entry.getLongValue();
             if (now != 0) {
-                next.put(entry.getKey(), now);
+                fresh.put(entry.getKey(), now);
                 totals.add(entry.getKey(), now - rows.removeLong(entry.getKey()));
             }
         }
@@ -72,7 +103,7 @@ final class MountLedger {
             totals.add(gone.getKey(), -gone.getLongValue());
         }
         scratch.giveSpare(rows);
-        rows = next;
+        rows = fresh;
     }
 
     private static void diag(Diag.Counter counter, long amount) {

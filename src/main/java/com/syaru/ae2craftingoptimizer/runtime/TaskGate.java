@@ -7,31 +7,59 @@ import com.syaru.ae2craftingoptimizer.api.InsertVersioned;
 import com.syaru.ae2craftingoptimizer.api.TaskState;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * M4 per-CPU gate around {@code executeCrafting}. A task whose last extraction failed for lack of
- * stock is skipped in O(1) while no insert has reached the CPU inventory since: extraction only
- * removes stock, a reinjection only returns what the same pass took, so it would fail again. The
- * walk order of the task map is untouched; skipping only consumes entries the loop would visit.
- * The gate also attributes each successful push of the pass to its task for {@link BatchExecutor}.
+ * stock gets null from {@code extractPatternInputs} at once while no insert has reached the CPU
+ * inventory since: extraction only removes stock, a reinjection only returns what the same pass took,
+ * so the attempt would fail again. Everything else of the loop runs as in AE2, including the
+ * {@code getProviders(...).iterator().next()} that advances the provider round robin for a task whose
+ * extraction failed. The gate also attributes each successful push of the pass to its task for
+ * {@link BatchExecutor}.
  */
 public final class TaskGate {
     /** Longest a failure record may skip a task, bounding the cost of an unseen insert. */
     static final long SKIP_TTL = 20;
     private static final boolean HELPERS_VETOED = ForeignMixins.gateVetoed();
 
+    private static final LaneClassifier LANES = Lanes::classify;
+
     private final PassLog log = new PassLog();
+    private final LaneClassifier lanes;
     private Object cpu;
     private ListCraftingInventory inventory;
     private long tick;
     private Map.Entry<?, ?> current;
     private boolean predicted;
+    private final PassTasks passTasks = new PassTasks();
 
-    /** executeCrafting HEAD. */
-    public void begin(Object cpuLogic, ListCraftingInventory cpuInventory) {
+    public TaskGate() {
+        this(LANES);
+    }
+
+    /** A gate whose pushes are classified by {@code lanes} instead of {@link Lanes#classify}. */
+    TaskGate(LaneClassifier lanes) {
+        this.lanes = lanes;
+    }
+
+    LaneClassifier lanes() {
+        return lanes;
+    }
+
+    /** executeCrafting HEAD; {@code providerLists} is {@code CraftingService.getProviders}. */
+    public void begin(Object cpuLogic, ListCraftingInventory cpuInventory,
+            Function<IPatternDetails, ? extends Iterable<?>> providerLists) {
+        begin(cpuLogic, cpuInventory, providerLists, TickHandler.instance().getCurrentTick());
+    }
+
+    /** executeCrafting HEAD at server tick {@code serverTick}. */
+    public void begin(Object cpuLogic, ListCraftingInventory cpuInventory,
+            Function<IPatternDetails, ? extends Iterable<?>> providerLists, long serverTick) {
         cpu = cpuLogic;
         inventory = cpuInventory;
-        tick = TickHandler.instance().getCurrentTick();
+        passTasks.reset(providerLists);
+        tick = serverTick;
         current = null;
         predicted = false;
         log.reset(version());
@@ -42,6 +70,7 @@ public final class TaskGate {
     public PassLog end() {
         PassContext.close();
         current = null;
+        passTasks.close();
         return log;
     }
 
@@ -63,18 +92,39 @@ public final class TaskGate {
         return inventory instanceof InsertVersioned versioned ? versioned.aco$insertVersion() : -1;
     }
 
-    /** The redirected {@code Iterator.next()} of the task loop. Always returns the last entry visited. */
+    /**
+     * Whether the gate allows a replay of the pass that wrote {@code passLog}: the gate is usable, no
+     * insert reached the CPU inventory since the pass started, and every task with work left either
+     * pushed or gave up at once for lack of stock.
+     */
+    boolean replayable(PassLog passLog) {
+        return passTasks.accounted() && usable() && version() == passLog.startVersion();
+    }
+
+    /** Moves the provider round robin of the pass's short tasks as {@code passes} more passes would. */
+    void advanceShortTasks(long passes) {
+        passTasks.advance(passes);
+    }
+
+    /** The redirected {@code Iterator.next()} of the task loop: notes the task, returns it unchanged. */
     public Object next(Iterator<?> tasks) {
         Object entry = tasks.next();
-        while (tasks.hasNext() && skippable(entry)) {
-            entry = tasks.next();
-        }
         select(entry);
         return entry;
     }
 
-    private boolean skippable(Object entry) {
-        return !AcoFlags.ENABLE_DIAG && waitsForStock(entry);
+    /**
+     * {@code extractPatternInputs} HEAD: whether the attempt is known to fail. The failure record is
+     * kept as it is, so its tick still bounds how long an unseen insert can be missed.
+     */
+    boolean skipsExtraction(Object sourceInventory, Object details) {
+        TaskState state = currentTask(details);
+        boolean skip = !AcoFlags.ENABLE_DIAG && predicted && sourceInventory == inventory && state != null;
+        if (skip) {
+            predicted = false;
+            passTasks.failed(state, current.getKey());
+        }
+        return skip;
     }
 
     private boolean waitsForStock(Object entry) {
@@ -89,10 +139,17 @@ public final class TaskGate {
 
     private void select(Object entry) {
         current = entry instanceof Map.Entry<?, ?> row ? row : null;
-        predicted = AcoFlags.ENABLE_DIAG && waitsForStock(entry);
-        if (predicted) {
+        if (hasWork(current)) {
+            passTasks.visited();
+        }
+        predicted = waitsForStock(entry);
+        if (AcoFlags.ENABLE_DIAG && predicted) {
             Diag.add(Diag.Counter.BATCH_VERSION_SKIPS, 1);
         }
+    }
+
+    private static boolean hasWork(Map.Entry<?, ?> row) {
+        return row != null && row.getValue() instanceof TaskState state && state.aco$value() > 0;
     }
 
     private TaskState currentTask(Object details) {
@@ -109,12 +166,17 @@ public final class TaskGate {
             Diag.add(Diag.Counter.BATCH_FALSE_SKIPS, 1);
         }
         predicted = false;
-        recordFailure(currentTask(details), failed);
+        if (failed) {
+            recordShort(currentTask(details));
+        }
     }
 
-    private void recordFailure(TaskState state, boolean failed) {
-        if (failed && state != null && version() >= 0) {
-            state.aco$markFailed(version() + 1, tick);
+    private void recordShort(TaskState state) {
+        if (state != null) {
+            passTasks.failed(state, current.getKey());
+            if (version() >= 0) {
+                state.aco$markFailed(version() + 1, tick);
+            }
         }
     }
 
@@ -124,6 +186,7 @@ public final class TaskGate {
         if (state == null) {
             log.taint();
         } else {
+            passTasks.pushed(state);
             log.add(provider, state, details);
         }
     }

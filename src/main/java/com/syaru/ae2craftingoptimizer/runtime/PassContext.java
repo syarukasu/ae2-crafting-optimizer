@@ -23,6 +23,12 @@ public final class PassContext {
         active = null;
     }
 
+    /** {@code CraftingCpuHelper.extractPatternInputs} HEAD: true when the gate knows it fails. */
+    public static boolean skipExtraction(Object sourceInventory, Object details) {
+        TaskGate gate = active;
+        return gate != null && gate.skipsExtraction(sourceInventory, details);
+    }
+
     /** {@code CraftingCpuHelper.extractPatternInputs} RETURN; null inputs mean short of stock. */
     public static void onExtracted(Object sourceInventory, Object details, boolean failed) {
         TaskGate gate = active;

@@ -16,8 +16,13 @@ import java.util.List;
  *
  * <p>Mounts are kept apart: tracked cells (infinity and basic cells) contribute through their change
  * journal and are never listed while unchanged; every other mount (storage buses and anything
- * unknown) is listed like AE2 does and only its difference reaches the totals. Mounting, unmounting
- * and cell swaps change the mount table and are resynchronised in the same update.</p>
+ * unknown) is listed like AE2 does and only its difference reaches the totals. An inventory mounted
+ * twice counts twice, as in AE2's listing. Mounting, unmounting and cell swaps change the mount table
+ * and are resynchronised in the same update.</p>
+ *
+ * <p>The totals are exact: rows of a single infinity cell beyond {@code Long.MAX_VALUE} add their
+ * excess as a BigInteger. With {@code -Daco.diag=true} they are compared, for every key, with a sum
+ * computed independently from the raw cell rows ({@link LedgerTruth}).</p>
  */
 public final class FlatNetworkLedger {
     private static final int RECONCILE_PERIOD = 100;
@@ -43,6 +48,7 @@ public final class FlatNetworkLedger {
         totals.flush(host);
         if (AcoFlags.ENABLE_DIAG && pass % RECONCILE_PERIOD == 0) {
             Diag.add(Diag.Counter.LEDGER_RECONCILE_ERRORS, reconcile(host));
+            Diag.add(Diag.Counter.LEDGER_BIGINT_ERRORS, totals.mismatches(LedgerTruth.of(table)));
         }
         return true;
     }
@@ -64,7 +70,7 @@ public final class FlatNetworkLedger {
     private void refreshMounts(MountTable table, boolean resync) {
         for (List<MEStorage> priority : table.aco$mounts().values()) {
             for (MEStorage mount : priority) {
-                mount(mount).refresh(totals, scratch, pass, resync);
+                occurrence(mount).refresh(totals, scratch, pass, resync);
             }
         }
         if (table.aco$mountGeneration() != mountGeneration) {
@@ -78,11 +84,15 @@ public final class FlatNetworkLedger {
         pass = 0;
     }
 
-    private MountLedger mount(MEStorage storage) {
+    /** The ledger of the first occurrence of {@code storage} not yet refreshed in this pass. */
+    private MountLedger occurrence(MEStorage storage) {
         MountLedger ledger = mounts.get(storage);
         if (ledger == null) {
             ledger = new MountLedger(storage, CellBinding.bind(storage));
             mounts.put(storage, ledger);
+        }
+        while (ledger.pass() == pass) {
+            ledger = ledger.duplicate();
         }
         return ledger;
     }
@@ -91,9 +101,7 @@ public final class FlatNetworkLedger {
         ObjectIterator<Reference2ObjectMap.Entry<MEStorage, MountLedger>> iterator =
                 mounts.reference2ObjectEntrySet().fastIterator();
         while (iterator.hasNext()) {
-            MountLedger ledger = iterator.next().getValue();
-            if (ledger.pass() != pass) {
-                ledger.withdraw(totals);
+            if (iterator.next().getValue().withdrawStale(totals, pass)) {
                 iterator.remove();
             }
         }

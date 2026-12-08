@@ -35,14 +35,20 @@ public final class BatchExecutor {
             return 0;
         }
         apply(gate.inventory(), log, waiting, replays);
+        gate.advanceShortTasks(replays);
         energy.extractAEPower(replays * BatchBounds.passPower(log), Actionable.MODULATE, PowerMultiplier.CONFIG);
         BatchBounds.clear(log.size());
         countFast(replays, pushed);
         return (int) (replays * pushed);
     }
 
+    /**
+     * Whether the pass may be replayed. Every task with work left either pushed or gave up at once for
+     * lack of stock; the latter's provider round robin is moved by {@link TaskGate#advanceShortTasks}.
+     * A task that extracted its inputs and found every provider busy ends the compression.
+     */
     private static boolean repeatable(TaskGate gate, PassLog log, int pushed) {
-        return !log.tainted() && log.size() == pushed && gate.usable() && gate.version() == log.startVersion()
+        return !log.tainted() && log.size() == pushed && gate.replayable(log)
                 && !(OverloadProbe.ACTIVE && OverloadProbe.pending(gate.cpu()));
     }
 

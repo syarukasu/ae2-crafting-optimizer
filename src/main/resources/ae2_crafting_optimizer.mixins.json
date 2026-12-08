@@ -21,6 +21,7 @@
     "GtCoverGenMixin",
     "GtMachineGenMixin",
     "InfinityCellTrackingMixin",
+    "InfinityStorageManagerGenMixin",
     "InventoryHandlerFilterMixin",
     "LevelChunkGenMixin",
     "ListCraftingInventoryVersionMixin",

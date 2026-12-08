@@ -19,6 +19,11 @@ java {
 // Compile-only signatures of optional mods without a Maven artifact; never bundled.
 sourceSets {
     stubs
+    // Fixtures live outside src/test, which the public .gitignore excludes.
+    test {
+        java { srcDirs = ['src/fixture/java'] }
+        resources { srcDirs = [] }
+    }
 }
 
 minecraft {
@@ -75,6 +80,8 @@ dependencies {
     testImplementation fg.deobf(gtceu)
     testImplementation fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
     compileOnly sourceSets.stubs.output
+    stubsCompileOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
+    stubsCompileOnly 'it.unimi.dsi:fastutil:8.5.9'
     testRuntimeOnly packJars
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
@@ -142,20 +149,27 @@ tasks.named('spotbugsMain') {
     }
 }
 
-// --- Non-startup fixtures: plain main classes, no Minecraft bootstrap. ---
+// --- Non-startup fixtures: plain main classes, no Minecraft bootstrap, no mixins applied. ---
+// They live in the runtime package (src/fixture/java) to reach its package-private seams.
+// R01 and SB01 are the regression fixtures of the 2.0.6 baseline, re-expressed on the v2 classes.
 def fixtureClasses = [
-    'WaitingBitMaskFixture',
-    'FlatNetworkLedgerFixture',
-    'BatchExecutorFixture',
-    'MixinTargetFixture'
+    'WaitingBitMaskFixture': [:],
+    'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
+    'BatchExecutorFixture': [:],
+    'MixinTargetFixture': [:],
+    'SingleCraftingProviderExecutionFixture': [:],
+    'StorageBusReadSetFixture': ['aco.diag': 'true']
 ]
-def fixtureTasks = fixtureClasses.collect { simpleName ->
+def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
     tasks.register("fixture${simpleName}", JavaExec) {
         group = 'verification'
         classpath = sourceSets.test.runtimeClasspath
-        mainClass = "com.syaru.ae2craftingoptimizer.fixture.${simpleName}"
+        mainClass = "com.syaru.ae2craftingoptimizer.runtime.${simpleName}"
         jvmArgs '-ea'
+        systemProperties properties
         systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
+        systemProperty 'aco.mixinClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
+        systemProperty 'aco.srgMap', "${gradle.gradleUserHomeDir}/caches/forge_gradle/minecraft_user_repo/de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/srg_to_official_1.20.1.tsrg"
     }
 }
 tasks.register('fixtures') {

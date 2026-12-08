@@ -1,12 +1,15 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import com.mojang.logging.LogUtils;
+import cpw.mods.modlauncher.Launcher;
 import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
 import java.util.Set;
 import org.objectweb.asm.Opcodes;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Mixins;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
+import org.spongepowered.asm.service.MixinService;
+import org.spongepowered.asm.service.ServiceNotAvailableError;
 
 /**
  * Fail-closed guard against unknown mixins of other mods on the classes whose semantics a fast path
@@ -35,6 +38,8 @@ public final class ForeignMixins {
     private static final Set<String> PROVIDER = Set.of(
             LT + "PatternProviderLogicMixin", LT + "PatternMigrationProviderBatchMixin");
     private static final Object2BooleanOpenHashMap<String> CACHE = new Object2BooleanOpenHashMap<>();
+    /** Without a mixin service (plain JVM fixtures) no class can carry any mixin at all. */
+    private static final boolean SERVICE = serviceAvailable();
 
     private ForeignMixins() {
     }
@@ -70,10 +75,27 @@ public final class ForeignMixins {
                 | vetoed("appeng.crafting.inv.ListCraftingInventory", Set.of());
     }
 
+    private static boolean serviceAvailable() {
+        try {
+            return Launcher.INSTANCE != null && MixinService.getService() != null;
+        } catch (ServiceNotAvailableError absent) {
+            return false;
+        }
+    }
+
     private static boolean vetoed(String className, Set<String> allowed) {
+        if (!SERVICE) {
+            return false;
+        }
         if (CACHE.containsKey(className)) {
             return CACHE.getBoolean(className);
         }
+        boolean veto = scan(className, allowed);
+        CACHE.put(className, veto);
+        return veto;
+    }
+
+    private static boolean scan(String className, Set<String> allowed) {
         boolean veto = false;
         for (IMixinInfo info : Mixins.getMixinsForClass(className)) {
             if (!info.getClassName().startsWith(OWN) && !allowed.contains(info.getClassName())
@@ -82,7 +104,6 @@ public final class ForeignMixins {
                 veto = true;
             }
         }
-        CACHE.put(className, veto);
         return veto;
     }
 

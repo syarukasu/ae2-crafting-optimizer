@@ -31,7 +31,7 @@ public abstract class AdvCraftingCpuLogicGateMixin {
     @Inject(method = "executeCrafting", at = @At("HEAD"), require = 1)
     private void aco$passStart(int maxPatterns, CraftingService crafting, IEnergyService energy, Level level,
             CallbackInfoReturnable<Integer> cir) {
-        aco$gate.begin(this, inventory);
+        aco$gate.begin(this, inventory, crafting::getProviders);
     }
 
     /** Ordinal 0 is the task loop's {@code it.next()}; the provider and output loops come later. */

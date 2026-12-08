@@ -36,11 +36,15 @@ final class MekanismFaces {
 
     private static boolean outputOnly(TileComponentConfig config, RelativeSide side) {
         for (TransmissionType type : config.getTransmissions()) {
-            ConfigInfo info = config.getConfig(type);
-            if (type != TransmissionType.ENERGY && info != null && OUTPUT_ONLY.contains(info.getDataType(side))) {
+            if (outputOnly(type, config.getConfig(type), side)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** Whether {@code side} is configured as an output-only side of {@code type} (energy excluded). */
+    static boolean outputOnly(TransmissionType type, ConfigInfo info, RelativeSide side) {
+        return type != TransmissionType.ENERGY && info != null && OUTPUT_ONLY.contains(info.getDataType(side));
     }
 }

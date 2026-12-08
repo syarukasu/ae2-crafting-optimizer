@@ -30,7 +30,7 @@ final class BatchBounds {
 
     static long replays(TaskGate gate, PassLog log, int maxPatterns, IEnergyService energy) {
         long replays = Math.min((maxPatterns - log.size()) / log.size(), taskBound(log));
-        if (replays <= 0 || !classify(log)) {
+        if (replays <= 0 || !classify(log, gate.lanes())) {
             return 0;
         }
         replays = Math.min(replays, stockBound(gate.inventory().list, log));
@@ -65,13 +65,13 @@ final class BatchBounds {
     }
 
     /** Fills the lanes; any slow push or two pushes into one target block keep the pass vanilla. */
-    private static boolean classify(PassLog log) {
+    private static boolean classify(PassLog log, LaneClassifier classifier) {
         if (lanes.length < log.size()) {
             lanes = new DispatchLane.FastBatch[Math.max(log.size(), lanes.length * 2)];
         }
         TARGETS.clear();
         for (int i = 0; i < log.size(); i++) {
-            if (!(Lanes.classify(log.provider(i), log.pattern(i)) instanceof DispatchLane.FastBatch fast)
+            if (!(classifier.classify(log.provider(i), log.pattern(i)) instanceof DispatchLane.FastBatch fast)
                     || !TARGETS.add(fast.sink().targetPos())) {
                 clear(i);
                 return false;

@@ -21,11 +21,19 @@ public final class TargetVerdict {
         if (current == AcoChunkGen.UNLOADED) {
             return SinkTargets.REJECT;
         }
-        if (side != direction || current != gen) {
-            direction = side;
-            gen = current;
+        if (stale(side, current)) {
             kind = SinkTargets.classify(level, target, side.getOpposite());
         }
         return kind;
+    }
+
+    /** Whether the cached kind was taken for another side or chunk generation; adopts the new ones. */
+    boolean stale(Direction side, int current) {
+        if (side == direction && current == gen) {
+            return false;
+        }
+        direction = side;
+        gen = current;
+        return true;
     }
 }

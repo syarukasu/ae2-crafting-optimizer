@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.Map;
 
 /**
  * Exact network totals per key: a primitive {@code long} for every key whose true sum fits, a
@@ -35,6 +36,33 @@ final class LedgerTotals {
             amounts[id] = after;
         }
         dirty[id >>> 6] |= 1L << id;
+    }
+
+    /** Adds a BigInteger {@code delta} (the excess of rows beyond 64 bits) to the true sum of {@code key}. */
+    void addBig(AEKey key, BigInteger delta) {
+        if (delta.signum() == 0) {
+            return;
+        }
+        int id = slot(key);
+        settleBig(id, truth(id).add(delta));
+        dirty[id >>> 6] |= 1L << id;
+    }
+
+    /** Diagnostics: keys whose exact sum differs from {@code expected} (absent means 0). */
+    long mismatches(Map<AEKey, BigInteger> expected) {
+        long errors = 0;
+        for (int id = 0; id < index.size(); id++) {
+            errors += truth(id).equals(expected.getOrDefault(index.key(id), BigInteger.ZERO)) ? 0 : 1;
+        }
+        for (Map.Entry<AEKey, BigInteger> row : expected.entrySet()) {
+            errors += index.peek(row.getKey()) < 0 && row.getValue().signum() != 0 ? 1 : 0;
+        }
+        return errors;
+    }
+
+    private BigInteger truth(int id) {
+        BigInteger big = overflow.get(id);
+        return big == null ? BigInteger.valueOf(amounts[id]) : big;
     }
 
     /** Marks {@code key} for comparison with the published value at the next flush. */
