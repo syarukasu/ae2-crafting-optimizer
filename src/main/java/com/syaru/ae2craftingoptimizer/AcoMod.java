@@ -1,23 +1,24 @@
 package com.syaru.ae2craftingoptimizer;
 
 import com.syaru.ae2craftingoptimizer.big.BigOrderCommand;
+import com.syaru.ae2craftingoptimizer.big.BigOrderTicker;
 import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** ACO v2 entry point. Behaviour lives in mixins; this class wires diagnostics and the big order command. */
+/** ACO v2 entry point. Behaviour lives in mixins; this class wires diagnostics and big orders. */
 @Mod(AcoMod.MOD_ID)
 public final class AcoMod {
     public static final String MOD_ID = "ae2_crafting_optimizer";
 
     public AcoMod() {
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
-        if (AcoFlags.ENABLE_DIAG) {
-            MinecraftForge.EVENT_BUS.addListener(this::onServerTick);
-        }
+        MinecraftForge.EVENT_BUS.addListener(this::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> BigOrderTicker.clear());
     }
 
     private void onRegisterCommands(RegisterCommandsEvent event) {
@@ -25,7 +26,11 @@ public final class AcoMod {
     }
 
     private void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        BigOrderTicker.tick();
+        if (AcoFlags.ENABLE_DIAG) {
             Diag.onServerTick();
         }
     }

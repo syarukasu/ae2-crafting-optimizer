@@ -1,8 +1,8 @@
 package com.syaru.ae2craftingoptimizer.big;
 
-import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.api.BigOrderHolder;
+import com.syaru.ae2craftingoptimizer.api.ClusterOwner;
 import java.math.BigInteger;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -10,7 +10,8 @@ import java.util.concurrent.Executors;
 
 /**
  * Public entry point for big orders: amounts of any size, run on one CPU as a series of AE2 jobs.
- * Other mods (AQE) use this class only; everything else in this package may change.
+ * Other mods (AQE) use this class only, and its methods take the CPU as {@code Object} so they can be
+ * called reflectively; everything else in this package may change.
  */
 public final class BigOrders {
     public static final int API_VERSION = 4;
@@ -30,32 +31,47 @@ public final class BigOrders {
         return PLANNERS;
     }
 
-    /** Whether this CPU can carry big orders. */
-    public static boolean supports(ICraftingCPU cpu) {
-        return cpu instanceof BigOrderHolder;
+    /**
+     * The holder of a CPU's big orders: the CPU itself (AE2), or the cluster a sub-CPU belongs to
+     * (Advanced AE, whose idle cluster is listed as its remaining-capacity CPU). Null if none.
+     */
+    public static BigOrderHolder holder(Object cpu) {
+        if (cpu instanceof BigOrderHolder holder) {
+            return holder;
+        }
+        return cpu instanceof ClusterOwner owner && owner.aco$cluster() instanceof BigOrderHolder holder ? holder
+                : null;
+    }
+
+    /** Whether this CPU (or cluster) can carry big orders. */
+    public static boolean supports(Object cpu) {
+        return holder(cpu) != null;
     }
 
     /** Queues {@code amount} of {@code what} on the CPU; false if the CPU cannot carry big orders. */
-    public static boolean submit(ICraftingCPU cpu, AEKey what, BigInteger amount) {
-        if (!(cpu instanceof BigOrderHolder holder)) {
+    public static boolean submit(Object cpu, AEKey what, BigInteger amount) {
+        BigOrderHolder holder = holder(cpu);
+        if (holder == null) {
             return false;
         }
         holder.aco$bigOrders().add(what, amount);
+        BigOrderTicker.register(holder);
         return true;
     }
 
     /** The CPU's orders, or null if it cannot carry any. */
-    public static OrderStack of(ICraftingCPU cpu) {
-        return cpu instanceof BigOrderHolder holder ? holder.aco$bigOrders() : null;
+    public static OrderStack of(Object cpu) {
+        BigOrderHolder holder = holder(cpu);
+        return holder == null ? null : holder.aco$bigOrders();
     }
 
-    /** How many big orders the CPU carries, staged ones included. */
-    public static int count(ICraftingCPU cpu) {
+    /** How many big orders the CPU (or cluster) carries, staged ones included. */
+    public static int count(Object cpu) {
         OrderStack stack = of(cpu);
         return stack == null ? 0 : stack.orders().size();
     }
 
-    public static boolean cancel(ICraftingCPU cpu) {
+    public static boolean cancel(Object cpu) {
         OrderStack stack = of(cpu);
         if (stack == null) {
             return false;

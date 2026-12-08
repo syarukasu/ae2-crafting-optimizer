@@ -60,6 +60,11 @@ public final class BigOrderFixture {
         }
 
         @Override
+        public boolean windowCpuGone() {
+            return false;
+        }
+
+        @Override
         public boolean windowCpuActive() {
             return true;
         }

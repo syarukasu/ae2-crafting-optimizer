@@ -5,6 +5,9 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "ae2_crafting_optimizer.refmap.json",
   "mixins": [
+    "AdvCraftingCpuClusterAccessor",
+    "AdvCraftingCpuClusterBigOrdersMixin",
+    "AdvCraftingCpuLogicBigOrdersMixin",
     "AdvCraftingCpuLogicGateMixin",
     "AdvCraftingCpuLogicOwnerMixin",
     "AdvCraftingCpuLogicWaitingMixin",

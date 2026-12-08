@@ -9,6 +9,7 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.KeyCounter;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import com.syaru.ae2craftingoptimizer.api.BigOrderHolder;
+import com.syaru.ae2craftingoptimizer.big.BigOrderTicker;
 import com.syaru.ae2craftingoptimizer.big.BigOrders;
 import com.syaru.ae2craftingoptimizer.big.OrderStack;
 import com.syaru.ae2craftingoptimizer.big.WindowHost;
@@ -33,6 +34,9 @@ public abstract class CraftingCpuClusterBigOrdersMixin implements BigOrderHolder
 
     @Shadow
     public abstract boolean isActive();
+
+    @Shadow
+    public abstract boolean isDestroyed();
 
     @Shadow
     public abstract IGrid getGrid();
@@ -72,6 +76,12 @@ public abstract class CraftingCpuClusterBigOrdersMixin implements BigOrderHolder
     @Inject(method = "readFromNBT", at = @At("TAIL"), require = 1)
     private void aco$loadOrders(CompoundTag data, CallbackInfo ci) {
         aco$orders.load(data);
+        BigOrderTicker.register(this);
+    }
+
+    @Override
+    public boolean windowCpuGone() {
+        return isDestroyed();
     }
 
     @Override

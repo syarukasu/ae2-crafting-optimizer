@@ -7,6 +7,8 @@ import appeng.api.networking.IInWorldGridNodeHost;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEItemKey;
 import com.mojang.brigadier.CommandDispatcher;
+import com.syaru.ae2craftingoptimizer.api.BigOrderHolder;
+import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import java.math.BigInteger;
@@ -51,25 +53,35 @@ public final class BigOrderCommand {
             return fail(context, "no grid at that position");
         }
         AEItemKey what = AEItemKey.of(ItemArgument.getItem(context, "item").getItem());
-        ICraftingCPU cpu = idleCpu(grid);
-        if (cpu == null || !BigOrders.submit(cpu, what, amount)) {
+        BigOrderHolder holder = idleHolder(grid);
+        if (holder == null || !BigOrders.submit(holder, what, amount)) {
             return fail(context, "no idle crafting CPU");
         }
-        String message = "queued " + amount + " x " + what + " on " + name(cpu);
+        String message = "queued " + amount + " x " + what;
         context.getSource().sendSuccess(() -> Component.literal(message), true);
         return 1;
     }
 
-    /** The idle CPU with the most storage that can carry big orders. */
-    private static ICraftingCPU idleCpu(IGrid grid) {
-        ICraftingCPU best = null;
+    /**
+     * The usable CPU with the most free storage: an AE2 CPU that is idle, or a quantum computer
+     * (which runs windows next to its other jobs), without big orders yet.
+     */
+    private static BigOrderHolder idleHolder(IGrid grid) {
+        BigOrderHolder best = null;
+        long bestFree = -1;
         for (ICraftingCPU cpu : grid.getCraftingService().getCpus()) {
-            boolean usable = BigOrders.supports(cpu) && !cpu.isBusy();
-            if (usable && (best == null || cpu.getAvailableStorage() > best.getAvailableStorage())) {
-                best = cpu;
+            BigOrderHolder holder = BigOrders.holder(cpu);
+            if (usable(cpu, holder) && ((WindowHost) holder).windowFreeBytes() > bestFree) {
+                best = holder;
+                bestFree = ((WindowHost) holder).windowFreeBytes();
             }
         }
         return best;
+    }
+
+    private static boolean usable(ICraftingCPU cpu, BigOrderHolder holder) {
+        return holder instanceof WindowHost && holder.aco$bigOrders().isEmpty()
+                && (!(holder instanceof ICraftingCPU) || !cpu.isBusy());
     }
 
     private static int list(CommandContext<CommandSourceStack> context) {
@@ -78,11 +90,10 @@ public final class BigOrderCommand {
             return fail(context, "no grid at that position");
         }
         int count = 0;
-        for (ICraftingCPU cpu : grid.getCraftingService().getCpus()) {
-            OrderStack stack = BigOrders.of(cpu);
-            for (BigOrder order : stack == null ? java.util.List.<BigOrder>of() : stack.orders()) {
-                String line = name(cpu) + ": " + order.remaining() + " x " + order.what()
-                        + " (status " + order.status() + ", window " + order.window() + ")";
+        for (BigOrderHolder holder : holders(grid)) {
+            for (BigOrder order : holder.aco$bigOrders().orders()) {
+                String line = order.remaining() + " x " + order.what() + " (status " + order.status() + ", window "
+                        + order.window() + ")";
                 context.getSource().sendSuccess(() -> Component.literal(line), false);
                 count++;
             }
@@ -98,13 +109,25 @@ public final class BigOrderCommand {
             return fail(context, "no grid at that position");
         }
         int cancelled = 0;
-        for (ICraftingCPU cpu : grid.getCraftingService().getCpus()) {
-            cancelled += BigOrders.count(cpu);
-            BigOrders.cancel(cpu);
+        for (BigOrderHolder holder : holders(grid)) {
+            cancelled += BigOrders.count(holder);
+            BigOrders.cancel(holder);
         }
         int total = cancelled;
         context.getSource().sendSuccess(() -> Component.literal("cancelled " + total + " big order(s)"), true);
         return total;
+    }
+
+    /** Each CPU or cluster of the grid that carries big orders, once. */
+    private static ReferenceLinkedOpenHashSet<BigOrderHolder> holders(IGrid grid) {
+        ReferenceLinkedOpenHashSet<BigOrderHolder> holders = new ReferenceLinkedOpenHashSet<>();
+        for (ICraftingCPU cpu : grid.getCraftingService().getCpus()) {
+            BigOrderHolder holder = BigOrders.holder(cpu);
+            if (holder != null) {
+                holders.add(holder);
+            }
+        }
+        return holders;
     }
 
     static BigInteger amount(String text) {
@@ -125,11 +148,6 @@ public final class BigOrderCommand {
         IInWorldGridNodeHost host = GridHelper.getNodeHost(context.getSource().getLevel(), pos);
         IGridNode node = host == null ? null : host.getGridNode(null);
         return node == null ? null : node.getGrid();
-    }
-
-    private static String name(ICraftingCPU cpu) {
-        Component name = cpu.getName();
-        return name == null ? "crafting CPU" : name.getString();
     }
 
     private static int fail(CommandContext<CommandSourceStack> context, String message) {
