@@ -13,6 +13,7 @@ import java.math.BigInteger;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * The v5 API over AE2: v3 jobs run directly on AE2 CPUs and quantum computers; snapshots list them
@@ -20,7 +21,7 @@ import java.util.UUID;
  */
 final class AeUnifiedApi implements AcoUnifiedApi<IGrid, AEKey> {
     @Override
-    public UnifiedPlan plan(IGrid grid, AEKey key, BigInteger amount) {
+    public CompletableFuture<UnifiedPlan> plan(IGrid grid, AEKey key, BigInteger amount) {
         return UnifiedPlanner.plan(grid, key, amount);
     }
 

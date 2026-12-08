@@ -44,8 +44,8 @@ final class TaskStep {
     }
 
     private long step(final TaskState task, final long remainingOps) {
-        final long invVersion = this.job.cpuInventory().version();
-        if (task.blockedInventoryVersion() == invVersion) {
+        final long netVersion = this.sink.networkVersion();
+        if (task.isBlockedAt(this.job.cpuInventory().version(), netVersion)) {
             countDiag(Counter.VERSION_SKIP, 0L);
             return 0L;
         }
@@ -54,16 +54,31 @@ final class TaskStep {
         if (providers.isEmpty()) {
             return 0L;
         }
-        final long maxByStock = inventoryBound(task, pattern, remainingOps);
+        final long maxByStock = stocked(task, pattern, remainingOps);
         if (maxByStock <= 0L) {
-            // Inventory insufficient: record version for O(1) skip and keep AE2 cursor semantics.
-            task.markBlockedAtVersion(invVersion);
+            // Waiting for materials: skipped in O(1) until the inventory or the network changes.
+            task.markBlockedAtVersions(this.job.cpuInventory().version(), netVersion);
             task.advanceCursor(1L, providers.size());
             return 0L;
         }
         task.clearBlockedVersion();
         final long maxByEnergy = this.sink.boundByEnergy(pattern, maxByStock);
         return maxByEnergy <= 0L ? 0L : dispatch(task, pattern, providers, maxByEnergy);
+    }
+
+    /**
+     * The executions the job's inventory covers now; below what this tick could push, inputs for a
+     * few ticks of work ({@link AcoFlags#DRAW_TICKS}) are drawn from the network first.
+     */
+    private long stocked(final TaskState task, final FlatPattern pattern, final long remainingOps) {
+        final long bound = inventoryBound(task, pattern, remainingOps);
+        final long cap = AmountMath.minBigAndLong(task.remainingExecutions(), remainingOps);
+        if (bound >= cap) {
+            return bound;
+        }
+        final long window = AmountMath.minBigAndLong(task.remainingExecutions(),
+                AmountMath.saturatingMultiply(remainingOps, AcoFlags.DRAW_TICKS));
+        return this.sink.drawInputs(pattern, window) ? inventoryBound(task, pattern, remainingOps) : bound;
     }
 
     private long inventoryBound(final TaskState task, final FlatPattern pattern, final long remainingOps) {

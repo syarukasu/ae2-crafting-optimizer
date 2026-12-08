@@ -18,6 +18,7 @@ public final class TaskState {
     private BigInteger remainingExecutions;
     private int roundRobinCursor;
     private long blockedInventoryVersion;
+    private long blockedNetworkVersion;
 
     /**
      * Creates a task state.
@@ -31,6 +32,7 @@ public final class TaskState {
                 remainingExecutions, "remainingExecutions");
         this.roundRobinCursor = 0;
         this.blockedInventoryVersion = UNBLOCKED_VERSION;
+        this.blockedNetworkVersion = UNBLOCKED_VERSION;
     }
 
     public int patternId() {
@@ -80,11 +82,39 @@ public final class TaskState {
         return this.blockedInventoryVersion;
     }
 
+    public long blockedNetworkVersion() {
+        return this.blockedNetworkVersion;
+    }
+
     public void markBlockedAtVersion(final long inventoryVersion) {
+        markBlockedAtVersions(inventoryVersion, UNBLOCKED_VERSION);
+    }
+
+    /**
+     * Marks the task as waiting for materials: it is skipped in O(1) until the job's inventory or the
+     * network's storage changes.
+     *
+     * @param inventoryVersion the job inventory's version now
+     * @param networkVersion the network storage's version now
+     */
+    public void markBlockedAtVersions(final long inventoryVersion, final long networkVersion) {
         this.blockedInventoryVersion = inventoryVersion;
+        this.blockedNetworkVersion = networkVersion;
+    }
+
+    /**
+     * Whether the task waits for materials and nothing it could use changed since.
+     *
+     * @param inventoryVersion the job inventory's version now
+     * @param networkVersion the network storage's version now
+     * @return {@code true} if it can be skipped
+     */
+    public boolean isBlockedAt(final long inventoryVersion, final long networkVersion) {
+        return this.blockedInventoryVersion == inventoryVersion && this.blockedNetworkVersion == networkVersion;
     }
 
     public void clearBlockedVersion() {
         this.blockedInventoryVersion = UNBLOCKED_VERSION;
+        this.blockedNetworkVersion = UNBLOCKED_VERSION;
     }
 }

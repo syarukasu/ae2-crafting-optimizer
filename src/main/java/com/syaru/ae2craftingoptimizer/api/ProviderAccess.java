@@ -15,4 +15,7 @@ public interface ProviderAccess {
     void aco$addToSendList(AEKey what, long amount);
 
     PatternProviderLogicHost aco$host();
+
+    /** Whether the provider's send list still holds items ({@code isBusy}): no fast push may add to it. */
+    boolean aco$sendsPending();
 }

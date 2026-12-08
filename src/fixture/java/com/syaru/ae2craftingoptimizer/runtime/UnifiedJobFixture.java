@@ -28,6 +28,10 @@ import com.syaru.ae2craftingoptimizer.unified.UnifiedCommand;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedPlanner;
+import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
+import com.syaru.ae2craftingoptimizer.api.StorageVersion;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import net.minecraft.core.BlockPos;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSlot;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedStorage;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
@@ -51,11 +55,13 @@ import net.minecraft.world.level.Level;
 
 /**
  * The Forge layer of v3 jobs on a simulated grid: an exact plan becomes a {@link UnifiedPlan} in AE2's
- * craft order, is submitted to an idle CPU (network items taken at once), and runs to the end through
- * the real sink, whose slow lane is AE2's own input extraction (substitutes, container items) over the
- * job's table; machine outputs come back through the v3 insert route. The CPU's job survives a save,
- * cancelling and a stale plan return every item, the insert route takes only what jobs await, and
- * returns beyond what storage takes stay as leftovers, a bounded amount per tick.
+ * craft order, is submitted to an idle CPU (nothing taken at submit: inputs are drawn a few ticks of
+ * work at a time), and runs to the end through the real sink, whose slow lane is AE2's own input
+ * extraction (substitutes, container items) over the job's table; machine outputs come back through
+ * the v3 insert route. A task short of network items waits without touching the network until its
+ * storage changes; providers are looked up once per pattern until the grid's providers change. The
+ * CPU's job survives a save, cancelling and a stale plan return every item, the insert route takes only
+ * what jobs await, and what storage does not take goes to the return store at once, the CPU free.
  */
 public final class UnifiedJobFixture {
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
@@ -67,12 +73,15 @@ public final class UnifiedJobFixture {
         FixtureSupport.markBootstrapped();
         amountsParse();
         runsToTheEnd();
+        drawsAsNeeded();
+        waitsForMaterialsWithoutPolling();
         survivesSave();
         cancelReturnsEverything();
         stalePlanTakesNothing();
         insertRouteTakesOnlyAwaited();
         returnsAreBounded();
-        System.out.println("Unified job fixture passed (plan, submit, AE2 extraction, save, cancel, routing)");
+        System.out.println("Unified job fixture passed (plan, submit, draws as needed, waits without polling, "
+                + "cached providers, save, cancel, return store, routing)");
     }
 
     private static void amountsParse() {
@@ -89,6 +98,10 @@ public final class UnifiedJobFixture {
      */
     static final class World {
         static final int[] WORLDS = {0};
+        static final int VERSION = 0;
+        static final int EXTRACTS = 1;
+        static final int LOOKUPS = 2;
+        static final int GENERATION = 3;
         final int number = ++WORLDS[0];
         final BigWorld planner = new BigWorld();
         final Map<AEKey, BigInteger> stock = new LinkedHashMap<>();
@@ -105,6 +118,7 @@ public final class UnifiedJobFixture {
         final UnifiedHost cpu;
         final GridRuntime<AEKey> runtime;
         final List<GenericStack> machine = new java.util.ArrayList<>();
+        final long[] counters = new long[4];
         long acceptPerCall = Long.MAX_VALUE;
         BigPlan lastPlan;
         int pushes;
@@ -128,7 +142,11 @@ public final class UnifiedJobFixture {
                     new Class<?>[] {ICraftingService.class, RuntimeHost.class, Providers.class},
                     (p, m, a) -> switch (m.getName()) {
                         case "aco$runtime" -> holder[0];
-                        case "of" -> List.of(provider);
+                        case "aco$providerGeneration" -> counters[GENERATION];
+                        case "of" -> {
+                            counters[LOOKUPS]++;
+                            yield List.of(provider);
+                        }
                         case "getCpus" -> com.google.common.collect.ImmutableSet.of(holder[1]);
                         case "getCraftingFor" -> planner.service.getCraftingFor((AEKey) a[0]);
                         default -> throw new AssertionError(m.getName());
@@ -140,7 +158,9 @@ public final class UnifiedJobFixture {
                 case "extract" -> extract((AEKey) a[0], (Long) a[1], (Actionable) a[2]);
                 default -> throw new AssertionError(m.getName());
             });
-            IStorageService storage = proxy(IStorageService.class, (m, a) -> inventory);
+            IStorageService storage = (IStorageService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[] {IStorageService.class, StorageVersion.class},
+                    (p, m, a) -> "aco$storageVersion".equals(m.getName()) ? counters[VERSION] : inventory);
             IEnergyService energy = proxy(IEnergyService.class, (m, a) -> a[0]);
             grid = proxy(IGrid.class, (m, a) -> switch (m.getName()) {
                 case "getCraftingService" -> service;
@@ -196,11 +216,14 @@ public final class UnifiedJobFixture {
             long jobs = RuntimeHost.take(runtime, key, accepted, mode);
             if (mode == Actionable.MODULATE) {
                 stock.merge(key, BigInteger.valueOf(accepted - jobs), BigInteger::add);
+                counters[VERSION]++;
             }
             return accepted;
         }
 
         private long extract(AEKey key, long amount, Actionable mode) {
+            counters[EXTRACTS]++;
+            counters[VERSION] += mode == Actionable.MODULATE ? 1 : 0;
             long taken = stock.getOrDefault(key, BigInteger.ZERO).min(BigInteger.valueOf(amount)).longValue();
             if (mode == Actionable.MODULATE) {
                 stock.merge(key, BigInteger.valueOf(-taken), BigInteger::add);
@@ -250,9 +273,11 @@ public final class UnifiedJobFixture {
         check(executions(plan, "mid") == 20 && executions(plan, "top") == 10, "20 mid and 10 top crafts");
         AcoSubmitResult result = UnifiedSubmit.submit(world.grid, plan, -1, 0);
         check(result.isAccepted(), "submitted: " + result.status());
-        check(world.stock(world.leaf).intValue() == 940 && world.stock(world.subB).intValue() == 90,
-                "the job takes its network items at submit");
+        check(world.stock(world.leaf).intValue() == 1000 && world.stock(world.subB).intValue() == 100,
+                "nothing is taken at submit");
         world.tickUntilIdle(500);
+        check(world.counters[World.LOOKUPS] == 2, "providers looked up once per pattern: "
+                + world.counters[World.LOOKUPS]);
         check(!world.slot.busy() && world.runtime.jobs().size() == 0, "the job ends and the CPU is free");
         check(world.stock(world.top).intValue() == 10, "10 top delivered: " + world.stock(world.top));
         check(world.stock(world.bucket).intValue() == 60, "60 buckets returned");
@@ -262,6 +287,56 @@ public final class UnifiedJobFixture {
         for (AEKey key : List.of(world.top, world.mid, world.bucket)) {
             check(WaitingBitMask.refCount(KeyIndex.GLOBAL.peek(key)) == 0, "no wait left on " + key);
         }
+    }
+
+    /** A big order holds a few ticks of inputs at a time, never the whole order. */
+    private static void drawsAsNeeded() {
+        World world = new World();
+        check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 100), -1, 0).isAccepted(), "submitted");
+        int leaf = KeyIndex.GLOBAL.id(world.leaf);
+        long most = 0;
+        for (int tick = 1; tick <= 500 && world.slot.busy(); tick++) {
+            world.deliver();
+            UnifiedTicker.tick(tick);
+            most = Math.max(most, world.slot.job() == null ? 0 : world.slot.job().cpuInventory().getLongClamped(leaf));
+            check(tick != 3 || world.stock(world.leaf).intValue() > 400, "drawn as used, not at once");
+            world.counters[World.GENERATION] += tick == 5 ? 1 : 0;
+        }
+        world.deliver();
+        long window = 3 * 8 * AcoFlags.DRAW_TICKS;
+        check(!world.slot.busy() && world.stock(world.top).intValue() == 100, "100 top delivered");
+        check(most > 0 && most <= window, "at most " + window + " leaf held at once: " + most);
+        check(world.stock(world.leaf).intValue() == 400 && world.stock(world.subB).signum() == 0,
+                "exactly the plan's items used");
+        long lookups = world.counters[World.LOOKUPS];
+        check(lookups > 2 && lookups <= 4, "looked up again only after the providers changed: " + lookups);
+    }
+
+    /**
+     * A task whose network items vanished waits: once it has looked, it is skipped without touching the
+     * network until the storage changes, then runs on.
+     */
+    private static void waitsForMaterialsWithoutPolling() {
+        World world = new World();
+        check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
+        world.stock.put(world.leaf, BigInteger.ZERO);
+        world.counters[World.VERSION]++;
+        for (int tick = 1; tick <= 5; tick++) {
+            world.deliver();
+            UnifiedTicker.tick(tick);
+        }
+        long extracts = world.counters[World.EXTRACTS];
+        for (int tick = 6; tick <= 30; tick++) {
+            world.deliver();
+            UnifiedTicker.tick(tick);
+        }
+        check(world.counters[World.EXTRACTS] == extracts, "no network access while waiting: "
+                + (world.counters[World.EXTRACTS] - extracts));
+        check(world.slot.busy() && world.slot.job() != null && world.pushes == 0, "the job waits for leaf");
+        world.stock.put(world.leaf, BigInteger.valueOf(1000));
+        world.counters[World.VERSION]++;
+        world.tickUntilIdle(500);
+        check(!world.slot.busy() && world.stock(world.top).intValue() == 10, "it runs on once leaf is back");
     }
 
     private static int executions(UnifiedPlan plan, String pattern) {
@@ -297,13 +372,16 @@ public final class UnifiedJobFixture {
         }
         check(after.size() == open, "open tasks saved");
         world.tickUntilIdle(50);
-        BigInteger perTick = LONG_MAX.multiply(BigInteger.valueOf(64));
+        BigInteger perCall = LONG_MAX.multiply(BigInteger.valueOf(64));
         BigInteger stored = world.stock(extra);
-        BigInteger left = world.slot.tables().leftovers().getBig(KeyIndex.GLOBAL.id(extra));
-        check(stored.add(left).equals(huge), "10^30 conserved between storage and leftovers");
-        check(stored.mod(perTick).signum() == 0 && stored.signum() > 0, "returned in bounded steps: " + stored);
-        check(world.slot.busy() && world.slot.job() == null, "leftovers keep the CPU busy");
-        world.slot.tables().leftovers().clearAll();
+        check(stored.equals(perCall), "returned in bounded steps: " + stored);
+        check(stored.add(ReturnStores.pending(extra)).equals(huge), "10^30 conserved: storage and return store");
+        check(!world.slot.busy() && world.slot.job() == null, "the CPU is free at once");
+        int[] ids = ReturnStores.ids();
+        check(ReturnStores.claim(ids[ids.length - 1], world.grid, Level.OVERWORLD, BlockPos.ZERO)
+                && world.stock(extra).equals(perCall.add(perCall)), "a claim returns into the named grid");
+        check(world.stock(extra).add(ReturnStores.pending(extra)).equals(huge), "still conserved");
+        ReturnStores.detach();
     }
 
     private static boolean same(BigCountTable a, BigCountTable b) {
@@ -404,8 +482,10 @@ public final class UnifiedJobFixture {
         storage.returnToNetwork(leaf, BigInteger.valueOf(1000));
         check(leftovers.getLongClamped(leaf) == 990 && world.stock(world.leaf).intValue() == 1010,
                 "a full storage keeps the rest as leftovers");
-        storage.retryLeftovers();
-        check(leftovers.getLongClamped(leaf) == 980, "retried later");
+        world.acceptPerCall = Long.MAX_VALUE;
+        storage.returnToNetwork(leaf, BigInteger.valueOf(5));
+        check(leftovers.getLongClamped(leaf) == 990 && world.stock(world.leaf).intValue() == 1015,
+                "a later return stores in full");
     }
 
     private static <T> T proxy(Class<T> type, Handler handler) {

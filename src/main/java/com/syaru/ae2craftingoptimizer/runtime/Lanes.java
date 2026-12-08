@@ -9,6 +9,7 @@ import com.syaru.ae2craftingoptimizer.api.TargetVerdictHolder;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
@@ -28,9 +29,36 @@ public final class Lanes {
                 : DispatchLane.SLOW;
     }
 
+    /**
+     * The lane of a provider for a pattern by its configuration and target alone, whatever its send
+     * list holds now: a job may cache it while its provider's patterns and target chunk are unchanged,
+     * checking {@link #configPlain} and a free send list at each push.
+     */
+    public static DispatchLane classifyStructure(Object provider, IPatternDetails details) {
+        FlatPattern flat = FlatPattern.of(details);
+        return flat != null && configPlain(provider) ? lane((PatternProviderLogic) provider, flat) : DispatchLane.SLOW;
+    }
+
+    /** A standard AE2 pattern provider, blocking mode off and no crafting lock. */
+    public static boolean configPlain(Object provider) {
+        return provider instanceof PatternProviderLogic logic && logic.getClass() == PatternProviderLogic.class
+                && !PROVIDER_VETOED && !logic.isBlocking() && logic.getCraftingLockedReason() == LockCraftingMode.NONE;
+    }
+
+    /**
+     * The chunk generation of {@code sink}'s target as {@code provider} sees it: a cached fast lane is
+     * valid while it is unchanged (block changes, Mekanism side configuration, GTCEu facing and covers).
+     */
+    public static int targetGen(Object provider, DirectBatchSink sink) {
+        if (!(provider instanceof ProviderAccess access)) {
+            return AcoChunkGen.UNLOADED;
+        }
+        Level level = access.aco$host().getBlockEntity().getLevel();
+        return level == null ? AcoChunkGen.UNLOADED : AcoChunkGen.gen(level, sink.targetPos());
+    }
+
     private static boolean plain(PatternProviderLogic logic) {
-        return logic.getClass() == PatternProviderLogic.class && !PROVIDER_VETOED && !logic.isBusy()
-                && !logic.isBlocking() && logic.getCraftingLockedReason() == LockCraftingMode.NONE;
+        return configPlain(logic) && !logic.isBusy();
     }
 
     private static DispatchLane lane(PatternProviderLogic logic, FlatPattern flat) {

@@ -509,6 +509,11 @@ final class CpuWorld {
         public PatternProviderLogicHost aco$host() {
             throw new AssertionError("the fixture classifies lanes itself");
         }
+
+        @Override
+        public boolean aco$sendsPending() {
+            return isBusy();
+        }
     }
 
     final class Cpu implements CpuWaitingHost, JobAccess {

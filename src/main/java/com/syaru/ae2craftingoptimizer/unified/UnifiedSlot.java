@@ -43,15 +43,18 @@ public final class UnifiedSlot {
         return runtime;
     }
 
-    /** Whether the CPU is taken: a job, items to store or draw, or saved state not yet restored. */
+    /**
+     * Whether the CPU is taken: a job, or saved state not yet restored. Items a finished or cancelled
+     * job could not store are moved to the {@link ReturnStore} at once and never hold the CPU.
+     */
     public boolean busy() {
-        return job != null || saved != null || !tables.isEmpty();
+        return job != null || saved != null;
     }
 
     /** Binds a job just registered with {@code jobRuntime}. */
     void bind(UnifiedJob newJob, GridRuntime<AEKey> jobRuntime) {
         this.job = newJob;
-        this.sink = new JobSink(newJob);
+        this.sink = new JobSink(newJob, tables.owed());
         this.runtime = jobRuntime;
     }
 
@@ -80,7 +83,6 @@ public final class UnifiedSlot {
         }
         CompoundTag state = saved;
         saved = null;
-        JobCodec.readTable(state.getList("left", Tag.TAG_COMPOUND), tables.leftovers(), JobCodecs.AE2);
         JobCodec.readTable(state.getList("owed", Tag.TAG_COMPOUND), tables.owed(), JobCodecs.AE2);
         UnifiedJob restored = state.contains("job", Tag.TAG_COMPOUND)
                 ? JobCodec.read(state.getCompound("job"), slotId, level, JobCodecs.AE2) : null;
@@ -112,7 +114,6 @@ public final class UnifiedSlot {
         if (job != null) {
             state.put("job", JobCodec.write(job, JobCodecs.AE2));
         }
-        state.put("left", JobCodec.writeTable(tables.leftovers(), JobCodecs.AE2));
         state.put("owed", JobCodec.writeTable(tables.owed(), JobCodecs.AE2));
         data.put(TAG, state);
     }

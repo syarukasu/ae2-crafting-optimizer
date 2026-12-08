@@ -3,14 +3,13 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuHelper;
-import com.syaru.ae2craftingoptimizer.runtime.DirectBatchSink;
 import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchSink;
 import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
@@ -19,56 +18,72 @@ import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.List;
-import net.minecraft.world.level.Level;
 
 /**
- * The v3 executor's {@link BatchSink} for one job on its CPU's grid. The fast lane inserts whole
- * batches through v2's verified direct sinks; the slow lane is AE2's own push: inputs extracted from
- * the job's inventory by AE2's helper, AE energy checked and drawn, {@code pushPattern}, then the
- * outputs and container items awaited, or the inputs put back.
+ * The v3 executor's {@link BatchSink} for one job on its CPU's grid. Inputs are drawn from the network
+ * as tasks need them ({@link JobDraws}). The fast lane inserts whole batches through v2's verified
+ * direct sinks, never into a provider whose send list still holds items and never more than its
+ * target takes (the probe); the slow lane is AE2's own push: inputs extracted from the job's inventory
+ * by AE2's helper, AE energy checked and drawn, {@code pushPattern}, then the outputs and container
+ * items awaited, or the inputs put back.
  */
 public final class JobSink implements BatchSink {
     private final UnifiedJob job;
     private final JobInventory inventory;
     private final Bindings bindings;
-    private IGrid grid;
-    private Level level;
-    private WaitingBitMask mask;
+    private final JobDraws draws;
+    private final SinkContext context = new SinkContext();
 
-    public JobSink(UnifiedJob job) {
-        this(job, Providers.AE2);
+    public JobSink(UnifiedJob job, BigCountTable owed) {
+        this(job, owed, Providers.AE2);
     }
 
-    public JobSink(UnifiedJob job, Providers providers) {
+    public JobSink(UnifiedJob job, BigCountTable owed, Providers providers) {
         this.job = job;
         this.inventory = new JobInventory(job.cpuInventory());
         this.bindings = new Bindings(providers);
+        this.draws = new JobDraws(owed, job.cpuInventory());
     }
 
-    /** Prepares this sink for one tick of the job on {@code grid}. */
-    public void begin(IGrid currentGrid, Level currentLevel, WaitingBitMask waitingMask, long serverTick) {
-        this.grid = currentGrid;
-        this.level = currentLevel;
-        this.mask = waitingMask;
-        bindings.begin(serverTick);
+    /** Prepares this sink for one tick of the job on {@code host}'s grid. */
+    public void begin(UnifiedHost host, WaitingBitMask mask, long serverTick) {
+        context.set(host, mask, serverTick);
+    }
+
+    @Override
+    public long networkVersion() {
+        return context.storageVersion();
+    }
+
+    @Override
+    public boolean drawInputs(FlatPattern pattern, long executions) {
+        return draws.draw(pattern.patternId(), executions, context);
     }
 
     @Override
     public List<ProviderBinding> providersFor(int patternId) {
-        return bindings.of(patternId, grid);
+        return bindings.of(patternId, context.grid());
     }
 
+    /**
+     * What the binding's target takes now, or 0: a provider with items in its send list takes nothing
+     * more (the send list never grows by fast pushes), and a cached lane found stale is rebuilt.
+     */
     @Override
     public long queryFastCapacity(ProviderBinding binding, FlatPattern pattern, long maxBatch) {
-        DirectBatchSink sink = bindings.sink(binding);
+        BindingEntry entry = bindings.entry(binding.providerId());
         com.syaru.ae2craftingoptimizer.runtime.FlatPattern flat = v2(pattern);
-        if (sink == null || flat == null || bindings.provider(binding).isBusy()) {
+        if (entry.sink() == null || flat == null || entry.provider().isBusy()) {
             return 0;
         }
-        return sink.probeMaxBatches(flat, maxBatch);
+        if (!entry.fastStillValid()) {
+            bindings.invalidate(pattern.patternId());
+            return 0;
+        }
+        return entry.sink().probeMaxBatches(flat, maxBatch);
     }
 
-    /** A remainder the probe ruled out joins the provider's send list, as AE2 handles one: pushed. */
+    /** The probe bounds the batch by what the target takes; any remainder is a few stacks at most. */
     @Override
     public boolean pushFastBatch(ProviderBinding binding, FlatPattern pattern, long batchCount) {
         bindings.sink(binding).insertBatches(v2(pattern), batchCount);
@@ -78,19 +93,24 @@ public final class JobSink implements BatchSink {
     @Override
     public boolean slowInputsReady(FlatPattern pattern) {
         IPatternDetails details = PatternIds.details(pattern.patternId());
-        return details != null && inventory.ready(details, level);
+        return details != null && inventory.ready(details, context.level());
     }
 
     @Override
     public boolean pushSlowSingle(ProviderBinding binding, FlatPattern pattern) {
         IPatternDetails details = PatternIds.details(pattern.patternId());
-        ICraftingProvider provider = bindings.provider(binding);
+        BindingEntry entry = bindings.entry(binding.providerId());
+        if (entry.couldUpgrade()) {
+            bindings.invalidate(pattern.patternId());
+        }
+        ICraftingProvider provider = entry.provider();
         if (details == null || provider.isBusy()) {
             return false;
         }
         KeyCounter outputs = new KeyCounter();
         KeyCounter containers = new KeyCounter();
-        KeyCounter[] inputs = CraftingCpuHelper.extractPatternInputs(details, inventory, level, outputs, containers);
+        KeyCounter[] inputs = CraftingCpuHelper.extractPatternInputs(details, inventory, context.level(), outputs,
+                containers);
         if (inputs == null) {
             return false;
         }
@@ -104,7 +124,7 @@ public final class JobSink implements BatchSink {
     }
 
     private boolean push(ICraftingProvider provider, IPatternDetails details, KeyCounter[] inputs) {
-        IEnergyService energy = grid.getEnergyService();
+        IEnergyService energy = context.grid().getEnergyService();
         double power = CraftingCpuHelper.calculatePatternPower(inputs);
         if (energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG) < power - 0.01
                 || !provider.pushPattern(details, inputs)) {
@@ -115,6 +135,7 @@ public final class JobSink implements BatchSink {
     }
 
     private void expect(KeyCounter expected) {
+        WaitingBitMask mask = context.mask();
         for (Object2LongMap.Entry<AEKey> entry : expected) {
             job.expectOutput(KeyIndex.GLOBAL.id(entry.getKey()), BigInteger.valueOf(entry.getLongValue()), mask);
         }
@@ -127,7 +148,7 @@ public final class JobSink implements BatchSink {
         if (power <= 0) {
             return maxBatch;
         }
-        double available = grid.getEnergyService().extractAEPower(power * maxBatch, Actionable.SIMULATE,
+        double available = context.grid().getEnergyService().extractAEPower(power * maxBatch, Actionable.SIMULATE,
                 PowerMultiplier.CONFIG);
         return Math.min(maxBatch, (long) Math.floor((available + 0.01) / power));
     }
@@ -136,7 +157,7 @@ public final class JobSink implements BatchSink {
     public void consumeEnergy(FlatPattern pattern, long executedCount) {
         double power = power(pattern);
         if (power > 0) {
-            grid.getEnergyService().extractAEPower(power * executedCount, Actionable.MODULATE,
+            context.grid().getEnergyService().extractAEPower(power * executedCount, Actionable.MODULATE,
                     PowerMultiplier.CONFIG);
         }
     }

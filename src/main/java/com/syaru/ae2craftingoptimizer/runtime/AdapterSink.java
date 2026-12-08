@@ -16,14 +16,32 @@ final class AdapterSink implements DirectBatchSink {
         this.targetPos = targetPos;
     }
 
+    /**
+     * The largest batch whose every key fits the target now, or 0 while the provider's send list still
+     * holds items: a fast push never adds to a send list, so it cannot grow however large the operation
+     * budget (a quantum computer's) is. The batch is also bounded so that no amount overflows a long.
+     * Flat patterns have one key per AE key type ({@link FlatPatterns}), so their keys do not share the
+     * target's space and the per-key probe is exact.
+     */
     @Override
     public long probeMaxBatches(FlatPattern pattern, long limit) {
-        long copies = limit;
+        if (provider.aco$sendsPending()) {
+            return 0;
+        }
+        long copies = Math.min(limit, overflowCap(pattern));
         for (int i = 0; i < pattern.keys().length && copies > 0; i++) {
             long fit = target.insert(pattern.keys()[i], copies * pattern.amounts()[i], Actionable.SIMULATE);
             copies = Math.min(copies, fit / pattern.amounts()[i]);
         }
         return copies > 0 && fitsExactly(pattern, copies) ? copies : 0;
+    }
+
+    private static long overflowCap(FlatPattern pattern) {
+        long largest = 1;
+        for (long amount : pattern.amounts()) {
+            largest = Math.max(largest, amount);
+        }
+        return Long.MAX_VALUE / largest;
     }
 
     private boolean fitsExactly(FlatPattern pattern, long copies) {

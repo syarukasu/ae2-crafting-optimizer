@@ -1,0 +1,49 @@
+package com.syaru.ae2craftingoptimizer.unified;
+
+import appeng.api.networking.IGrid;
+import appeng.api.networking.security.IActionSource;
+import com.syaru.ae2craftingoptimizer.api.StorageVersion;
+import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import net.minecraft.world.level.Level;
+
+/** Where a job runs in the current tick: its CPU (grid, level, action source) and the grid's waits. */
+final class SinkContext {
+    private UnifiedHost host;
+    private WaitingBitMask mask;
+    private long tick;
+
+    void set(UnifiedHost cpu, WaitingBitMask waitingMask, long serverTick) {
+        this.host = cpu;
+        this.mask = waitingMask;
+        this.tick = serverTick;
+    }
+
+    IGrid grid() {
+        return host == null ? null : host.aco$grid();
+    }
+
+    Level level() {
+        return host == null ? null : host.aco$level();
+    }
+
+    WaitingBitMask mask() {
+        return mask;
+    }
+
+    IActionSource src() {
+        return host == null ? null : host.aco$src();
+    }
+
+    /**
+     * The grid's storage version ({@link StorageVersion}); without one (a foreign storage service),
+     * the server tick, so a task waiting for materials is looked at again each tick.
+     */
+    long storageVersion() {
+        return storageVersion(grid(), tick);
+    }
+
+    static long storageVersion(IGrid grid, long fallback) {
+        return grid != null && grid.getStorageService() instanceof StorageVersion version
+                ? version.aco$storageVersion() : fallback;
+    }
+}

@@ -42,6 +42,13 @@ public final class AcoFlags {
     public static final int PASS_TICK_BUDGET =
             readPositiveInt("aco.v3.passTickBudget", 64);
 
+    /**
+     * Ticks of work a job draws from the network at once: inputs are taken as they are needed, never
+     * a whole order up front, so a CPU never holds more than a few ticks of materials.
+     */
+    public static final long DRAW_TICKS =
+            readPositiveInt("aco.v3.drawTicks", 4);
+
     private AcoFlags() {
     }
 

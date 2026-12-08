@@ -12,6 +12,28 @@ import java.util.List;
 public interface BatchSink {
 
     /**
+     * The version of the network storage the job draws from; it changes whenever that storage
+     * changes. A task waiting for materials is skipped until this or the job's inventory changes.
+     *
+     * @return storage version (constant for a sink without a network)
+     */
+    default long networkVersion() {
+        return 0L;
+    }
+
+    /**
+     * Draws inputs for up to {@code executions} executions of {@code pattern} from the network into
+     * the job's inventory, at most what the job still owes for each key.
+     *
+     * @param pattern flattened pattern
+     * @param executions positive executions to stock up for
+     * @return {@code true} if anything was drawn
+     */
+    default boolean drawInputs(FlatPattern pattern, long executions) {
+        return false;
+    }
+
+    /**
      * Returns ordered provider bindings currently serving {@code patternId}.
      *
      * @param patternId dense pattern ID

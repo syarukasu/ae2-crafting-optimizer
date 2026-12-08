@@ -4,13 +4,17 @@ import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
+import appeng.me.service.helpers.NetworkCraftingProviders;
 import com.syaru.ae2craftingoptimizer.api.GridWaitingHost;
+import com.syaru.ae2craftingoptimizer.api.ProviderGeneration;
 import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.unified.GridCatalog;
 import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -27,6 +31,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, RuntimeHost {
     @Unique
     private final GridWaiting aco$waiting = new GridWaiting(this, ((CraftingService) (Object) this)::getCpus);
+
+    @Shadow
+    @Final
+    private NetworkCraftingProviders craftingProviders;
 
     @Unique
     private GridRuntime<AEKey> aco$runtime;
@@ -45,6 +53,11 @@ public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, Ru
             aco$runtime = GridCatalog.runtime((CraftingService) (Object) this);
         }
         return aco$runtime;
+    }
+
+    @Override
+    public long aco$providerGeneration() {
+        return ((Object) craftingProviders) instanceof ProviderGeneration generation ? generation.aco$generation() : 0L;
     }
 
     @Inject(method = "insertIntoCpus", at = @At("HEAD"), cancellable = true, require = 1)

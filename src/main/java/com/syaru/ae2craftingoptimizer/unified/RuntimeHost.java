@@ -10,6 +10,9 @@ import java.math.BigInteger;
 public interface RuntimeHost {
     GridRuntime<AEKey> aco$runtime();
 
+    /** The generation of the grid's crafting providers (patterns and providers joining or leaving). */
+    long aco$providerGeneration();
+
     /**
      * {@code insertIntoCpus} for the v3 jobs of a grid: what they take of {@code amount} (0 when the
      * runtime was never needed or no job awaits the key).
@@ -20,6 +23,12 @@ public interface RuntimeHost {
         }
         return runtime.routeInsertIntoJobs(what, BigInteger.valueOf(amount), type == Actionable.SIMULATE)
                 .longValue();
+    }
+
+    /** The provider generation of {@code grid}; a foreign crafting service has none and gives -1. */
+    static long providerGeneration(IGrid grid) {
+        return grid != null && grid.getCraftingService() instanceof RuntimeHost host ? host.aco$providerGeneration()
+                : -1L;
     }
 
     /** The v3 runtime of {@code grid}, or null. */

@@ -30,6 +30,7 @@
     "LevelChunkGenMixin",
     "ListCraftingInventoryVersionMixin",
     "MekanismConfigGenMixin",
+    "NetworkCraftingProvidersGenerationMixin",
     "NetworkStorageMountMixin",
     "PatternProviderAccessor",
     "PatternProviderPushMixin",

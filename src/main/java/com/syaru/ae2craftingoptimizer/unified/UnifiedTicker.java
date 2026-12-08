@@ -5,7 +5,8 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
 
 /**
- * Drives every CPU that has v3 work, once per server tick (END phase). A CPU is registered when it
+ * Drives every CPU that has v3 work, once per server tick (END phase), and the automatic returns of
+ * the {@link ReturnStore} (every {@link ReturnStore#RETRY_PERIOD} ticks). A CPU is registered when it
  * gets a job or loads saved state and dropped once it has nothing left or is taken apart. Server
  * thread only.
  */
@@ -34,6 +35,7 @@ public final class UnifiedTicker {
             }
         }
         SCRATCH.clear();
+        ReturnStores.active().retry(serverTick);
     }
 
     /** The registered CPUs on {@code grid} (those with v3 work). */

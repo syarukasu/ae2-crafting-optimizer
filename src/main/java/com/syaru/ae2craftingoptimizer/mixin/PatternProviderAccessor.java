@@ -29,4 +29,8 @@ public interface PatternProviderAccessor extends ProviderAccess {
     @Override
     @Accessor("host")
     PatternProviderLogicHost aco$host();
+
+    @Override
+    @Invoker("isBusy")
+    boolean aco$sendsPending();
 }

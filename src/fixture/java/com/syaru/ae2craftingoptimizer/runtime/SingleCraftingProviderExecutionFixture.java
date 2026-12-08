@@ -30,6 +30,7 @@ public final class SingleCraftingProviderExecutionFixture {
         unknownPatternsAndProvidersStaySlow();
         pushResultIsPassedThrough();
         adapterRemainderGoesToTheSendList();
+        pendingSendsBlockFastPushes();
         providerFaultPropagates();
         System.out.println("R01 single crafting provider execution fixture passed");
     }
@@ -111,6 +112,26 @@ public final class SingleCraftingProviderExecutionFixture {
         check(provider.machine.contents.getLong(X) == 10 && provider.sendList.getLong(X) == 5,
                 "the remainder is in the send list, as PatternProviderLogic keeps it");
         check(provider.isBusy() && sink.targetPos() == 7, "the provider is busy with its send list");
+    }
+
+    /**
+     * A provider whose send list holds items takes no fast push, however much its target has room for,
+     * and a huge batch limit (a quantum computer's operation budget) never overflows a long.
+     */
+    private static void pendingSendsBlockFastPushes() {
+        CpuWorld world = new CpuWorld(true);
+        CpuWorld.Provider provider = world.provider(1);
+        FlatPattern pattern = FlatPatterns.build(world.pattern(out(Z, 1), in(X, 3)));
+        AdapterSink sink = new AdapterSink(provider, provider.machine, 7);
+        check(sink.probeMaxBatches(pattern, 10) == 10, "an idle provider takes the batch");
+        provider.sendList.put(X, 1);
+        check(sink.probeMaxBatches(pattern, 10) == 0, "items still to send: no fast push adds to them");
+        provider.sendList.clear();
+        long amount = 1L << 40;
+        FlatPattern heavy = FlatPatterns.build(world.pattern(out(Z, 1), in(X, amount)));
+        long fit = sink.probeMaxBatches(heavy, Long.MAX_VALUE);
+        check(fit > 0 && fit <= Long.MAX_VALUE / amount, "a huge budget never overflows a long: " + fit);
+        check(sink.insertBatches(heavy, fit) && provider.sendList.isEmpty(), "the probed batch fits whole");
     }
 
     /** A provider that throws: the exception leaves executeCrafting as in AE2 and the next pass runs. */

@@ -4,6 +4,7 @@ import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Single public integration contract for ACO v3 (consumed by AQE and InsaneAE via soft dependency).
@@ -32,14 +33,19 @@ public interface AcoUnifiedApi<G, K> {
     }
 
     /**
-     * Computes an exact {@code BigInteger}-native crafting plan for {@code amount} of {@code key}.
+     * Starts an exact {@code BigInteger}-native crafting plan for {@code amount} of {@code key} and
+     * returns at once: only a copy of the grid's stock is taken on the calling (server) thread, the
+     * calculation runs on ACO's planner threads, and the future completes back on the server thread,
+     * where its plan can be {@linkplain #submit submitted} directly. There is no synchronous variant,
+     * so planning never holds up a server tick. The future completes exceptionally if the
+     * calculation fails.
      *
      * @param grid target ME grid
      * @param key target output key
      * @param amount positive amount up to {@code 10^1024}
-     * @return unified plan
+     * @return the unified plan, completed on the server thread
      */
-    UnifiedPlan plan(G grid, K key, BigInteger amount);
+    CompletableFuture<UnifiedPlan> plan(G grid, K key, BigInteger amount);
 
     /**
      * Submits a completed plan directly to a standard CPU or Quantum Computer slot without windowing.

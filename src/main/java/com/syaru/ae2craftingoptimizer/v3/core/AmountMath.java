@@ -151,6 +151,19 @@ public final class AmountMath {
     }
 
     /**
+     * Returns {@code left * right} for non-negative inputs, or {@link Long#MAX_VALUE} on overflow.
+     *
+     * @param left non-negative factor
+     * @param right non-negative factor
+     * @return saturated product
+     */
+    public static long saturatingMultiply(final long left, final long right) {
+        final long high = Math.multiplyHigh(left, right);
+        final long low = left * right;
+        return high == 0L && low >= 0L ? low : Long.MAX_VALUE;
+    }
+
+    /**
      * Returns {@code min(bigValue, longCap)} for non-negative inputs without overflowing {@code long}.
      *
      * @param bigValue non-negative BigInteger bound (up to {@code 10^1024})

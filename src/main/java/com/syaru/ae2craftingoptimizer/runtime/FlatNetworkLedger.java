@@ -32,7 +32,7 @@ public final class FlatNetworkLedger {
     private final LedgerScratch scratch = new LedgerScratch();
     private long pass;
     private int mountGeneration;
-    private long nextResyncTick;
+    private final LedgerClock clock = new LedgerClock();
 
     /** Returns false when AE2's own update must run (re-entrant use, foreign mixins); the ledger then resets. */
     public boolean update(LedgerHost host, long tick) {
@@ -59,10 +59,9 @@ public final class FlatNetworkLedger {
     }
 
     private boolean startResync(long tick) {
-        if (tick < nextResyncTick) {
+        if (!clock.resyncDue(tick)) {
             return false;
         }
-        nextResyncTick = tick + AcoFlags.RESYNC_TICKS;
         countDiag(Diag.Counter.LEDGER_PERIODIC_RESYNCS, 1);
         return true;
     }
@@ -77,6 +76,19 @@ public final class FlatNetworkLedger {
             mountGeneration = table.aco$mountGeneration();
             withdrawUnmounted();
         }
+    }
+
+    /**
+     * The storage version: it changes whenever a key's published amount changes, by the ledger's
+     * update or AE2's own. A task waiting for materials sleeps until it changes.
+     */
+    public long version() {
+        return clock.version();
+    }
+
+    /** A key's published amount changed. */
+    public void changed() {
+        clock.changed();
     }
 
     /** AE2's own update ran or must run next; the next ledger update starts from scratch. */
@@ -117,7 +129,7 @@ public final class FlatNetworkLedger {
             totals.touch(published);
         }
         mountGeneration = Integer.MIN_VALUE;
-        nextResyncTick = Long.MIN_VALUE;
+        clock.restart();
     }
 
     /** Diagnostics: compares the cached inventory with a full AE2 listing; returns the mismatching keys. */

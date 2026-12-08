@@ -16,9 +16,12 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.math.BigInteger;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.server.ServerLifecycleHooks;
 
 /**
  * Plans with ACO's exact port of AE2's planner ({@link BigCalculation}) on a snapshot of the grid's
@@ -39,9 +42,14 @@ public final class UnifiedPlanner {
     private UnifiedPlanner() {
     }
 
-    /** Plans on the calling (server) thread. */
-    public static UnifiedPlan plan(IGrid grid, AEKey what, BigInteger amount) {
-        return convert(calculation(grid, what).run(amount, false, STEP_BUDGET));
+    /**
+     * Snapshots the stock now (server thread), calculates on the planner threads and converts the plan
+     * back on the server thread (the calling thread when no server runs). Never blocks the caller.
+     */
+    public static CompletableFuture<UnifiedPlan> plan(IGrid grid, AEKey what, BigInteger amount) {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        Executor serverThread = server != null ? server : Runnable::run;
+        return calculate(grid, what, amount).thenApplyAsync(UnifiedPlanner::convert, serverThread);
     }
 
     /** Snapshots the stock now (server thread) and calculates on the planner threads. */

@@ -1,14 +1,13 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
-import appeng.api.storage.StorageHelper;
 import com.syaru.ae2craftingoptimizer.api.ClusterOwner;
 import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
-import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
@@ -19,9 +18,9 @@ import java.math.BigInteger;
 
 /**
  * Submits a complete v3 plan to one idle CPU of a grid, as AE2 submits a job: the CPU must be idle
- * (no job of AE2, Advanced AE or v3) and hold the plan's bytes, and the plan's network items are
- * taken at once ({@link UnifiedStorage#DRAW} per key; beyond that they are owed and drawn as used).
- * If the network lacks them, everything taken goes back and nothing is submitted.
+ * (no job of AE2, Advanced AE or v3) and hold the plan's bytes, and the network must hold the plan's
+ * items now ({@code SIMULATE}, up to a long per key). Nothing is taken at submit: the plan's network
+ * items are owed and the job draws them a few ticks of work at a time as its tasks need them.
  */
 public final class UnifiedSubmit {
     private UnifiedSubmit() {
@@ -63,18 +62,16 @@ public final class UnifiedSubmit {
         if (host == null || runtime == null) {
             return AcoSubmitResult.rejected(AcoSubmitResult.Status.NO_AVAILABLE_CPU);
         }
-        UnifiedSlot slot = host.aco$slot();
-        BigCountTable taken = new BigCountTable();
-        if (!take(host, plan.extractedFromNetwork(), taken, slot.tables().owed())) {
-            UnifiedStorage back = new UnifiedStorage(grid, host.aco$src(), slot.tables().leftovers());
-            taken.forEachNonZero(id -> back.returnToNetwork(id, taken.getBig(id)));
-            slot.tables().owed().clearAll();
-            UnifiedTicker.register(host);
+        if (!inStock(host, plan.extractedFromNetwork())) {
             return AcoSubmitResult.rejected(AcoSubmitResult.Status.INSUFFICIENT_NETWORK_STOCK);
         }
+        UnifiedSlot slot = host.aco$slot();
         UnifiedJob job = runtime.submitDirect(slot.slotId(), plan, serverTick);
         BigCountTable owed = slot.tables().owed();
-        owed.forEachNonZero(id -> job.cpuInventory().trySubBig(id, owed.getBig(id)));
+        BigCountTable held = job.cpuInventory();
+        owed.clearAll();
+        held.forEachNonZero(id -> owed.setExact(id, held.getBig(id)));
+        held.clearAll();
         slot.bind(job, runtime);
         host.aco$markDirty();
         UnifiedTicker.register(host);
@@ -106,30 +103,16 @@ public final class UnifiedSubmit {
         return host.aco$cpuActive() && !host.aco$ownJobs() && !host.aco$slot().busy();
     }
 
-    /** Takes each key's first {@link UnifiedStorage#DRAW} now and owes the rest; false on a shortfall. */
-    private static boolean take(UnifiedHost host, BigCountTable wanted, BigCountTable taken, BigCountTable owed) {
+    /** Whether the network holds each key the plan uses (up to a long per key), taking nothing. */
+    private static boolean inStock(UnifiedHost host, BigCountTable wanted) {
+        MEStorage inventory = host.aco$grid().getStorageService().getInventory();
         for (int id = 0; id < wanted.capacity(); id++) {
-            if (wanted.isZero(id)) {
-                continue;
-            }
-            BigInteger amount = wanted.getBig(id);
-            long now = AmountMath.minBigAndLong(amount, UnifiedStorage.DRAW);
-            long got = extract(host, KeyIndex.GLOBAL.key(id), now);
-            taken.addLong(id, got);
-            owed.addBig(id, amount.subtract(BigInteger.valueOf(now)));
-            if (got < now) {
+            AEKey key = wanted.isZero(id) ? null : KeyIndex.GLOBAL.key(id);
+            long amount = wanted.getLongClamped(id);
+            if (key != null && inventory.extract(key, amount, Actionable.SIMULATE, host.aco$src()) < amount) {
                 return false;
             }
         }
         return true;
-    }
-
-    private static long extract(UnifiedHost host, AEKey key, long amount) {
-        if (key == null) {
-            return 0;
-        }
-        IGrid grid = host.aco$grid();
-        MEStorage inventory = grid.getStorageService().getInventory();
-        return StorageHelper.poweredExtraction(grid.getEnergyService(), inventory, key, amount, host.aco$src());
     }
 }
