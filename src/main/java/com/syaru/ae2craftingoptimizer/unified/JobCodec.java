@@ -114,11 +114,11 @@ public final class JobCodec {
         return entry;
     }
 
-    private static void putBig(CompoundTag tag, String name, BigInteger value) {
+    static void putBig(CompoundTag tag, String name, BigInteger value) {
         tag.putByteArray(name, value.toByteArray());
     }
 
-    private static BigInteger big(CompoundTag tag, String name) {
+    static BigInteger big(CompoundTag tag, String name) {
         byte[] bytes = tag.getByteArray(name);
         return bytes.length == 0 ? BigInteger.ZERO : new BigInteger(bytes);
     }

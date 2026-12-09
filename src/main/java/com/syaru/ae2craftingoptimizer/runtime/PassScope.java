@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
@@ -10,7 +11,7 @@ import java.util.Map;
 final class PassScope {
     private Object cpu;
     private ListCraftingInventory inventory;
-    private Map<?, ?> tasks;
+    private TaskMap tasks;
     private long tick;
 
     void set(Object cpuLogic, ListCraftingInventory cpuInventory, long serverTick) {
@@ -18,11 +19,32 @@ final class PassScope {
         inventory = cpuInventory;
         tick = serverTick;
         tasks = cpuLogic instanceof CpuWaitingHost host && host.aco$job() instanceof JobAccess job
-                ? job.aco$tasks() : null;
+                ? wrapped(job) : null;
     }
 
-    /** Pass end: the task map is not kept past the pass. */
+    /** The job's task map, wrapped in place on the job's first pass. */
+    private static TaskMap wrapped(JobAccess job) {
+        Map<IPatternDetails, ?> current = job.aco$tasks();
+        if (current == null) {
+            return null;
+        }
+        TaskMap map = TaskMap.of(current);
+        if (map != current) {
+            job.aco$tasks(map);
+        }
+        return map;
+    }
+
+    /** The running pass's task map, or null without a job. */
+    TaskMap tasks() {
+        return tasks;
+    }
+
+    /** Pass end: the task map is disarmed and not kept past the pass. */
     void clear() {
+        if (tasks != null) {
+            tasks.arm(null);
+        }
         tasks = null;
     }
 

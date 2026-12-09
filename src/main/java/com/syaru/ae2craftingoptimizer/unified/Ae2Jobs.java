@@ -39,7 +39,7 @@ final class Ae2Jobs {
 
     private static int slotOf(ICraftingCPU cpu) {
         UnifiedHost host = UnifiedSubmit.host(cpu);
-        return host == null ? -1 : host.aco$slot().slotId();
+        return host == null ? -1 : host.aco$jobs().slotId();
     }
 
     private static AcoJobSnapshot snapshot(ICraftingCPU cpu, int slotId, long tick) {

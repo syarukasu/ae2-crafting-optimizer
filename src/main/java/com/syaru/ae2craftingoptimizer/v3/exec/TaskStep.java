@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import java.math.BigInteger;
+import java.util.BitSet;
 import java.util.List;
 
 /** One job's tick inside {@link BatchExecutor}: passes over its tasks and the pushes of each task. */
@@ -16,6 +17,8 @@ final class TaskStep {
     private final UnifiedJob job;
     private final BatchSink sink;
     private final WaitingBitMask mask;
+    /** Tasks every provider of which was busy or refused them in this tick: left out of later passes. */
+    private final BitSet dormant = new BitSet();
 
     TaskStep(final BatchExecutor owner, final UnifiedJob job, final BatchSink sink, final WaitingBitMask mask) {
         this.owner = owner;
@@ -24,21 +27,25 @@ final class TaskStep {
         this.mask = mask;
     }
 
-    /** One pass over every unfinished task; returns the executions pushed. */
+    /**
+     * One pass over every unfinished task that can still push in this tick; returns the executions
+     * pushed. A task whose every provider was busy or refused it is dormant for the rest of the tick:
+     * the guard would skip each of its providers again, so it is not looked at (no stock check, no
+     * draw, no provider walk) while another task keeps the passes going.
+     */
     long runPass(final long remainingOps) {
         long executed = 0L;
-        for (final TaskState task : this.job.tasks()) {
-            if (executed >= remainingOps) {
-                break;
-            }
-            if (!task.isDone()) {
-                executed += step(task, remainingOps - executed);
+        final List<TaskState> tasks = this.job.tasks();
+        for (int index = 0; index < tasks.size() && executed < remainingOps; index++) {
+            final TaskState task = tasks.get(index);
+            if (!task.isDone() && !this.dormant.get(index)) {
+                executed += step(task, index, remainingOps - executed);
             }
         }
         return executed;
     }
 
-    private long step(final TaskState task, final long remainingOps) {
+    private long step(final TaskState task, final int index, final long remainingOps) {
         if (stillBlocked(task)) {
             countDiag(Counter.VERSION_SKIP, 0L);
             return 0L;
@@ -48,15 +55,31 @@ final class TaskStep {
         if (providers.isEmpty()) {
             return 0L;
         }
+        final long bound = bound(task, pattern, providers.size(), remainingOps);
+        if (bound <= 0L) {
+            return 0L;
+        }
+        final long pushed = dispatch(task, pattern, providers, bound);
+        if (pushed == 0L) {
+            this.dormant.set(index);
+        }
+        return pushed;
+    }
+
+    /**
+     * How many executions the task's inputs and the network's energy allow, at most {@code remainingOps};
+     * short of inputs the task waits for them (and the provider cycle moves on as AE2's would).
+     */
+    private long bound(final TaskState task, final FlatPattern pattern, final int providers,
+            final long remainingOps) {
         final long maxByStock = stocked(task, pattern, remainingOps);
         if (maxByStock <= 0L) {
             markBlocked(task, pattern);
-            task.advanceCursor(1L, providers.size());
+            task.advanceCursor(1L, providers);
             return 0L;
         }
         task.clearBlockedVersion();
-        final long maxByEnergy = this.sink.boundByEnergy(pattern, maxByStock);
-        return maxByEnergy <= 0L ? 0L : dispatch(task, pattern, providers, maxByEnergy);
+        return this.sink.boundByEnergy(pattern, maxByStock);
     }
 
     /**

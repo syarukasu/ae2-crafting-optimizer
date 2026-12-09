@@ -32,7 +32,7 @@ import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
 import com.syaru.ae2craftingoptimizer.api.StorageVersion;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import net.minecraft.core.BlockPos;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSlot;
+import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedStorage;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
@@ -114,7 +114,9 @@ public final class UnifiedJobFixture {
         final Object family = new Object();
         final AEKey subA = key("subA", family);
         final AEKey subB = key("subB", family);
-        final UnifiedSlot slot = new UnifiedSlot();
+        final ClusterJobs slot;
+        /** The CPU's storage before its v3 jobs reserve theirs (the CPU reports it with theirs out). */
+        long freeBytes = Long.MAX_VALUE;
         final ICraftingService service;
         final IGrid grid;
         final UnifiedHost cpu;
@@ -135,6 +137,12 @@ public final class UnifiedJobFixture {
         int pushes;
 
         World() {
+            this(ClusterJobs.cpu());
+        }
+
+        /** A world whose CPU holds {@code jobs}: an AE2 CPU's, or a quantum computer's. */
+        World(ClusterJobs jobs) {
+            slot = jobs;
             planner.add(new BigWorld.Pattern("mid", new GenericStack[] {new GenericStack(mid, 1)},
                     new BigWorld.Input[] {new BigWorld.Input(new GenericStack[] {new GenericStack(leaf, 1)}, 3, bucket,
                             false)}));
@@ -189,24 +197,26 @@ public final class UnifiedJobFixture {
          * A CPU of this world's grid over {@code cpuSlot}: the world's own, or the CPU AE2 re-forms when a
          * chunk loads again (from then on the one the crafting service lists).
          */
-        UnifiedHost host(UnifiedSlot cpuSlot, java.util.function.BooleanSupplier taken) {
+        UnifiedHost host(ClusterJobs cpuSlot, java.util.function.BooleanSupplier taken) {
             Codecs codecs = new Codecs(this);
             return (UnifiedHost) Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[] {ICraftingCPU.class, UnifiedHost.class}, (p, m, a) -> switch (m.getName()) {
-                        case "aco$slot" -> cpuSlot;
+                        case "aco$jobs" -> cpuSlot;
                         case "aco$cpuGone" -> taken.getAsBoolean();
                         case "aco$ownJobs" -> false;
                         case "aco$cpuActive" -> !offline && !gridless;
                         case "aco$grid" -> gridless ? null : grid;
                         case "aco$level" -> null;
                         case "aco$codecs" -> codecs;
+                        case "aco$capacityChanged" -> null;
                         case "aco$markDirty" -> {
                             counters[DIRTY]++;
                             yield null;
                         }
                         case "aco$src" -> src;
                         case "aco$coProcessors" -> 7;
-                        case "aco$freeBytes" -> Long.MAX_VALUE;
+                        case "aco$freeBytes" -> Math.max(0L, freeBytes
+                                - cpuSlot.engine().accounting().reservedTotal().min(LONG_MAX).longValue());
                         case "hashCode" -> System.identityHashCode(p);
                         case "equals" -> p == a[0];
                         default -> throw new AssertionError(m.getName());
@@ -214,7 +224,7 @@ public final class UnifiedJobFixture {
         }
 
         /** The CPU AE2 re-forms on reload replaces the world's own in the crafting service. */
-        UnifiedHost reformed(UnifiedSlot cpuSlot) {
+        UnifiedHost reformed(ClusterJobs cpuSlot) {
             UnifiedHost reformed = host(cpuSlot, () -> false);
             cpus[1] = reformed;
             return reformed;

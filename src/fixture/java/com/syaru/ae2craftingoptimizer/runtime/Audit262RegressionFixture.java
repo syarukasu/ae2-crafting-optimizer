@@ -11,7 +11,7 @@ import com.syaru.ae2craftingoptimizer.unified.BreakDrops;
 import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSlot;
+import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.nbt.CompoundTag;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
@@ -258,6 +259,8 @@ public final class Audit262RegressionFixture {
         check(dropped.get(world.leaf) == limit && ReturnStores.pending(world.leaf).equals(held.subtract(
                 BigInteger.valueOf(limit))), "an item beyond the drop limit waits in the return store");
         check(ReturnStores.pending(world.bucket).intValue() == 7, "a key that cannot drop waits in full");
+        check(BreakDrops.dropped(world.bucket, 7, List.of(ItemStack.EMPTY, ItemStack.EMPTY)) == 0,
+                "a non-item key's drop stacks count for nothing: all of it goes to the return store");
         check(ReturnStores.pending(world.subA).equals(huge.subtract(BigInteger.valueOf(Long.MAX_VALUE)))
                 && dropped.get(world.subA) == Long.MAX_VALUE, "beyond a long: a long drops, the rest waits");
         ReturnStores.detach();
@@ -304,7 +307,7 @@ public final class Audit262RegressionFixture {
         check(world.pushes == pushes && dropped.isEmpty() && world.stock(world.leaf).equals(leaf)
                 && ReturnStores.pending(world.leaf).signum() == 0,
                 "the unloaded CPU neither runs nor returns, drops or stashes anything");
-        UnifiedSlot reloaded = new UnifiedSlot();
+        ClusterJobs reloaded = ClusterJobs.cpu();
         UnifiedHost reformed = world.reformed(reloaded);
         check(reloaded.read(chunk), "the re-formed CPU reads the saved chunk");
         UnifiedTicker.register(reformed);

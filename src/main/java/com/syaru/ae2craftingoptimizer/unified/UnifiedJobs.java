@@ -4,12 +4,15 @@ import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import com.syaru.ae2craftingoptimizer.v3.quantum.CoprocessorAllocator;
+import com.syaru.ae2craftingoptimizer.v3.quantum.QuantumClusterEngine;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import java.util.UUID;
 
 /**
- * The life of a CPU's v3 job: each tick it is restored if saved, registered with its CPU's current
- * grid, and run by the v3 executor with the CPU's operation budget (co-processors + 1, as AE2).
+ * The life of a CPU's v3 jobs ({@link ClusterJobs}): each tick they are restored if saved, registered
+ * with the CPU's current grid, and run by the {@link QuantumClusterEngine}, each with the CPU's whole
+ * operation budget (co-processors + 1, as AE2 gives a CPU and Advanced AE each sub-CPU).
  *
  * <p>Save-safety invariants:
  * <ul>
@@ -32,84 +35,89 @@ public final class UnifiedJobs {
 
     /** One server tick of {@code host}; false once it has nothing left to do. */
     static boolean tick(UnifiedHost host, long serverTick) {
-        UnifiedSlot slot = host.aco$slot();
+        ClusterJobs jobs = host.aco$jobs();
         if (host.aco$cpuGone()) {
-            slot.drop();
+            jobs.dropAll();
             return false;
         }
         GridRuntime<AEKey> runtime = RuntimeHost.of(host.aco$grid());
         if (runtime == null) {
-            slot.park();
+            jobs.parkAll();
         } else {
-            place(host, slot, runtime, serverTick);
+            place(host, jobs, runtime, serverTick);
         }
-        if (slot.tables().remark(slot.stamp())) {
+        if (jobs.remark()) {
             host.aco$markDirty();
         }
-        return slot.busy();
+        return jobs.busy();
     }
 
-    /** The CPU is on the grid of {@code runtime}: its job joins it, and runs while the CPU is active. */
-    private static void place(UnifiedHost host, UnifiedSlot slot, GridRuntime<AEKey> runtime, long serverTick) {
+    /** The CPU is on the grid of {@code runtime}: its jobs join it, and run while the CPU is active. */
+    private static void place(UnifiedHost host, ClusterJobs jobs, GridRuntime<AEKey> runtime, long serverTick) {
         boolean active = host.aco$cpuActive();
         if (active) {
-            slot.restore(host.aco$level(), runtime, host.aco$codecs());
+            restore(host, jobs, runtime);
         }
-        slot.moveTo(runtime);
+        jobs.moveAll(runtime);
         if (active) {
-            run(host, slot, serverTick);
+            long ops = CoprocessorAllocator.opsPerJob(host.aco$coProcessors());
+            jobs.engine().tickCluster(ops, serverTick, new ClusterDriver(host, null));
         }
     }
 
-    private static void run(UnifiedHost host, UnifiedSlot slot, long serverTick) {
-        UnifiedJob job = slot.job();
-        if (job == null) {
-            return;
-        }
-        UUID id = job.meta().jobId();
-        GridRuntime<AEKey> runtime = slot.runtime();
-        slot.sink().begin(host, runtime.waitingMask(), serverTick);
-        long pushed = runtime.tickJob(id, host.aco$coProcessors() + 1L, slot.sink(), storage(host, slot));
-        if (runtime.jobs().get(id) == null) {
-            end(host, slot);
-        } else if (pushed > 0) {
-            host.aco$markDirty();
+    private static void restore(UnifiedHost host, ClusterJobs jobs, GridRuntime<AEKey> runtime) {
+        if (jobs.restoreAll(host.aco$level(), runtime, host.aco$codecs())) {
+            host.aco$capacityChanged();
         }
     }
 
-    private static UnifiedStorage storage(UnifiedHost host, UnifiedSlot slot) {
+    static UnifiedStorage storage(UnifiedHost host, UnifiedSlot slot) {
         return new UnifiedStorage(host.aco$grid(), host.aco$src(), slot.tables().leftovers());
     }
 
     /**
      * A CPU block's chunk unloads ({@code AENetworkBlockEntity.onChunkUnloaded}; the chunk was saved just
-     * before). Only the core block saves the CPU, so only its unload drops the job: out of the grid's
+     * before). Only the core block saves the CPU, so only its unload drops the jobs: out of the grid's
      * runtime, the waiting mask and the ticker, with nothing returned or stashed. The CPU re-formed on
-     * reload restores the job from the core's NBT; this CPU object is never ticked again, and a later
+     * reload restores them from the core's NBT; this CPU object is never ticked again, and a later
      * {@code breakCluster} of it finds nothing to cancel.
      */
     public static void onChunkUnloaded(Object cluster, boolean coreBlock) {
         if (coreBlock && cluster instanceof UnifiedHost host) {
-            host.aco$slot().unload();
+            ClusterJobs jobs = host.aco$jobs();
+            jobs.engine().onCoreChunkUnloaded(new ClusterDriver(host, null));
+            jobs.takeSaved();
             UnifiedTicker.unregister(host);
         }
     }
 
     /**
-     * The CPU's blocks are broken ({@code CraftingBlockEntity.breakCluster}, not a chunk unload), and it
-     * goes as AE2's own CPU goes: the job is cancelled, held items return to the network, and what the
-     * network does not take drops into the world through {@code drops}. What cannot drop (beyond AE2's
-     * drop limit, fluids and other non-item keys, amounts beyond a long) goes to the {@link ReturnStore}.
-     * A job still in saved state (the grid was offline, so it was never restored) is read with the host's
-     * codecs and handled the same way.
+     * The CPU's blocks are broken ({@code CraftingBlockEntity.breakCluster}, not a chunk unload), and its
+     * jobs go as AE2's own job goes: cancelled, held items back to the network, and what the network does
+     * not take drops into the world through {@code drops}. What cannot drop (beyond AE2's drop limit,
+     * fluids and other non-item keys, amounts beyond a long) goes to the {@link ReturnStore}. A job still in
+     * saved state (the grid was offline, so it was never restored) is read with the host's codecs and
+     * handled the same way.
      */
     public static void onClusterBroken(UnifiedHost host, BreakDrops drops) {
-        UnifiedSlot slot = host.aco$slot();
-        if (release(host, slot, true)) {
-            BigCountTable leftovers = slot.tables().leftovers();
-            leftovers.forEachNonZero(id -> dropOne(drops, leftovers, id));
-            end(host, slot);
+        ClusterJobs jobs = host.aco$jobs();
+        restoreIfActive(host, jobs);
+        jobs.engine().onClusterBroken(new ClusterDriver(host, drops));
+        boolean any = false;
+        for (UnifiedSlot slot : jobs.takeSaved()) {
+            any |= releaseSaved(host, slot);
+            dropLeftovers(drops, slot);
+            ReturnStores.active().stash(host.aco$grid(), host.aco$level(), slot.tables().leftovers());
         }
+        if (any) {
+            host.aco$markDirty();
+        }
+    }
+
+    /** Drops what {@code drops} can of what {@code slot}'s job left; the rest stays in its leftovers. */
+    static void dropLeftovers(BreakDrops drops, UnifiedSlot slot) {
+        BigCountTable leftovers = slot.tables().leftovers();
+        leftovers.forEachNonZero(id -> dropOne(drops, leftovers, id));
     }
 
     /** Drops what {@code drops} can of one key; the rest stays in {@code leftovers}. */
@@ -125,37 +133,37 @@ public final class UnifiedJobs {
     }
 
     /**
-     * Cancels the CPU's v3 job: held items go back to the network, the rest to the
-     * {@link ReturnStore}. Returns whether there was a job.
+     * Cancels the CPU's v3 jobs: held items go back to the network, the rest to the {@link ReturnStore}.
+     * Saved state not yet restored stays saved. Returns whether there was a job.
      */
     public static boolean cancel(UnifiedHost host) {
-        UnifiedSlot slot = host.aco$slot();
-        if (!release(host, slot, false)) {
-            return false;
+        ClusterJobs jobs = host.aco$jobs();
+        restoreIfActive(host, jobs);
+        ClusterDriver driver = new ClusterDriver(host, null);
+        boolean any = false;
+        for (UUID jobId : jobs.liveIds()) {
+            any |= jobs.engine().cancelJob(jobId, driver);
         }
-        end(host, slot);
-        return true;
+        return any;
     }
 
-    /**
-     * Ends the CPU's job and returns what it holds to the network; what the network does not take joins
-     * the slot's leftovers. A job still in saved state is read only when {@code saved} is set (a broken
-     * CPU); otherwise it stays saved. Returns whether there was a job.
-     */
-    private static boolean release(UnifiedHost host, UnifiedSlot slot, boolean saved) {
+    /** Cancels the job of {@code jobId} if it runs on {@code host}. */
+    public static boolean cancel(UnifiedHost host, UUID jobId) {
+        ClusterJobs jobs = host.aco$jobs();
+        restoreIfActive(host, jobs);
+        return jobs.slot(jobId) != null && jobs.engine().cancelJob(jobId, new ClusterDriver(host, null));
+    }
+
+    /** Saved jobs of an active CPU join its grid's runtime first, so a cancel or break reaches them. */
+    private static void restoreIfActive(UnifiedHost host, ClusterJobs jobs) {
         GridRuntime<AEKey> current = host.aco$cpuActive() ? RuntimeHost.of(host.aco$grid()) : null;
         if (current != null) {
-            slot.restore(host.aco$level(), current, host.aco$codecs());
+            restore(host, jobs, current);
         }
-        if (slot.job() != null) {
-            releaseLive(host, slot);
-            return true;
-        }
-        return saved && releaseSaved(host, slot);
     }
 
     /** The live job: cancelled in its runtime, or, not registered with one, its inventory returned. */
-    private static void releaseLive(UnifiedHost host, UnifiedSlot slot) {
+    static void releaseLive(UnifiedHost host, UnifiedSlot slot) {
         UnifiedJob job = slot.job();
         if (slot.runtime() != null) {
             slot.runtime().cancel(job.meta().jobId(), storage(host, slot));
@@ -174,17 +182,21 @@ public final class UnifiedJobs {
         return true;
     }
 
-    /** Cancels the job of {@code jobId} if it runs on {@code host}. */
-    public static boolean cancel(UnifiedHost host, UUID jobId) {
-        UnifiedJob job = host.aco$slot().job();
-        return job != null && job.meta().jobId().equals(jobId) && cancel(host);
-    }
-
-    /** The job ended: nothing more is owed, what could not be stored is moved out, the CPU is free. */
-    private static void end(UnifiedHost host, UnifiedSlot slot) {
+    /**
+     * The job of {@code jobId} ended: nothing more is owed, what could not be stored is moved out, its
+     * storage is free for the CPU's other jobs and for AE2.
+     */
+    static void end(UnifiedHost host, UUID jobId) {
+        ClusterJobs jobs = host.aco$jobs();
+        UnifiedSlot slot = jobs.remove(jobId);
+        if (slot == null) {
+            return;
+        }
         slot.unbind();
         slot.tables().owed().clearAll();
         ReturnStores.active().stash(host.aco$grid(), host.aco$level(), slot.tables().leftovers());
+        jobs.engine().finish(jobId);
         host.aco$markDirty();
+        host.aco$capacityChanged();
     }
 }

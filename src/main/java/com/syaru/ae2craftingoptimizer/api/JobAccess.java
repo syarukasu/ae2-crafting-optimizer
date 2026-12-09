@@ -11,6 +11,9 @@ public interface JobAccess {
 
     Map<IPatternDetails, ?> aco$tasks();
 
+    /** Replaces the job's task map (with its own map wrapped by ACO's task loop filter). */
+    void aco$tasks(Map<IPatternDetails, ?> tasks);
+
     /** How much of the final output the job still awaits. */
     long aco$remainingAmount();
 

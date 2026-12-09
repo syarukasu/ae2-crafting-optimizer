@@ -5,6 +5,7 @@ import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -43,6 +44,10 @@ final class CpuWorld {
     final Inventory inventory = new Inventory();
     final ListCraftingInventory waitingFor = new ListCraftingInventory(key -> { });
     final LinkedHashMap<IPatternDetails, Task> tasks = new LinkedHashMap<>();
+    /** The job's task map as the CPU sees it: ACO wraps {@link #tasks} in place on the first pass. */
+    Map<IPatternDetails, ?> taskView = tasks;
+    /** {@code getProviders} calls of the task loop and of {@code machines$inputs}-like wrappers. */
+    int providerLookups;
     final Map<IPatternDetails, RoundRobin> providers = new HashMap<>();
     final List<Provider> allProviders = new ArrayList<>();
     final Energy energy = new Energy();
@@ -54,6 +59,8 @@ final class CpuWorld {
     int passes;
     private int patterns;
     int extractionAttempts;
+    /** Extraction attempts per task pattern (those that reached AE2's extraction code). */
+    final Map<IPatternDetails, Integer> extractionsByTask = new HashMap<>();
 
     CpuWorld(boolean aco) {
         this.aco = aco;
@@ -103,6 +110,9 @@ final class CpuWorld {
             }
             remaining -= pushed;
         }
+        if (aco) {
+            gate.tickEnd();
+        }
         opsPerTick.add(operations - remaining);
     }
 
@@ -118,18 +128,20 @@ final class CpuWorld {
             pushGuard.begin(maxPatterns, tick);
         }
         int pushed = 0;
-        Iterator<Map.Entry<IPatternDetails, Task>> it = tasks.entrySet().iterator();
+        Iterator<? extends Map.Entry<IPatternDetails, ?>> it = taskView.entrySet().iterator();
         outer:
         while (it.hasNext()) {
-            Map.Entry<IPatternDetails, Task> task = it.next();
-            if (task.getValue().value <= 0) {
+            Map.Entry<IPatternDetails, ?> entry = it.next();
+            Task task = (Task) entry.getValue();
+            if (task.value <= 0) {
                 it.remove();
                 continue;
             }
-            Pattern details = (Pattern) task.getKey();
+            Pattern details = (Pattern) entry.getKey();
             KeyCounter outputs = new KeyCounter();
             KeyCounter containers = new KeyCounter();
             KeyCounter[] inputs = extract(details, outputs, containers);
+            providerLookups++;
             Iterator<Provider> candidates = providers.get(details).iterator();
             while (candidates.hasNext()) {
                 Provider provider = candidates.next();
@@ -152,8 +164,8 @@ final class CpuWorld {
                     for (Object2LongMap.Entry<AEKey> container : containers) {
                         waitingFor.insert(container.getKey(), container.getLongValue(), Actionable.MODULATE);
                     }
-                    task.getValue().value--;
-                    if (task.getValue().value <= 0) {
+                    task.value--;
+                    if (task.value <= 0) {
                         it.remove();
                         continue outer;
                     }
@@ -185,6 +197,7 @@ final class CpuWorld {
             return null;
         }
         extractionAttempts++;
+        extractionsByTask.merge(details, 1, Integer::sum);
         KeyCounter[] taken = new KeyCounter[details.inputs.length];
         boolean complete = true;
         for (int i = 0; i < taken.length && complete; i++) {
@@ -328,6 +341,7 @@ final class CpuWorld {
         long value;
         long failedVersion;
         long failedTick;
+        long dormantTick;
 
         Task(long value) {
             this.value = value;
@@ -357,6 +371,16 @@ final class CpuWorld {
         public void aco$markFailed(long versionPlusOne, long at) {
             failedVersion = versionPlusOne;
             failedTick = at;
+        }
+
+        @Override
+        public long aco$dormantTick() {
+            return dormantTick;
+        }
+
+        @Override
+        public void aco$markDormant(long tickPlusOne) {
+            dormantTick = tickPlusOne;
         }
     }
 
@@ -443,7 +467,7 @@ final class CpuWorld {
      * input must be accepted by a SIMULATE insert, the MODULATE remainder goes to the send list, and a
      * non-empty send list makes the provider busy.
      */
-    final class Provider implements ProviderAccess {
+    final class Provider implements ProviderAccess, ICraftingProvider {
         final Machine machine;
         final Object2LongOpenHashMap<AEKey> sendList = new Object2LongOpenHashMap<>();
         final long position;
@@ -457,12 +481,19 @@ final class CpuWorld {
             this.machine = machine;
         }
 
-        boolean isBusy() {
+        @Override
+        public boolean isBusy() {
             return !sendList.isEmpty();
         }
 
+        @Override
+        public List<IPatternDetails> getAvailablePatterns() {
+            return List.of();
+        }
+
         /** {@code PatternProviderLogic.pushPattern} with the HEAD and RETURN injects of the push mixin. */
-        boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+        @Override
+        public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
             if (aco && PassContext.refuses(this, details)) {
                 return false;
             }
@@ -585,7 +616,12 @@ final class CpuWorld {
 
         @Override
         public Map<IPatternDetails, ?> aco$tasks() {
-            return tasks;
+            return taskView;
+        }
+
+        @Override
+        public void aco$tasks(Map<IPatternDetails, ?> view) {
+            taskView = view;
         }
 
         @Override

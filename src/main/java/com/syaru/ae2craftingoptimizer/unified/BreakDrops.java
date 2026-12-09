@@ -14,7 +14,9 @@ import net.minecraft.world.level.Level;
  * {@code CraftingBlockEntity.breakCluster} drops its own inventory ({@code AEKey.addDrops}, then
  * {@code Platform.spawnDrops}). What a key cannot drop is reported back: AE2 drops at most about a
  * thousand stacks of an item ("Tried dropping an excessive amount of items, ignoring") and no fluid
- * or other non-item key at all.
+ * or other non-item key at all. A non-item key is never dropped here: what its {@code addDrops} would
+ * make (nothing for AE2's fluids, anything for another mod's key) cannot be weighed against the amount,
+ * so all of it is reported back, to be kept in the ReturnStore whole.
  */
 @FunctionalInterface
 public interface BreakDrops {
@@ -24,6 +26,9 @@ public interface BreakDrops {
     /** Drops at {@code pos} in {@code level} as AE2 does. */
     static BreakDrops at(Level level, BlockPos pos) {
         return (key, amount) -> {
+            if (!(key instanceof AEItemKey)) {
+                return 0;
+            }
             List<ItemStack> stacks = new ArrayList<>();
             key.addDrops(amount, stacks, level, pos);
             Platform.spawnDrops(level, pos, stacks);
@@ -33,11 +38,11 @@ public interface BreakDrops {
 
     /**
      * How much of {@code amount} the stacks {@code addDrops} made carry: the matching item count for an
-     * item key; for any other key all of it if it made stacks (its own drop form), else nothing.
+     * item key; nothing for any other key, whatever it made.
      */
     static long dropped(AEKey key, long amount, List<ItemStack> stacks) {
         if (!(key instanceof AEItemKey item)) {
-            return stacks.isEmpty() ? 0 : amount;
+            return 0;
         }
         long sum = 0;
         for (ItemStack stack : stacks) {

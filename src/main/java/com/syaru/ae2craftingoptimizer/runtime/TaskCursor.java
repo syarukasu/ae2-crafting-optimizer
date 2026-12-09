@@ -10,11 +10,22 @@ final class TaskCursor {
     private Object details;
     private TaskState state;
     private boolean predicted;
+    private boolean extracting;
 
     void clear() {
         details = null;
         state = null;
         predicted = false;
+        extracting = false;
+    }
+
+    /** Whether an {@code extractPatternInputs} of the pass is running (its own reinjection is inside). */
+    boolean extracting() {
+        return extracting;
+    }
+
+    void extracting(boolean running) {
+        extracting = running;
     }
 
     /** Whether {@code pattern} is the task the cursor is on (the same key object). */

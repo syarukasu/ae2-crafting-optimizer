@@ -9,7 +9,7 @@ import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSlot;
+import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
@@ -23,13 +23,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * An AE2 crafting CPU runs one v3 job directly: busy for AE2 while it has v3 work, the job saved with
- * the CPU (and restored when the CPU re-forms from its core's saved state).
+ * An AE2 crafting CPU runs one v3 job at a time ({@link ClusterJobs#cpu}): busy for AE2 while it has v3
+ * work, the job saved with the CPU (and restored when the CPU re-forms from its core's saved state).
  */
 @Mixin(value = CraftingCPUCluster.class, remap = false)
 public abstract class CraftingCpuClusterUnifiedMixin implements UnifiedHost {
     @Unique
-    private final UnifiedSlot aco$slot = new UnifiedSlot();
+    private final ClusterJobs aco$jobs = ClusterJobs.cpu();
 
     @Shadow
     @Final
@@ -61,7 +61,7 @@ public abstract class CraftingCpuClusterUnifiedMixin implements UnifiedHost {
 
     @Inject(method = "isBusy", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$busyWithV3(CallbackInfoReturnable<Boolean> cir) {
-        if (aco$slot.busy()) {
+        if (aco$jobs.busy()) {
             cir.setReturnValue(true);
         }
     }
@@ -69,26 +69,26 @@ public abstract class CraftingCpuClusterUnifiedMixin implements UnifiedHost {
     @Inject(method = "submitJob", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$refuseWhileV3(IGrid grid, ICraftingPlan plan, IActionSource src,
             ICraftingRequester requester, CallbackInfoReturnable<ICraftingSubmitResult> cir) {
-        if (aco$slot.busy()) {
+        if (aco$jobs.busy()) {
             cir.setReturnValue(CraftingSubmitResult.CPU_BUSY);
         }
     }
 
     @Inject(method = "writeToNBT", at = @At("TAIL"), require = 1)
     private void aco$saveV3(CompoundTag data, CallbackInfo ci) {
-        aco$slot.write(data);
+        aco$jobs.write(data);
     }
 
     @Inject(method = "readFromNBT", at = @At("TAIL"), require = 1)
     private void aco$loadV3(CompoundTag data, CallbackInfo ci) {
-        if (aco$slot.read(data)) {
+        if (aco$jobs.read(data)) {
             UnifiedTicker.register(this);
         }
     }
 
     @Override
-    public UnifiedSlot aco$slot() {
-        return aco$slot;
+    public ClusterJobs aco$jobs() {
+        return aco$jobs;
     }
 
     @Override

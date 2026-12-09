@@ -171,7 +171,10 @@ def fixtureClasses = [
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
     'CpuPushGuardFixture': [:],
+    // Issue #262 hang: saturated or short tasks leave AE2's task loop, extracted at most once a tick.
+    'ExecuteCraftingHangFixture': [:],
     'UnifiedJobFixture': [:],
+    'QuantumUnifiedFixture': [:],
     // Issue #262 audit regressions: field budget (ASM), saturated wake, sided remainder, dirty draw, break/unload.
     'Audit262RegressionFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
@@ -184,6 +187,8 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
         classpath = sourceSets.test.runtimeClasspath
         mainClass = simpleName.contains('.') ? simpleName : "com.syaru.ae2craftingoptimizer.runtime.${simpleName}"
         jvmArgs '-ea'
+        // Extra JVM flags for a fixture run, e.g. -Daco.fixtureJvmArgs='-XX:+UnlockExperimentalVMOptions -XX:hashCode=2'.
+        if (System.getProperty('aco.fixtureJvmArgs')) { jvmArgs System.getProperty('aco.fixtureJvmArgs').split(' ') }
         if (System.getProperty('aco.bigSeed')) { systemProperty 'aco.bigSeed', System.getProperty('aco.bigSeed') }
         systemProperties properties
         systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath

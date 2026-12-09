@@ -38,6 +38,90 @@ public final class BatchExecutorFixture {
         testHighOpsFullProviderWatchdogGuard();
         testTrickleTargetNotCapped();
         testRefusalIsPerPatternBusyIsPerProvider();
+        testSaturatedSiblingsLookedAtOnce();
+    }
+
+    /**
+     * Issue #262 hang on the unified engine: one slow task pushes one execution a pass for 100,000 passes
+     * while 50 sibling tasks have stock and only full or busy providers. Each sibling is looked at (stock,
+     * energy, provider walk) once in the tick, then left out of the passes; the slow task still pushes
+     * every operation.
+     */
+    private static void testSaturatedSiblingsLookedAtOnce() {
+        final int siblings = 50;
+        final long ops = 100_000L;
+        final FlatPattern[] patterns = new FlatPattern[siblings + 1];
+        final UnifiedPlanBuilder builder = new UnifiedPlanBuilder(1, BigInteger.valueOf(ops));
+        for (int i = 0; i <= siblings; i++) {
+            patterns[i] = new FlatPattern(100 + i, FlatSide.of(new int[] {0}, new long[] {1L}),
+                    FlatSide.of(new int[] {1}, new long[] {1L}), DispatchLane.SLOW_AE2);
+            builder.addTask(100 + i, BigInteger.valueOf(ops));
+        }
+        final BigInteger stock = BigInteger.valueOf(ops * (siblings + 1));
+        final UnifiedJob job = new UnifiedJob(UUID.randomUUID(), 8, builder.addExtracted(0, stock)
+                .build(BigInteger.valueOf(ops), false), 0L);
+        final int[] looks = new int[2];
+        final BatchSink sink = new BatchSink() {
+            @Override
+            public List<ProviderBinding> providersFor(final int patternId) {
+                return List.of(new ProviderBinding(patternId - 100, patternId, false, false));
+            }
+
+            @Override
+            public boolean providerBusy(final ProviderBinding binding) {
+                looks[0] += binding.providerId() == 0 ? 0 : 1;
+                return binding.providerId() % 2 == 0 && binding.providerId() != 0;
+            }
+
+            @Override
+            public long queryFastCapacity(final ProviderBinding binding, final FlatPattern pat, final long maxBatch) {
+                return 0L;
+            }
+
+            @Override
+            public boolean pushFastBatch(final ProviderBinding binding, final FlatPattern pat, final long batchCount) {
+                return false;
+            }
+
+            @Override
+            public boolean slowInputsReady(final FlatPattern pat) {
+                looks[1] += pat.patternId() == 100 ? 0 : 1;
+                return true;
+            }
+
+            @Override
+            public boolean pushSlowSingle(final ProviderBinding binding, final FlatPattern pat) {
+                return pat.patternId() == 100;
+            }
+
+            @Override
+            public long boundByEnergy(final FlatPattern pat, final long maxBatch) {
+                return maxBatch;
+            }
+
+            @Override
+            public void consumeEnergy(final FlatPattern pat, final long executedCount) {
+                // no-op
+            }
+        };
+        final long start = System.nanoTime();
+        final long pushed = new BatchExecutor(new PatternCatalog() {
+            @Override
+            public FlatPattern patternById(final int patternId) {
+                return patternId >= 100 && patternId <= 100 + siblings ? patterns[patternId - 100] : null;
+            }
+
+            @Override
+            public List<FlatPattern> patternsProducing(final int keyId) {
+                return Collections.emptyList();
+            }
+        }).executeTick(job, ops, sink, new WaitingBitMask());
+        final long millis = (System.nanoTime() - start) / 1_000_000L;
+        FixtureAssert.checkEquals(ops, pushed, "the slow task pushes every operation, one a pass");
+        FixtureAssert.checkEquals(siblings, looks[0], "each saturated sibling's provider is looked at once");
+        FixtureAssert.checkEquals(siblings, looks[1], "each sibling checks its inputs once");
+        System.out.println("  unified engine, 50 saturated siblings, 100,000 one-push passes: " + millis
+                + " ms, siblings looked at once");
     }
 
     /**

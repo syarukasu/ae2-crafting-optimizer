@@ -19,6 +19,9 @@ public abstract class AdvTaskProgressStateMixin implements TaskState {
     @Unique
     private long aco$failedTick;
 
+    @Unique
+    private long aco$dormantTick;
+
     @Override
     public long aco$value() {
         return value;
@@ -43,5 +46,15 @@ public abstract class AdvTaskProgressStateMixin implements TaskState {
     public void aco$markFailed(long versionPlusOne, long tick) {
         aco$failedVersion = versionPlusOne;
         aco$failedTick = tick;
+    }
+
+    @Override
+    public long aco$dormantTick() {
+        return aco$dormantTick;
+    }
+
+    @Override
+    public void aco$markDormant(long tickPlusOne) {
+        aco$dormantTick = tickPlusOne;
     }
 }

@@ -24,9 +24,10 @@ import net.minecraft.network.chat.Component;
 
 /**
  * {@code /aco order <pos> <item> <amount>} plans an amount up to {@code 10^1024} off the server thread
- * and runs it as one v3 job on the idle CPU or quantum computer of the grid at {@code pos} with the most
- * storage; {@code /aco orders <pos>} lists the grid's jobs (v3 and AE2's own); {@code /aco cancel <pos>}
- * cancels the grid's v3 jobs and {@code /aco cancel <pos> <job>} one job of either kind.
+ * and runs it as one v3 job on the CPU of the grid at {@code pos} with the most free storage that takes
+ * it (an idle AE2 CPU, or a quantum computer beside its other jobs); {@code /aco orders <pos>} lists the
+ * grid's jobs (v3 and AE2's own); {@code /aco cancel <pos>} cancels the grid's v3 jobs and
+ * {@code /aco cancel <pos> <job>} one job of either kind.
  */
 public final class UnifiedCommand {
     private static final String POS = "pos";

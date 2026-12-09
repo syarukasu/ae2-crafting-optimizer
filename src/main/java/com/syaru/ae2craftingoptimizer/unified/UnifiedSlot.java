@@ -4,34 +4,41 @@ import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
+import java.math.BigInteger;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.Level;
 
 /**
- * The v3 state of one CPU: its job (registered with the runtime of the grid the CPU is on), the job's
- * sink, the CPU's {@link SlotTables}, and saved state waiting for a level to decode its patterns.
- * Server thread only.
+ * The v3 state of one job on a CPU: the job (registered with the runtime of the grid the CPU is on),
+ * its sink, its {@link SlotTables}, and saved state waiting for a level to decode its patterns. A CPU
+ * holds its jobs in {@link ClusterJobs}. Server thread only.
  */
 public final class UnifiedSlot {
-    public static final String TAG = "aco:v3_job";
-    private final int slotId = UnifiedTicker.nextSlotId();
+    private static final String BYTES = "bytes";
     private final SlotTables tables = new SlotTables();
     private UnifiedJob job;
     private JobSink sink;
     private GridRuntime<AEKey> runtime;
     private CompoundTag saved;
 
-    /** The CPU's id in v5 snapshots, stable for this server run. */
-    public int slotId() {
-        return slotId;
+    /** A slot for a new job. */
+    public UnifiedSlot() {
+        // The job is bound once it is registered with its runtime.
+    }
+
+    /** A slot over saved state ({@link #state}), restored once the CPU is formed. */
+    static UnifiedSlot saved(CompoundTag state) {
+        UnifiedSlot slot = new UnifiedSlot();
+        slot.saved = state.copy();
+        return slot;
     }
 
     public SlotTables tables() {
         return tables;
     }
 
-    /** The CPU's job, or null. */
+    /** The job, or null. */
     public UnifiedJob job() {
         return job;
     }
@@ -45,11 +52,16 @@ public final class UnifiedSlot {
     }
 
     /**
-     * Whether the CPU is taken: a job, or saved state not yet restored. Items a finished or cancelled
-     * job could not store are moved to the {@link ReturnStore} at once and never hold the CPU.
+     * Whether the slot holds a job, or saved state not yet restored. Items a finished or cancelled job
+     * could not store are moved to the {@link ReturnStore} at once and never hold the CPU.
      */
     public boolean busy() {
         return job != null || saved != null;
+    }
+
+    /** The bytes the saved job reserved (0 for state saved before reservations were saved). */
+    BigInteger savedBytes() {
+        return saved == null ? BigInteger.ZERO : JobCodec.big(saved, BYTES);
     }
 
     /** Binds a job just registered with {@code jobRuntime}. */
@@ -98,8 +110,8 @@ public final class UnifiedSlot {
 
     /**
      * The CPU's core unloaded with its chunk, which saved the CPU first: the live job leaves the grid's
-     * runtime and the waiting mask, and this CPU object forgets it. Nothing is returned or stashed: the
-     * chunk's saved state holds the job, and the CPU re-formed on reload restores it from there.
+     * runtime and the waiting mask, and this slot forgets it. Nothing is returned or stashed: the chunk's
+     * saved state holds the job, and the CPU re-formed on reload restores it from there.
      */
     void unload() {
         drop();
@@ -108,10 +120,13 @@ public final class UnifiedSlot {
         tables.leftovers().clearAll();
     }
 
-    /** Decodes saved state with {@code codecs} (the CPU is formed, so {@code level} is known); the job joins {@code current}. */
-    void restore(Level level, GridRuntime<AEKey> current, JobCodecs codecs) {
+    /**
+     * Decodes saved state with {@code codecs} (the CPU is formed, so {@code level} is known) as a job of
+     * CPU slot {@code slotId}; the job joins {@code current}. Returns the job, or null.
+     */
+    UnifiedJob restore(Level level, GridRuntime<AEKey> current, JobCodecs codecs, int slotId) {
         if (saved == null) {
-            return;
+            return null;
         }
         CompoundTag state = saved;
         saved = null;
@@ -123,6 +138,7 @@ public final class UnifiedSlot {
             restored.attach(current.waitingMask());
             bind(restored, current);
         }
+        return restored;
     }
 
     /**
@@ -149,7 +165,7 @@ public final class UnifiedSlot {
     }
 
     /**
-     * A stamp of everything the CPU saves that changes outside a push: the held and awaited items of the
+     * A stamp of everything the slot saves that changes outside a push: the held and awaited items of the
      * job (an awaited insert changes them between ticks) and the owed counts.
      */
     long stamp() {
@@ -157,34 +173,18 @@ public final class UnifiedSlot {
         return job == null ? owed : owed + job.cpuInventory().version() + job.waitingFor().version();
     }
 
-    /** {@link #write(CompoundTag, JobCodecs)} with AE2's codecs. */
-    public void write(CompoundTag data) {
-        write(data, JobCodecs.AE2);
-    }
-
-    /** Saves the CPU's v3 state into {@code data} with {@code codecs}. */
-    public void write(CompoundTag data, JobCodecs codecs) {
+    /** The slot's state as saved with {@code codecs}, the job reserving {@code bytes}; null if idle. */
+    CompoundTag state(JobCodecs codecs, BigInteger bytes) {
         if (saved != null) {
-            data.put(TAG, saved.copy());
-            return;
+            return saved.copy();
         }
         if (!busy()) {
-            return;
+            return null;
         }
         CompoundTag state = new CompoundTag();
-        if (job != null) {
-            state.put("job", JobCodec.write(job, codecs));
-        }
+        state.put("job", JobCodec.write(job, codecs));
         state.put("owed", JobCodec.writeTable(tables.owed(), codecs));
-        data.put(TAG, state);
-    }
-
-    /** Takes saved state from the CPU's data; returns whether there was some. */
-    public boolean read(CompoundTag data) {
-        drop();
-        tables.leftovers().clearAll();
-        tables.owed().clearAll();
-        saved = data.contains(TAG, Tag.TAG_COMPOUND) ? data.getCompound(TAG).copy() : null;
-        return saved != null;
+        JobCodec.putBig(state, BYTES, bytes);
+        return state;
     }
 }

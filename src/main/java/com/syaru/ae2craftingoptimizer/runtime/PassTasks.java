@@ -1,9 +1,9 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.ICraftingProvider;
 import com.syaru.ae2craftingoptimizer.api.TaskState;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.function.Function;
 
@@ -18,10 +18,12 @@ final class PassTasks {
     private int visited;
     private int pushing;
     private TaskState lastPusher;
+    private final CursorDebt debt = new CursorDebt();
 
     /** Pass start; {@code providerLists} is {@code CraftingService.getProviders}. */
     void reset(Function<IPatternDetails, ? extends Iterable<?>> providerLists) {
         providers = providerLists;
+        debt.providers(providerLists);
         shortTasks.clear();
         visited = 0;
         pushing = 0;
@@ -56,20 +58,39 @@ final class PassTasks {
         return visited == pushing + shortTasks.size();
     }
 
+    /** The provider steps owed for tasks the loop left out for lack of stock. */
+    CursorDebt debt() {
+        return debt;
+    }
+
+    /** {@code CraftingService.getProviders(details)} of the running pass. */
+    Iterable<?> providers(IPatternDetails details) {
+        return providers.apply(details);
+    }
+
     /**
-     * Moves the provider round robin of every short task as {@code passes} more AE2 passes would: each
-     * calls {@code getProviders(details).iterator()} and takes one provider before giving up the task.
+     * Owes the provider round robin of every short task the steps {@code passes} more AE2 passes would
+     * take: each calls {@code getProviders(details).iterator()} and takes one provider before giving up
+     * the task. They are taken modulo the list's size when the task is next looped over or the tick ends.
      */
     void advance(long passes) {
         for (IPatternDetails details : shortTasks) {
-            Iterable<?> list = providers.apply(details);
-            for (long i = 0; i < passes; i++) {
-                Iterator<?> it = list.iterator();
-                if (!it.hasNext()) {
-                    break;
-                }
-                it.next();
-            }
+            debt.owe(details, passes);
         }
+    }
+
+    /**
+     * Whether every provider of {@code pattern} is busy ({@code ICraftingProvider.isBusy}) or refused it
+     * in this tick ({@code guard}): a whole round of the provider cycle that can only end the same way.
+     */
+    boolean saturated(IPatternDetails pattern, CpuPushGuard guard) {
+        boolean all = true;
+        int count = 0;
+        for (Object provider : providers(pattern)) {
+            count++;
+            all &= provider instanceof ICraftingProvider craftingProvider
+                    && (craftingProvider.isBusy() || guard.isRejected(provider, pattern));
+        }
+        return all && count > 0;
     }
 }

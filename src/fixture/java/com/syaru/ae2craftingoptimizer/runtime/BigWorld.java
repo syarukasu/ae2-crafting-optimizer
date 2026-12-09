@@ -17,6 +17,7 @@ import appeng.api.storage.AEKeyFilter;
 import appeng.api.config.FuzzyMode;
 import appeng.crafting.CraftingCalculation;
 import appeng.crafting.inv.NetworkCraftingSimulationState;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -95,7 +96,15 @@ final class BigWorld {
                 craftLess ? CalculationStrategy.CRAFT_LESS : CalculationStrategy.REPORT_MISSING_ITEMS);
         NetworkCraftingSimulationState network = (NetworkCraftingSimulationState) field(CraftingCalculation.class,
                 "networkInv").get(calculation);
-        ((KeyCounter) field(NetworkCraftingSimulationState.class, "list").get(network)).addAll(stock);
+        // As NetworkCraftingSimulationState's constructor fills it (AE2 15.4.10): the cached inventory in
+        // its own order, one add per positive amount. KeyCounter.addAll would copy the variant maps' slot
+        // layout instead, an order AE2 never plans with (Issue #262: seed 1935 under -XX:hashCode=2).
+        KeyCounter list = (KeyCounter) field(NetworkCraftingSimulationState.class, "list").get(network);
+        for (Object2LongMap.Entry<AEKey> entry : stock) {
+            if (entry.getLongValue() > 0) {
+                list.add(entry.getKey(), entry.getLongValue());
+            }
+        }
         field(CraftingCalculation.class, "running").setBoolean(calculation, true);
         field(CraftingCalculation.class, "time").setInt(calculation, Integer.MAX_VALUE);
         Method compute = CraftingCalculation.class.getDeclaredMethod("computePlan");

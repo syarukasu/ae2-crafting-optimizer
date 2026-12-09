@@ -5,11 +5,11 @@ import appeng.api.networking.security.IActionSource;
 import net.minecraft.world.level.Level;
 
 /**
- * A crafting CPU that can run one v3 job: an AE2 crafting CPU, or an Advanced AE (and AQE) quantum
- * computer as a whole. Implemented by the cluster mixins.
+ * A crafting CPU that runs v3 jobs: an AE2 crafting CPU (one job), or an Advanced AE (and AQE) quantum
+ * computer (any number, beside its own sub-CPU jobs). Implemented by the cluster mixins.
  */
 public interface UnifiedHost {
-    UnifiedSlot aco$slot();
+    ClusterJobs aco$jobs();
 
     /** Whether the CPU was taken apart (re-formed); its job lives on in the saved state of the re-formed CPU. */
     boolean aco$cpuGone();
@@ -17,7 +17,7 @@ public interface UnifiedHost {
     /** Whether the CPU is formed, powered and on a grid. */
     boolean aco$cpuActive();
 
-    /** Whether AE2 or Advanced AE runs a job of its own on this CPU. */
+    /** Whether AE2 runs a job of its own on this CPU, so it takes no v3 job (a quantum computer never). */
     boolean aco$ownJobs();
 
     IGrid aco$grid();
@@ -28,10 +28,18 @@ public interface UnifiedHost {
 
     int aco$coProcessors();
 
-    /** Free crafting storage as the CPU reports it. */
+    /** Free crafting storage as the CPU reports it, the v3 jobs' reservations already taken out. */
     long aco$freeBytes();
 
     void aco$markDirty();
+
+    /**
+     * The v3 jobs' reservations changed: the CPU recounts its free storage (Advanced AE's remaining
+     * storage, from which AE2 picks CPUs for its own jobs).
+     */
+    default void aco$capacityChanged() {
+        // An AE2 CPU runs one job at a time and reports no free storage while it runs one.
+    }
 
     /** How the CPU's saved job writes and reads keys and patterns: AE2's own codecs. */
     default JobCodecs aco$codecs() {

@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -51,5 +52,11 @@ public abstract class CraftingCpuLogicGateMixin {
         if (extra > 0) {
             cir.setReturnValue(cir.getReturnValueI() + extra);
         }
+    }
+
+    /** The tick's passes are over: the provider steps owed for tasks left out of them are taken. */
+    @Inject(method = "tickCraftingLogic", at = @At("RETURN"), require = 1)
+    private void aco$tickEnd(IEnergyService energy, CraftingService crafting, CallbackInfo ci) {
+        aco$gate.tickEnd();
     }
 }

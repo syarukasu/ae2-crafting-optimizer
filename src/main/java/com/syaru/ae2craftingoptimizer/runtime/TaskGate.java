@@ -60,6 +60,9 @@ public final class TaskGate {
         cursor.clear();
         log.reset(version());
         PassContext.open(this);
+        if (scope.tasks() != null && usable()) {
+            scope.tasks().arm(this);
+        }
     }
 
     /** executeCrafting RETURN: closes the pass and hands over its log. */
@@ -98,6 +101,60 @@ public final class TaskGate {
         return passTasks.accounted() && usable() && version() == passLog.startVersion();
     }
 
+    /** The CPU's {@code tickCraftingLogic} RETURN: the provider steps still owed are taken. */
+    public void tickEnd() {
+        passTasks.debt().settleAll();
+    }
+
+    /** The task loop ({@link TaskMap}) reaches a task it keeps: the provider steps it is owed are taken. */
+    void looping(IPatternDetails details) {
+        passTasks.debt().settle(details);
+    }
+
+    /**
+     * Whether the pass leaves a task out of AE2's loop. A dormant task (every provider was busy or refused
+     * it in this tick) would extract, find every provider busy or refused again, walk its provider cycle
+     * one whole round and reinject: nothing changes, so it is left out. A task known short of stock would
+     * fail its extraction and take one provider step: it is left out and the step is owed.
+     */
+    boolean skips(IPatternDetails details, Object value) {
+        if (!(value instanceof TaskState state) || state.aco$value() <= 0) {
+            return false;
+        }
+        if (state.aco$dormantTick() == scope.tick() + 1) {
+            Diag.count(Diag.Counter.BATCH_DORMANT_SKIPS);
+            return true;
+        }
+        if (AcoFlags.ENABLE_DIAG || !predictsFailure(state)) {
+            return false;
+        }
+        passTasks.visited();
+        passTasks.failed(state, details);
+        passTasks.debt().owe(details, 1);
+        return true;
+    }
+
+    /**
+     * {@code reinjectPatternInputs} HEAD outside an extraction: AE2's loop gives the running task's inputs
+     * back after trying every provider it could. The task is dormant for the rest of the tick when every
+     * provider of its pattern is busy or refused it in this tick (a whole round of the provider cycle, so
+     * AE2's round robin is where it was). Within a tick no provider sends its list out and a refused pair
+     * stays refused, so the next passes of the tick would end the same.
+     */
+    void loopReinject(Object target, CpuPushGuard guard) {
+        if (target == scope.inventory() && !cursor.extracting() && guard != null) {
+            markIfSaturated(guard);
+        }
+    }
+
+    private void markIfSaturated(CpuPushGuard guard) {
+        Object details = cursor.details();
+        TaskState state = cursor.state(details);
+        if (state != null && details instanceof IPatternDetails pattern && passTasks.saturated(pattern, guard)) {
+            state.aco$markDormant(scope.tick() + 1);
+        }
+    }
+
     /** Moves the provider round robin of the pass's short tasks as {@code passes} more passes would. */
     void advanceShortTasks(long passes) {
         passTasks.advance(passes);
@@ -115,9 +172,11 @@ public final class TaskGate {
         if (!cursor.on(details)) {
             select(details);
         }
+        cursor.extracting(true);
         TaskState state = cursor.state(details);
         boolean skip = !AcoFlags.ENABLE_DIAG && cursor.predicted() && state != null;
         if (skip) {
+            cursor.extracting(false);
             cursor.unpredict();
             passTasks.failed(state, details);
         }
@@ -151,6 +210,7 @@ public final class TaskGate {
             return;
         }
         countFalseSkip(failed);
+        cursor.extracting(false);
         cursor.unpredict();
         TaskState state = cursor.state(details);
         if (failed && state != null) {

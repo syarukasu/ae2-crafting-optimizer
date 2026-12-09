@@ -72,6 +72,10 @@ public final class PassContext {
     /** {@code CraftingCpuHelper.reinjectPatternInputs} HEAD (target) and RETURN (null). */
     public static void reinjecting(Object targetInventory) {
         reinjecting = targetInventory;
+        TaskGate gate = active;
+        if (gate != null && targetInventory != null) {
+            gate.loopReinject(targetInventory, guard);
+        }
     }
 
     /** The version step of one insert into {@code target}: 1 unless it returns the pass's own inputs. */

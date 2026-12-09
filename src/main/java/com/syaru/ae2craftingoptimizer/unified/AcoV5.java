@@ -4,10 +4,15 @@ import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoApiVersion;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoClusterCapacitySnapshot;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoJobSnapshot;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoUnifiedApi;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
@@ -48,16 +53,48 @@ public final class AcoV5 {
         return null;
     }
 
-    /** How many v3 jobs run on {@code cpu}: 0 or 1 (a v3 job takes the whole CPU). */
+    /**
+     * How many v3 jobs {@code cpu} holds (saved state not yet restored included): an AE2 CPU 0 or 1, a
+     * quantum computer any number.
+     */
     public static int jobsOn(Object cpu) {
-        return jobOn(cpu) == null ? 0 : 1;
+        UnifiedHost host = UnifiedSubmit.host(cpu);
+        return host == null ? 0 : host.aco$jobs().count();
     }
 
-    /** The v3 job on {@code cpu}, or null. */
+    /** The first v3 job on {@code cpu}, or null. */
     public static AcoJobSnapshot jobOn(Object cpu) {
         UnifiedHost host = UnifiedSubmit.host(cpu);
-        UnifiedJob job = host == null ? null : host.aco$slot().job();
+        UnifiedJob job = host == null ? null : host.aco$jobs().job();
         return job == null ? null : job.toSnapshot(AeUnifiedApi.now());
+    }
+
+    /** Every live v3 job on {@code cpu}, in submission order. */
+    public static List<AcoJobSnapshot> jobSnapshotsOn(Object cpu) {
+        UnifiedHost host = UnifiedSubmit.host(cpu);
+        ObjectArrayList<AcoJobSnapshot> snapshots = new ObjectArrayList<>();
+        if (host != null) {
+            long now = AeUnifiedApi.now();
+            for (UnifiedJob job : host.aco$jobs().jobs()) {
+                snapshots.add(job.toSnapshot(now));
+            }
+        }
+        return snapshots;
+    }
+
+    /**
+     * The storage the v3 jobs of {@code cpu} reserve, exact, and how many there are; null for a CPU that
+     * runs no v3 jobs. AQE merges it with its own sub-CPUs.
+     */
+    public static AcoClusterCapacitySnapshot clusterCapacity(Object cpu) {
+        UnifiedHost host = UnifiedSubmit.host(cpu);
+        return host == null ? null : AcoClusterCapacitySnapshot.fromView(host.aco$jobs().engine().capacityView());
+    }
+
+    /** The exact bytes each v3 job of {@code cpu} reserves, by job id, in submission order (empty if none). */
+    public static Map<UUID, BigInteger> clusterReservations(Object cpu) {
+        UnifiedHost host = UnifiedSubmit.host(cpu);
+        return host == null ? Map.of() : host.aco$jobs().engine().accounting().exportReservationMap();
     }
 
     /** The key of a snapshot's {@code targetKeyId}, or null. */
