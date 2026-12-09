@@ -15,12 +15,16 @@ import java.util.Objects;
  * ({@link TaskStep}). Protected against 180s Watchdog stalls via {@link TickGuardState} without any
  * cap on pushes or passes: busy providers skipped as a whole, refused (provider, pattern) pairs
  * skipped for the tick, and a pass that pushes nothing ends the tick. Every further pass spends at least
- * one operation, as AE2's own loop does, so a tick never pushes less than AE2 would.</p>
+ * one operation, as AE2's own loop does, so a tick never pushes less than AE2 would. Passes after the
+ * first visit only the tasks that pushed in the pass before ({@link ActiveTasks}): a full task costs
+ * nothing in later passes, even at {@code Integer.MAX_VALUE - 1} operations.</p>
  */
 public final class BatchExecutor {
     private final PatternCatalog catalog;
     private final TickGuardState guard;
     private final BatchExecDiag diag;
+    /** Task visits of the last {@link #executeTick}, over all its passes. */
+    private long lastTaskVisits;
 
     /**
      * Creates a batch executor.
@@ -74,7 +78,16 @@ public final class BatchExecutor {
             }
             remainingOps -= executed;
         }
+        this.lastTaskVisits = step.visits();
         return opsBudget - remainingOps;
+    }
+
+    /**
+     * Task visits of the last {@link #executeTick} over all its passes: the first pass visits every
+     * task, later passes only the tasks that pushed in the pass before.
+     */
+    public long lastTickTaskVisits() {
+        return this.lastTaskVisits;
     }
 
     public BatchExecDiag diagOrNull() {

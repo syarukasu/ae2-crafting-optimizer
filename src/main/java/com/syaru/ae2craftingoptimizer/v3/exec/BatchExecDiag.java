@@ -2,6 +2,8 @@ package com.syaru.ae2craftingoptimizer.v3.exec;
 
 /** Diagnostic counters for {@link BatchExecutor}. */
 public final class BatchExecDiag {
+    /** What {@link #count} records. */
+    enum Counter { VERSION_SKIP, NEGATIVE_SKIP, FAST_BATCH, SLOW_PATH }
 
     private long fastBatchCalls;
     private long compressedExecutions;
@@ -44,5 +46,18 @@ public final class BatchExecDiag {
 
     public long negativeCacheSkips() {
         return this.negativeCacheSkips;
+    }
+
+    /** Records {@code counter} on {@code diag}; nothing when diagnostics are off ({@code diag} null). */
+    static void count(final BatchExecDiag diag, final Counter counter, final long batch) {
+        if (diag == null) {
+            return;
+        }
+        switch (counter) {
+            case VERSION_SKIP -> diag.recordInventoryVersionSkip();
+            case NEGATIVE_SKIP -> diag.recordNegativeCacheSkip();
+            case FAST_BATCH -> diag.recordFastBatch(batch);
+            default -> diag.recordSlowPath();
+        }
     }
 }

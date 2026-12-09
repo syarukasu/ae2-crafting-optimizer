@@ -8,47 +8,70 @@ import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import java.math.BigInteger;
-import java.util.BitSet;
 import java.util.List;
 
 /** One job's tick inside {@link BatchExecutor}: passes over its tasks and the pushes of each task. */
 final class TaskStep {
+    /** {@link #step} result of a task that waits for materials. */
+    private static final long WAITING = -1L;
+
     private final BatchExecutor owner;
     private final UnifiedJob job;
     private final BatchSink sink;
     private final WaitingBitMask mask;
-    /** Tasks every provider of which was busy or refused them in this tick: left out of later passes. */
-    private final BitSet dormant = new BitSet();
+    /** The tasks the passes still visit: see {@link ActiveTasks}. */
+    private final ActiveTasks active;
 
     TaskStep(final BatchExecutor owner, final UnifiedJob job, final BatchSink sink, final WaitingBitMask mask) {
         this.owner = owner;
         this.job = job;
         this.sink = sink;
         this.mask = mask;
+        this.active = new ActiveTasks(job.tasks().size());
     }
 
     /**
-     * One pass over every unfinished task that can still push in this tick; returns the executions
-     * pushed. A task whose every provider was busy or refused it is dormant for the rest of the tick:
-     * the guard would skip each of its providers again, so it is not looked at (no stock check, no
-     * draw, no provider walk) while another task keeps the passes going.
+     * One pass over the tasks still active in this tick ({@link ActiveTasks}); returns the executions
+     * pushed. The first pass visits every task; a later pass only those that pushed in the pass before.
+     * A task that pushes nothing leaves the list in the same pass, so a full task costs nothing in the
+     * passes after it, however large the operation budget.
      */
     long runPass(final long remainingOps) {
-        long executed = 0L;
         final List<TaskState> tasks = this.job.tasks();
-        for (int index = 0; index < tasks.size() && executed < remainingOps; index++) {
+        this.active.beginPass(this.job.cpuInventory().version(), this.sink.networkVersion());
+        long executed = 0L;
+        for (int index = this.active.nextTask(); index >= 0 && executed < remainingOps;
+                index = this.active.nextTask()) {
             final TaskState task = tasks.get(index);
-            if (!task.isDone() && !this.dormant.get(index)) {
-                executed += step(task, index, remainingOps - executed);
+            if (!task.isDone()) {
+                executed += settle(index, step(task, remainingOps - executed));
             }
         }
         return executed;
     }
 
-    private long step(final TaskState task, final int index, final long remainingOps) {
+    /** Keeps a task that pushed in the next pass, parks a waiting one; returns the executions pushed. */
+    private long settle(final int index, final long pushed) {
+        if (pushed > 0L) {
+            this.active.progressed(index);
+            return pushed;
+        }
+        if (pushed == WAITING) {
+            this.active.park(index, this.job.cpuInventory().version(), this.sink.networkVersion());
+        }
+        return 0L;
+    }
+
+    /** How many task visits this tick made over all its passes. */
+    long visits() {
+        return this.active.visits();
+    }
+
+    /** Executions the task pushed, 0 when it is full for the tick, or {@link #WAITING}. */
+    private long step(final TaskState task, final long remainingOps) {
         if (stillBlocked(task)) {
-            countDiag(Counter.VERSION_SKIP, 0L);
-            return 0L;
+            countDiag(BatchExecDiag.Counter.VERSION_SKIP, 0L);
+            return WAITING;
         }
         final FlatPattern pattern = this.owner.catalog().patternById(task.patternId());
         final List<ProviderBinding> providers = pattern == null ? List.of() : this.sink.providersFor(task.patternId());
@@ -56,19 +79,13 @@ final class TaskStep {
             return 0L;
         }
         final long bound = bound(task, pattern, providers.size(), remainingOps);
-        if (bound <= 0L) {
-            return 0L;
-        }
-        final long pushed = dispatch(task, pattern, providers, bound);
-        if (pushed == 0L) {
-            this.dormant.set(index);
-        }
-        return pushed;
+        return bound <= 0L ? bound : dispatch(task, pattern, providers, bound);
     }
 
     /**
      * How many executions the task's inputs and the network's energy allow, at most {@code remainingOps};
-     * short of inputs the task waits for them (and the provider cycle moves on as AE2's would).
+     * short of inputs the task waits for them ({@link #WAITING}; the provider cycle moves on as AE2's
+     * would).
      */
     private long bound(final TaskState task, final FlatPattern pattern, final int providers,
             final long remainingOps) {
@@ -76,7 +93,7 @@ final class TaskStep {
         if (maxByStock <= 0L) {
             markBlocked(task, pattern);
             task.advanceCursor(1L, providers);
-            return 0L;
+            return WAITING;
         }
         task.clearBlockedVersion();
         return this.sink.boundByEnergy(pattern, maxByStock);
@@ -174,12 +191,12 @@ final class TaskStep {
         final TickGuardState guard = this.owner.guard();
         final long pair = binding.pairKey(pattern.patternId());
         if (guard.isRejected(binding.busyKey()) || guard.isRejected(pair)) {
-            countDiag(Counter.NEGATIVE_SKIP, 0L);
+            countDiag(BatchExecDiag.Counter.NEGATIVE_SKIP, 0L);
             return -1L;
         }
         if (this.sink.providerBusy(binding)) {
             guard.markRejected(binding.busyKey());
-            countDiag(Counter.NEGATIVE_SKIP, 0L);
+            countDiag(BatchExecDiag.Counter.NEGATIVE_SKIP, 0L);
             return -1L;
         }
         final long pushed = fastLane(binding, pattern) ? pushFast(binding, pattern, maxBatch) : pushSlow(binding, pattern);
@@ -202,12 +219,12 @@ final class TaskStep {
             return 0L;
         }
         commitFast(pattern, accepted);
-        countDiag(Counter.FAST_BATCH, accepted);
+        countDiag(BatchExecDiag.Counter.FAST_BATCH, accepted);
         return accepted;
     }
 
     private long pushSlow(final ProviderBinding binding, final FlatPattern pattern) {
-        countDiag(Counter.SLOW_PATH, 0L);
+        countDiag(BatchExecDiag.Counter.SLOW_PATH, 0L);
         return this.sink.pushSlowSingle(binding, pattern) ? 1L : 0L;
     }
 
@@ -225,18 +242,7 @@ final class TaskStep {
         }
     }
 
-    private enum Counter { VERSION_SKIP, NEGATIVE_SKIP, FAST_BATCH, SLOW_PATH }
-
-    private void countDiag(final Counter counter, final long batch) {
-        final BatchExecDiag diag = this.owner.diagOrNull();
-        if (diag == null) {
-            return;
-        }
-        switch (counter) {
-            case VERSION_SKIP -> diag.recordInventoryVersionSkip();
-            case NEGATIVE_SKIP -> diag.recordNegativeCacheSkip();
-            case FAST_BATCH -> diag.recordFastBatch(batch);
-            default -> diag.recordSlowPath();
-        }
+    private void countDiag(final BatchExecDiag.Counter counter, final long batch) {
+        BatchExecDiag.count(this.owner.diagOrNull(), counter, batch);
     }
 }

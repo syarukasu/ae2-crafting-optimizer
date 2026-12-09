@@ -12,6 +12,7 @@ public final class AcoV3AllFixtures {
         FlatNetworkLedgerFixture.runAll();
         UnifiedJobPlannerFixture.runAll();
         BatchExecutorFixture.runAll();
+        ActiveTaskListFixture.runAll();
         System.out.println("ALL ACO v3 CORE FIXTURES PASSED.");
     }
 }
