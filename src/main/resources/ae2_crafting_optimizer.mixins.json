@@ -12,6 +12,7 @@
     "AdvCraftingCpuLogicOwnerMixin",
     "AdvCraftingCpuLogicWaitingMixin",
     "AdvExecutingCraftingJobAccessor",
+    "AdvTaskProgressAccessor",
     "BasicCellTrackingMixin",
     "CraftingBlockEntityBreakMixin",
     "CraftingCpuClusterLogicMixin",
@@ -35,7 +36,8 @@
     "PatternProviderAccessor",
     "PatternProviderPushMixin",
     "ProcessingPatternFlatMixin",
-    "StorageServiceLedgerMixin"
+    "StorageServiceLedgerMixin",
+    "TaskProgressAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

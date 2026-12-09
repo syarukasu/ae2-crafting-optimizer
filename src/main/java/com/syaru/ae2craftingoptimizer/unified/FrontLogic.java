@@ -19,6 +19,15 @@ public interface FrontLogic {
     /** Whether the logic runs a job of its own (an AE2 job left to the logic). */
     boolean aco$ownJob();
 
+    /** The job the logic runs itself with what it holds for it, or null ({@link OwnJobs}). */
+    OwnJob aco$ownJobParts();
+
+    /**
+     * The logic lets go of its own job without ending it: the job, its items and its link moved to the
+     * v3 engine ({@link OwnJobs}). The link stays open, the owner is not told, nothing is stored back.
+     */
+    void aco$dropOwnJob();
+
     /** The CPU whose jobs the v3 engine runs (the AE2 CPU, or the sub-CPU's quantum computer). */
     UnifiedHost aco$host();
 

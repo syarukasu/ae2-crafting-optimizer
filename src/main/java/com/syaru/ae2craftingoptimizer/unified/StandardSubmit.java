@@ -93,12 +93,13 @@ public final class StandardSubmit {
         return AcoFlags.ENABLE_STANDARD_V3 && !request.plan().patternTimes().isEmpty()
                 && request.plan().emittedItems().isEmpty()
                 && request.grid().getCraftingService() instanceof CraftingService crafting
-                && !FrontMixins.vetoed(logic.getClass()) && standardProviders(crafting, request.plan());
+                && !FrontMixins.vetoed(logic.getClass())
+                && standardProviders(crafting, request.plan().patternTimes().keySet());
     }
 
-    /** Whether every provider of every pattern of the plan is a standard pattern provider. */
-    private static boolean standardProviders(CraftingService crafting, ICraftingPlan plan) {
-        for (IPatternDetails details : plan.patternTimes().keySet()) {
+    /** Whether every provider of every one of {@code patterns} is a standard pattern provider. */
+    static boolean standardProviders(CraftingService crafting, Iterable<IPatternDetails> patterns) {
+        for (IPatternDetails details : patterns) {
             for (ICraftingProvider provider : crafting.getProviders(details)) {
                 if (!standard(provider)) {
                     return false;

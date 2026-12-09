@@ -13,8 +13,11 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
+import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
 import com.syaru.ae2craftingoptimizer.unified.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.OwnJob;
+import com.syaru.ae2craftingoptimizer.unified.OwnJobs;
 import com.syaru.ae2craftingoptimizer.unified.StandardFront;
 import com.syaru.ae2craftingoptimizer.unified.StandardSubmit;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
@@ -40,7 +43,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * {@code trySubmitJob} starts the job on the v3 engine (or leaves it to the logic, see
  * {@link StandardSubmit}), and while it runs the logic holds no job of its own and answers AE2, its menus
  * and the crafting service from the v3 job. No call inside the logic is redirected: each hook returns
- * early at HEAD only while the logic fronts a job, so the logic's own jobs run exactly as compiled.
+ * early at HEAD only while the logic fronts a job, so the logic's own jobs run exactly as compiled. A job
+ * the logic runs itself (read from an older save) moves to the v3 engine at the start of its tick
+ * ({@link OwnJobs}).
  */
 @Mixin(value = CraftingCpuLogic.class, remap = false)
 public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
@@ -50,6 +55,10 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
 
     @Shadow
     private ExecutingCraftingJob job;
+
+    @Shadow
+    @Final
+    private ListCraftingInventory inventory;
 
     @Shadow
     @Final
@@ -74,6 +83,7 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
     @Inject(method = "tickCraftingLogic", at = @At("HEAD"), require = 1)
     private void aco$tickFront(IEnergyService energy, CraftingService crafting,
             CallbackInfo ci) {
+        OwnJobs.adopt(this);
         Fronts.tick(this);
     }
 
@@ -165,6 +175,21 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
     @Override
     public boolean aco$ownJob() {
         return job != null;
+    }
+
+    @Override
+    public OwnJob aco$ownJobParts() {
+        if (job == null) {
+            return null;
+        }
+        ExecutingCraftingJobAccessor access = (ExecutingCraftingJobAccessor) (Object) job;
+        return new OwnJob(access, inventory, access.aco$timeTracker().writeToNBT());
+    }
+
+    @Override
+    public void aco$dropOwnJob() {
+        job = null;
+        inventory.clear();
     }
 
     @Override

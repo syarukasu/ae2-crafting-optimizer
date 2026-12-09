@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.api;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.GenericStack;
 import appeng.crafting.CraftingLink;
 import appeng.crafting.inv.ListCraftingInventory;
 import java.util.Map;
@@ -19,4 +20,10 @@ public interface JobAccess {
 
     /** The job's crafting link (its id is the job's). */
     CraftingLink aco$link();
+
+    /** The job's requested output, as the CPU shows it. */
+    GenericStack aco$finalOutput();
+
+    /** AE2's player id of the job's owner, or null. */
+    Integer aco$playerId();
 }
