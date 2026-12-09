@@ -69,8 +69,12 @@ public final class MixinTargetFixture {
         JsonObject json = JsonParser.parseString(Files.readString(config, StandardCharsets.UTF_8)).getAsJsonObject();
         String pkg = json.get("package").getAsString().replace('.', '/');
         List<String> names = new ArrayList<>();
-        for (JsonElement name : json.getAsJsonArray("mixins")) {
-            names.add(name.getAsString());
+        for (String section : List.of("mixins", "client")) {
+            if (json.has(section)) {
+                for (JsonElement name : json.getAsJsonArray(section)) {
+                    names.add(name.getAsString());
+                }
+            }
         }
         try (var listed = Files.list(classes.resolve(pkg))) {
             List<String> compiled = listed.map(p -> p.getFileName().toString())
@@ -253,18 +257,35 @@ public final class MixinTargetFixture {
         return matched;
     }
 
+    /**
+     * An SRG alias names a vanilla method: declared by the target when it is a Minecraft class, else by the
+     * nearest Minecraft superclass whose method the target (a mod class) overrides under its official name.
+     */
     private void checkSrgAlias(ClassNode target, String srg, List<String> official, String where) {
-        Map<String, String> names = srgToOfficial.get(target.name);
-        check(names != null, where + ": " + target.name + " is in the SRG map");
         boolean found = false;
-        for (Map.Entry<String, String> row : names.entrySet()) {
-            if (row.getKey().startsWith(srg + "(")) {
-                String mapped = row.getValue();
-                String name = mapped.substring(0, mapped.indexOf('('));
-                found = official.contains(name) && method(target, name, mapped.substring(mapped.indexOf('('))) != null;
+        boolean mapped = false;
+        for (ClassNode owner = target; owner != null && !found; owner = superclass(owner)) {
+            Map<String, String> names = srgToOfficial.get(owner.name);
+            mapped |= names != null;
+            for (Map.Entry<String, String> row : names == null ? Map.<String, String>of().entrySet() : names.entrySet()) {
+                if (row.getKey().startsWith(srg + "(")) {
+                    String mappedName = row.getValue();
+                    String name = mappedName.substring(0, mappedName.indexOf('('));
+                    found |= official.contains(name)
+                            && method(target, name, mappedName.substring(mappedName.indexOf('('))) != null;
+                }
             }
         }
+        check(mapped, where + ": " + target.name + " or a superclass is in the SRG map");
         check(found, where + ": SRG alias " + srg + " of " + target.name + " is one of " + official);
+    }
+
+    private static ClassNode superclass(ClassNode node) {
+        try {
+            return node.superName == null ? null : target(node.superName);
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     private void checkInject(ClassNode target, MethodNode handler, AnnotationNode inject, String where) {

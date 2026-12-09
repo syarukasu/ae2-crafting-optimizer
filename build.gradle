@@ -1,5 +1,6 @@
 plugins {
     id 'net.minecraftforge.gradle' version '6.0.54'
+    id 'org.spongepowered.mixin' version '0.7.38'
     id 'checkstyle'
     id 'pmd'
     id 'com.github.spotbugs' version '6.0.26'
@@ -86,6 +87,13 @@ dependencies {
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
 
+// The mixin annotation processor writes the refmap the config names. Every mixin is remap = false, so it
+// holds no mappings, but it is generated and bundled so Mixin reads it without a warning.
+mixin {
+    add sourceSets.main, 'ae2_crafting_optimizer.refmap.json'
+    config 'ae2_crafting_optimizer.mixins.json'
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
@@ -110,6 +118,30 @@ tasks.register('distributionJar', Copy) {
     rename { "aco${mod_version}_${minecraft_version}.jar" }
 }
 tasks.named('assemble') { dependsOn 'distributionJar' }
+
+// The released jar must carry the refmap its mixin config names, as JSON Mixin can read.
+tasks.register('checkRefmap') {
+    group = 'verification'
+    dependsOn 'reobfJar'
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    doLast {
+        def zip = new java.util.zip.ZipFile(jarFile.get().asFile)
+        try {
+            def entry = zip.getEntry('ae2_crafting_optimizer.refmap.json')
+            if (entry == null) {
+                throw new GradleException('ae2_crafting_optimizer.refmap.json is missing from ' + jarFile.get().asFile)
+            }
+            def json = new groovy.json.JsonSlurper().parse(zip.getInputStream(entry))
+            if (!(json instanceof Map) || !json.containsKey('mappings')) {
+                throw new GradleException('ae2_crafting_optimizer.refmap.json has no mappings object')
+            }
+            println "refmap bundled: ${entry.size} bytes, ${json.mappings.size()} mixin(s) with mappings"
+        } finally {
+            zip.close()
+        }
+    }
+}
+tasks.named('check') { dependsOn 'checkRefmap' }
 
 processResources {
     inputs.property 'version', project.version
@@ -176,6 +208,8 @@ def fixtureClasses = [
     'Audit262RegressionFixture': [:],
     // The v5 contracts: registry order, capacity providers, all-or-nothing batches, policy splits, ledger.
     'AcoV5ContractFixture': [:],
+    // Craft amount screen orders: expressions up to 10^1024, the wire, and the exact plan summary.
+    'CraftAmountOrderFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]

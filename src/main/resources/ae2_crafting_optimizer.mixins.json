@@ -14,6 +14,7 @@
     "AdvExecutingCraftingJobAccessor",
     "AdvTaskProgressAccessor",
     "BasicCellTrackingMixin",
+    "CraftConfirmMenuBigMixin",
     "CraftingBlockEntityBreakMixin",
     "CraftingCpuClusterLogicMixin",
     "CraftingCpuClusterUnifiedMixin",
@@ -38,6 +39,14 @@
     "ProcessingPatternFlatMixin",
     "StorageServiceLedgerMixin",
     "TaskProgressAccessor"
+  ],
+  "client": [
+    "AEBaseScreenInvoker",
+    "CraftAmountScreenBigMixin",
+    "CraftConfirmScreenBigMixin",
+    "CraftConfirmTableRendererBigMixin",
+    "NumberEntryWidgetAccessor",
+    "NumberEntryWidgetBigMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -1,0 +1,161 @@
+package com.syaru.ae2craftingoptimizer.unified;
+
+import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
+import appeng.api.networking.crafting.CraftingSubmitErrorCode;
+import appeng.api.networking.crafting.ICraftingCPU;
+import appeng.api.networking.security.IActionHost;
+import appeng.core.sync.network.NetworkHandler;
+import appeng.core.sync.packets.CraftConfirmPlanPacket;
+import appeng.crafting.execution.CraftingSubmitResult;
+import appeng.hooks.ticking.TickHandler;
+import appeng.menu.AEBaseMenu;
+import appeng.menu.me.crafting.CraftAmountMenu;
+import appeng.menu.me.crafting.CraftConfirmMenu;
+import com.syaru.ae2craftingoptimizer.big.BigPlan;
+import com.syaru.ae2craftingoptimizer.order.AmountRestoreMessage;
+import com.syaru.ae2craftingoptimizer.order.OrderNetwork;
+import com.syaru.ae2craftingoptimizer.order.PlanSummary;
+import com.syaru.ae2craftingoptimizer.order.PlanSummaryMessage;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
+import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+
+/**
+ * AE2's confirm menu for an order beyond its int (server thread): plans with {@link UnifiedPlanner} off
+ * the server thread, shows AE2's summary (saturated longs, for its table and CPU list) beside the exact
+ * one, lists the CPUs that take the plan's exact bytes, and starts it as one unified job
+ * ({@link UnifiedSubmit}) on the chosen CPU or, on automatic, the one with the most free storage; a
+ * quantum computer's capacity is AQE's exact BigInteger.
+ */
+public final class BigConfirmFlow {
+    private BigConfirmFlow() {
+    }
+
+    /** The grid of a menu's host, or null. */
+    public static IGrid grid(AEBaseMenu menu) {
+        if (!(menu.getTarget() instanceof IActionHost host)) {
+            return null;
+        }
+        IGridNode node = host.getActionableNode();
+        return node == null ? null : node.getGrid();
+    }
+
+    public static void begin(CraftConfirmMenu menu, BigConfirm order) {
+        IGrid grid = grid(menu);
+        if (grid == null) {
+            order.cancel();
+            return;
+        }
+        order.planning(UnifiedPlanner.calculate(grid, order.what(), order.amount()));
+    }
+
+    /** After AE2's {@code broadcastChanges}: shows a finished plan, and starts it when asked to. */
+    public static void poll(CraftConfirmMenu menu, BigConfirm order) {
+        CompletableFuture<BigPlan> pending = order.pending();
+        if (pending == null || !pending.isDone()) {
+            return;
+        }
+        BigPlan plan = pending.handle((result, error) -> result).join();
+        order.planned(plan);
+        planned(menu, order, plan);
+    }
+
+    private static void planned(CraftConfirmMenu menu, BigConfirm order, BigPlan plan) {
+        if (plan == null || plan.is(BigPlan.TOO_COMPLEX)) {
+            fail(menu, order, plan == null ? "aco.order.failed" : "aco.order.too_complex");
+            return;
+        }
+        PlanSummary summary = PlanSummary.of(plan);
+        show(menu, summary);
+        if (!summary.simulation() && menu.isAutoStart()) {
+            start(menu, order, null);
+        }
+    }
+
+    private static void show(CraftConfirmMenu menu, PlanSummary summary) {
+        menu.setPlan(summary.toAe2());
+        if (menu.getPlayer() instanceof ServerPlayer player) {
+            OrderNetwork.toPlayer(player, new PlanSummaryMessage(menu.containerId, summary));
+            NetworkHandler.instance().sendTo(new CraftConfirmPlanPacket(menu.getPlan()), player);
+        }
+    }
+
+    private static void fail(CraftConfirmMenu menu, BigConfirm order, String reason) {
+        menu.getPlayer().sendSystemMessage(Component.translatable(reason));
+        back(menu, order);
+    }
+
+    /** AE2's start button: submits the plan, then returns to the terminal, or shows why not. */
+    public static void start(CraftConfirmMenu menu, BigConfirm order, ICraftingCPU selectedCpu) {
+        menu.clearError();
+        BigPlan plan = order.plan();
+        IGrid grid = grid(menu);
+        if (plan == null || grid == null || !PlanSummary.startable(plan)) {
+            return;
+        }
+        menu.setAutoStart(false);
+        AcoSubmitResult result = submit(grid, plan, slot(selectedCpu));
+        if (result.isAccepted()) {
+            menu.getHost().returnToMainMenu(menu.getPlayer(), menu);
+            return;
+        }
+        menu.submitError = new CraftConfirmMenu.SyncableSubmitResult(CraftingSubmitResult.simpleError(code(result)));
+    }
+
+    /** AE2's error for a rejected submit: no CPU, else an incomplete plan (stock gone, amount too large). */
+    private static CraftingSubmitErrorCode code(AcoSubmitResult result) {
+        return result.status() == AcoSubmitResult.Status.NO_AVAILABLE_CPU
+                ? CraftingSubmitErrorCode.NO_CPU_FOUND : CraftingSubmitErrorCode.INCOMPLETE_PLAN;
+    }
+
+    private static AcoSubmitResult submit(IGrid grid, BigPlan plan, int slot) {
+        UnifiedPlan unified;
+        try {
+            unified = UnifiedPlanner.convert(plan);
+        } catch (ArithmeticException | IllegalArgumentException outOfRange) {
+            return AcoSubmitResult.rejected(AcoSubmitResult.Status.AMOUNT_EXCEEDS_LIMIT);
+        }
+        return UnifiedSubmit.submit(grid, unified, slot, TickHandler.instance().getCurrentTick());
+    }
+
+    /** The v3 slot of the CPU chosen on the screen, or -1 (automatic). */
+    private static int slot(ICraftingCPU cpu) {
+        UnifiedHost host = cpu == null ? null : UnifiedSubmit.host(cpu);
+        return host == null ? -1 : host.aco$jobs().slotId();
+    }
+
+    /** AE2's replan button: plans the same order again. */
+    public static void replan(CraftConfirmMenu menu, BigConfirm order) {
+        menu.clearError();
+        begin(menu, order);
+    }
+
+    /** AE2's back button: reopens the amount menu with the order's exact amount in its field. */
+    public static void back(CraftConfirmMenu menu, BigConfirm order) {
+        menu.clearError();
+        order.cancel();
+        if (!(menu.getPlayer() instanceof ServerPlayer player) || menu.getLocator() == null) {
+            return;
+        }
+        CraftAmountMenu.open(player, menu.getLocator(), order.what(), 1);
+        if (player.containerMenu instanceof CraftAmountMenu reopened) {
+            OrderNetwork.toPlayer(player, new AmountRestoreMessage(reopened.containerId, order.amount()));
+        }
+    }
+
+    /** AE2's CPU list: a CPU is listed when it takes the plan's exact bytes now (any CPU while planning). */
+    public static boolean fits(ICraftingCPU cpu, BigConfirm order) {
+        BigPlan plan = order.plan();
+        return plan == null || UnifiedSubmit.takes(cpu, plan.bytes());
+    }
+
+    /** Stops an order's planning when its menu closes or plans one of AE2's own. */
+    public static void end(BigConfirm order) {
+        if (order != null) {
+            order.cancel();
+        }
+    }
+}

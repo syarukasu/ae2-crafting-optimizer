@@ -57,6 +57,12 @@ public final class UnifiedSubmit {
         return provided != null ? provided : BigInteger.valueOf(host.aco$freeBytes());
     }
 
+    /** Whether {@code cpu} is a v3 CPU that may take a job of {@code bytes} now (the confirm screen's list). */
+    public static boolean takes(Object cpu, BigInteger bytes) {
+        UnifiedHost host = host(cpu);
+        return host != null && candidate(host, bytes, -1).signum() >= 0;
+    }
+
     public static AcoSubmitResult submit(IGrid grid, UnifiedPlan plan, int targetSlotId, long serverTick) {
         if (!plan.isComplete()) {
             return AcoSubmitResult.rejected(AcoSubmitResult.Status.INCOMPLETE_PLAN);
