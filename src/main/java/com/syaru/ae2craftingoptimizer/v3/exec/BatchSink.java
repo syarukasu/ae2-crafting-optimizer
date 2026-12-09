@@ -88,12 +88,18 @@ public interface BatchSink {
     boolean pushFastBatch(ProviderBinding binding, FlatPattern pattern, long batchCount);
 
     /**
-     * Whether the job's inventory can supply one execution of a slow-lane {@code pattern} now.
+     * Whether the job's inventory can supply one execution of a slow-lane {@code pattern} now. A sink
+     * may take those inputs out at once, so that {@link #pushSlowSingle} pushes them without a second
+     * search; the executor then calls {@link #releaseSlowInputs} when the task's step ends.
      *
      * @param pattern flattened pattern
      * @return {@code true} if one execution's inputs are available
      */
     boolean slowInputsReady(FlatPattern pattern);
+
+    /** Puts slow-lane inputs taken by {@link #slowInputsReady} and pushed nowhere back into the job's inventory. */
+    default void releaseSlowInputs() {
+    }
 
     /**
      * Executes a single vanilla-equivalent {@code pushPattern} on the 5% slow path.

@@ -8,8 +8,8 @@ import java.util.function.IntConsumer;
  * Unified Small-Int + BigInteger count table shared across storage, CPU inventory, planning and tasks:
  * values in {@code [0, Long.MAX_VALUE]} live in a primitive {@code long[]} without allocation; larger
  * values (up to {@code 10^1024}) move to a lazily allocated {@code BigInteger[]} lane and move back once
- * they fit again ({@link CountSlots}). Every change sets the slot's dirty bit, drained in ascending id
- * order with {@link Long#numberOfTrailingZeros}. Counts never go below zero. See {@link BigCounts}.
+ * they fit again ({@link CountSlots}). Every change sets the slot's dirty bit (drained in ascending id
+ * order) and is told to {@link KeyEvents}. Counts never go below zero. See {@link BigCounts}.
  */
 public final class BigCountTable {
     private static final int INITIAL_CAPACITY = 64;
@@ -17,7 +17,7 @@ public final class BigCountTable {
     private final CountSlots slots;
     private final DirtyBits dirtyBits;
     private final TableKeys keys = new TableKeys();
-    private int nonZeroCount;
+    private final KeyEvents events = new KeyEvents();
     private long version;
 
     public BigCountTable() {
@@ -41,7 +41,16 @@ public final class BigCountTable {
 
     /** Number of slots holding a strictly positive count. */
     public int nonZeroCount() {
-        return this.nonZeroCount;
+        return this.events.nonZeroCount();
+    }
+
+    /** Tells {@code watcher} (replacing any other) whenever a slot turns positive or zero, or all are cleared. */
+    public void watch(final CountWatcher watcher) {
+        this.events.watch(watcher);
+    }
+    /** Each key that grew since the last call, once, without a scan (journaled from the first call on). */
+    public int drainRaised(final IntConsumer consumer) {
+        return this.events.drainRaised(Objects.requireNonNull(consumer, "consumer"));
     }
 
     public int capacity() {
@@ -90,7 +99,7 @@ public final class BigCountTable {
             applySmall(id, current, current + delta);
             return;
         }
-        applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), BigInteger.valueOf(delta)));
+        applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), BigInteger.valueOf(delta)), true);
     }
 
     /** Adds a non-negative {@code delta} up to {@code 10^1024}; the sum must stay within the limit. */
@@ -101,7 +110,7 @@ public final class BigCountTable {
             return;
         }
         this.slots.grow(id + 1);
-        applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), delta));
+        applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), delta), true);
     }
 
     /** Subtracts {@code amount} if the slot holds that much; returns whether it did. */
@@ -112,7 +121,7 @@ public final class BigCountTable {
             return true;
         }
         if (this.slots.isOverflow(id)) {
-            applyBig(id, this.slots.get(id).subtract(BigInteger.valueOf(amount)));
+            applyBig(id, this.slots.get(id).subtract(BigInteger.valueOf(amount)), false);
             return true;
         }
         final long current = this.slots.clamped(id);
@@ -134,7 +143,7 @@ public final class BigCountTable {
         if (current.compareTo(amount) < 0) {
             return false;
         }
-        applyBig(id, current.subtract(amount));
+        applyBig(id, current.subtract(amount), false);
         return true;
     }
 
@@ -157,7 +166,7 @@ public final class BigCountTable {
             return 0L;
         }
         if (this.slots.isOverflow(id)) {
-            applyBig(id, this.slots.get(id).subtract(BigInteger.valueOf(maxAmount)));
+            applyBig(id, this.slots.get(id).subtract(BigInteger.valueOf(maxAmount)), false);
             return maxAmount;
         }
         final long available = this.slots.small(id);
@@ -173,7 +182,7 @@ public final class BigCountTable {
         final BigInteger current = this.slots.get(id);
         final BigInteger taken = current.min(maxAmount);
         if (taken.signum() != 0) {
-            applyBig(id, current.subtract(taken));
+            applyBig(id, current.subtract(taken), false);
         }
         return taken;
     }
@@ -182,11 +191,11 @@ public final class BigCountTable {
     public void setExact(final int id, final BigInteger exactValue) {
         TableKeys.requireValidId(id);
         AmountMath.requireNonNegativeWithinLimit(exactValue, "exactValue");
-        if (exactValue.signum() == 0 && !this.slots.inRange(id) || this.slots.get(id).equals(exactValue)) {
-            return;
+        final int order = exactValue.compareTo(this.slots.get(id));
+        if (order != 0) {
+            this.slots.grow(id + 1);
+            applyBig(id, exactValue, order > 0);
         }
-        this.slots.grow(id + 1);
-        applyBig(id, exactValue);
     }
 
     /** Marks {@code id} dirty without changing its value (for consumers that must recompare it). */
@@ -205,7 +214,7 @@ public final class BigCountTable {
     /** Visits every non-zero id in ascending order. */
     public void forEachNonZero(final IntConsumer consumer) {
         Objects.requireNonNull(consumer, "consumer");
-        for (int id = 0; id < this.slots.capacity() && this.nonZeroCount > 0; id++) {
+        for (int id = 0; id < this.slots.capacity() && nonZeroCount() > 0; id++) {
             if (!this.slots.isZero(id)) {
                 consumer.accept(id);
             }
@@ -214,33 +223,28 @@ public final class BigCountTable {
 
     /** Resets every count to zero; changed slots become dirty. */
     public void clearAll() {
-        for (int id = 0; id < this.slots.capacity() && this.nonZeroCount > 0; id++) {
+        for (int id = 0; id < this.slots.capacity() && nonZeroCount() > 0; id++) {
             if (!this.slots.isZero(id)) {
                 this.slots.clear(id);
-                this.nonZeroCount--;
+                this.events.clearedSlot();
                 this.dirtyBits.set(id);
                 this.keys.changed(id, this.version + 1);
             }
         }
         this.version++;
+        this.events.cleared();
     }
 
     private void applySmall(final int id, final long before, final long after) {
         this.slots.setSmall(id, after);
-        countTransition(before == 0L, after == 0L);
         markDirty(id);
+        this.events.changed(id, before == 0L, after == 0L, after > before);
     }
 
-    private void applyBig(final int id, final BigInteger next) {
+    private void applyBig(final int id, final BigInteger next, final boolean grew) {
         final boolean wasZero = this.slots.isZero(id);
         this.slots.store(id, next);
-        countTransition(wasZero, next.signum() == 0);
         markDirty(id);
-    }
-
-    private void countTransition(final boolean wasZero, final boolean nowZero) {
-        if (wasZero != nowZero) {
-            this.nonZeroCount += nowZero ? -1 : 1;
-        }
+        this.events.changed(id, wasZero, next.signum() == 0, grew);
     }
 }

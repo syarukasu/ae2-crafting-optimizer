@@ -38,6 +38,7 @@ public final class ActiveTaskListFixture {
         FixtureAssert.checkEquals(2_147_483_646L, OPS, "the original coprocessor operation budget");
         testFullTasksCostNothingAfterTheFirstPass();
         testInputArrivingMidTickWakesWaitingTask();
+        testOnlySuppliedWaitersComeBack();
     }
 
     /**
@@ -122,6 +123,63 @@ public final class ActiveTaskListFixture {
         FixtureAssert.checkEquals(14L, pushed, "10 slow pushes and the 4 executions whose input arrived");
         FixtureAssert.checkEquals(BigInteger.valueOf(6L), job.tasks().get(1).remainingExecutions(),
                 "the waiting task pushed the input that arrived within the tick");
+    }
+
+    /**
+     * 1,000 tasks wait, each for its own missing input, beside one fast-lane task that pushes one
+     * execution a pass for 1,000 passes (every push takes from the job's inventory). Halfway, one waiting
+     * task's input arrives. Later passes visit the pushing task and that one task only: a push supplies
+     * nothing, so it wakes nobody, and a supply wakes only the tasks waiting on what it supplied.
+     */
+    private static void testOnlySuppliedWaitersComeBack() {
+        final int waiting = 1_000;
+        final long passes = 1_000L;
+        final Map<Integer, FlatPattern> patterns = new HashMap<>();
+        final UnifiedPlanBuilder builder = new UnifiedPlanBuilder(1, BigInteger.valueOf(passes));
+        patterns.put(300, pattern(300, 0, DispatchLane.FAST_BATCH));
+        builder.addTask(300, BigInteger.valueOf(passes));
+        for (int i = 1; i <= waiting; i++) {
+            patterns.put(300 + i, pattern(300 + i, 1_000 + i, DispatchLane.FAST_BATCH));
+            builder.addTask(300 + i, BigInteger.TEN);
+        }
+        final UnifiedJob job = new UnifiedJob(UUID.randomUUID(), 13, builder.addExtracted(0, BigInteger.valueOf(passes))
+                .build(BigInteger.valueOf(passes), false), 0L);
+        final long[] pushes = new long[1];
+        final BatchSink sink = new FixtureSink() {
+            @Override
+            public List<ProviderBinding> providersFor(final int patternId) {
+                return List.of(new ProviderBinding(patternId - 300, patternId, true, false));
+            }
+
+            @Override
+            public long queryFastCapacity(final ProviderBinding binding, final FlatPattern pat, final long maxBatch) {
+                return pat.patternId() == 300 ? 1L : maxBatch;
+            }
+
+            @Override
+            public boolean pushFastBatch(final ProviderBinding binding, final FlatPattern pat, final long batchCount) {
+                if (pat.patternId() == 300 && ++pushes[0] == passes / 2) {
+                    job.cpuInventory().addLong(1_007, 3L);
+                }
+                return true;
+            }
+
+            @Override
+            public boolean pushSlowSingle(final ProviderBinding binding, final FlatPattern pat) {
+                return false;
+            }
+        };
+        final BatchExecutor executor = new BatchExecutor(catalog(patterns));
+        final long pushed = executor.executeTick(job, OPS, sink, new WaitingBitMask());
+        FixtureAssert.checkEquals(passes + 3L, pushed, "1,000 pushes and the 3 executions whose input arrived");
+        FixtureAssert.checkEquals(BigInteger.valueOf(7L), job.tasks().get(7).remainingExecutions(),
+                "the supplied task pushed what arrived within the tick");
+        // Pass 1: all 1,001 tasks; passes 2..1,000: the pushing task; the pass after the supply: the
+        // supplied task, then once more (it pushed) before it waits again; the last pass sees the task done.
+        FixtureAssert.checkEquals(waiting + 1L + (passes - 1L) + 2L + 1L, executor.lastTickTaskVisits(),
+                "waiting tasks are not visited again unless what they wait on arrives");
+        System.out.println("  1,000 waiting + 1 pushing, 1,000 passes: " + executor.lastTickTaskVisits()
+                + " task visits (a revisit of every waiting task per pass would be over 1,000,000)");
     }
 
     private static FlatPattern pattern(final int id, final int inputKey, final DispatchLane lane) {

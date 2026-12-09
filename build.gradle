@@ -210,6 +210,8 @@ def fixtureClasses = [
     'AcoV5ContractFixture': [:],
     // Craft amount screen orders: expressions up to 10^1024, the wire, and the exact plan summary.
     'CraftAmountOrderFixture': [:],
+    // Slow-lane inputs: primary-key index without table walks, substitutes, tools, one extraction per push.
+    'SlowLaneInputsFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]

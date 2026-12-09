@@ -16,8 +16,9 @@ import java.util.Objects;
  * cap on pushes or passes: busy providers skipped as a whole, refused (provider, pattern) pairs
  * skipped for the tick, and a pass that pushes nothing ends the tick. Every further pass spends at least
  * one operation, as AE2's own loop does, so a tick never pushes less than AE2 would. Passes after the
- * first visit only the tasks that pushed in the pass before ({@link ActiveTasks}): a full task costs
- * nothing in later passes, even at {@code Integer.MAX_VALUE - 1} operations.</p>
+ * first never walk every task again: they visit only the tasks that pushed in the pass before and the
+ * waiting tasks whose materials were supplied in it ({@link ActiveTasks}, {@link ParkedTasks}); a full
+ * task costs nothing in later passes, even at {@code Integer.MAX_VALUE - 1} operations.</p>
  */
 public final class BatchExecutor {
     private final PatternCatalog catalog;
@@ -84,7 +85,7 @@ public final class BatchExecutor {
 
     /**
      * Task visits of the last {@link #executeTick} over all its passes: the first pass visits every
-     * task, later passes only the tasks that pushed in the pass before.
+     * task, later passes only the tasks that pushed in the pass before or were supplied in it.
      */
     public long lastTickTaskVisits() {
         return this.lastTaskVisits;

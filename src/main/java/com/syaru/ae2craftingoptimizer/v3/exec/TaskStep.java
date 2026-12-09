@@ -32,32 +32,32 @@ final class TaskStep {
 
     /**
      * One pass over the tasks still active in this tick ({@link ActiveTasks}); returns the executions
-     * pushed. The first pass visits every task; a later pass only those that pushed in the pass before.
-     * A task that pushes nothing leaves the list in the same pass, so a full task costs nothing in the
-     * passes after it, however large the operation budget.
+     * pushed. The first pass visits every task; a later pass only those that pushed in the pass before
+     * and the waiting ones supplied in it. A task that pushes nothing leaves the list in the same pass,
+     * so a full task costs nothing in the passes after it, however large the operation budget.
      */
     long runPass(final long remainingOps) {
         final List<TaskState> tasks = this.job.tasks();
-        this.active.beginPass(this.job.cpuInventory().version(), this.sink.networkVersion());
+        this.active.beginPass(this.job.cpuInventory(), this.sink);
         long executed = 0L;
         for (int index = this.active.nextTask(); index >= 0 && executed < remainingOps;
                 index = this.active.nextTask()) {
             final TaskState task = tasks.get(index);
             if (!task.isDone()) {
-                executed += settle(index, step(task, remainingOps - executed));
+                executed += settle(index, task, step(task, remainingOps - executed));
             }
         }
         return executed;
     }
 
     /** Keeps a task that pushed in the next pass, parks a waiting one; returns the executions pushed. */
-    private long settle(final int index, final long pushed) {
+    private long settle(final int index, final TaskState task, final long pushed) {
         if (pushed > 0L) {
             this.active.progressed(index);
             return pushed;
         }
         if (pushed == WAITING) {
-            this.active.park(index, this.job.cpuInventory().version(), this.sink.networkVersion());
+            this.active.park(index, task.blockerKeyId(), this.sink);
         }
         return 0L;
     }
@@ -79,7 +79,9 @@ final class TaskStep {
             return 0L;
         }
         final long bound = bound(task, pattern, providers.size(), remainingOps);
-        return bound <= 0L ? bound : dispatch(task, pattern, providers, bound);
+        final long pushed = bound <= 0L ? bound : dispatch(task, pattern, providers, bound);
+        this.sink.releaseSlowInputs();
+        return pushed;
     }
 
     /**

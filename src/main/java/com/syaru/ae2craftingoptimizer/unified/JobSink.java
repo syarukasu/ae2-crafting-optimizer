@@ -32,7 +32,7 @@ import java.util.List;
  */
 public final class JobSink implements BatchSink {
     private final UnifiedJob job;
-    private final JobInventory inventory;
+    private final SlowInputs slow;
     private final Bindings bindings;
     private final JobDraws draws;
     private final SinkContext context = new SinkContext();
@@ -43,7 +43,7 @@ public final class JobSink implements BatchSink {
 
     public JobSink(UnifiedJob job, BigCountTable owed, Providers providers) {
         this.job = job;
-        this.inventory = new JobInventory(job.cpuInventory());
+        this.slow = new SlowInputs(new JobInventory(job.cpuInventory()));
         this.bindings = new Bindings(providers);
         this.draws = new JobDraws(owed, job.cpuInventory());
     }
@@ -130,10 +130,16 @@ public final class JobSink implements BatchSink {
         return outcome != InsertOutcome.REFUSED;
     }
 
+    /** Takes one push's inputs at once ({@link SlowInputs}): the push that follows uses them as taken. */
     @Override
     public boolean slowInputsReady(FlatPattern pattern) {
         IPatternDetails details = PatternIds.details(pattern.patternId());
-        return details != null && inventory.ready(details, context.level());
+        return details != null && slow.take(pattern.patternId(), details, context.level());
+    }
+
+    @Override
+    public void releaseSlowInputs() {
+        slow.release();
     }
 
     @Override
@@ -144,22 +150,13 @@ public final class JobSink implements BatchSink {
             bindings.invalidate(pattern.patternId());
         }
         ICraftingProvider provider = entry.provider();
-        if (details == null || provider.isBusy()) {
+        if (details == null || provider.isBusy() || !slow.take(pattern.patternId(), details, context.level())
+                || !push(provider, details, slow.inputs())) {
             return false;
         }
-        KeyCounter outputs = new KeyCounter();
-        KeyCounter containers = new KeyCounter();
-        KeyCounter[] inputs = CraftingCpuHelper.extractPatternInputs(details, inventory, context.level(), outputs,
-                containers);
-        if (inputs == null) {
-            return false;
-        }
-        if (!push(provider, details, inputs)) {
-            CraftingCpuHelper.reinjectPatternInputs(inventory, inputs);
-            return false;
-        }
-        expect(outputs);
-        expect(containers);
+        expect(slow.outputs());
+        expect(slow.containers());
+        slow.pushed();
         return true;
     }
 
