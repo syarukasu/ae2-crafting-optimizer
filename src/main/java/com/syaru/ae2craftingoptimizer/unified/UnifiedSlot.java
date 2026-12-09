@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import net.minecraft.nbt.CompoundTag;
@@ -91,6 +92,23 @@ public final class UnifiedSlot {
             restored.attach(current.waitingMask());
             bind(restored, current);
         }
+    }
+
+    /**
+     * The CPU's blocks are broken before its saved state was restored: the held items of the saved job
+     * are added to {@code into} (read with {@code codecs}; no pattern needs to decode) and the saved state
+     * is gone. Returns whether there was saved state.
+     */
+    public boolean takeSavedInventory(BigCountTable into, JobCodecs codecs) {
+        if (saved == null) {
+            return false;
+        }
+        CompoundTag state = saved;
+        saved = null;
+        if (state.contains("job", Tag.TAG_COMPOUND)) {
+            JobCodec.readTable(state.getCompound("job").getList("inv", Tag.TAG_COMPOUND), into, codecs);
+        }
+        return true;
     }
 
     /** The CPU was taken apart: the live job is dropped, its saved state lives on in the re-formed CPU. */

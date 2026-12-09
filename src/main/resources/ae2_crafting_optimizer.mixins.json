@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "ae2_crafting_optimizer.refmap.json",
   "mixins": [
+    "AdvCraftingBlockEntityBreakMixin",
     "AdvCraftingCpuClusterAccessor",
     "AdvCraftingCpuClusterUnifiedMixin",
     "AdvCraftingCpuLogicGateMixin",
@@ -13,6 +14,7 @@
     "AdvExecutingCraftingJobAccessor",
     "AdvTaskProgressStateMixin",
     "BasicCellTrackingMixin",
+    "CraftingBlockEntityBreakMixin",
     "CraftingCpuClusterUnifiedMixin",
     "CraftingCpuClusterLogicMixin",
     "CraftingCpuHelperGateMixin",

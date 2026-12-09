@@ -91,16 +91,6 @@ public abstract class AdvCraftingCpuClusterUnifiedMixin implements UnifiedHost {
         }
     }
 
-    /**
-     * The CPU's blocks are broken apart ({@code breakCluster}, not a chunk unload, which only drops the
-     * live job and keeps its saved state): the v3 job is cancelled, held items return to the network and
-     * what it cannot take goes to the return store at once.
-     */
-    @Inject(method = "breakCluster", at = @At("HEAD"), require = 1)
-    private void aco$returnOnBreak(CallbackInfo ci) {
-        UnifiedJobs.onClusterBroken(this);
-    }
-
     @Inject(method = "writeToNBT", at = @At("TAIL"), require = 1)
     private void aco$saveV3(CompoundTag data, CallbackInfo ci) {
         aco$slot.write(data);

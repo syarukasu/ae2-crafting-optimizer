@@ -5,8 +5,10 @@ import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
+import com.syaru.ae2craftingoptimizer.unified.JobCodec;
 import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedSlot;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import java.io.IOException;
@@ -14,8 +16,11 @@ import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
+import net.minecraft.nbt.CompoundTag;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AnnotationNode;
@@ -34,8 +39,9 @@ import org.objectweb.asm.tree.MethodNode;
  *   <li>A partial accept queues its remainder with the send list's side; a refusal has no side effect;
  *       a provider that took only part of a replay is refused for the rest of the tick.</li>
  *   <li>A tick that draws inputs and pushes nothing marks the CPU dirty.</li>
- *   <li>A broken CPU returns what it holds and stashes the rest in the return store; a CPU whose chunk
- *       unloads only drops the live job (its saved state holds the items), so nothing is duplicated.</li>
+ *   <li>A broken CPU goes as AE2's: it returns what it holds and drops the rest into the world, also
+ *       for a job still in saved state; a CPU whose chunk unloads only drops the live job (its saved
+ *       state holds the items), so nothing is duplicated.</li>
  * </ol>
  */
 public final class Audit262RegressionFixture {
@@ -56,9 +62,9 @@ public final class Audit262RegressionFixture {
         SingleCraftingProviderExecutionFixture.remainderNeverWithoutSide();
         partialReplayRefusesTheProvider();
         UnifiedJobFixture.drawMarksTheCpuDirty();
-        breakStashesUnloadDoesNotDuplicate();
+        breakDropsUnloadDoesNotDuplicate();
         System.out.println("Audit #262 regression fixture passed (" + classes + " classes within " + MAX_FIELDS
-                + " fields, no @Redirect/@Overwrite; saturated wake; sided remainder; dirty draw; break vs unload)");
+                + " fields, no @Redirect/@Overwrite; saturated wake; sided remainder; dirty draw; break drops as AE2 vs unload)");
     }
 
     /** Scans every compiled main class; returns how many were checked. */
@@ -134,30 +140,79 @@ public final class Audit262RegressionFixture {
     }
 
     /**
-     * {@code breakCluster} (the blocks are broken): the job is cancelled, what the network does not take
-     * goes to the return store, the CPU is free. A chunk unload ({@code aco$cpuGone} at the next tick)
-     * only drops the live job: nothing is returned or stashed, the CPU's saved state keeps the items.
+     * {@code breakCluster} (the blocks are broken), as AE2's own CPU: the job is cancelled, held items
+     * return to the network and what it refuses drops into the world; nothing goes to the return store
+     * and the CPU is free. A job still in saved state (grid offline, never restored) is dropped the same
+     * way. A chunk unload ({@code aco$cpuGone} at the next tick) only drops the live job: nothing is
+     * returned, stashed or dropped, the CPU's saved state keeps the items.
      */
-    private static void breakStashesUnloadDoesNotDuplicate() {
-        UnifiedJobFixture.World broken = new UnifiedJobFixture.World();
-        check(UnifiedSubmit.submit(broken.grid, broken.plan(broken.top, 10), -1, 0).isAccepted(), "submitted");
-        broken.refusePushes = true;
-        UnifiedTicker.tick(1);
-        int leaf = KeyIndex.GLOBAL.id(broken.leaf);
-        BigInteger held = broken.slot.job().cpuInventory().getBig(leaf);
-        check(held.signum() > 0, "inputs drawn into the CPU");
-        broken.acceptPerCall = 0;
-        UnifiedJobs.onClusterBroken(broken.cpu);
-        check(!broken.slot.busy() && broken.slot.job() == null, "a broken CPU is free at once");
-        check(ReturnStores.pending(broken.leaf).equals(held), "what the network refused is in the return store");
-        ReturnStores.detach();
+    private static void breakDropsUnloadDoesNotDuplicate() {
+        brokenCpuDropsWhatTheNetworkRefuses();
+        brokenCpuReturnsToTheNetworkFirst();
+        brokenBeforeRestoreDropsTheSavedItems();
+        unloadOnlyDropsTheLiveJob();
+    }
 
-        UnifiedJobFixture.World unloaded = new UnifiedJobFixture.World();
-        check(UnifiedSubmit.submit(unloaded.grid, unloaded.plan(unloaded.top, 10), -1, 0).isAccepted(), "submitted");
-        unloaded.refusePushes = true;
+    /** A world whose CPU holds drawn inputs and pushes nothing; returns the amount of its leaf held. */
+    private static BigInteger drawn(UnifiedJobFixture.World world) {
+        check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
+        world.refusePushes = true;
         UnifiedTicker.tick(1);
+        BigInteger held = world.slot.job().cpuInventory().getBig(KeyIndex.GLOBAL.id(world.leaf));
+        check(held.signum() > 0, "inputs drawn into the CPU");
+        return held;
+    }
+
+    private static void brokenCpuDropsWhatTheNetworkRefuses() {
+        UnifiedJobFixture.World world = new UnifiedJobFixture.World();
+        BigInteger held = drawn(world);
+        world.acceptPerCall = 0;
+        Map<AEKey, Long> dropped = new HashMap<>();
+        UnifiedJobs.onClusterBroken(world.cpu, (key, amount) -> dropped.merge(key, amount, Long::sum));
+        check(!world.slot.busy() && world.slot.job() == null, "a broken CPU is free at once");
+        check(dropped.getOrDefault(world.leaf, 0L) == held.longValueExact(),
+                "what the network refused drops into the world: " + dropped);
+        check(ReturnStores.pending(world.leaf).signum() == 0, "and nothing waits in the return store");
+        ReturnStores.detach();
+    }
+
+    private static void brokenCpuReturnsToTheNetworkFirst() {
+        UnifiedJobFixture.World world = new UnifiedJobFixture.World();
+        BigInteger held = drawn(world);
+        BigInteger stock = world.stock(world.leaf);
+        Map<AEKey, Long> dropped = new HashMap<>();
+        UnifiedJobs.onClusterBroken(world.cpu, (key, amount) -> dropped.merge(key, amount, Long::sum));
+        check(world.stock(world.leaf).equals(stock.add(held)) && dropped.isEmpty(),
+                "a network with room takes everything back; nothing drops");
+        ReturnStores.detach();
+    }
+
+    private static void brokenBeforeRestoreDropsTheSavedItems() {
+        UnifiedJobFixture.World world = new UnifiedJobFixture.World();
+        BigInteger held = drawn(world);
+        UnifiedJobFixture.Codecs codecs = new UnifiedJobFixture.Codecs(world);
+        CompoundTag state = new CompoundTag();
+        state.put("job", JobCodec.write(world.slot.job(), codecs));
+        CompoundTag data = new CompoundTag();
+        data.put(UnifiedSlot.TAG, state);
+        world.slot.read(data);
+        world.offline = true;
+        check(world.slot.busy() && world.slot.job() == null, "the CPU holds a saved, unrestored job");
+        check(!UnifiedJobs.cancel(world.cpu) && world.slot.busy(), "a cancel leaves a saved job saved");
+        world.acceptPerCall = 0;
+        Map<AEKey, Long> dropped = new HashMap<>();
+        UnifiedJobs.onClusterBroken(world.cpu, (key, amount) -> dropped.merge(key, amount, Long::sum), codecs);
+        check(!world.slot.busy(), "a broken CPU leaves no saved job behind");
+        check(dropped.getOrDefault(world.leaf, 0L) == held.longValueExact(),
+                "the saved job's held items drop into the world: " + dropped);
+        check(ReturnStores.pending(world.leaf).signum() == 0, "and nothing waits in the return store");
+        ReturnStores.detach();
+    }
+
+    private static void unloadOnlyDropsTheLiveJob() {
+        UnifiedJobFixture.World unloaded = new UnifiedJobFixture.World();
+        drawn(unloaded);
         BigInteger stock = unloaded.stock(unloaded.leaf);
-        check(unloaded.slot.job().cpuInventory().getBig(KeyIndex.GLOBAL.id(unloaded.leaf)).signum() > 0, "drawn");
         unloaded.gone = true;
         UnifiedTicker.tick(2);
         check(unloaded.slot.job() == null, "an unloaded CPU drops its live job");

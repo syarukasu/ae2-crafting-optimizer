@@ -125,6 +125,8 @@ public final class UnifiedJobFixture {
         boolean refusePushes;
         /** The CPU's blocks are no longer there (chunk unload or re-form): the ticker drops the live job. */
         boolean gone;
+        /** The CPU is not active on its grid (powered down or not connected): its saved state stays saved. */
+        boolean offline;
         BigPlan lastPlan;
         int pushes;
 
@@ -179,7 +181,7 @@ public final class UnifiedJobFixture {
                         case "aco$slot" -> slot;
                         case "aco$cpuGone" -> gone;
                         case "aco$ownJobs" -> false;
-                        case "aco$cpuActive" -> true;
+                        case "aco$cpuActive" -> !offline;
                         case "aco$grid" -> grid;
                         case "aco$level" -> null;
                         case "aco$markDirty" -> {
@@ -420,7 +422,7 @@ public final class UnifiedJobFixture {
     }
 
     /** Names for keys and patterns: the fixture's keys cannot be written as AE2 tags. */
-    private record Codecs(World world) implements JobCodecs {
+    record Codecs(World world) implements JobCodecs {
         @Override
         public CompoundTag keyTag(AEKey key) {
             CompoundTag tag = new CompoundTag();

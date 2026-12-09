@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import java.util.UUID;
@@ -14,9 +16,10 @@ import java.util.UUID;
  *   <li>Any mutation to held inventory or owed counts (including ticks where {@code JobDraws} drew
  *       materials but {@code pushed == 0}) marks the host dirty so CPU NBT stays in sync with the
  *       network.</li>
- *   <li>Actual block destruction invokes {@link #onClusterBroken(UnifiedHost)}, which cancels the
- *       job and moves unreturnable items to {@link ReturnStore}; chunk unload only calls
- *       {@code slot.drop()} after NBT save so reload never duplicates items.</li>
+ *   <li>Actual block destruction invokes {@link #onClusterBroken(UnifiedHost, BreakDrops)}, which
+ *       cancels the job as AE2 does: held items return to the network and the rest drops into the
+ *       world; chunk unload only calls {@code slot.drop()} after NBT save so reload never duplicates
+ *       items.</li>
  * </ul>
  */
 public final class UnifiedJobs {
@@ -64,13 +67,32 @@ public final class UnifiedJobs {
         return new UnifiedStorage(host.aco$grid(), host.aco$src(), slot.tables().leftovers());
     }
 
+    /** {@link #onClusterBroken(UnifiedHost, BreakDrops, JobCodecs)} with AE2's codecs. */
+    public static void onClusterBroken(UnifiedHost host, BreakDrops drops) {
+        onClusterBroken(host, drops, JobCodecs.AE2);
+    }
+
     /**
-     * Called from {@code breakCluster()} when a CPU or Quantum Computer block is actually broken
-     * in the world (not on chunk unload): returns held items to the network and stashes any
-     * overflow into {@link ReturnStore} immediately so nothing is lost.
+     * The CPU's blocks are broken ({@code CraftingBlockEntity.breakCluster}, not a chunk unload), and it
+     * goes as AE2's own CPU goes: the job is cancelled, held items return to the network, and what the
+     * network does not take drops into the world through {@code drops}. A job still in saved state (the
+     * grid was offline, so it was never restored) is read with {@code codecs} and handled the same way.
      */
-    public static void onClusterBroken(UnifiedHost host) {
-        cancel(host);
+    public static void onClusterBroken(UnifiedHost host, BreakDrops drops, JobCodecs codecs) {
+        UnifiedSlot slot = host.aco$slot();
+        if (release(host, slot, codecs)) {
+            BigCountTable leftovers = slot.tables().leftovers();
+            leftovers.forEachNonZero(id -> dropOne(drops, id, leftovers.getLongClamped(id)));
+            leftovers.clearAll();
+            end(host, slot);
+        }
+    }
+
+    private static void dropOne(BreakDrops drops, int keyId, long amount) {
+        AEKey key = KeyIndex.GLOBAL.key(keyId);
+        if (key != null) {
+            drops.drop(key, amount);
+        }
     }
 
     /**
@@ -79,21 +101,47 @@ public final class UnifiedJobs {
      */
     public static boolean cancel(UnifiedHost host) {
         UnifiedSlot slot = host.aco$slot();
+        if (!release(host, slot, null)) {
+            return false;
+        }
+        end(host, slot);
+        return true;
+    }
+
+    /**
+     * Ends the CPU's job and returns what it holds to the network; what the network does not take joins
+     * the slot's leftovers. A job still in saved state is read only when {@code codecs} is given (a
+     * broken CPU); otherwise it stays saved. Returns whether there was a job.
+     */
+    private static boolean release(UnifiedHost host, UnifiedSlot slot, JobCodecs codecs) {
         GridRuntime<AEKey> current = host.aco$cpuActive() ? RuntimeHost.of(host.aco$grid()) : null;
         if (current != null) {
             slot.restore(host.aco$level(), current);
         }
-        UnifiedJob job = slot.job();
-        if (job == null) {
-            return false;
+        if (slot.job() != null) {
+            releaseLive(host, slot);
+            return true;
         }
+        return codecs != null && releaseSaved(host, slot, codecs);
+    }
+
+    /** The live job: cancelled in its runtime, or, never registered with one, its inventory returned. */
+    private static void releaseLive(UnifiedHost host, UnifiedSlot slot) {
+        UnifiedJob job = slot.job();
         if (slot.runtime() != null) {
             slot.runtime().cancel(job.meta().jobId(), storage(host, slot));
         } else {
-            // Cluster broke while grid was already offline: flush held items directly into ReturnStore.
             job.flushCpuInventory(storage(host, slot));
         }
-        end(host, slot);
+    }
+
+    private static boolean releaseSaved(UnifiedHost host, UnifiedSlot slot, JobCodecs codecs) {
+        BigCountTable held = new BigCountTable();
+        if (!slot.takeSavedInventory(held, codecs)) {
+            return false;
+        }
+        UnifiedStorage storage = storage(host, slot);
+        held.forEachNonZero(id -> storage.returnToNetwork(id, held.getBig(id)));
         return true;
     }
 
