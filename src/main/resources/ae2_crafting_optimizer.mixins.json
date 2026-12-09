@@ -9,18 +9,14 @@
     "AdvCraftingCpuClusterAccessor",
     "AdvCraftingCpuClusterUnifiedMixin",
     "AdvCraftingCpuLogicFrontMixin",
-    "AdvCraftingCpuLogicLoopGuardMixin",
     "AdvCraftingCpuLogicOwnerMixin",
     "AdvCraftingCpuLogicWaitingMixin",
     "AdvExecutingCraftingJobAccessor",
-    "AdvTaskProgressStateMixin",
     "BasicCellTrackingMixin",
     "CraftingBlockEntityBreakMixin",
     "CraftingCpuClusterLogicMixin",
     "CraftingCpuClusterUnifiedMixin",
-    "CraftingCpuHelperGateMixin",
     "CraftingCpuLogicFrontMixin",
-    "CraftingCpuLogicLoopGuardMixin",
     "CraftingCpuLogicUnifiedMixin",
     "CraftingCpuLogicWaitingMixin",
     "CraftingServiceWaitingMixin",
@@ -32,7 +28,6 @@
     "InfinityStorageManagerGenMixin",
     "InventoryHandlerFilterMixin",
     "LevelChunkGenMixin",
-    "ListCraftingInventoryVersionMixin",
     "MekanismConfigGenMixin",
     "NetworkBlockEntityUnloadMixin",
     "NetworkCraftingProvidersGenerationMixin",
@@ -40,8 +35,7 @@
     "PatternProviderAccessor",
     "PatternProviderPushMixin",
     "ProcessingPatternFlatMixin",
-    "StorageServiceLedgerMixin",
-    "TaskProgressStateMixin"
+    "StorageServiceLedgerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

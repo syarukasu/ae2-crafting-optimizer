@@ -164,21 +164,18 @@ tasks.named('spotbugsMain') {
 def fixtureClasses = [
     'WaitingBitMaskFixture': [:],
     'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
-    // The slow path compared with AE2 pass for pass at the production defaults: nothing caps pushes per tick.
-    'SlowPathParityFixture': [:],
     'MixinTargetFixture': [:],
     'SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
-    'PushRefusalsFixture': [:],
-    // Issue #262 hang: saturated or short tasks leave AE2's task loop, extracted at most once a tick.
-    'ExecuteCraftingHangFixture': [:],
     'UnifiedJobFixture': [:],
     'QuantumUnifiedFixture': [:],
     // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
     'StandardFrontFixture': [:],
     // Issue #262 audit regressions: field budget (ASM), saturated wake, sided remainder, dirty draw, break/unload.
     'Audit262RegressionFixture': [:],
+    // The v5 contracts: registry order, capacity providers, all-or-nothing batches, policy splits, ledger.
+    'AcoV5ContractFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]

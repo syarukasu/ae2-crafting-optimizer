@@ -52,7 +52,10 @@ public final class UnifiedPlanner {
         return calculate(grid, what, amount).thenApplyAsync(UnifiedPlanner::convert, serverThread);
     }
 
-    /** Snapshots the stock now (server thread) and calculates on the planner threads. */
+    /**
+     * Snapshots the stock and opens the registered planner policies' sessions now (server thread), and
+     * calculates on the planner threads.
+     */
     public static CompletableFuture<BigPlan> calculate(IGrid grid, AEKey what, BigInteger amount) {
         BigCalculation calculation = calculation(grid, what);
         return CompletableFuture.supplyAsync(() -> calculation.run(amount, false, STEP_BUDGET), PLANNERS);
@@ -63,7 +66,9 @@ public final class UnifiedPlanner {
         stock.addAll(grid.getStorageService().getCachedInventory());
         IGridNode pivot = grid.getPivot();
         Level level = pivot == null ? null : pivot.getLevel();
-        return new BigCalculation(grid.getCraftingService(), level, BigStock.of(stock), what);
+        BigCalculation calculation = new BigCalculation(grid.getCraftingService(), level, BigStock.of(stock), what);
+        calculation.attachPolicySessions(AcoV5.registry().openPlannerSessions(grid, what));
+        return calculation;
     }
 
     /** The plan as a {@link UnifiedPlan} over global ids (server thread). */

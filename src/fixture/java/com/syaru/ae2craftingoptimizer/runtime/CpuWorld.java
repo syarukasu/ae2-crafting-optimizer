@@ -14,11 +14,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.helpers.patternprovider.PatternProviderTarget;
-import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
-import com.syaru.ae2craftingoptimizer.api.InsertVersioned;
-import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import com.syaru.ae2craftingoptimizer.api.ProviderAccess;
-import com.syaru.ae2craftingoptimizer.api.TaskState;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.ArrayList;
@@ -36,15 +32,14 @@ import net.minecraft.world.level.Level;
  * {@code executeCrafting} while it pushes and operations remain, and {@code executeCrafting} follows
  * the bytecode of {@code CraftingCpuLogic} (task walk, extraction, provider round robin with the busy
  * and energy checks, push, outputs and containers into waitingFor, re-extraction, reinjection).
- * In ACO mode the hooks are called where the mixins inject: pass start, task {@code next()},
- * extraction HEAD and RETURN, reinjection bracket, push RETURN true, pass RETURN.
+ * ACO hooks none of it: a CPU logic's own jobs run AE2's loop as compiled, so the fixtures use this
+ * world for the providers, sinks and targets the v3 fast lane shares with it.
  */
 final class CpuWorld {
-    final boolean aco;
     final Inventory inventory = new Inventory();
     final ListCraftingInventory waitingFor = new ListCraftingInventory(key -> { });
     final LinkedHashMap<IPatternDetails, Task> tasks = new LinkedHashMap<>();
-    /** The job's task map as the CPU sees it: ACO wraps {@link #tasks} in place on the first pass. */
+    /** The job's task map as the CPU sees it. */
     Map<IPatternDetails, ?> taskView = tasks;
     /** {@code getProviders} calls of the task loop and of {@code machines$inputs}-like wrappers. */
     int providerLookups;
@@ -52,9 +47,6 @@ final class CpuWorld {
     final List<Provider> allProviders = new ArrayList<>();
     final Energy energy = new Energy();
     final List<Integer> opsPerTick = new ArrayList<>();
-    final LoopGuard gate = new LoopGuard();
-    final PushRefusals pushGuard = new PushRefusals();
-    private final Cpu cpu = new Cpu();
     long tick;
     int passes;
     private int patterns;
@@ -62,8 +54,7 @@ final class CpuWorld {
     /** Extraction attempts per task pattern (those that reached AE2's extraction code). */
     final Map<IPatternDetails, Integer> extractionsByTask = new HashMap<>();
 
-    CpuWorld(boolean aco) {
-        this.aco = aco;
+    CpuWorld() {
     }
 
     Pattern pattern(GenericStack[] outputs, Input... inputs) {
@@ -101,9 +92,6 @@ final class CpuWorld {
             }
             remaining -= pushed;
         }
-        if (aco) {
-            gate.tickEnd();
-        }
         opsPerTick.add(operations - remaining);
     }
 
@@ -114,10 +102,6 @@ final class CpuWorld {
      */
     int executeCrafting(int maxPatterns) {
         passes++;
-        if (aco) {
-            gate.begin(cpu, inventory, providers::get, tick);
-            pushGuard.begin(tick);
-        }
         int pushed = 0;
         Iterator<? extends Map.Entry<IPatternDetails, ?>> it = taskView.entrySet().iterator();
         outer:
@@ -176,17 +160,11 @@ final class CpuWorld {
     }
 
     private int finish(int pushed) {
-        if (aco) {
-            gate.end();
-        }
         return pushed;
     }
 
     /** {@code CraftingCpuHelper.extractPatternInputs}: all inputs or nothing (taken ones reinjected). */
     private KeyCounter[] extract(Pattern details, KeyCounter outputs, KeyCounter containers) {
-        if (aco && PassContext.skipExtraction(inventory, details)) {
-            return null;
-        }
         extractionAttempts++;
         extractionsByTask.merge(details, 1, Integer::sum);
         KeyCounter[] taken = new KeyCounter[details.inputs.length];
@@ -212,14 +190,10 @@ final class CpuWorld {
                 outputs.add(output.what(), output.amount());
             }
         }
-        if (aco) {
-            PassContext.onExtracted(inventory, details, taken == null);
-        }
         return taken;
     }
 
     private void reinject(KeyCounter[] inputs) {
-        PassContext.reinjecting(inventory);
         for (KeyCounter slot : inputs) {
             if (slot != null) {
                 for (Object2LongMap.Entry<AEKey> row : slot) {
@@ -227,7 +201,6 @@ final class CpuWorld {
                 }
             }
         }
-        PassContext.reinjecting(null);
     }
 
     private static double power(KeyCounter[] inputs) {
@@ -328,70 +301,18 @@ final class CpuWorld {
         }
     }
 
-    static final class Task implements TaskState {
+    static final class Task {
         long value;
-        long failedVersion;
-        long failedTick;
-        long dormantTick;
 
         Task(long value) {
             this.value = value;
         }
-
-        @Override
-        public long aco$value() {
-            return value;
-        }
-
-        @Override
-        public void aco$consume(long copies) {
-            value -= copies;
-        }
-
-        @Override
-        public long aco$failedVersion() {
-            return failedVersion;
-        }
-
-        @Override
-        public long aco$failedTick() {
-            return failedTick;
-        }
-
-        @Override
-        public void aco$markFailed(long versionPlusOne, long at) {
-            failedVersion = versionPlusOne;
-            failedTick = at;
-        }
-
-        @Override
-        public long aco$dormantTick() {
-            return dormantTick;
-        }
-
-        @Override
-        public void aco$markDormant(long tickPlusOne) {
-            dormantTick = tickPlusOne;
-        }
     }
 
-    /** The CPU inventory with the insert version of the ListCraftingInventory mixin. */
-    static final class Inventory extends ListCraftingInventory implements InsertVersioned {
-        private long version;
-
+    /** The CPU inventory. */
+    static final class Inventory extends ListCraftingInventory {
         Inventory() {
             super(key -> { });
-        }
-
-        @Override
-        public void insert(AEKey what, long amount, Actionable mode) {
-            version += PassContext.versionStep(this, amount, mode);
-            super.insert(what, amount, mode);
-        }
-
-        @Override
-        public long aco$insertVersion() {
-            return version;
         }
     }
 
@@ -482,18 +403,11 @@ final class CpuWorld {
             return List.of();
         }
 
-        /** {@code PatternProviderLogic.pushPattern} with the HEAD and RETURN injects of the push mixin. */
+        /** {@code PatternProviderLogic.pushPattern}. */
         @Override
         public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
-            if (aco && PassContext.refuses(this, details)) {
-                return false;
-            }
             pushCalls++;
-            boolean pushed = push(inputs);
-            if (aco && !pushed) {
-                PassContext.onRefused(this, details);
-            }
-            return pushed;
+            return push(inputs);
         }
 
         private boolean push(KeyCounter[] inputs) {
@@ -577,50 +491,6 @@ final class CpuWorld {
         @Override
         public void aco$setSendDirection(Direction direction) {
             sendDirection = direction;
-        }
-    }
-
-    final class Cpu implements CpuWaitingHost, JobAccess {
-        private final CpuWaiting waiting = new CpuWaiting();
-
-        @Override
-        public CpuWaiting aco$cpuWaiting() {
-            return waiting;
-        }
-
-        @Override
-        public boolean aco$hasJob() {
-            return true;
-        }
-
-        @Override
-        public Object aco$job() {
-            return this;
-        }
-
-        @Override
-        public ListCraftingInventory aco$waitingFor() {
-            return waitingFor;
-        }
-
-        @Override
-        public Map<IPatternDetails, ?> aco$tasks() {
-            return taskView;
-        }
-
-        @Override
-        public void aco$tasks(Map<IPatternDetails, ?> view) {
-            taskView = view;
-        }
-
-        @Override
-        public long aco$remainingAmount() {
-            return 0;
-        }
-
-        @Override
-        public appeng.crafting.CraftingLink aco$link() {
-            return null;
         }
     }
 

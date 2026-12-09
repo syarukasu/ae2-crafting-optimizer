@@ -4,6 +4,8 @@ import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
 import appeng.hooks.ticking.TickHandler;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoJobSnapshot;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoOutputLedger;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlanView;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoUnifiedApi;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
@@ -12,6 +14,7 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -23,6 +26,16 @@ final class AeUnifiedApi implements AcoUnifiedApi<IGrid, AEKey> {
     @Override
     public CompletableFuture<UnifiedPlan> plan(IGrid grid, AEKey key, BigInteger amount) {
         return UnifiedPlanner.plan(grid, key, amount);
+    }
+
+    @Override
+    public Optional<AcoPlanView<?>> inspectPlan(Object craftingPlan) {
+        return AcoV5.inspectPlan(craftingPlan);
+    }
+
+    @Override
+    public AcoOutputLedger<AEKey> createOutputLedger() {
+        return AcoV5.createOutputLedger();
     }
 
     @Override

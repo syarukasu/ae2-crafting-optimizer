@@ -12,9 +12,8 @@ import java.util.Map;
 
 /**
  * R01 of the 2.0.6 baseline on the v2 classes: a crafting provider executes every pattern exactly as
- * AE2 would, whatever ACO does around it. The provider round robin, the push result, the send list of a
- * partial insert and a failing provider are all as in AE2, and patterns or providers ACO does not know
- * stay on AE2's own path.
+ * AE2 would. The send list of a partial insert and a failing provider are as in AE2, and patterns or
+ * providers ACO does not know stay on AE2's own path.
  */
 public final class SingleCraftingProviderExecutionFixture {
     private static final AEKeyType ITEMS = FixtureSupport.type("items", 1);
@@ -27,9 +26,7 @@ public final class SingleCraftingProviderExecutionFixture {
     }
 
     public static void main(String[] args) {
-        roundRobinWithAShortTask();
         unknownPatternsAndProvidersStaySlow();
-        pushResultIsPassedThrough();
         adapterRemainderGoesToTheSendList();
         remainderNeverWithoutSide();
         pendingSendsBlockFastPushes();
@@ -45,62 +42,13 @@ public final class SingleCraftingProviderExecutionFixture {
         return new CpuWorld.Input(new GenericStack(key, 1), amount, null);
     }
 
-    /** Two providers per pattern; one task waits for stock, the other runs: cursors equal AE2's. */
-    private static void roundRobinWithAShortTask() {
-        CpuWorld[] worlds = {new CpuWorld(false), new CpuWorld(true)};
-        for (CpuWorld world : worlds) {
-            world.inventory.insert(V, 50_000, Actionable.MODULATE);
-            world.task(world.pattern(out(Z, 1), in(X, 7)), 40, world.provider(1), world.provider(2));
-            world.task(world.pattern(out(W, 1), in(V, 1)), 50_000, world.provider(3), world.provider(4));
-        }
-        for (int tick = 0; tick < 15; tick++) {
-            for (CpuWorld world : worlds) {
-                world.tick(97 + tick);
-                if (tick % 4 == 1) {
-                    world.inventory.insert(X, 23, Actionable.MODULATE);
-                }
-            }
-        }
-        CpuWorld.assertSame(worlds[0], worlds[1], "round robin with a short task");
-        check(worlds[1].extractionAttempts < worlds[0].extractionAttempts, "the short task's extraction was skipped");
-        check(worlds[1].passes <= worlds[0].passes, "never more passes than AE2");
-        System.out.println("  round robin with a short task: equal to AE2, passes " + worlds[0].passes + " -> "
-                + worlds[1].passes);
-    }
-
     /** A pattern that is not an AE2 processing pattern and a provider that is not AE2's stay slow. */
     private static void unknownPatternsAndProvidersStaySlow() {
-        CpuWorld world = new CpuWorld(true);
+        CpuWorld world = new CpuWorld();
         CpuWorld.Pattern pattern = world.pattern(out(Z, 1), in(X, 1));
         check(FlatPattern.of(pattern) == null, "a foreign pattern class is not flattened");
         check(Lanes.classifyStructure(new Object(), pattern) == DispatchLane.SLOW, "a foreign provider is slow");
         check(Lanes.classifyStructure(world.provider(1), pattern) == DispatchLane.SLOW, "a provider wrapper is slow");
-    }
-
-    /**
-     * The push hook only observes: outside a pass it does nothing, and once a pass is over its guard no
-     * longer answers for any provider or extraction.
-     */
-    private static void pushResultIsPassedThrough() {
-        CpuWorld world = new CpuWorld(true);
-        CpuWorld.Pattern pattern = world.pattern(out(Z, 1), in(X, 1));
-        CpuWorld.Provider provider = world.provider(1);
-        world.inventory.insert(X, 3, Actionable.MODULATE);
-        world.task(pattern, 3, provider);
-        world.tick(10);
-        Map<String, Object> before = world.state();
-        PassContext.onRefused(provider, pattern);
-        check(before.equals(world.state()) && !PassContext.refuses(provider, pattern),
-                "a refusal outside a pass changes nothing");
-
-        LoopGuard gate = new LoopGuard();
-        PushRefusals refusals = new PushRefusals();
-        gate.begin(new Object(), world.inventory, details -> List.of(), 1);
-        refusals.begin(1);
-        PassContext.onRefused(provider, world.pattern(out(W, 1), in(V, 1)));
-        gate.end();
-        check(!PassContext.refuses(provider, pattern), "a closed pass refuses nothing");
-        check(!PassContext.skipExtraction(world.inventory, pattern), "a closed pass never skips");
     }
 
     /**
@@ -109,7 +57,7 @@ public final class SingleCraftingProviderExecutionFixture {
      * delivers it instead of throwing; probes are exact.
      */
     private static void adapterRemainderGoesToTheSendList() {
-        CpuWorld world = new CpuWorld(true);
+        CpuWorld world = new CpuWorld();
         CpuWorld.Provider provider = world.provider(1);
         provider.machine.capacity.put(X, 10L);
         FlatPattern pattern = FlatPatterns.build(world.pattern(out(Z, 1), in(X, 3)));
@@ -138,7 +86,7 @@ public final class SingleCraftingProviderExecutionFixture {
      * pending send list, and a partial accept queues its remainder with the sink's side.
      */
     static void remainderNeverWithoutSide() {
-        CpuWorld world = new CpuWorld(true);
+        CpuWorld world = new CpuWorld();
         CpuWorld.Provider provider = world.provider(1);
         FlatPattern pattern = FlatPatterns.build(world.pattern(out(Z, 1), in(X, 3)));
         AdapterSink sideless = new AdapterSink(provider, provider.machine, null, 7);
@@ -171,7 +119,7 @@ public final class SingleCraftingProviderExecutionFixture {
      * and a huge batch limit (a quantum computer's operation budget) never overflows a long.
      */
     private static void pendingSendsBlockFastPushes() {
-        CpuWorld world = new CpuWorld(true);
+        CpuWorld world = new CpuWorld();
         CpuWorld.Provider provider = world.provider(1);
         FlatPattern pattern = FlatPatterns.build(world.pattern(out(Z, 1), in(X, 3)));
         AdapterSink sink = new AdapterSink(provider, provider.machine, provider.side, 7);
@@ -189,7 +137,7 @@ public final class SingleCraftingProviderExecutionFixture {
 
     /** A provider that throws: the exception leaves executeCrafting as in AE2 and the next pass runs. */
     private static void providerFaultPropagates() {
-        CpuWorld[] worlds = {new CpuWorld(false), new CpuWorld(true)};
+        CpuWorld[] worlds = {new CpuWorld(), new CpuWorld()};
         for (CpuWorld world : worlds) {
             world.inventory.insert(X, 1000, Actionable.MODULATE);
             world.task(world.pattern(out(Z, 1), in(X, 2)), 300, world.provider(1), world.provider(2));

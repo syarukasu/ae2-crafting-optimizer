@@ -1,13 +1,11 @@
 package com.syaru.ae2craftingoptimizer.v3.api.v5;
 
+import java.util.Objects;
 import java.util.UUID;
 
-/**
- * Outcome of submitting a {@link com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan} via {@link AcoUnifiedApi}.
- */
+/** Outcome of submitting a unified crafting plan via {@link AcoUnifiedApi}. */
 public final class AcoSubmitResult {
 
-    /** Submission status codes. */
     public enum Status {
         ACCEPTED,
         INCOMPLETE_PLAN,
@@ -20,12 +18,12 @@ public final class AcoSubmitResult {
     private final UUID jobId;
 
     private AcoSubmitResult(final Status status, final UUID jobId) {
-        this.status = status;
+        this.status = Objects.requireNonNull(status, "status");
         this.jobId = jobId;
     }
 
     public static AcoSubmitResult accepted(final UUID jobId) {
-        return new AcoSubmitResult(Status.ACCEPTED, jobId);
+        return new AcoSubmitResult(Status.ACCEPTED, Objects.requireNonNull(jobId, "jobId"));
     }
 
     public static AcoSubmitResult rejected(final Status reason) {

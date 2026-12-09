@@ -24,8 +24,8 @@ import java.util.List;
 
 /**
  * The v3 executor's {@link BatchSink} for one job on its CPU's grid. Inputs are drawn from the network
- * as tasks need them ({@link JobDraws}). The fast lane inserts whole batches through v2's verified
- * direct sinks, never into a provider whose send list still holds items and never more than its
+ * as tasks need them ({@link JobDraws}). The fast lane hands whole batches to an add-on's contract 3
+ * target ({@link SpiBatches}) or inserts them through v2's verified direct sinks, never into a provider whose send list still holds items and never more than its
  * target takes (the probe); the slow lane is AE2's own push: inputs extracted from the job's inventory
  * by AE2's helper, AE energy checked and drawn, {@code pushPattern}, then the outputs and container
  * items awaited, or the inputs put back.
@@ -90,6 +90,9 @@ public final class JobSink implements BatchSink {
     @Override
     public long queryFastCapacity(ProviderBinding binding, FlatPattern pattern, long maxBatch) {
         BindingEntry entry = bindings.entry(binding.providerId());
+        if (entry.spiAdapter() != null) {
+            return spiCapacity(entry, pattern, maxBatch);
+        }
         com.syaru.ae2craftingoptimizer.runtime.FlatPattern flat = v2(pattern);
         if (entry.sink() == null || flat == null || entry.provider().isBusy()) {
             return 0;
@@ -101,6 +104,11 @@ public final class JobSink implements BatchSink {
         return entry.sink().probeMaxBatches(flat, maxBatch);
     }
 
+    private long spiCapacity(BindingEntry entry, FlatPattern pattern, long maxBatch) {
+        return entry.provider().isBusy() ? 0
+                : SpiBatches.limit(entry, PatternIds.details(pattern.patternId()), context.level(), maxBatch);
+    }
+
     /**
      * The probe bounds the batch by what the target takes. {@link InsertOutcome#REFUSED} is false:
      * nothing inserted, nothing booked. {@link InsertOutcome#COMPLETE} and {@link
@@ -109,6 +117,10 @@ public final class JobSink implements BatchSink {
      */
     @Override
     public boolean pushFastBatch(ProviderBinding binding, FlatPattern pattern, long batchCount) {
+        BindingEntry entry = bindings.entry(binding.providerId());
+        if (entry.spiAdapter() != null) {
+            return SpiBatches.push(entry, PatternIds.details(pattern.patternId()), context.level(), batchCount);
+        }
         com.syaru.ae2craftingoptimizer.runtime.FlatPattern flat = v2(pattern);
         InsertOutcome outcome = flat == null ? InsertOutcome.REFUSED
                 : bindings.sink(binding).insertBatches(flat, batchCount);

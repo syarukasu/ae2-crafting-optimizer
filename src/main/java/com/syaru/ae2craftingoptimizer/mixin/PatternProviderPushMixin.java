@@ -1,21 +1,15 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import appeng.api.crafting.IPatternDetails;
-import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import com.syaru.ae2craftingoptimizer.api.TargetVerdictHolder;
 import com.syaru.ae2craftingoptimizer.runtime.TargetVerdict;
-import com.syaru.ae2craftingoptimizer.runtime.PassContext;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Answers a guarded push of a CPU logic's own pass ({@link com.syaru.ae2craftingoptimizer.runtime.PushRefusals}),
- * reports a refusal to it and caches
- * the target verdict.
+ * Caches a pattern provider's target verdict (whether its target takes the v3 fast lane). The provider's
+ * {@code pushPattern} itself is not hooked: the jobs a CPU logic keeps run AE2's own push loop as
+ * compiled.
  */
 @Mixin(value = PatternProviderLogic.class, remap = false)
 public abstract class PatternProviderPushMixin implements TargetVerdictHolder {
@@ -28,20 +22,5 @@ public abstract class PatternProviderPushMixin implements TargetVerdictHolder {
             aco$verdict = new TargetVerdict();
         }
         return aco$verdict;
-    }
-
-    /** A pattern this provider refused in this tick answers false without a call; its other patterns are asked. */
-    @Inject(method = "pushPattern", at = @At("HEAD"), cancellable = true, require = 1)
-    private void aco$guarded(IPatternDetails details, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
-        if (PassContext.refuses(this, details)) {
-            cir.setReturnValue(false);
-        }
-    }
-
-    @Inject(method = "pushPattern", at = @At("RETURN"), require = 1)
-    private void aco$pushed(IPatternDetails details, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
-        if (!cir.getReturnValueZ()) {
-            PassContext.onRefused(this, details);
-        }
     }
 }

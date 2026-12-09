@@ -63,7 +63,7 @@ final class Bindings {
         for (ICraftingProvider provider : source.of(currentGrid, details)) {
             entries.add(new BindingEntry(provider, details));
             list.add(new ProviderBinding(entries.size() - 1, System.identityHashCode(provider),
-                    entry(entries.size() - 1).sink() != null, false));
+                    entry(entries.size() - 1).isFastEligible(), false));
         }
         return list;
     }

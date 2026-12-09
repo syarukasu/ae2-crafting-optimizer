@@ -71,14 +71,14 @@ public final class Audit262RegressionFixture {
         int classes = fieldBudgetAndHooks(Path.of(System.getProperty("aco.mixinClasses")));
         FlatNetworkLedgerFixture.saturatedInfinityWakesWaiters();
         SingleCraftingProviderExecutionFixture.remainderNeverWithoutSide();
-        partialReplayRefusesThePair();
+        partialInsertQueuesTheRest();
         UnifiedJobFixture.drawMarksTheCpuDirty();
         breakDropsWhatItCan();
         unloadDetachesAndReloadResumes();
         gridlessCpuParksItsJob();
         waitsOnlyForItsMissingKey();
         System.out.println("Audit #262 regression fixture passed (" + classes + " classes within " + MAX_FIELDS
-                + " fields, no @Redirect/@Overwrite; saturated wake; sided remainder, per-pair refusals; dirty draw; break drops as AE2, the rest stashed; unload detaches and reload resumes; gridless parks;"
+                + " fields, no @Redirect/@Overwrite; saturated wake; sided remainder; dirty draw; break drops as AE2, the rest stashed; unload detaches and reload resumes; gridless parks;"
                 + " waits on its missing key only)");
     }
 
@@ -125,32 +125,19 @@ public final class Audit262RegressionFixture {
         return false;
     }
 
-    /**
-     * A sink that a target takes only in part queues the rest on the sink's side (AE2's send list), and a
-     * refusal on the slow path holds for that (provider, pattern) pair alone and only for the tick: the
-     * provider's other pattern is still asked, and the next tick asks the pair again.
-     */
-    private static void partialReplayRefusesThePair() {
-        CpuWorld world = new CpuWorld(true);
+    /** A sink that a target takes only in part queues the rest on the sink's side (AE2's send list). */
+    private static void partialInsertQueuesTheRest() {
+        CpuWorld world = new CpuWorld();
         CpuWorld.Provider provider = world.provider(1);
         provider.machine.capacity.put(X, 10L);
         IPatternDetails details = world.pattern(new GenericStack[] {new GenericStack(Z, 1)},
                 new CpuWorld.Input(new GenericStack(X, 1), 3, null));
-        IPatternDetails other = world.pattern(new GenericStack[] {new GenericStack(Z, 1)},
-                new CpuWorld.Input(new GenericStack(Z, 1), 1, null));
         AdapterSink sink = new AdapterSink(provider, provider.machine, provider.side, 7);
         check(sink.insertBatches(FlatPatterns.build(details), 3) == InsertOutcome.COMPLETE,
                 "a whole insert queues nothing");
         check(sink.insertBatches(FlatPatterns.build(details), 2) == InsertOutcome.PARTIAL_QUEUED
                 && provider.sendDirection == provider.side && provider.sendList.getLong(X) == 5,
                 "a partial insert queues the remainder with the side");
-        PushRefusals refusals = new PushRefusals();
-        refusals.begin(1);
-        refusals.refused(provider, details);
-        check(refusals.isRejected(provider, details) && !refusals.isRejected(provider, other),
-                "a refusal holds for its pair only");
-        refusals.begin(2);
-        check(!refusals.isRejected(provider, details), "the next tick forgets the refusal");
     }
 
     /**

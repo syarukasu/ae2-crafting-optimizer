@@ -23,3 +23,23 @@
 - **定量合否基準（同一ワールド・同一負荷・同一 1,200 tick 比較）**：
   - 全注文の進捗量・未処理アイテム減少数（QIO 1,000 個含む）・生産スループットが **対照と同等以上** であることを必須とする。
   - 1 tick あたりの仕事量が対照を下回っていれば、TPS や ms/tick が良くても即不採用とする。
+
+
+# ACO 絶対制約（Non-Negotiable Constraints）
+
+以下 3 条は全 7 Mod（ACO / AQE / AE2 Machines / AAC / CrazyAE Bridge / AE2 Patterns / InsaneAE PR）共通の絶対制約である。
+**ms/tick や TPS が改善していても、これらに違反した実装は即不採用とする。**
+
+## 1. BigInteger ネイティブ基盤の維持
+- 計画・実行・在庫・容量・出力台帳・公開 API v5 を通じ、`BigInteger`（上限 `10^1024`、単一 `UnifiedJob`、窓切りなし）を主機能として維持する。
+- 軽量化を理由に `long` 上限へ後退させたり、通常注文と BigInteger 注文を別エンジンへ分断したりしない。
+
+## 2. 自動クラフト最適化エンジンの根本再構築と 1 本化
+- `CraftingCpuLogic.executeCrafting` / `AdvCraftingCPULogic.executeCrafting` への小手先パッチ（旧 v2 `TaskGate` / `TaskMap` / `CursorDebt` / `runtime/BatchExecutor` / `CpuPushGuard`）と、複数 Mod による `executeCrafting` の奪い合いを全面廃止する。
+- 全注文（端末・エクスポートバス・`/aco order`・API v5）を単一の統一エンジン（`QuantumClusterEngine` ＋ `UnifiedJob`）で実行し、全連携 Mod は API v5 共通契約（4 インターフェース）のみを通じて接続する。
+- 目標は「仕事を減らして軽くする」ことではなく、**「同一以上の仕事量を 3〜5 ms/tick 以内で捌き切る」** ことである。
+
+## 3. スループット劣化による「偽の軽量化」の全面禁止（非劣化原則）
+- 既存実装（素の AE2 / 対照ベースライン）と比べて **クラフト速度・搬入速度・所要 tick 数を遅くすることで負荷を下げるルートは絶対に取らない**。
+- 禁止手法：push 回数・ops の固定キャップ（例：64 回制限）、tick 間引き、並列度・コプロセッサ能力の制限（量子コンピュータのジョブ間 ops 分割を含む）、1 tick で搬入できる量の意図的な分割・先送り。
+- 定量合否基準：同一ワールド・同一負荷・同一 1,200 tick 比較において、全注文進捗量および未処理アイテム減少数（QIO 1,000 個等）が **対照と同等以上** であることを必須とする。
