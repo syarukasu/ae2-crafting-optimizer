@@ -66,16 +66,21 @@ public abstract class StorageServiceLedgerMixin implements LedgerHost, StorageVe
         return aco$ledger.version();
     }
 
-    /** Every published change, AE2's own or the ledger's, passes here: the storage version moves. */
+    @Override
+    public long aco$keyVersion(int keyId) {
+        return aco$ledger.keyVersion(keyId);
+    }
+
+    /** Every published change, AE2's own or the ledger's, passes here: the key's and the grid's versions move. */
     @Inject(method = "postWatcherUpdate", at = @At("HEAD"), require = 1)
     private void aco$versionChanged(AEKey what, long newAmount, CallbackInfo ci) {
-        aco$ledger.changed();
+        aco$ledger.changed(what);
     }
 
     @Inject(method = "updateCachedStacks", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$updateByDifference(CallbackInfo ci) {
         if (!AcoFlags.ENABLE_FLAT_LEDGER) {
-            aco$ledger.changed();
+            aco$ledger.changedAll();
         } else if (aco$ledger.update(this, TickHandler.instance().getCurrentTick())) {
             cachedStacksNeedUpdate = false;
             ci.cancel();

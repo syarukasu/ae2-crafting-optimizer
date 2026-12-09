@@ -16,8 +16,9 @@ import java.util.List;
  * {@link RuntimeHost#aco$providerGeneration}), or when a push finds a cached lane stale: the target's
  * chunk generation moved (block, Mekanism side configuration, GTCEu facing) or the provider's
  * blocking mode or crafting lock changed. A binding's provider id indexes the cached entries and its
- * target id is the pattern id, so the executor's negative cache is per provider and pattern. A busy
- * provider (items in its send list) is a per-push refusal, never a rebuild.
+ * provider identity is the provider's identity hash: the executor's negative cache skips a refused
+ * (provider, pattern) pair, and a busy provider (items in its send list) as a whole, for the tick; a
+ * busy provider is never a rebuild.
  */
 final class Bindings {
     /** Entries beyond which a rebuild starts from scratch, so repeated rebuilds cannot grow the cache. */
@@ -61,8 +62,8 @@ final class Bindings {
         ObjectArrayList<ProviderBinding> list = new ObjectArrayList<>();
         for (ICraftingProvider provider : source.of(currentGrid, details)) {
             entries.add(new BindingEntry(provider, details));
-            list.add(new ProviderBinding(entries.size() - 1, patternId, entry(entries.size() - 1).sink() != null,
-                    false));
+            list.add(new ProviderBinding(entries.size() - 1, System.identityHashCode(provider),
+                    entry(entries.size() - 1).sink() != null, false));
         }
         return list;
     }

@@ -1,137 +1,90 @@
 package com.syaru.ae2craftingoptimizer.v3.exec;
 
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 /**
- * Per-tick structural guard preventing 180s Watchdog hangs on high-ops CPUs / Quantum Computers.
+ * Per-tick structural guard preventing 180s Watchdog hangs on high-ops CPUs / Quantum Computers,
+ * without any cap on how many pushes a tick may make: a CPU never pushes fewer patterns than AE2 would.
  *
- * <p>Enforces three hard invariants every tick:
+ * <p>A tick cannot spin on stalled targets because of three things only:
  * <ol>
- *   <li>Same-tick negative cache: once a {@code (provider, target)} returns busy/rejected, it is
- *       skipped for the remainder of the tick with O(1) probe cost.</li>
- *   <li>Slow-path tick budget: caps {@code pushPattern} calls per tick regardless of how large
- *       a Quantum Computer's {@code ops} budget is.</li>
- *   <li>Zero-progress early termination enforced by {@link BatchExecutor}.</li>
+ *   <li>A busy provider (items in its send list, {@code ICraftingProvider.isBusy}) is skipped as a
+ *       whole: once seen busy it is not asked again in this tick ({@link #busyKey}).</li>
+ *   <li>Same-tick negative cache: once a {@code (provider, pattern)} pair refuses a push, that pair is
+ *       skipped for the rest of the tick with an O(1) probe; the provider's other patterns are still
+ *       asked.</li>
+ *   <li>Zero-progress early termination: a pass that pushes nothing ends the tick
+ *       ({@link BatchExecutor}; AE2's own {@code tickCraftingLogic} loop on AE2 CPUs).</li>
  * </ol>
+ * <p>Every pass that goes on pushed at least one execution and so spent one of the CPU's operations,
+ * exactly as AE2's loop: the tick ends within the CPU's operation budget.</p>
  */
 public final class TickGuardState {
+    private final LongOpenHashSet rejected;
 
-    private final long[] rejectedPairs;
-    private final int defaultSlowPathBudget;
-    private int rejectedCount;
-    private int slowPathRemaining;
-    private boolean budgetExhausted;
-    private int passesRemaining;
-
-    /** Creates a reusable per-tick guard with default capacities from {@link AcoFlags}. */
+    /** Creates a reusable per-tick guard sized from {@link AcoFlags#NEGATIVE_CACHE_CAPACITY}. */
     public TickGuardState() {
-        this(AcoFlags.NEGATIVE_CACHE_CAPACITY, AcoFlags.SLOW_PATH_TICK_BUDGET);
+        this(AcoFlags.NEGATIVE_CACHE_CAPACITY);
     }
 
     /**
-     * Creates a reusable per-tick guard with explicit capacities (useful for tests).
+     * Creates a reusable per-tick guard.
      *
-     * @param negativeCacheCapacity positive slot count for rejected pairs
-     * @param slowPathBudget positive slow-path calls allowed per tick
+     * @param expectedRejections initial size of the negative cache; it grows as needed, nothing is ever
+     *        forgotten within a tick
      */
-    public TickGuardState(final int negativeCacheCapacity, final int slowPathBudget) {
-        this.rejectedPairs = new long[Math.max(16, negativeCacheCapacity)];
-        this.defaultSlowPathBudget = Math.max(1, slowPathBudget);
-        this.rejectedCount = 0;
-        this.slowPathRemaining = this.defaultSlowPathBudget;
-        this.budgetExhausted = false;
-        this.passesRemaining = AcoFlags.PASS_TICK_BUDGET;
+    public TickGuardState(final int expectedRejections) {
+        this.rejected = new LongOpenHashSet(Math.max(16, expectedRejections));
     }
 
-    /** Resets the guard at the start of each CPU tick using its configured budget. */
+    /** Resets the guard at the start of each CPU tick. */
     public void resetForTick() {
-        this.rejectedCount = 0;
-        this.slowPathRemaining = this.defaultSlowPathBudget;
-        this.budgetExhausted = false;
-        this.passesRemaining = AcoFlags.PASS_TICK_BUDGET;
+        this.rejected.clear();
     }
 
     /**
-     * Starts one more executor pass over a job's tasks in this tick.
+     * Checks whether {@code key} refused in the current tick.
      *
-     * @return {@code true} if allowed, {@code false} once {@link AcoFlags#PASS_TICK_BUDGET} passes ran
+     * @param key a {@link #pairKey} or a {@link #busyKey}
+     * @return {@code true} if cached as refused
      */
-    public boolean tryBeginPass() {
-        if (this.passesRemaining <= 0) {
-            return false;
-        }
-        this.passesRemaining--;
-        return true;
+    public boolean isRejected(final long key) {
+        return this.rejected.contains(key);
     }
 
     /**
-     * Checks whether {@code pairKey} has already rejected a push in the current tick.
+     * Marks {@code key} as refused for the remainder of the current tick.
      *
-     * @param pairKey packed {@code (providerId, targetId)}
-     * @return {@code true} if cached as rejected
+     * @param key a {@link #pairKey} or a {@link #busyKey}
      */
-    public boolean isRejected(final long pairKey) {
-        for (int i = 0; i < this.rejectedCount; i++) {
-            if (this.rejectedPairs[i] == pairKey) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Marks {@code pairKey} as busy/rejected for the remainder of the current tick.
-     *
-     * @param pairKey packed {@code (providerId, targetId)}
-     */
-    public void markRejected(final long pairKey) {
-        if (isRejected(pairKey)) {
-            return;
-        }
-        if (this.rejectedCount < this.rejectedPairs.length) {
-            this.rejectedPairs[this.rejectedCount++] = pairKey;
-        }
-    }
-
-    /**
-     * Attempts to consume one slow-path call from this tick's safety budget.
-     *
-     * @return {@code true} if allowed, {@code false} if budget exhausted (must yield tick)
-     */
-    public boolean tryConsumeSlowPathBudget() {
-        if (this.slowPathRemaining <= 0) {
-            this.budgetExhausted = true;
-            return false;
-        }
-        this.slowPathRemaining--;
-        if (this.slowPathRemaining == 0) {
-            this.budgetExhausted = true;
-        }
-        return true;
-    }
-
-    /**
-     * Charges {@code calls} slow-path calls made without asking first, as a whole pass reports them.
-     *
-     * @param calls non-negative call count
-     */
-    public void consumeSlowPathBudget(final int calls) {
-        this.slowPathRemaining = Math.max(0, this.slowPathRemaining - Math.max(0, calls));
-        if (this.slowPathRemaining == 0) {
-            this.budgetExhausted = true;
-        }
-    }
-
-    /** Slow-path calls this tick still allows. */
-    public int slowPathRemaining() {
-        return this.slowPathRemaining;
-    }
-
-    public boolean isSlowPathBudgetExhausted() {
-        return this.budgetExhausted;
+    public void markRejected(final long key) {
+        this.rejected.add(key);
     }
 
     public int rejectedPairCount() {
-        return this.rejectedCount;
+        return this.rejected.size();
+    }
+
+    /**
+     * The key of one {@code (provider, pattern)} pair: the provider id in the high and the pattern id in
+     * the low 32 bits, the sign bit clear.
+     *
+     * @param providerId non-negative provider id
+     * @param patternId pattern id
+     * @return packed pair key
+     */
+    public static long pairKey(final int providerId, final int patternId) {
+        return ((long) providerId & 0x7FFF_FFFFL) << 32 | patternId & 0xFFFF_FFFFL;
+    }
+
+    /**
+     * The key of a whole provider seen busy: the sign bit set, so it never equals a {@link #pairKey}.
+     *
+     * @param providerIdentity the provider's identity (one value for all its patterns)
+     * @return packed provider key
+     */
+    public static long busyKey(final int providerIdentity) {
+        return Long.MIN_VALUE | providerIdentity & 0xFFFF_FFFFL;
     }
 }

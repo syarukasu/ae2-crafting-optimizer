@@ -164,8 +164,8 @@ tasks.named('spotbugsMain') {
 def fixtureClasses = [
     'WaitingBitMaskFixture': [:],
     'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
-    // Compared with AE2 pass for pass: the push guard must not bind there (CpuPushGuardFixture tests it).
-    'BatchExecutorFixture': ['aco.v3.slowPathTickBudget': '1000000'],
+    // Compared with AE2 pass for pass at the production defaults: nothing caps pushes per tick.
+    'BatchExecutorFixture': [:],
     'MixinTargetFixture': [:],
     'SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],

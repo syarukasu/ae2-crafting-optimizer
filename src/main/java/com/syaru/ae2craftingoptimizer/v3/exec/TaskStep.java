@@ -28,7 +28,7 @@ final class TaskStep {
     long runPass(final long remainingOps) {
         long executed = 0L;
         for (final TaskState task : this.job.tasks()) {
-            if (executed >= remainingOps || budgetCut(executed)) {
+            if (executed >= remainingOps) {
                 break;
             }
             if (!task.isDone()) {
@@ -38,14 +38,8 @@ final class TaskStep {
         return executed;
     }
 
-    /** The slow-path budget is spent and this pass pushed nothing: the tick yields. */
-    private boolean budgetCut(final long executed) {
-        return executed == 0L && this.owner.guard().isSlowPathBudgetExhausted();
-    }
-
     private long step(final TaskState task, final long remainingOps) {
-        final long netVersion = this.sink.networkVersion();
-        if (task.isBlockedAt(this.job.cpuInventory().version(), netVersion)) {
+        if (stillBlocked(task)) {
             countDiag(Counter.VERSION_SKIP, 0L);
             return 0L;
         }
@@ -56,14 +50,49 @@ final class TaskStep {
         }
         final long maxByStock = stocked(task, pattern, remainingOps);
         if (maxByStock <= 0L) {
-            // Waiting for materials: skipped in O(1) until the inventory or the network changes.
-            task.markBlockedAtVersions(this.job.cpuInventory().version(), netVersion);
+            markBlocked(task, pattern);
             task.advanceCursor(1L, providers.size());
             return 0L;
         }
         task.clearBlockedVersion();
         final long maxByEnergy = this.sink.boundByEnergy(pattern, maxByStock);
         return maxByEnergy <= 0L ? 0L : dispatch(task, pattern, providers, maxByEnergy);
+    }
+
+    /**
+     * Whether a task waiting for materials can be skipped in O(1): nothing it waits on moved. Waiting on
+     * one key, that key's versions in the job's inventory and in the network storage; otherwise both
+     * whole versions.
+     */
+    private boolean stillBlocked(final TaskState task) {
+        final int key = task.blockerKeyId();
+        final BigCountTable inventory = this.job.cpuInventory();
+        return key < 0 ? task.isBlockedAt(inventory.version(), this.sink.networkVersion())
+                : task.isBlockedAt(inventory.keyVersion(key), this.sink.networkKeyVersion(key));
+    }
+
+    /**
+     * The task waits for materials. With exact single-key slots it waits on the first input the job's
+     * inventory lacks (its blocker), so traffic of other keys never wakes it; with alternatives or fuzzy
+     * slots, or no input found lacking, it waits on the whole inventory and storage.
+     */
+    private void markBlocked(final TaskState task, final FlatPattern pattern) {
+        final BigCountTable inventory = this.job.cpuInventory();
+        final int key = pattern.exactInputs() ? blocker(pattern, inventory) : -1;
+        if (key < 0) {
+            task.markBlockedAtVersions(inventory.version(), this.sink.networkVersion());
+        } else {
+            task.markBlockedOn(key, inventory.keyVersion(key), this.sink.networkKeyVersion(key));
+        }
+    }
+
+    private static int blocker(final FlatPattern pattern, final BigCountTable inventory) {
+        for (int i = 0; i < pattern.inputCount(); i++) {
+            if (!inventory.hasAtLeastLong(pattern.inputKeyId(i), pattern.inputPerExec(i))) {
+                return pattern.inputKeyId(i);
+            }
+        }
+        return -1;
     }
 
     /**
@@ -105,39 +134,34 @@ final class TaskStep {
                 executed += pushed;
                 task.decrementByLong(pushed);
                 task.advanceCursor(offset + 1L, count);
-            }
-            if (stopAfter(pushed, task)) {
-                break;
+                if (task.isDone()) {
+                    break;
+                }
             }
         }
         return executed;
     }
 
-    /** After a push the task may be done; after a refusal the slow-path budget may be spent. */
-    private boolean stopAfter(final long pushed, final TaskState task) {
-        if (pushed > 0L) {
-            return task.isDone();
-        }
-        final boolean cut = pushed == 0L && this.owner.guard().isSlowPathBudgetExhausted();
-        if (cut) {
-            countDiag(Counter.BUDGET_CUTOFF, 0L);
-        }
-        return cut;
-    }
-
     /**
-     * Pushes through one provider; a refusal is cached as rejected for the rest of the tick. Returns
-     * the executions pushed, 0 on refusal, or -1 when the provider was skipped as already rejected.
+     * Pushes through one provider. A busy provider is skipped as a whole for the rest of the tick; a
+     * refusal skips only this (provider, pattern) pair, so the provider's other patterns are still
+     * asked. Returns the executions pushed, 0 on refusal, or -1 when skipped.
      */
     private long tryProvider(final ProviderBinding binding, final FlatPattern pattern, final long maxBatch) {
         final TickGuardState guard = this.owner.guard();
-        if (guard.isRejected(binding.pairKey())) {
+        final long pair = binding.pairKey(pattern.patternId());
+        if (guard.isRejected(binding.busyKey()) || guard.isRejected(pair)) {
+            countDiag(Counter.NEGATIVE_SKIP, 0L);
+            return -1L;
+        }
+        if (this.sink.providerBusy(binding)) {
+            guard.markRejected(binding.busyKey());
             countDiag(Counter.NEGATIVE_SKIP, 0L);
             return -1L;
         }
         final long pushed = fastLane(binding, pattern) ? pushFast(binding, pattern, maxBatch) : pushSlow(binding, pattern);
         if (pushed <= 0L) {
-            guard.markRejected(binding.pairKey());
+            guard.markRejected(pair);
         }
         return pushed;
     }
@@ -160,9 +184,6 @@ final class TaskStep {
     }
 
     private long pushSlow(final ProviderBinding binding, final FlatPattern pattern) {
-        if (!this.owner.guard().tryConsumeSlowPathBudget()) {
-            return 0L;
-        }
         countDiag(Counter.SLOW_PATH, 0L);
         return this.sink.pushSlowSingle(binding, pattern) ? 1L : 0L;
     }
@@ -181,7 +202,7 @@ final class TaskStep {
         }
     }
 
-    private enum Counter { VERSION_SKIP, NEGATIVE_SKIP, BUDGET_CUTOFF, FAST_BATCH, SLOW_PATH }
+    private enum Counter { VERSION_SKIP, NEGATIVE_SKIP, FAST_BATCH, SLOW_PATH }
 
     private void countDiag(final Counter counter, final long batch) {
         final BatchExecDiag diag = this.owner.diagOrNull();
@@ -191,7 +212,6 @@ final class TaskStep {
         switch (counter) {
             case VERSION_SKIP -> diag.recordInventoryVersionSkip();
             case NEGATIVE_SKIP -> diag.recordNegativeCacheSkip();
-            case BUDGET_CUTOFF -> diag.recordBudgetCutoff();
             case FAST_BATCH -> diag.recordFastBatch(batch);
             default -> diag.recordSlowPath();
         }

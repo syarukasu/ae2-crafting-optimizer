@@ -19,6 +19,7 @@ public final class TaskState {
     private int roundRobinCursor;
     private long blockedInventoryVersion;
     private long blockedNetworkVersion;
+    private int blockerKeyId;
 
     /**
      * Creates a task state.
@@ -33,6 +34,7 @@ public final class TaskState {
         this.roundRobinCursor = 0;
         this.blockedInventoryVersion = UNBLOCKED_VERSION;
         this.blockedNetworkVersion = UNBLOCKED_VERSION;
+        this.blockerKeyId = -1;
     }
 
     public int patternId() {
@@ -91,15 +93,33 @@ public final class TaskState {
     }
 
     /**
-     * Marks the task as waiting for materials: it is skipped in O(1) until the job's inventory or the
-     * network's storage changes.
+     * Marks the task as waiting for materials with no single blocking key (a slot with alternatives or
+     * fuzzy matches): it is skipped in O(1) until the job's inventory or the network's storage changes.
      *
      * @param inventoryVersion the job inventory's version now
      * @param networkVersion the network storage's version now
      */
     public void markBlockedAtVersions(final long inventoryVersion, final long networkVersion) {
+        markBlockedOn(-1, inventoryVersion, networkVersion);
+    }
+
+    /**
+     * Marks the task as waiting for one key: it is skipped in O(1) until that key's version in the job's
+     * inventory or in the network's storage changes; other keys never wake it.
+     *
+     * @param keyId the blocking key, or -1 for the whole inventory and storage
+     * @param inventoryVersion the version now (the key's, or the whole inventory's)
+     * @param networkVersion the version now (the key's, or the whole storage's)
+     */
+    public void markBlockedOn(final int keyId, final long inventoryVersion, final long networkVersion) {
+        this.blockerKeyId = keyId;
         this.blockedInventoryVersion = inventoryVersion;
         this.blockedNetworkVersion = networkVersion;
+    }
+
+    /** The key the task waits for, or -1 when it waits on the whole inventory and storage. */
+    public int blockerKeyId() {
+        return this.blockerKeyId;
     }
 
     /**
@@ -114,7 +134,6 @@ public final class TaskState {
     }
 
     public void clearBlockedVersion() {
-        this.blockedInventoryVersion = UNBLOCKED_VERSION;
-        this.blockedNetworkVersion = UNBLOCKED_VERSION;
+        markBlockedOn(-1, UNBLOCKED_VERSION, UNBLOCKED_VERSION);
     }
 }

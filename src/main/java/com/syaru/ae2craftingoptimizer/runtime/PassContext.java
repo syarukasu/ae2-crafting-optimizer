@@ -30,17 +30,20 @@ public final class PassContext {
         guard = pushGuard;
     }
 
-    /** {@code PatternProviderLogic.pushPattern} HEAD: true when the running pass's guard answers false. */
-    public static boolean refuses(Object provider) {
+    /**
+     * {@code PatternProviderLogic.pushPattern} HEAD: true when the running pass's guard answers false
+     * (this provider refused this pattern in the tick).
+     */
+    public static boolean refuses(Object provider, Object details) {
         CpuPushGuard current = guard;
-        return current != null && current.refuses(provider);
+        return current != null && current.refuses(provider, details);
     }
 
     /** {@code PatternProviderLogic.pushPattern} returned false during the running pass. */
-    public static void onRefused(Object provider) {
+    public static void onRefused(Object provider, Object details) {
         CpuPushGuard current = guard;
         if (current != null) {
-            current.refused(provider);
+            current.refused(provider, details);
         }
     }
 

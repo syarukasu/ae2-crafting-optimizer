@@ -22,6 +22,18 @@ public interface BatchSink {
     }
 
     /**
+     * The version of one key of the network storage: it changes when that key's amount changes (an
+     * infinity cell's true amount beyond {@code Long.MAX_VALUE} included), never for other keys. A task
+     * waiting on that key alone is skipped until this or the key's amount in the job's inventory moves.
+     *
+     * @param keyId dense key ID
+     * @return the key's storage version ({@link #networkVersion} where keys are not tracked)
+     */
+    default long networkKeyVersion(int keyId) {
+        return networkVersion();
+    }
+
+    /**
      * Draws inputs for up to {@code executions} executions of {@code pattern} from the network into
      * the job's inventory, at most what the job still owes for each key.
      *
@@ -40,6 +52,17 @@ public interface BatchSink {
      * @return list of provider bindings (never {@code null})
      */
     List<ProviderBinding> providersFor(int patternId);
+
+    /**
+     * Whether the binding's provider is busy ({@code ICraftingProvider.isBusy}: items left in its send
+     * list). A busy provider takes no push of any pattern, so it is skipped as a whole for the tick.
+     *
+     * @param binding target provider binding
+     * @return {@code true} if busy
+     */
+    default boolean providerBusy(ProviderBinding binding) {
+        return false;
+    }
 
     /**
      * Queries how many batch executions {@code binding} can immediately accept up to {@code maxBatch}.

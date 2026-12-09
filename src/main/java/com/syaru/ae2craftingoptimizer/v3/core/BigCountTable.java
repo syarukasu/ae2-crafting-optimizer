@@ -16,6 +16,7 @@ public final class BigCountTable {
 
     private final CountSlots slots;
     private final DirtyBits dirtyBits;
+    private final TableKeys keys = new TableKeys();
     private int nonZeroCount;
     private long version;
 
@@ -31,6 +32,11 @@ public final class BigCountTable {
     /** Monotonic mutation counter for O(1) staleness checks. */
     public long version() {
         return this.version;
+    }
+
+    /** The {@link #version} at {@code id}'s last change (0 if never): moves with that key alone. */
+    public long keyVersion(final int id) {
+        return this.keys.version(id);
     }
 
     /** Number of slots holding a strictly positive count. */
@@ -73,8 +79,8 @@ public final class BigCountTable {
 
     /** Adds a non-negative {@code delta}, promoting to the overflow lane beyond 64 bits. */
     public void addLong(final int id, final long delta) {
-        requireValidId(id);
-        requireNonNegative(delta, "delta");
+        TableKeys.requireValidId(id);
+        TableKeys.requireNonNegative(delta, "delta");
         if (delta == 0L) {
             return;
         }
@@ -89,7 +95,7 @@ public final class BigCountTable {
 
     /** Adds a non-negative {@code delta} up to {@code 10^1024}; the sum must stay within the limit. */
     public void addBig(final int id, final BigInteger delta) {
-        requireValidId(id);
+        TableKeys.requireValidId(id);
         AmountMath.requireNonNegativeWithinLimit(delta, "delta");
         if (delta.signum() == 0) {
             return;
@@ -100,8 +106,8 @@ public final class BigCountTable {
 
     /** Subtracts {@code amount} if the slot holds that much; returns whether it did. */
     public boolean trySubLong(final int id, final long amount) {
-        requireValidId(id);
-        requireNonNegative(amount, "amount");
+        TableKeys.requireValidId(id);
+        TableKeys.requireNonNegative(amount, "amount");
         if (amount == 0L) {
             return true;
         }
@@ -119,7 +125,7 @@ public final class BigCountTable {
 
     /** Subtracts {@code amount} if the slot holds that much; returns whether it did. */
     public boolean trySubBig(final int id, final BigInteger amount) {
-        requireValidId(id);
+        TableKeys.requireValidId(id);
         AmountMath.requireNonNegativeWithinLimit(amount, "amount");
         if (amount.signum() == 0) {
             return true;
@@ -146,7 +152,7 @@ public final class BigCountTable {
 
     /** Subtracts up to {@code maxAmount}, never below zero; returns the amount taken. */
     public long subtractUpToLong(final int id, final long maxAmount) {
-        requireValidId(id);
+        TableKeys.requireValidId(id);
         if (maxAmount <= 0L || this.slots.isZero(id)) {
             return 0L;
         }
@@ -162,7 +168,7 @@ public final class BigCountTable {
 
     /** Subtracts up to {@code maxAmount}, never below zero; returns the exact amount taken. */
     public BigInteger subtractUpToBig(final int id, final BigInteger maxAmount) {
-        requireValidId(id);
+        TableKeys.requireValidId(id);
         AmountMath.requireNonNegativeWithinLimit(maxAmount, "maxAmount");
         final BigInteger current = this.slots.get(id);
         final BigInteger taken = current.min(maxAmount);
@@ -174,7 +180,7 @@ public final class BigCountTable {
 
     /** Replaces the slot with an exact value within {@code [0, 10^1024]}. */
     public void setExact(final int id, final BigInteger exactValue) {
-        requireValidId(id);
+        TableKeys.requireValidId(id);
         AmountMath.requireNonNegativeWithinLimit(exactValue, "exactValue");
         if (exactValue.signum() == 0 && !this.slots.inRange(id) || this.slots.get(id).equals(exactValue)) {
             return;
@@ -185,9 +191,10 @@ public final class BigCountTable {
 
     /** Marks {@code id} dirty without changing its value (for consumers that must recompare it). */
     public void markDirty(final int id) {
-        requireValidId(id);
+        TableKeys.requireValidId(id);
         this.dirtyBits.set(id);
         this.version++;
+        this.keys.changed(id, this.version);
     }
 
     /** Drains every dirty id in ascending order (TZCNT); returns how many were drained. */
@@ -212,6 +219,7 @@ public final class BigCountTable {
                 this.slots.clear(id);
                 this.nonZeroCount--;
                 this.dirtyBits.set(id);
+                this.keys.changed(id, this.version + 1);
             }
         }
         this.version++;
@@ -233,18 +241,6 @@ public final class BigCountTable {
     private void countTransition(final boolean wasZero, final boolean nowZero) {
         if (wasZero != nowZero) {
             this.nonZeroCount += nowZero ? -1 : 1;
-        }
-    }
-
-    private static void requireNonNegative(final long value, final String label) {
-        if (value < 0L) {
-            throw new IllegalArgumentException(label + " must be non-negative: " + value);
-        }
-    }
-
-    private static void requireValidId(final int id) {
-        if (id < 0) {
-            throw new IllegalArgumentException("keyId must be non-negative: " + id);
         }
     }
 }

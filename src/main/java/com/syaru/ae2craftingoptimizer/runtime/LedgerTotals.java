@@ -100,12 +100,16 @@ final class LedgerTotals {
 
     /**
      * Publishes every dirty key whose clamped value differs from the cached inventory, in two phases
-     * like AE2: keys that are present first, withdrawn keys second; each key is notified once.
+     * like AE2: keys that are present first, withdrawn keys second; each key is notified once. Every
+     * dirty key (its true sum changed, published or not) moves its version in {@code clock}.
      */
-    void flush(LedgerHost host) {
+    void flush(LedgerHost host, LedgerClock clock) {
         drainedCount = 0;
         surplus.drainDirty(this::collect);
         deficit.drainDirty(id -> { });
+        for (int i = 0; i < drainedCount; i++) {
+            clock.changed(KeyIndex.GLOBAL.id(index.key(drained[i])));
+        }
         publishPhase(host, false);
         publishPhase(host, true);
     }

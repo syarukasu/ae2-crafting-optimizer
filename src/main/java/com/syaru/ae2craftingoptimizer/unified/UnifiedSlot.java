@@ -65,28 +65,59 @@ public final class UnifiedSlot {
         this.sink = null;
     }
 
-    /** Registers the job with the runtime of the grid the CPU is on now. */
+    /**
+     * Registers the job with the runtime of the grid the CPU is on now. A parked job (see {@link #park})
+     * registers its waits with the mask again; a job moving between grids keeps them (the mask is shared).
+     */
     void moveTo(GridRuntime<AEKey> current) {
         if (job == null || runtime == current) {
             return;
         }
         if (runtime != null) {
             runtime.jobs().remove(job.meta().jobId());
+        } else {
+            job.attach(current.waitingMask());
         }
         current.adopt(job);
         runtime = current;
     }
 
-    /** Decodes saved state once a level is known; the job joins {@code current}. */
-    void restore(Level level, GridRuntime<AEKey> current) {
-        if (saved == null || level == null) {
+    /**
+     * The CPU left its grid (no grid node, as after its core's chunk unloaded or its cable was cut): the
+     * job leaves the grid's runtime and the waiting mask, so nothing inserted into that grid reaches it,
+     * as AE2's {@code insertIntoCpus} only reaches the CPUs of the grid. The job itself is kept;
+     * {@link #moveTo} registers it again once the CPU is on a grid.
+     */
+    void park() {
+        if (job != null && runtime != null) {
+            runtime.jobs().remove(job.meta().jobId());
+            job.detach(runtime.waitingMask());
+        }
+        runtime = null;
+    }
+
+    /**
+     * The CPU's core unloaded with its chunk, which saved the CPU first: the live job leaves the grid's
+     * runtime and the waiting mask, and this CPU object forgets it. Nothing is returned or stashed: the
+     * chunk's saved state holds the job, and the CPU re-formed on reload restores it from there.
+     */
+    void unload() {
+        drop();
+        saved = null;
+        tables.owed().clearAll();
+        tables.leftovers().clearAll();
+    }
+
+    /** Decodes saved state with {@code codecs} (the CPU is formed, so {@code level} is known); the job joins {@code current}. */
+    void restore(Level level, GridRuntime<AEKey> current, JobCodecs codecs) {
+        if (saved == null) {
             return;
         }
         CompoundTag state = saved;
         saved = null;
-        JobCodec.readTable(state.getList("owed", Tag.TAG_COMPOUND), tables.owed(), JobCodecs.AE2);
+        JobCodec.readTable(state.getList("owed", Tag.TAG_COMPOUND), tables.owed(), codecs);
         UnifiedJob restored = state.contains("job", Tag.TAG_COMPOUND)
-                ? JobCodec.read(state.getCompound("job"), slotId, level, JobCodecs.AE2) : null;
+                ? JobCodec.read(state.getCompound("job"), slotId, level, codecs) : null;
         if (restored != null) {
             current.adopt(restored);
             restored.attach(current.waitingMask());
@@ -113,14 +144,26 @@ public final class UnifiedSlot {
 
     /** The CPU was taken apart: the live job is dropped, its saved state lives on in the re-formed CPU. */
     void drop() {
-        if (job != null && runtime != null) {
-            runtime.jobs().remove(job.meta().jobId());
-            job.detach(runtime.waitingMask());
-        }
+        park();
         unbind();
     }
 
+    /**
+     * A stamp of everything the CPU saves that changes outside a push: the held and awaited items of the
+     * job (an awaited insert changes them between ticks) and the owed counts.
+     */
+    long stamp() {
+        long owed = tables.owed().version();
+        return job == null ? owed : owed + job.cpuInventory().version() + job.waitingFor().version();
+    }
+
+    /** {@link #write(CompoundTag, JobCodecs)} with AE2's codecs. */
     public void write(CompoundTag data) {
+        write(data, JobCodecs.AE2);
+    }
+
+    /** Saves the CPU's v3 state into {@code data} with {@code codecs}. */
+    public void write(CompoundTag data, JobCodecs codecs) {
         if (saved != null) {
             data.put(TAG, saved.copy());
             return;
@@ -130,9 +173,9 @@ public final class UnifiedSlot {
         }
         CompoundTag state = new CompoundTag();
         if (job != null) {
-            state.put("job", JobCodec.write(job, JobCodecs.AE2));
+            state.put("job", JobCodec.write(job, codecs));
         }
-        state.put("owed", JobCodec.writeTable(tables.owed(), JobCodecs.AE2));
+        state.put("owed", JobCodec.writeTable(tables.owed(), codecs));
         data.put(TAG, state);
     }
 

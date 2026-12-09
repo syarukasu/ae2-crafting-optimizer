@@ -42,6 +42,11 @@ public final class FlatPattern {
         return this.lane;
     }
 
+    /** Whether every input slot takes exactly its one key (see {@link FlatSide#exact}). */
+    public boolean exactInputs() {
+        return this.inputs.exact();
+    }
+
     public int inputCount() {
         return this.inputs.count();
     }

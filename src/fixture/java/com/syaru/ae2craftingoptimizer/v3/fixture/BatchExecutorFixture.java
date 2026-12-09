@@ -1,6 +1,5 @@
 package com.syaru.ae2craftingoptimizer.v3.fixture;
 
-import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchExecutor;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchSink;
 import com.syaru.ae2craftingoptimizer.v3.exec.DispatchLane;
@@ -21,7 +20,8 @@ import java.util.UUID;
 /**
  * Verifies N-way batch compression from {@code 10^1000} remaining executions and guarantees
  * that 1,000,000-ops Quantum Computer ticks with stalled/full targets terminate immediately
- * (Watchdog hang prevention test).
+ * (Watchdog hang prevention test) without any cap on pushes: busy providers, refused pairs and
+ * zero-progress passes end the work, nothing else.
  */
 public final class BatchExecutorFixture {
 
@@ -36,14 +36,16 @@ public final class BatchExecutorFixture {
     public static void runAll() {
         testFastBatchCompressionFromHugeJob();
         testHighOpsFullProviderWatchdogGuard();
-        testTrickleTargetPassCap();
+        testTrickleTargetNotCapped();
+        testRefusalIsPerPatternBusyIsPerProvider();
     }
 
     /**
-     * A fast target that takes one execution per push must not turn 1,000,000 ops into 1,000,000
-     * passes: the per-tick pass cap ends the tick (audit addition to the core's watchdog guard).
+     * A fast target that takes one execution per push gets one push per pass for as long as it takes
+     * them, as AE2's own loop pushes pass after pass: nothing caps pushes or passes, each pass spends an
+     * operation, so the tick ends within the operation budget.
      */
-    private static void testTrickleTargetPassCap() {
+    private static void testTrickleTargetNotCapped() {
         final FlatPattern pattern = new FlatPattern(
                 30, FlatSide.of(new int[] {0}, new long[] {1L}), FlatSide.of(new int[] {1}, new long[] {1L}),
                 DispatchLane.FAST_BATCH);
@@ -91,8 +93,98 @@ public final class BatchExecutorFixture {
         };
         final long pushed = new BatchExecutor(singleCatalog(pattern)).executeTick(
                 job, 1_000_000L, trickle, new WaitingBitMask());
-        FixtureAssert.checkEquals((long) AcoFlags.PASS_TICK_BUDGET, pushed, "one push per pass, passes capped");
-        FixtureAssert.checkEquals(AcoFlags.PASS_TICK_BUDGET, pushes[0], "pushes capped per tick");
+        FixtureAssert.checkEquals(1_000_000L, pushed, "one push per pass for the whole operation budget");
+        FixtureAssert.checkEquals(1_000_000, pushes[0], "no cap on pushes per tick");
+    }
+
+    /**
+     * One provider serves two patterns; its target is full for the first only. The refusal skips that
+     * (provider, pattern) pair alone, so the second pattern still pushes; a busy provider is skipped as a
+     * whole after one look.
+     */
+    private static void testRefusalIsPerPatternBusyIsPerProvider() {
+        final FlatPattern full = new FlatPattern(
+                40, FlatSide.of(new int[] {0}, new long[] {1L}), FlatSide.of(new int[] {1}, new long[] {1L}),
+                DispatchLane.SLOW_AE2);
+        final FlatPattern open = new FlatPattern(
+                41, FlatSide.of(new int[] {2}, new long[] {1L}), FlatSide.of(new int[] {3}, new long[] {1L}),
+                DispatchLane.SLOW_AE2);
+        final PatternCatalog catalog = new PatternCatalog() {
+            @Override
+            public FlatPattern patternById(final int patternId) {
+                return patternId == 40 ? full : patternId == 41 ? open : null;
+            }
+
+            @Override
+            public List<FlatPattern> patternsProducing(final int keyId) {
+                return Collections.emptyList();
+            }
+        };
+        final BigInteger execs = BigInteger.valueOf(10L);
+        final UnifiedPlan plan = new UnifiedPlanBuilder(9, execs)
+                .addExtracted(0, execs).addExtracted(2, execs).addTask(40, execs).addTask(41, execs)
+                .build(execs, false);
+        final UnifiedJob job = new UnifiedJob(UUID.randomUUID(), 3, plan, 0L);
+        final int[] calls = new int[3];
+        final boolean[] busy = new boolean[] {false};
+        final BatchSink sink = new BatchSink() {
+            @Override
+            public List<ProviderBinding> providersFor(final int patternId) {
+                // The same provider (identity 77) behind both patterns, one binding per pattern.
+                return List.of(new ProviderBinding(patternId - 40, 77, false, false));
+            }
+
+            @Override
+            public boolean providerBusy(final ProviderBinding binding) {
+                calls[2]++;
+                return busy[0];
+            }
+
+            @Override
+            public long queryFastCapacity(final ProviderBinding binding, final FlatPattern pat, final long maxBatch) {
+                return 0L;
+            }
+
+            @Override
+            public boolean pushFastBatch(final ProviderBinding binding, final FlatPattern pat, final long batchCount) {
+                return false;
+            }
+
+            @Override
+            public boolean slowInputsReady(final FlatPattern pat) {
+                return true;
+            }
+
+            @Override
+            public boolean pushSlowSingle(final ProviderBinding binding, final FlatPattern pat) {
+                calls[pat.patternId() - 40]++;
+                return pat.patternId() == 41;
+            }
+
+            @Override
+            public long boundByEnergy(final FlatPattern pat, final long maxBatch) {
+                return maxBatch;
+            }
+
+            @Override
+            public void consumeEnergy(final FlatPattern pat, final long executedCount) {
+                // no-op
+            }
+        };
+        final BatchExecutor executor = new BatchExecutor(catalog);
+        final long pushed = executor.executeTick(job, 1_000L, sink, new WaitingBitMask());
+        FixtureAssert.checkEquals(10L, pushed, "the open pattern pushes all 10 on the provider the full one refused");
+        FixtureAssert.checkEquals(1, calls[0], "the refused pair is asked once in the tick");
+        FixtureAssert.checkEquals(10, calls[1], "the other pattern is pushed every time");
+        final UnifiedJob again = new UnifiedJob(UUID.randomUUID(), 4, plan, 0L);
+        busy[0] = true;
+        calls[0] = 0;
+        calls[1] = 0;
+        calls[2] = 0;
+        FixtureAssert.checkEquals(0L, executor.executeTick(again, 1_000L, sink, new WaitingBitMask()),
+                "a busy provider takes nothing");
+        FixtureAssert.checkEquals(0, calls[0] + calls[1], "a busy provider is never pushed");
+        FixtureAssert.checkEquals(1, calls[2], "and is looked at once for both patterns");
     }
 
     private static void testFastBatchCompressionFromHugeJob() {
@@ -224,7 +316,7 @@ public final class BatchExecutorFixture {
             }
         };
 
-        final TickGuardState guard = new TickGuardState(64, 16);
+        final TickGuardState guard = new TickGuardState(64);
         final BatchExecutor executor = new BatchExecutor(catalog, guard);
         final long pushed = executor.executeTick(job, 1_000_000L, stalledSink, mask);
 

@@ -58,6 +58,11 @@ public final class JobSink implements BatchSink {
         return context.storageVersion();
     }
 
+    @Override
+    public long networkKeyVersion(int keyId) {
+        return context.keyVersion(keyId);
+    }
+
     /**
      * Draws inputs into the job's CPU inventory. A draw changes what the CPU saves (held and owed);
      * {@code UnifiedJobs} marks the CPU dirty after the tick whenever either version moved, whether or
@@ -71,6 +76,11 @@ public final class JobSink implements BatchSink {
     @Override
     public List<ProviderBinding> providersFor(int patternId) {
         return bindings.of(patternId, context.grid());
+    }
+
+    @Override
+    public boolean providerBusy(ProviderBinding binding) {
+        return bindings.provider(binding).isBusy();
     }
 
     /**

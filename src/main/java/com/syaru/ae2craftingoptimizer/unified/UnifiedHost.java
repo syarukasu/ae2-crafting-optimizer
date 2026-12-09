@@ -11,7 +11,7 @@ import net.minecraft.world.level.Level;
 public interface UnifiedHost {
     UnifiedSlot aco$slot();
 
-    /** Whether the CPU was taken apart; its job lives on in the saved state of the re-formed CPU. */
+    /** Whether the CPU was taken apart (re-formed); its job lives on in the saved state of the re-formed CPU. */
     boolean aco$cpuGone();
 
     /** Whether the CPU is formed, powered and on a grid. */
@@ -32,4 +32,9 @@ public interface UnifiedHost {
     long aco$freeBytes();
 
     void aco$markDirty();
+
+    /** How the CPU's saved job writes and reads keys and patterns: AE2's own codecs. */
+    default JobCodecs aco$codecs() {
+        return JobCodecs.AE2;
+    }
 }

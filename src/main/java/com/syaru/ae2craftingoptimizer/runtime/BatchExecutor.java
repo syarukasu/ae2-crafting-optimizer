@@ -23,8 +23,8 @@ public final class BatchExecutor {
     /**
      * executeCrafting RETURN with vanilla's push count; returns the pushes to add to it. Every replay
      * goes through {@code pushGuard} ({@link CpuPushGuard#insertBatches}), the CPU's
-     * {@code TickGuardState}; replays are bounded by the CPU's operation budget before the guard's clamp
-     * ({@link CpuPushGuard#requested}).
+     * {@code TickGuardState}; replays are bounded by the pass's {@code maxPatterns}, the CPU's remaining
+     * operations ({@link CpuPushGuard#requested}).
      */
     public static int finishPass(TaskGate gate, CpuPushGuard pushGuard, int pushed, IEnergyService energy) {
         PassLog log = gate.end();
@@ -58,7 +58,7 @@ public final class BatchExecutor {
      * Whether the pass may be replayed. Every task with work left either pushed or gave up at once for
      * lack of stock; the latter's provider round robin is moved by {@link TaskGate#advanceShortTasks}.
      * A task that extracted its inputs and found every provider busy ends the compression, and so does a
-     * provider the guard has refused in this tick.
+     * (provider, pattern) pair the guard has refused in this tick.
      */
     private static boolean repeatable(Pass pass, int pushed) {
         PassLog log = pass.log();
@@ -69,7 +69,7 @@ public final class BatchExecutor {
 
     private static boolean anyRejected(CpuPushGuard pushGuard, PassLog log) {
         for (int i = 0; i < log.size(); i++) {
-            if (pushGuard.isRejected(log.provider(i))) {
+            if (pushGuard.isRejected(log.provider(i), log.pattern(i))) {
                 return true;
             }
         }
@@ -105,7 +105,7 @@ public final class BatchExecutor {
         int applied = 0;
         for (int i = 0; i < log.size(); i++) {
             DispatchLane.FastBatch lane = BatchBounds.lane(i);
-            InsertOutcome outcome = pass.guard().insertBatches(log.provider(i), lane.sink(), lane.pattern(), replays);
+            InsertOutcome outcome = pass.guard().insertBatches(log.provider(i), log.pattern(i), lane, replays);
             if (outcome != InsertOutcome.REFUSED) {
                 book(pass, i, waiting, replays);
                 countRemainder(outcome);

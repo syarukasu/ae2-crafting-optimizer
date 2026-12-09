@@ -12,8 +12,10 @@ import java.util.Objects;
  * <p>Processes both small and {@code 10^1024} jobs on the exact same hot path: derives the safe
  * {@code long} batch multiplier {@code K} bounded by remaining BigInteger executions, CPU inventory,
  * AE energy, per-tick ops, and target capacity, then subtracts and dispatches in bulk
- * ({@link TaskStep}). Protected against 180s Watchdog stalls via {@link TickGuardState}: same-tick
- * negative cache, slow-path budget, zero-progress exit and a cap on passes per tick.</p>
+ * ({@link TaskStep}). Protected against 180s Watchdog stalls via {@link TickGuardState} without any
+ * cap on pushes or passes: busy providers skipped as a whole, refused (provider, pattern) pairs
+ * skipped for the tick, and a pass that pushes nothing ends the tick. Every further pass spends at least
+ * one operation, as AE2's own loop does, so a tick never pushes less than AE2 would.</p>
  */
 public final class BatchExecutor {
     private final PatternCatalog catalog;
@@ -64,7 +66,7 @@ public final class BatchExecutor {
         this.guard.resetForTick();
         final TaskStep step = new TaskStep(this, job, sink, mask);
         long remainingOps = opsBudget;
-        while (remainingOps > 0L && this.guard.tryBeginPass()) {
+        while (remainingOps > 0L) {
             final long executed = step.runPass(remainingOps);
             // Zero-progress early exit prevents spinning high ops on full/stalled providers.
             if (executed == 0L) {

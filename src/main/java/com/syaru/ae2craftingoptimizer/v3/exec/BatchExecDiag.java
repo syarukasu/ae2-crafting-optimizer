@@ -8,7 +8,6 @@ public final class BatchExecDiag {
     private long slowPathCalls;
     private long inventoryVersionSkips;
     private long negativeCacheSkips;
-    private long budgetCutoffs;
 
     public void recordFastBatch(final long batchSize) {
         this.fastBatchCalls++;
@@ -25,10 +24,6 @@ public final class BatchExecDiag {
 
     public void recordNegativeCacheSkip() {
         this.negativeCacheSkips++;
-    }
-
-    public void recordBudgetCutoff() {
-        this.budgetCutoffs++;
     }
 
     public long fastBatchCalls() {
@@ -49,9 +44,5 @@ public final class BatchExecDiag {
 
     public long negativeCacheSkips() {
         return this.negativeCacheSkips;
-    }
-
-    public long budgetCutoffs() {
-        return this.budgetCutoffs;
     }
 }

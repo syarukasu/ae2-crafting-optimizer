@@ -108,19 +108,14 @@ final class CpuWorld {
 
     /**
      * AE2's {@code executeCrafting} as compiled, with the ACO hooks where the mixins put them: the HEAD
-     * inject (budget exit, gate), the {@code maxPatterns} argument change and the RETURN inject. The task
-     * loop's {@code next()} and the provider's {@code pushPattern} call are not redirected.
+     * inject (gate, push guard) and the RETURN inject; {@code maxPatterns} is AE2's own. The task loop's
+     * {@code next()} and the provider's {@code pushPattern} call are not redirected.
      */
-    int executeCrafting(int requestedPatterns) {
+    int executeCrafting(int maxPatterns) {
         passes++;
-        int maxPatterns = requestedPatterns;
         if (aco) {
-            if (!pushGuard.allows(tick)) {
-                return 0;
-            }
-            maxPatterns = pushGuard.clamp(maxPatterns, tick);
             gate.begin(cpu, inventory, providers::get, tick);
-            pushGuard.open();
+            pushGuard.begin(maxPatterns, tick);
         }
         int pushed = 0;
         Iterator<Map.Entry<IPatternDetails, Task>> it = tasks.entrySet().iterator();
@@ -181,7 +176,6 @@ final class CpuWorld {
         if (!aco) {
             return pushed;
         }
-        pushGuard.spent(pushed);
         return pushed + BatchExecutor.finishPass(gate, pushGuard, pushed, energy);
     }
 
@@ -469,7 +463,7 @@ final class CpuWorld {
 
         /** {@code PatternProviderLogic.pushPattern} with the HEAD and RETURN injects of the push mixin. */
         boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
-            if (aco && PassContext.refuses(this)) {
+            if (aco && PassContext.refuses(this, details)) {
                 return false;
             }
             pushCalls++;
@@ -477,7 +471,7 @@ final class CpuWorld {
             if (aco && pushed) {
                 PassContext.onPushed(this, details);
             } else if (aco) {
-                PassContext.onRefused(this);
+                PassContext.onRefused(this, details);
             }
             return pushed;
         }

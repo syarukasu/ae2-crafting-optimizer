@@ -29,10 +29,10 @@ public abstract class PatternProviderPushMixin implements TargetVerdictHolder {
         return aco$verdict;
     }
 
-    /** A provider that refused this tick, or a spent push budget, answers false without a call. */
+    /** A pattern this provider refused in this tick answers false without a call; its other patterns are asked. */
     @Inject(method = "pushPattern", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$guarded(IPatternDetails details, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
-        if (PassContext.refuses(this)) {
+        if (PassContext.refuses(this, details)) {
             cir.setReturnValue(false);
         }
     }
@@ -42,7 +42,7 @@ public abstract class PatternProviderPushMixin implements TargetVerdictHolder {
         if (cir.getReturnValueZ()) {
             PassContext.onPushed(this, details);
         } else {
-            PassContext.onRefused(this);
+            PassContext.onRefused(this, details);
         }
     }
 }

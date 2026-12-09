@@ -42,6 +42,13 @@ final class SinkContext {
         return storageVersion(grid(), tick);
     }
 
+    /** The version of one key of the grid's storage ({@link StorageVersion#aco$keyVersion}); else the server tick. */
+    long keyVersion(int keyId) {
+        IGrid grid = grid();
+        return grid != null && grid.getStorageService() instanceof StorageVersion version
+                ? version.aco$keyVersion(keyId) : tick;
+    }
+
     static long storageVersion(IGrid grid, long fallback) {
         return grid != null && grid.getStorageService() instanceof StorageVersion version
                 ? version.aco$storageVersion() : fallback;

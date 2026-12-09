@@ -119,14 +119,18 @@ public final class UnifiedJobFixture {
         final IGrid grid;
         final UnifiedHost cpu;
         final GridRuntime<AEKey> runtime;
+        private final IActionSource src;
+        private final Object[] cpus;
         final List<GenericStack> machine = new java.util.ArrayList<>();
         final long[] counters = new long[5];
         long acceptPerCall = Long.MAX_VALUE;
         boolean refusePushes;
         /** The CPU's blocks are no longer there (chunk unload or re-form): the ticker drops the live job. */
         boolean gone;
-        /** The CPU is not active on its grid (powered down or not connected): its saved state stays saved. */
+        /** The CPU is not active on its grid (powered down): its saved state stays saved. */
         boolean offline;
+        /** The CPU has no grid node (its cable cut, or its core's chunk unloaded): its job is parked. */
+        boolean gridless;
         BigPlan lastPlan;
         int pushes;
 
@@ -175,15 +179,27 @@ public final class UnifiedJobFixture {
                 case "getEnergyService" -> energy;
                 default -> throw new AssertionError(m.getName());
             });
-            IActionSource src = proxy(IActionSource.class, (m, a) -> null);
-            cpu = (UnifiedHost) Proxy.newProxyInstance(getClass().getClassLoader(),
+            src = proxy(IActionSource.class, (m, a) -> null);
+            cpus = holder;
+            cpu = host(slot, () -> gone);
+            holder[1] = cpu;
+        }
+
+        /**
+         * A CPU of this world's grid over {@code cpuSlot}: the world's own, or the CPU AE2 re-forms when a
+         * chunk loads again (from then on the one the crafting service lists).
+         */
+        UnifiedHost host(UnifiedSlot cpuSlot, java.util.function.BooleanSupplier taken) {
+            Codecs codecs = new Codecs(this);
+            return (UnifiedHost) Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[] {ICraftingCPU.class, UnifiedHost.class}, (p, m, a) -> switch (m.getName()) {
-                        case "aco$slot" -> slot;
-                        case "aco$cpuGone" -> gone;
+                        case "aco$slot" -> cpuSlot;
+                        case "aco$cpuGone" -> taken.getAsBoolean();
                         case "aco$ownJobs" -> false;
-                        case "aco$cpuActive" -> !offline;
-                        case "aco$grid" -> grid;
+                        case "aco$cpuActive" -> !offline && !gridless;
+                        case "aco$grid" -> gridless ? null : grid;
                         case "aco$level" -> null;
+                        case "aco$codecs" -> codecs;
                         case "aco$markDirty" -> {
                             counters[DIRTY]++;
                             yield null;
@@ -195,7 +211,13 @@ public final class UnifiedJobFixture {
                         case "equals" -> p == a[0];
                         default -> throw new AssertionError(m.getName());
                     });
-            holder[1] = cpu;
+        }
+
+        /** The CPU AE2 re-forms on reload replaces the world's own in the crafting service. */
+        UnifiedHost reformed(UnifiedSlot cpuSlot) {
+            UnifiedHost reformed = host(cpuSlot, () -> false);
+            cpus[1] = reformed;
+            return reformed;
         }
 
         /** The machine crafts at once; outputs and container items go into the network. */
@@ -223,7 +245,7 @@ public final class UnifiedJobFixture {
         }
 
         /** As AE2's network: the crafting service's storage first (the v3 jobs), then the cells. */
-        private long insert(AEKey key, long amount, Actionable mode) {
+        long insert(AEKey key, long amount, Actionable mode) {
             long accepted = Math.min(amount, acceptPerCall);
             long jobs = RuntimeHost.take(runtime, key, accepted, mode);
             if (mode == Actionable.MODULATE) {

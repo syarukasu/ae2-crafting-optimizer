@@ -38,7 +38,7 @@ public final class FlatNetworkLedger {
     public boolean update(LedgerHost host, long tick) {
         if (!(host.aco$storage() instanceof MountTable table) || !usable(host, table)) {
             pass = 0;
-            clock.changed();
+            clock.changedAll();
             return false;
         }
         if (pass == 0) {
@@ -46,7 +46,7 @@ public final class FlatNetworkLedger {
         }
         pass++;
         refreshMounts(table, startResync(tick));
-        totals.flush(host);
+        totals.flush(host, clock);
         if (AcoFlags.ENABLE_DIAG && pass % RECONCILE_PERIOD == 0) {
             Diag.add(Diag.Counter.LEDGER_RECONCILE_ERRORS, reconcile(host));
             Diag.add(Diag.Counter.LEDGER_BIGINT_ERRORS, totals.mismatches(LedgerTruth.of(table)));
@@ -91,9 +91,25 @@ public final class FlatNetworkLedger {
         return clock.version() + totals.truthVersion();
     }
 
-    /** A key's published amount changed. */
-    public void changed() {
-        clock.changed();
+    /**
+     * The version of one key ({@link KeyIndex#GLOBAL} id): it moves when that key's published amount
+     * changes (AE2's watcher update) or its true sum changes at a ledger update (an infinity row beyond
+     * {@code Long.MAX_VALUE} that grows included), and when every key may have changed (the ledger
+     * restarts or is not in use). Other keys never move it, so a task waiting for this key alone sleeps
+     * through any traffic of other keys.
+     */
+    public long keyVersion(int keyId) {
+        return clock.version(keyId);
+    }
+
+    /** {@code key}'s published amount changed. */
+    public void changed(AEKey key) {
+        clock.changed(KeyIndex.GLOBAL.id(key));
+    }
+
+    /** Every key may have changed: AE2's own update runs. */
+    public void changedAll() {
+        clock.changedAll();
     }
 
     /** AE2's own update ran or must run next; the next ledger update starts from scratch. */

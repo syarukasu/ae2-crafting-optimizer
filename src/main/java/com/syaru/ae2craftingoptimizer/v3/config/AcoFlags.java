@@ -28,22 +28,11 @@ public final class AcoFlags {
             readBool("aco.diag", "aco.v3.enableDiag", false);
 
     /**
-     * Hard per-tick budget for slow-path pushPattern invocations per CPU.
-     * Prevents 180s Watchdog stalls on high-ops quantum computers when targets stall.
+     * Initial size of the per-tick negative cache of refused (provider, pattern) pairs; it grows as
+     * needed. No count of pushes or passes per tick is ever capped.
      */
-    public static final int SLOW_PATH_TICK_BUDGET =
-            readPositiveInt("aco.v3.slowPathTickBudget", 64);
-
-    /** Maximum number of distinct rejected (provider, target) pairs tracked per tick. */
     public static final int NEGATIVE_CACHE_CAPACITY =
             readPositiveInt("aco.v3.negativeCacheCapacity", 256);
-
-    /**
-     * Hard per-tick cap on executor passes over a job's tasks, so a target that accepts only a sliver
-     * per push can never turn a huge operation budget into an unbounded loop.
-     */
-    public static final int PASS_TICK_BUDGET =
-            readPositiveInt("aco.v3.passTickBudget", 64);
 
     /**
      * Ticks of work a job draws from the network at once: inputs are taken as they are needed, never
