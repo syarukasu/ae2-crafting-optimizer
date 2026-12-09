@@ -3,13 +3,18 @@ package com.syaru.ae2craftingoptimizer.mixin;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
+import com.syaru.ae2craftingoptimizer.unified.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.StandardFront;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import java.math.BigInteger;
+import java.util.HashMap;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
+import net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
@@ -22,7 +27,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * An Advanced AE (and AQE) quantum computer runs any number of v3 jobs beside its own sub-CPU jobs, each
  * with the cluster's co-processors as each sub-CPU has them; the v3 jobs reserve its storage exactly, so
  * its remaining storage (and what AE2 sees free) leaves them out. Its cancels cancel the v3 jobs too;
- * the jobs are saved with the cluster.
+ * the jobs are saved with the cluster. A standard craft keeps Advanced AE's sub-CPU as its face (its
+ * logic fronts the v3 job), so the sub-CPU counts its storage and shows it in Advanced AE's menus.
  */
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPUCluster", remap = false)
@@ -59,6 +65,10 @@ public abstract class AdvCraftingCpuClusterUnifiedMixin implements UnifiedHost {
 
     @Shadow
     public abstract void recalculateRemainingStorage();
+
+    @Shadow
+    @Final
+    private HashMap<UUID, AdvCraftingCPU> activeCpus;
 
     /**
      * Advanced AE recounts its remaining storage (from which AE2 picks it for a job of its own): the v3
@@ -143,6 +153,17 @@ public abstract class AdvCraftingCpuClusterUnifiedMixin implements UnifiedHost {
     @Override
     public void aco$markDirty() {
         markDirty();
+    }
+
+    @Override
+    public StandardFront aco$frontOf(UUID jobId) {
+        for (AdvCraftingCPU cpu : activeCpus.values()) {
+            StandardFront front = Fronts.frontOf(cpu.craftingLogic, jobId);
+            if (front != null) {
+                return front;
+            }
+        }
+        return null;
     }
 
     @Override

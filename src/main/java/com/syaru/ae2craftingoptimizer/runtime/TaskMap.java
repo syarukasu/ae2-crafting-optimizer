@@ -13,11 +13,11 @@ import java.util.Set;
  * An AE2 job's task map, wrapped in place: every call goes to the job's own map, so its order and
  * contents stay AE2's. Only the first {@code entrySet()} of an armed {@code executeCrafting} pass (the
  * task loop's) is filtered: tasks that cannot push in this tick are left out of the loop before AE2
- * extracts their inputs, asks for their providers or reinjects (see {@link TaskGate#skips}).
+ * extracts their inputs, asks for their providers or reinjects (see {@link LoopGuard#skips}).
  */
 public final class TaskMap implements Map<IPatternDetails, Object> {
     private final Map<IPatternDetails, Object> inner;
-    private TaskGate armed;
+    private LoopGuard armed;
 
     /** AE2's task maps hold their own task class as values; this map hands them out as they are. */
     TaskMap(Map<IPatternDetails, ?> inner) {
@@ -34,13 +34,13 @@ public final class TaskMap implements Map<IPatternDetails, Object> {
     }
 
     /** The next {@code entrySet()} is the task loop of {@code gate}'s pass; null disarms. */
-    void arm(TaskGate gate) {
+    void arm(LoopGuard gate) {
         armed = gate;
     }
 
     @Override
     public Set<Entry<IPatternDetails, Object>> entrySet() {
-        TaskGate gate = armed;
+        LoopGuard gate = armed;
         if (gate == null) {
             return inner.entrySet();
         }
@@ -124,10 +124,10 @@ public final class TaskMap implements Map<IPatternDetails, Object> {
      * a removal removes from the job's map.
      */
     private final class Loop extends AbstractSet<Entry<IPatternDetails, Object>> {
-        private final TaskGate gate;
+        private final LoopGuard gate;
         private final ObjectArrayList<Entry<IPatternDetails, Object>> tasks;
 
-        Loop(TaskGate gate, ObjectArrayList<Entry<IPatternDetails, Object>> tasks) {
+        Loop(LoopGuard gate, ObjectArrayList<Entry<IPatternDetails, Object>> tasks) {
             this.gate = gate;
             this.tasks = tasks;
         }

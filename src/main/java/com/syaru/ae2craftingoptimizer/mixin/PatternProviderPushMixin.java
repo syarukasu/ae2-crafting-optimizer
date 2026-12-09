@@ -13,7 +13,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * M4: answers a guarded push of the running CPU pass, reports every push's outcome to it and caches
+ * Answers a guarded push of a CPU logic's own pass ({@link com.syaru.ae2craftingoptimizer.runtime.PushRefusals}),
+ * reports a refusal to it and caches
  * the target verdict.
  */
 @Mixin(value = PatternProviderLogic.class, remap = false)
@@ -39,9 +40,7 @@ public abstract class PatternProviderPushMixin implements TargetVerdictHolder {
 
     @Inject(method = "pushPattern", at = @At("RETURN"), require = 1)
     private void aco$pushed(IPatternDetails details, KeyCounter[] inputs, CallbackInfoReturnable<Boolean> cir) {
-        if (cir.getReturnValueZ()) {
-            PassContext.onPushed(this, details);
-        } else {
+        if (!cir.getReturnValueZ()) {
             PassContext.onRefused(this, details);
         }
     }

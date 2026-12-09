@@ -13,20 +13,15 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
- * Classifies a recorded push into a {@link DispatchLane}. FastBatch needs a flat pattern and a
- * standard AE2 pattern provider in its plain state (not busy, blocking off, no crafting lock) with
- * exactly one active side whose block is a whitelisted target. Everything else is LegacySlow.
+ * Classifies a provider of a v3 job's pattern into a {@link DispatchLane}. FastBatch needs a flat
+ * pattern and a standard AE2 pattern provider in its plain configuration (blocking off, no crafting
+ * lock) with exactly one active side whose block is a whitelisted target; its send list is checked at
+ * each push. Everything else is LegacySlow, AE2's own push.
  */
 public final class Lanes {
     private static final boolean PROVIDER_VETOED = ForeignMixins.providerVetoed(PatternProviderLogic.class);
 
     private Lanes() {
-    }
-
-    public static DispatchLane classify(Object provider, IPatternDetails details) {
-        FlatPattern flat = FlatPattern.of(details);
-        return flat != null && provider instanceof PatternProviderLogic logic && plain(logic) ? lane(logic, flat)
-                : DispatchLane.SLOW;
     }
 
     /**
@@ -55,10 +50,6 @@ public final class Lanes {
         }
         Level level = access.aco$host().getBlockEntity().getLevel();
         return level == null ? AcoChunkGen.UNLOADED : AcoChunkGen.gen(level, sink.targetPos());
-    }
-
-    private static boolean plain(PatternProviderLogic logic) {
-        return configPlain(logic) && !logic.isBusy();
     }
 
     private static DispatchLane lane(PatternProviderLogic logic, FlatPattern flat) {

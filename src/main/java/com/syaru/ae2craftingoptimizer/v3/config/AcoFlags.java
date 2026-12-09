@@ -23,6 +23,13 @@ public final class AcoFlags {
     public static final boolean ENABLE_BATCH_EXEC =
             readBool("aco.batchExecutor", "aco.v3.enableBatchExec", true);
 
+    /**
+     * Runs standard crafts (terminal, export bus, requesters) on the v3 engine; off, every standard craft
+     * stays on its CPU's own logic.
+     */
+    public static final boolean ENABLE_STANDARD_V3 =
+            readBool("aco.standardV3", "aco.v3.enableStandard", true);
+
     /** Enables diagnostic counters and independent BigInteger truth verification. */
     public static final boolean ENABLE_DIAG =
             readBool("aco.diag", "aco.v3.enableDiag", false);

@@ -107,10 +107,35 @@ public final class ClusterJobs {
         return live.remove(jobId);
     }
 
-    /** The reservation of a job of this CPU reserving {@code bytes}: an ACO order of any size. */
-    JobReservation reservation(UnifiedJob job, BigInteger bytes) {
-        return new JobReservation(job.meta().jobId(), slotId, JobOrigin.BIG_ORDER, job.meta().targetKeyId(),
-                bytes, job.meta().remainingTarget());
+    /**
+     * The reservation of a job of this CPU reserving {@code bytes}: an ACO order of any size, or a
+     * standard craft, whose storage the CPU accounts itself (AE2's busy CPU, Advanced AE's sub-CPU).
+     */
+    JobReservation reservation(UnifiedJob job, BigInteger bytes, boolean standard) {
+        return new JobReservation(job.meta().jobId(), slotId, standard ? JobOrigin.STANDARD_CRAFT : JobOrigin.BIG_ORDER,
+                job.meta().targetKeyId(), bytes, job.meta().remainingTarget());
+    }
+
+    /** The ACO orders on this CPU, live or saved; its standard crafts are its own logic's (AE2's count). */
+    public int orderCount() {
+        int count = 0;
+        for (UnifiedSlot slot : live.values()) {
+            count += slot.front() == null ? 1 : 0;
+        }
+        for (UnifiedSlot slot : saved) {
+            count += slot.savedStandard() ? 0 : 1;
+        }
+        return count;
+    }
+
+    /** Whether saved state waits to be restored. */
+    boolean hasSaved() {
+        return !saved.isEmpty();
+    }
+
+    /** The live slots, in submission order. */
+    Iterable<UnifiedSlot> liveSlots() {
+        return live.values();
     }
 
     /**
@@ -123,10 +148,11 @@ public final class ClusterJobs {
         }
         for (UnifiedSlot slot : takeSaved()) {
             BigInteger bytes = slot.savedBytes();
+            boolean standard = slot.savedStandard();
             UnifiedJob job = slot.restore(level, current, codecs, slotId);
             if (job != null) {
                 live.put(job.meta().jobId(), slot);
-                engine.restoreFromNbt(reservation(job, bytes));
+                engine.restoreFromNbt(reservation(job, bytes, standard));
             }
         }
         return true;
@@ -177,10 +203,11 @@ public final class ClusterJobs {
         ListTag list = new ListTag();
         for (UnifiedSlot slot : live.values()) {
             JobReservation reservation = engine.accounting().reservation(slot.job().meta().jobId());
-            add(list, slot.state(codecs, reservation == null ? BigInteger.ZERO : reservation.reservedBytes()));
+            add(list, slot.state(codecs, reservation == null ? BigInteger.ZERO : reservation.reservedBytes(),
+                    reservation != null && reservation.origin() == JobOrigin.STANDARD_CRAFT));
         }
         for (UnifiedSlot slot : saved) {
-            add(list, slot.state(codecs, BigInteger.ZERO));
+            add(list, slot.state(codecs, BigInteger.ZERO, false));
         }
         if (!list.isEmpty()) {
             data.put(TAG, list);

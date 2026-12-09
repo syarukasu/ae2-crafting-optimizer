@@ -16,11 +16,13 @@ import net.minecraft.world.level.Level;
  */
 public final class UnifiedSlot {
     private static final String BYTES = "bytes";
+    private static final String STANDARD = "standard";
     private final SlotTables tables = new SlotTables();
     private UnifiedJob job;
     private JobSink sink;
     private GridRuntime<AEKey> runtime;
     private CompoundTag saved;
+    private StandardFront front;
 
     /** A slot for a new job. */
     public UnifiedSlot() {
@@ -57,6 +59,21 @@ public final class UnifiedSlot {
      */
     public boolean busy() {
         return job != null || saved != null;
+    }
+
+    /** The logic front of a standard craft, or null for an ACO order. */
+    public StandardFront front() {
+        return front;
+    }
+
+    /** The job is the standard craft of {@code standardFront}. */
+    void front(StandardFront standardFront) {
+        this.front = standardFront;
+    }
+
+    /** Whether the saved job is a standard craft (fronted by its CPU logic). */
+    boolean savedStandard() {
+        return saved != null && saved.getBoolean(STANDARD);
     }
 
     /** The bytes the saved job reserved (0 for state saved before reservations were saved). */
@@ -173,8 +190,11 @@ public final class UnifiedSlot {
         return job == null ? owed : owed + job.cpuInventory().version() + job.waitingFor().version();
     }
 
-    /** The slot's state as saved with {@code codecs}, the job reserving {@code bytes}; null if idle. */
-    CompoundTag state(JobCodecs codecs, BigInteger bytes) {
+    /**
+     * The slot's state as saved with {@code codecs}, the job reserving {@code bytes} ({@code standard}
+     * for a standard craft fronted by its CPU logic); null if idle.
+     */
+    CompoundTag state(JobCodecs codecs, BigInteger bytes, boolean standard) {
         if (saved != null) {
             return saved.copy();
         }
@@ -185,6 +205,9 @@ public final class UnifiedSlot {
         state.put("job", JobCodec.write(job, codecs));
         state.put("owed", JobCodec.writeTable(tables.owed(), codecs));
         JobCodec.putBig(state, BYTES, bytes);
+        if (standard) {
+            state.putBoolean(STANDARD, true);
+        }
         return state;
     }
 }

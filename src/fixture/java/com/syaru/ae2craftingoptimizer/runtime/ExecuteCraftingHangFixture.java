@@ -45,7 +45,7 @@ public final class ExecuteCraftingHangFixture {
     }
 
     /**
-     * One slow-lane task (a container item keeps it off pass compression) pushes one pattern a pass into
+     * One slow-path task with a container item pushes one pattern a pass into
      * a machine with room for all: 100,000 passes, as AE2. 50 sibling tasks have stock and only full or
      * busy providers.
      */
@@ -67,14 +67,18 @@ public final class ExecuteCraftingHangFixture {
                 + vanilla.millis + " ms -> " + aco.millis + " ms");
     }
 
-    /** The same on a fast-lane task: pass compression replays it at once, the siblings stay out. */
+    /**
+     * The same with a plain pattern: a job left to its CPU logic (the slow path) runs AE2's own passes, one
+     * push a pass, and the saturated siblings still stay out of them.
+     */
     private static void saturatedSiblingsOnAFastTask() {
         Run vanilla = run(false, null);
         Run aco = run(true, null);
         CpuWorld.assertSame(vanilla.world, aco.world, "fast task with 50 saturated siblings");
-        check(aco.world.passes < 10 && aco.maxStalledExtractions() <= 1, "a few passes, one extraction each: "
+        check(aco.world.passes == vanilla.world.passes && aco.maxStalledExtractions() <= 1,
+                "AE2's passes, one extraction each: "
                 + aco.world.passes + " passes, " + aco.maxStalledExtractions());
-        System.out.println("  fast task, 50 saturated siblings: passes " + vanilla.world.passes + " -> "
+        System.out.println("  plain task, 50 saturated siblings: passes " + vanilla.world.passes + " -> "
                 + aco.world.passes + ", saturated extractions " + vanilla.stalledExtractions() + " -> "
                 + aco.stalledExtractions() + ", tick " + vanilla.millis + " ms -> " + aco.millis + " ms");
     }

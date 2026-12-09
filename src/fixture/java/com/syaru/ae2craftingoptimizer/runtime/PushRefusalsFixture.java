@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The v3 TickGuardState on AE2's own CPUs ({@link CpuPushGuard}) without any redirect and without any
+ * The v3 TickGuardState on AE2's own CPUs ({@link PushRefusals}) on the slow path without any redirect and without any
  * cap on pushes: within one tick a refused (provider, pattern) pair is asked once (answered at its own
  * {@code pushPattern} head) while the provider's other patterns are still asked, a busy provider is
  * skipped by AE2's own check, a pass that pushes nothing ends the tick, and the next tick starts
@@ -18,14 +18,14 @@ import java.util.List;
  * pushes a tick into 100 assembler-like machines, as AE2). The CPU runs AE2's loop as compiled
  * ({@link CpuWorld}): its task {@code next()} and {@code pushPattern} call are never replaced.
  */
-public final class CpuPushGuardFixture {
+public final class PushRefusalsFixture {
     private static final AEKeyType ITEMS = FixtureSupport.type("items", 1);
     private static final AEKey X = new FixtureSupport.Key("x", ITEMS);
     private static final AEKey Y = new FixtureSupport.Key("y", ITEMS);
     private static final AEKey Q = new FixtureSupport.Key("q", ITEMS);
     private static final AEKey BUCKET = new FixtureSupport.Key("bucket", ITEMS);
 
-    private CpuPushGuardFixture() {
+    private PushRefusalsFixture() {
     }
 
     public static void main(String[] args) {
@@ -34,7 +34,7 @@ public final class CpuPushGuardFixture {
         slowPathMatchesAe2BeyondAnyBudget();
         stalledTargetOnHugeOps();
         busyProviderSkippedByAe2();
-        System.out.println("CpuPushGuard fixture passed (TickGuardState on AE2 and Advanced AE CPUs, no redirect,"
+        System.out.println("PushRefusals fixture passed (TickGuardState on AE2 and Advanced AE CPUs, no redirect,"
                 + " no push cap)");
     }
 
@@ -42,8 +42,8 @@ public final class CpuPushGuardFixture {
     private static void stalledPairs() {
         Object pattern = new Object();
         Object[] providers = {new Object(), new Object(), new Object(), new Object()};
-        CpuPushGuard guard = new CpuPushGuard();
-        guard.begin(1_000_000, 7L);
+        PushRefusals guard = new PushRefusals();
+        guard.begin(7L);
         int calls = 0;
         for (int attempt = 0; attempt < 1_000_000; attempt++) {
             Object provider = providers[attempt % 4];
@@ -53,8 +53,7 @@ public final class CpuPushGuardFixture {
             }
         }
         check(calls == 4, "stalled pairs asked once per tick: " + calls);
-        check(guard.requested() == 1_000_000, "maxPatterns is AE2's own, never lowered");
-        guard.begin(5, 8L);
+        guard.begin(8L);
         check(!guard.refuses(providers[0], pattern), "next tick asks again");
     }
 
@@ -63,8 +62,8 @@ public final class CpuPushGuardFixture {
         Object provider = new Object();
         Object full = new Object();
         Object other = new Object();
-        CpuPushGuard guard = new CpuPushGuard();
-        guard.begin(10, 1L);
+        PushRefusals guard = new PushRefusals();
+        guard.begin(1L);
         guard.refused(provider, full);
         check(guard.refuses(provider, full) && guard.isRejected(provider, full), "the refused pair is skipped");
         check(!guard.refuses(provider, other) && !guard.isRejected(provider, other),

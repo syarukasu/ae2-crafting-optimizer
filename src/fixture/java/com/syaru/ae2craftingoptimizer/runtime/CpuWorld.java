@@ -52,8 +52,8 @@ final class CpuWorld {
     final List<Provider> allProviders = new ArrayList<>();
     final Energy energy = new Energy();
     final List<Integer> opsPerTick = new ArrayList<>();
-    final TaskGate gate;
-    final CpuPushGuard pushGuard = new CpuPushGuard();
+    final LoopGuard gate = new LoopGuard();
+    final PushRefusals pushGuard = new PushRefusals();
     private final Cpu cpu = new Cpu();
     long tick;
     int passes;
@@ -64,15 +64,6 @@ final class CpuWorld {
 
     CpuWorld(boolean aco) {
         this.aco = aco;
-        this.gate = new TaskGate(this::classify);
-    }
-
-    /** {@link Lanes#classify} without the mixin-only preconditions; the sink is AE2's adapter path. */
-    private DispatchLane classify(Object provider, IPatternDetails details) {
-        FlatPattern flat = FlatPatterns.build(details);
-        return flat != FlatPattern.NONE && provider instanceof Provider plain && !plain.isBusy()
-                ? new DispatchLane.FastBatch(flat, new AdapterSink(plain, plain.machine, plain.side, plain.position))
-                : DispatchLane.SLOW;
     }
 
     Pattern pattern(GenericStack[] outputs, Input... inputs) {
@@ -118,14 +109,14 @@ final class CpuWorld {
 
     /**
      * AE2's {@code executeCrafting} as compiled, with the ACO hooks where the mixins put them: the HEAD
-     * inject (gate, push guard) and the RETURN inject; {@code maxPatterns} is AE2's own. The task loop's
+     * inject (loop guard, push refusals) and the RETURN inject; {@code maxPatterns} is AE2's own. The task loop's
      * {@code next()} and the provider's {@code pushPattern} call are not redirected.
      */
     int executeCrafting(int maxPatterns) {
         passes++;
         if (aco) {
             gate.begin(cpu, inventory, providers::get, tick);
-            pushGuard.begin(maxPatterns, tick);
+            pushGuard.begin(tick);
         }
         int pushed = 0;
         Iterator<? extends Map.Entry<IPatternDetails, ?>> it = taskView.entrySet().iterator();
@@ -185,10 +176,10 @@ final class CpuWorld {
     }
 
     private int finish(int pushed) {
-        if (!aco) {
-            return pushed;
+        if (aco) {
+            gate.end();
         }
-        return pushed + BatchExecutor.finishPass(gate, pushGuard, pushed, energy);
+        return pushed;
     }
 
     /** {@code CraftingCpuHelper.extractPatternInputs}: all inputs or nothing (taken ones reinjected). */
@@ -499,9 +490,7 @@ final class CpuWorld {
             }
             pushCalls++;
             boolean pushed = push(inputs);
-            if (aco && pushed) {
-                PassContext.onPushed(this, details);
-            } else if (aco) {
+            if (aco && !pushed) {
                 PassContext.onRefused(this, details);
             }
             return pushed;

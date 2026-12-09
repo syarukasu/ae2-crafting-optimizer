@@ -67,7 +67,22 @@ public final class UnifiedJobs {
 
     private static void restore(UnifiedHost host, ClusterJobs jobs, GridRuntime<AEKey> runtime) {
         if (jobs.restoreAll(host.aco$level(), runtime, host.aco$codecs())) {
+            attachFronts(host);
             host.aco$capacityChanged();
+        }
+    }
+
+    /**
+     * Each restored standard craft meets its CPU logic again (restored from the same saved CPU), so its
+     * final output goes to its link from the first insert on.
+     */
+    static void attachFronts(UnifiedHost host) {
+        for (UnifiedSlot slot : host.aco$jobs().liveSlots()) {
+            StandardFront front = slot.front() == null ? host.aco$frontOf(slot.job().meta().jobId()) : null;
+            if (front != null && front.job() == null) {
+                front.attach(slot.job());
+                slot.front(front);
+            }
         }
     }
 
@@ -192,11 +207,15 @@ public final class UnifiedJobs {
         if (slot == null) {
             return;
         }
+        boolean success = slot.job() != null && !slot.job().isCancelled();
         slot.unbind();
         slot.tables().owed().clearAll();
         ReturnStores.active().stash(host.aco$grid(), host.aco$level(), slot.tables().leftovers());
         jobs.engine().finish(jobId);
         host.aco$markDirty();
         host.aco$capacityChanged();
+        if (slot.front() != null) {
+            slot.front().ended(success);
+        }
     }
 }

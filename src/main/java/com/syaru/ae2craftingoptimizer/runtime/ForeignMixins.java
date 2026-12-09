@@ -64,6 +64,16 @@ public final class ForeignMixins {
         return vetoed(type.getName(), WAITING);
     }
 
+    /** Whether {@code mixinClass} is a mixin of another mod read and found compatible with the CPU gates. */
+    static boolean knownCpuMixin(String mixinClass) {
+        return mixinClass.startsWith(OWN) || WAITING.contains(mixinClass);
+    }
+
+    /** Whether a mixin service is running (never in plain JVM fixtures). */
+    static boolean serviceRunning() {
+        return SERVICE;
+    }
+
     /** Whether a pattern class carries a mixin that could change its inputs or outputs. */
     public static boolean patternVetoed(Class<?> type) {
         return vetoed(type.getName(), Set.of());
@@ -107,7 +117,7 @@ public final class ForeignMixins {
         return veto;
     }
 
-    private static boolean accessorOnly(IMixinInfo info) {
+    static boolean accessorOnly(IMixinInfo info) {
         return (info.getClassNode(0).access & Opcodes.ACC_INTERFACE) != 0;
     }
 }

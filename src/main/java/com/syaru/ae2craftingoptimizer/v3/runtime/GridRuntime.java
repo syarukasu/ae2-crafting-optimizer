@@ -78,7 +78,13 @@ public final class GridRuntime<K> {
 
     /** Submits a completed {@link UnifiedPlan} directly into the registry without window slicing. */
     public UnifiedJob submitDirect(final int cpuSlotId, final UnifiedPlan plan, final long currentTick) {
-        final UnifiedJob job = new UnifiedJob(UUID.randomUUID(), cpuSlotId, plan, currentTick);
+        return submitDirect(UUID.randomUUID(), cpuSlotId, plan, currentTick);
+    }
+
+    /** Submits a completed {@link UnifiedPlan} as the job {@code jobId} (a standard craft's crafting id). */
+    public UnifiedJob submitDirect(final UUID jobId, final int cpuSlotId, final UnifiedPlan plan,
+            final long currentTick) {
+        final UnifiedJob job = new UnifiedJob(jobId, cpuSlotId, plan, currentTick);
         this.jobs.register(job);
         return job;
     }

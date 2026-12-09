@@ -1,0 +1,153 @@
+package com.syaru.ae2craftingoptimizer.unified;
+
+import appeng.api.config.Actionable;
+import appeng.api.features.IPlayerRegistry;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.AEKeyTypes;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.core.sync.network.NetworkHandler;
+import appeng.core.sync.packets.CraftingJobStatusPacket;
+import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
+import com.syaru.ae2craftingoptimizer.v3.job.TargetSink;
+import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import java.math.BigInteger;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+/**
+ * A standard craft running as a v3 job, seen through its CPU logic ({@link FrontLogic}) as AE2 sees its own
+ * job: the final output goes to the crafting link (and from there to a requester) as it arrives, the CPU
+ * shows what is left of it, the owner is told when the job starts and ends, and open menus hear of every
+ * key that changed. Server thread only.
+ */
+public final class StandardFront implements TargetSink {
+    private static final long NANOS_PER_TICK = 50_000_000L;
+    private final FrontLogic logic;
+    private final FrontInfo info;
+    private final ObjectOpenHashSet<AEKey> shown = new ObjectOpenHashSet<>();
+    private UnifiedJob job;
+
+    StandardFront(FrontLogic logic, FrontInfo info) {
+        this.logic = logic;
+        this.info = info;
+    }
+
+    public UUID jobId() {
+        return info.link().getCraftingID();
+    }
+
+    public FrontInfo info() {
+        return info;
+    }
+
+    /** The v3 job, or null while its CPU has not restored it yet. */
+    public UnifiedJob job() {
+        return job;
+    }
+
+    /** {@code restored} is this front's job: its final output goes to the link from now on. */
+    void attach(UnifiedJob restored) {
+        this.job = restored;
+        restored.deliverTargetTo(this);
+        BigInteger left = restored.meta().remainingTarget();
+        logic.aco$updateOutput(left.signum() > 0
+                ? new GenericStack(info.output().what(), AmountMath.clampToLong(left)) : null);
+    }
+
+    /** As AE2's {@code insert} gives an arrived final output to the job's link, and shows what is left. */
+    @Override
+    public BigInteger deliver(int keyId, BigInteger amount, boolean simulate) {
+        AEKey key = KeyIndex.GLOBAL.key(keyId);
+        if (key == null) {
+            return BigInteger.ZERO;
+        }
+        long taken = info.link().insert(key, AmountMath.clampToLong(amount),
+                simulate ? Actionable.SIMULATE : Actionable.MODULATE);
+        if (!simulate) {
+            logic.aco$changed(key);
+            BigInteger left = job == null ? BigInteger.ZERO : job.meta().remainingTarget();
+            logic.aco$updateOutput(left.signum() > 0
+                    ? new GenericStack(info.output().what(), AmountMath.clampToLong(left)) : null);
+            logic.aco$touch();
+        }
+        return BigInteger.valueOf(Math.max(0, taken));
+    }
+
+    /** As AE2's {@code finishJob}: the link is done or cancelled, the owner told, the CPU free again. */
+    void ended(boolean success) {
+        if (success) {
+            info.link().markDone();
+        } else {
+            info.link().cancel();
+        }
+        notifyOwner(success ? CraftingJobStatusPacket.Status.FINISHED : CraftingJobStatusPacket.Status.CANCELLED);
+        logic.aco$updateOutput(null);
+        logic.aco$front(null);
+        for (AEKey key : shown) {
+            logic.aco$changed(key);
+        }
+        shown.clear();
+        logic.aco$touch();
+    }
+
+    /** As AE2's {@code notifyJobOwner}: the owner, if online, hears of the job's state. */
+    void notifyOwner(CraftingJobStatusPacket.Status status) {
+        MinecraftServer server = logic.aco$level() == null ? null : logic.aco$level().getServer();
+        ServerPlayer player = server == null || info.playerId() < 0 ? null
+                : IPlayerRegistry.getConnected(server, info.playerId());
+        if (player != null) {
+            long left = job == null ? info.output().amount() : AmountMath.clampToLong(job.meta().remainingTarget());
+            NetworkHandler.instance().sendTo(new CraftingJobStatusPacket(jobId(), info.output().what(),
+                    info.output().amount(), left, status), player);
+        }
+    }
+
+    /**
+     * Open menus hear of every key the job holds, awaits or will make, and of each key shown before that
+     * is gone: AE2 posts each change as it happens, the v3 job's changes are posted once per tick.
+     */
+    void refreshMenus() {
+        if (!logic.aco$watched()) {
+            shown.clear();
+            return;
+        }
+        KeyCounter now = new KeyCounter();
+        FrontView.addAll(job, now);
+        ObjectOpenHashSet<AEKey> current = new ObjectOpenHashSet<>();
+        for (var entry : now) {
+            current.add(entry.getKey());
+        }
+        shown.addAll(current);
+        for (AEKey key : shown) {
+            logic.aco$changed(key);
+        }
+        shown.retainAll(current);
+    }
+
+    /**
+     * The elapsed-time tracker's saved form (AE2's and Advanced AE's trackers read the same tags): the
+     * time since the job started, the work started per key type, and the work done (started less left).
+     */
+    public CompoundTag trackerTag() {
+        CompoundTag tag = new CompoundTag();
+        long ticks = job == null ? 0 : Math.max(0, AeUnifiedApi.now() - job.meta().startedGameTick());
+        tag.putLong("elapsedTime", ticks * NANOS_PER_TICK);
+        tag.put("startedWork", info.startedWork().copy());
+        CompoundTag completed = new CompoundTag();
+        var left = FrontView.remainingByType(job);
+        for (AEKeyType type : AEKeyTypes.getAll()) {
+            String id = type.getId().toString();
+            long started = info.startedWork().getLong(id);
+            long remaining = AmountMath.clampToLong(left.getOrDefault(type, BigInteger.ZERO));
+            completed.putLong(id, Math.max(0, started - remaining));
+        }
+        tag.put("completedWork", completed);
+        return tag;
+    }
+}

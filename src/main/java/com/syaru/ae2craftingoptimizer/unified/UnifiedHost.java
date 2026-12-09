@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
+import java.util.UUID;
 import net.minecraft.world.level.Level;
 
 /**
@@ -39,6 +40,11 @@ public interface UnifiedHost {
      */
     default void aco$capacityChanged() {
         // An AE2 CPU runs one job at a time and reports no free storage while it runs one.
+    }
+
+    /** The logic front of the standard craft {@code jobId} on this CPU, or null. */
+    default StandardFront aco$frontOf(UUID jobId) {
+        return null;
     }
 
     /** How the CPU's saved job writes and reads keys and patterns: AE2's own codecs. */

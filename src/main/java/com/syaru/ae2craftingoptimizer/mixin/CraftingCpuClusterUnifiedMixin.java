@@ -10,7 +10,10 @@ import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
 import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
+import com.syaru.ae2craftingoptimizer.unified.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.StandardFront;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
@@ -134,5 +137,10 @@ public abstract class CraftingCpuClusterUnifiedMixin implements UnifiedHost {
     @Override
     public void aco$markDirty() {
         markDirty();
+    }
+
+    @Override
+    public StandardFront aco$frontOf(UUID jobId) {
+        return Fronts.frontOf(craftingLogic, jobId);
     }
 }

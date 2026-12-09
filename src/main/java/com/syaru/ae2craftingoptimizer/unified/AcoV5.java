@@ -54,12 +54,13 @@ public final class AcoV5 {
     }
 
     /**
-     * How many v3 jobs {@code cpu} holds (saved state not yet restored included): an AE2 CPU 0 or 1, a
-     * quantum computer any number.
+     * How many ACO orders {@code cpu} holds as v3 jobs (saved state not yet restored included): an AE2
+     * CPU 0 or 1, a quantum computer any number. Standard crafts on the v3 engine are not counted: they
+     * are the CPU's own jobs (an AE2 CPU's, or Advanced AE's sub-CPUs), as AE2 and add-ons count them.
      */
     public static int jobsOn(Object cpu) {
         UnifiedHost host = UnifiedSubmit.host(cpu);
-        return host == null ? 0 : host.aco$jobs().count();
+        return host == null ? 0 : host.aco$jobs().orderCount();
     }
 
     /** The first v3 job on {@code cpu}, or null. */
@@ -91,10 +92,13 @@ public final class AcoV5 {
         return host == null ? null : AcoClusterCapacitySnapshot.fromView(host.aco$jobs().engine().capacityView());
     }
 
-    /** The exact bytes each v3 job of {@code cpu} reserves, by job id, in submission order (empty if none). */
+    /**
+     * The exact bytes each ACO order of {@code cpu} reserves, by job id, in submission order (empty if
+     * none); a standard craft's storage is its sub-CPU's, as Advanced AE counts it.
+     */
     public static Map<UUID, BigInteger> clusterReservations(Object cpu) {
         UnifiedHost host = UnifiedSubmit.host(cpu);
-        return host == null ? Map.of() : host.aco$jobs().engine().accounting().exportReservationMap();
+        return host == null ? Map.of() : host.aco$jobs().engine().accounting().exportOrderReservationMap();
     }
 
     /** The key of a snapshot's {@code targetKeyId}, or null. */

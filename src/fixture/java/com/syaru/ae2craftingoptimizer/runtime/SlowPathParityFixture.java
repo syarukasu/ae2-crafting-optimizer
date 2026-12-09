@@ -15,12 +15,12 @@ import mekanism.common.tile.component.config.DataType;
 import net.minecraft.core.Direction;
 
 /**
- * M4: pass compression is checked by running the same CPU twice, once as AE2 (every pass executed)
- * and once with the task gate and {@link BatchExecutor} applied after every pass, and comparing
+ * The slow path (jobs a CPU logic keeps itself) is checked by running the same CPU twice, once as AE2
+ * and once with the loop guard ({@link LoopGuard}, {@link PushRefusals}) around every pass, and comparing
  * everything observable: CPU stock, waitingFor, task counts, machine contents and first-touch order,
  * send lists, provider cursors, energy, and the operations used per tick.
  */
-public final class BatchExecutorFixture {
+public final class SlowPathParityFixture {
     private static final AEKeyType ITEMS = FixtureSupport.type("items", 1);
     private static final AEKeyType FLUIDS = FixtureSupport.type("fluids", 1000);
     private static final AEKey X = new FixtureSupport.Key("x", ITEMS);
@@ -32,7 +32,7 @@ public final class BatchExecutorFixture {
     private static final AEKey DAMAGED = new FixtureSupport.Key("hammer_damaged", ITEMS);
     private static final AEKey CATALYST = new FixtureSupport.Key("catalyst", ITEMS);
 
-    private BatchExecutorFixture() {
+    private SlowPathParityFixture() {
     }
 
     public static void main(String[] args) {
@@ -47,7 +47,7 @@ public final class BatchExecutorFixture {
         taskCountBound();
         mekanismOutputOnlyFaces();
         chunkGenerationAndSideRebind();
-        System.out.println("M4 BatchExecutor fixture passed");
+        System.out.println("Slow path parity fixture passed (loop guard equal to AE2, never more passes)");
     }
 
     private static GenericStack[] out(AEKey key, long amount) {
@@ -62,18 +62,18 @@ public final class BatchExecutorFixture {
     private static CpuWorld[] run(String scenario, int ticks, int operations, Consumer<CpuWorld> setup,
             BiConsumer<CpuWorld, Integer> between) {
         CpuWorld vanilla = new CpuWorld(false);
-        CpuWorld batched = new CpuWorld(true);
+        CpuWorld guarded = new CpuWorld(true);
         setup.accept(vanilla);
-        setup.accept(batched);
+        setup.accept(guarded);
         for (int tick = 0; tick < ticks; tick++) {
             vanilla.tick(operations);
-            batched.tick(operations);
+            guarded.tick(operations);
             between.accept(vanilla, tick);
-            between.accept(batched, tick);
+            between.accept(guarded, tick);
         }
-        CpuWorld.assertSame(vanilla, batched, scenario);
-        System.out.println("  " + scenario + ": equal to AE2, passes " + vanilla.passes + " -> " + batched.passes);
-        return new CpuWorld[] {vanilla, batched};
+        CpuWorld.assertSame(vanilla, guarded, scenario);
+        System.out.println("  " + scenario + ": equal to AE2, passes " + vanilla.passes + " -> " + guarded.passes);
+        return new CpuWorld[] {vanilla, guarded};
     }
 
     private static void sameKeySlotsAreSummed() {
@@ -91,17 +91,17 @@ public final class BatchExecutorFixture {
     }
 
     private static void nFoldEqualsFractionalFallback() {
-        CpuWorld[] worlds = run("N-fold replay with a fractional remainder", 6, 300, world -> {
+        CpuWorld[] worlds = run("one task with a fractional stock remainder", 6, 300, world -> {
             CpuWorld.Pattern pattern = world.pattern(out(Z, 1), in(X, 3), in(X, 4), in(Y, 1000));
             world.inventory.insert(X, 2000, Actionable.MODULATE);
             world.inventory.insert(Y, 1_000_000, Actionable.MODULATE);
             world.task(pattern, 500, world.provider(1));
         }, (world, tick) -> world.inventory.insert(X, 701, Actionable.MODULATE));
-        check(worlds[1].passes * 10 < worlds[0].passes, "the replays were compressed");
+        check(worlds[1].passes <= worlds[0].passes, "never more passes than AE2");
     }
 
     private static void energyBound() {
-        run("energy-bound replays", 5, 1000, world -> {
+        run("energy-bound pushes", 5, 1000, world -> {
             world.energy.stored = 250;
             world.inventory.insert(X, 100_000, Actionable.MODULATE);
             world.task(world.pattern(out(Z, 2), in(X, 1)), 5000, world.provider(1));
@@ -137,7 +137,7 @@ public final class BatchExecutorFixture {
             world.task(world.pattern(out(Z, 1), in(X, 2)), 400, world.provider(3, machine));
             world.task(world.pattern(out(W, 1), in(V, 1)), 400, world.provider(3, machine));
         }, (world, tick) -> { });
-        check(shared[0].passes == shared[1].passes, "two pushes into one target block are never replayed");
+        check(shared[0].passes == shared[1].passes, "two tasks into one target block: AE2's passes");
     }
 
     private static void roundRobinProviders() {
@@ -150,7 +150,7 @@ public final class BatchExecutorFixture {
 
     /**
      * A tool returned damaged (a container key) keeps the pattern on the slow lane: every insert event
-     * and the damaged tools awaited are AE2's own. A non-stackable catalyst slot bounds the replays.
+     * and the damaged tools awaited are AE2's own. A non-stackable catalyst slot is pushed as in AE2.
      */
     private static void gtToolsAndNonStackableSlots() {
         CpuWorld[] tools = run("tool with durability", 4, 64, world -> {
@@ -161,7 +161,7 @@ public final class BatchExecutorFixture {
         }, (world, tick) -> { });
         check(tools[0].allProviders.get(0).machine.events.equals(tools[1].allProviders.get(0).machine.events),
                 "the machine sees exactly AE2's inserts, one per push");
-        check(tools[0].passes == tools[1].passes, "never replayed");
+        check(tools[0].passes == tools[1].passes, "AE2's passes");
         run("non-stackable catalyst slot", 6, 64, world -> {
             CpuWorld.Provider provider = world.provider(1);
             provider.machine.capacity.put(CATALYST, 1L);

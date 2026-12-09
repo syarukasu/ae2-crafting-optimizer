@@ -1,0 +1,217 @@
+package com.syaru.ae2craftingoptimizer.mixin;
+
+import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingCPU;
+import appeng.api.networking.crafting.ICraftingLink;
+import appeng.api.networking.crafting.ICraftingPlan;
+import appeng.api.networking.crafting.ICraftingRequester;
+import appeng.api.networking.crafting.ICraftingSubmitResult;
+import appeng.api.networking.energy.IEnergyService;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.hooks.ticking.TickHandler;
+import appeng.me.service.CraftingService;
+import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.StandardFront;
+import com.syaru.ae2craftingoptimizer.unified.StandardSubmit;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
+import java.util.Set;
+import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
+import appeng.crafting.execution.CraftingCpuLogic;
+import appeng.crafting.execution.ElapsedTimeTracker;
+import appeng.crafting.execution.ExecutingCraftingJob;
+import appeng.me.cluster.implementations.CraftingCPUCluster;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/**
+ * The logic of an AE2 crafting CPU fronts its standard craft running as a v3 job ({@link FrontLogic}):
+ * {@code trySubmitJob} starts the job on the v3 engine (or leaves it to the logic, see
+ * {@link StandardSubmit}), and while it runs the logic holds no job of its own and answers AE2, its menus
+ * and the crafting service from the v3 job. No call inside the logic is redirected: each hook returns
+ * early at HEAD only while the logic fronts a job, so the logic's own jobs run exactly as compiled.
+ */
+@Mixin(value = CraftingCpuLogic.class, remap = false)
+public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
+    @Shadow
+    @Final
+    CraftingCPUCluster cluster;
+
+    @Shadow
+    private ExecutingCraftingJob job;
+
+    @Shadow
+    @Final
+    private Set<Consumer<AEKey>> listeners;
+
+    @Shadow
+    private long lastModifiedOnTick;
+
+    @Unique
+    private StandardFront aco$front;
+
+    @Inject(method = "trySubmitJob", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$submitV3(IGrid grid, ICraftingPlan plan, IActionSource src, ICraftingRequester requester,
+            CallbackInfoReturnable<ICraftingSubmitResult> cir) {
+        ICraftingSubmitResult result = StandardSubmit.submit(this,
+                new StandardSubmit.Request(grid, plan, src, requester));
+        if (result != null) {
+            cir.setReturnValue(result);
+        }
+    }
+
+    @Inject(method = "tickCraftingLogic", at = @At("HEAD"), require = 1)
+    private void aco$tickFront(IEnergyService energy, CraftingService crafting,
+            CallbackInfo ci) {
+        Fronts.tick(this);
+    }
+
+    @Inject(method = "hasJob", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$frontHasJob(CallbackInfoReturnable<Boolean> cir) {
+        if (aco$front != null) {
+            cir.setReturnValue(true);
+        }
+    }
+
+    @Inject(method = "getFinalJobOutput", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$frontOutput(CallbackInfoReturnable<GenericStack> cir) {
+        if (aco$front != null) {
+            cir.setReturnValue(Fronts.output(this));
+        }
+    }
+
+    @Inject(method = "getElapsedTimeTracker", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$frontTracker(CallbackInfoReturnable<ElapsedTimeTracker> cir) {
+        if (aco$front != null) {
+            cir.setReturnValue(new ElapsedTimeTracker(Fronts.tracker(this)));
+        }
+    }
+
+    @Inject(method = "getLastLink", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$frontLink(CallbackInfoReturnable<ICraftingLink> cir) {
+        if (aco$front != null) {
+            cir.setReturnValue((ICraftingLink) Fronts.link(this));
+        }
+    }
+
+    @Inject(method = "getStored", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$frontStored(AEKey key, CallbackInfoReturnable<Long> cir) {
+        if (aco$front != null) {
+            cir.setReturnValue(Fronts.stored(this, key));
+        }
+    }
+
+    @Inject(method = "getWaitingFor", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$frontWaiting(AEKey key, CallbackInfoReturnable<Long> cir) {
+        if (aco$front != null) {
+            cir.setReturnValue(Fronts.waiting(this, key));
+        }
+    }
+
+    @Inject(method = "getPendingOutputs", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$frontPending(AEKey key, CallbackInfoReturnable<Long> cir) {
+        if (aco$front != null) {
+            cir.setReturnValue(Fronts.pending(this, key));
+        }
+    }
+
+    @Inject(method = "getAllItems", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$frontItems(KeyCounter out, CallbackInfo ci) {
+        if (aco$front != null) {
+            Fronts.allItems(this, out);
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "getAllWaitingFor", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$frontAllWaiting(Set<AEKey> out, CallbackInfo ci) {
+        if (aco$front != null) {
+            Fronts.allWaiting(this, out);
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "writeToNBT", at = @At("TAIL"), require = 1)
+    private void aco$saveFront(CompoundTag data, CallbackInfo ci) {
+        Fronts.save(this, data);
+    }
+
+    @Inject(method = "readFromNBT", at = @At("TAIL"), require = 1)
+    private void aco$loadFront(CompoundTag data, CallbackInfo ci) {
+        Fronts.load(this, data);
+    }
+
+    @Override
+    public StandardFront aco$front() {
+        return aco$front;
+    }
+
+    @Override
+    public void aco$front(StandardFront front) {
+        aco$front = front;
+    }
+
+    @Override
+    public boolean aco$ownJob() {
+        return job != null;
+    }
+
+    @Override
+    public UnifiedHost aco$host() {
+        return (UnifiedHost) (Object) cluster;
+    }
+
+    @Override
+    public ICraftingCPU aco$cpu() {
+        return cluster;
+    }
+
+    @Override
+    public boolean aco$cpuActive() {
+        return cluster.isActive();
+    }
+
+    @Override
+    public long aco$freeBytes() {
+        return cluster.getAvailableStorage();
+    }
+
+    @Override
+    public Level aco$level() {
+        return cluster.getLevel();
+    }
+
+    @Override
+    public void aco$updateOutput(GenericStack stack) {
+        cluster.updateOutput(stack);
+    }
+
+    @Override
+    public boolean aco$watched() {
+        return !listeners.isEmpty();
+    }
+
+    @Override
+    public void aco$changed(AEKey key) {
+        for (Consumer<AEKey> listener : listeners) {
+            listener.accept(key);
+        }
+    }
+
+    @Override
+    public void aco$touch() {
+        lastModifiedOnTick = TickHandler.instance().getCurrentTick();
+        cluster.markDirty();
+    }
+}

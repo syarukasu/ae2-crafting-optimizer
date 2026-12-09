@@ -30,6 +30,7 @@ public final class UnifiedJob {
     private final BigCountTable waitingFor;
     private final List<TaskState> tasks;
     private boolean cancelled;
+    private TargetSink targetSink = TargetSink.NONE;
 
     /**
      * Instantiates a live job directly from a completed {@link UnifiedPlan}.
@@ -90,6 +91,11 @@ public final class UnifiedJob {
         return this.cancelled;
     }
 
+    /** Arrivals of the final output go to {@code sink} (the job's requester), as AE2's crafting link. */
+    public void deliverTargetTo(final TargetSink sink) {
+        this.targetSink = Objects.requireNonNull(sink, "sink");
+    }
+
     /** Registers an expected output arrival from a pushed batch and keeps {@link WaitingBitMask} in step. */
     public void expectOutput(final int keyId, final BigInteger amount, final WaitingBitMask mask) {
         Objects.requireNonNull(mask, "mask");
@@ -121,13 +127,17 @@ public final class UnifiedJob {
      *
      * @param keyId dense key ID arriving
      * @param incomingAmount positive inserted quantity
-     * @return amount the CPU would hold; final outputs are never held
+     * @return amount the CPU would hold, or for the final output what its requester would take
      */
     public BigInteger acceptable(final int keyId, final BigInteger incomingAmount) {
-        if (this.cancelled || keyId == this.meta.targetKeyId()) {
+        if (this.cancelled) {
             return BigInteger.ZERO;
         }
-        return this.waitingFor.getBig(keyId).min(incomingAmount);
+        final BigInteger awaited = this.waitingFor.getBig(keyId).min(incomingAmount);
+        if (keyId != this.meta.targetKeyId()) {
+            return awaited;
+        }
+        return awaited.signum() > 0 ? this.targetSink.deliver(keyId, awaited, true) : BigInteger.ZERO;
     }
 
     /**
@@ -136,7 +146,8 @@ public final class UnifiedJob {
      * @param keyId dense key ID arriving
      * @param incomingAmount positive inserted quantity
      * @param mask network-wide waiting bitmask
-     * @return amount now held by the CPU; an awaited final output counts as delivered but returns 0
+     * @return amount now held by the CPU; an awaited final output counts as delivered and returns what
+     *         its requester took ({@link TargetSink}), the rest continuing into storage
      */
     public BigInteger acceptInserted(final int keyId, final BigInteger incomingAmount, final WaitingBitMask mask) {
         Objects.requireNonNull(mask, "mask");
@@ -149,7 +160,7 @@ public final class UnifiedJob {
         }
         if (keyId == this.meta.targetKeyId()) {
             this.meta.addCompleted(accepted);
-            return BigInteger.ZERO;
+            return this.targetSink.deliver(keyId, accepted, false);
         }
         this.cpuInventory.addBig(keyId, accepted);
         return accepted;

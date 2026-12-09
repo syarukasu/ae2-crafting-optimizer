@@ -63,7 +63,7 @@ public final class SingleCraftingProviderExecutionFixture {
         }
         CpuWorld.assertSame(worlds[0], worlds[1], "round robin with a short task");
         check(worlds[1].extractionAttempts < worlds[0].extractionAttempts, "the short task's extraction was skipped");
-        check(worlds[1].passes < worlds[0].passes, "the running task was compressed");
+        check(worlds[1].passes <= worlds[0].passes, "never more passes than AE2");
         System.out.println("  round robin with a short task: equal to AE2, passes " + worlds[0].passes + " -> "
                 + worlds[1].passes);
     }
@@ -73,13 +73,13 @@ public final class SingleCraftingProviderExecutionFixture {
         CpuWorld world = new CpuWorld(true);
         CpuWorld.Pattern pattern = world.pattern(out(Z, 1), in(X, 1));
         check(FlatPattern.of(pattern) == null, "a foreign pattern class is not flattened");
-        check(Lanes.classify(new Object(), pattern) == DispatchLane.SLOW, "a foreign provider is slow");
-        check(Lanes.classify(world.provider(1), pattern) == DispatchLane.SLOW, "a provider wrapper is slow");
+        check(Lanes.classifyStructure(new Object(), pattern) == DispatchLane.SLOW, "a foreign provider is slow");
+        check(Lanes.classifyStructure(world.provider(1), pattern) == DispatchLane.SLOW, "a provider wrapper is slow");
     }
 
     /**
-     * The push hook only observes: outside a pass it does nothing, and a push the gate cannot attribute
-     * to the current task (another mod pushing from inside the pass) stops the pass compression.
+     * The push hook only observes: outside a pass it does nothing, and once a pass is over its guard no
+     * longer answers for any provider or extraction.
      */
     private static void pushResultIsPassedThrough() {
         CpuWorld world = new CpuWorld(true);
@@ -89,13 +89,17 @@ public final class SingleCraftingProviderExecutionFixture {
         world.task(pattern, 3, provider);
         world.tick(10);
         Map<String, Object> before = world.state();
-        PassContext.onPushed(provider, pattern);
-        check(before.equals(world.state()), "a push outside a pass changes nothing");
+        PassContext.onRefused(provider, pattern);
+        check(before.equals(world.state()) && !PassContext.refuses(provider, pattern),
+                "a refusal outside a pass changes nothing");
 
-        TaskGate gate = new TaskGate();
+        LoopGuard gate = new LoopGuard();
+        PushRefusals refusals = new PushRefusals();
         gate.begin(new Object(), world.inventory, details -> List.of(), 1);
-        PassContext.onPushed(provider, world.pattern(out(W, 1), in(V, 1)));
-        check(gate.end().tainted(), "an unattributed push taints the pass");
+        refusals.begin(1);
+        PassContext.onRefused(provider, world.pattern(out(W, 1), in(V, 1)));
+        gate.end();
+        check(!PassContext.refuses(provider, pattern), "a closed pass refuses nothing");
         check(!PassContext.skipExtraction(world.inventory, pattern), "a closed pass never skips");
     }
 

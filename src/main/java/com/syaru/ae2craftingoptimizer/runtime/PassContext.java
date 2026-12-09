@@ -1,21 +1,20 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.config.Actionable;
-import appeng.api.crafting.IPatternDetails;
 
 /**
  * The executeCrafting pass running on the server thread, if any, and the inventory currently being
  * refilled by {@code reinjectPatternInputs}. Static hooks of helper classes reach the gate here.
  */
 public final class PassContext {
-    private static TaskGate active;
-    private static CpuPushGuard guard;
+    private static LoopGuard active;
+    private static PushRefusals guard;
     private static Object reinjecting;
 
     private PassContext() {
     }
 
-    static void open(TaskGate gate) {
+    static void open(LoopGuard gate) {
         active = gate;
         reinjecting = null;
     }
@@ -25,9 +24,9 @@ public final class PassContext {
         guard = null;
     }
 
-    /** The running pass's push guard; set after {@link TaskGate#begin}, cleared with the pass. */
-    static void guard(CpuPushGuard pushGuard) {
-        guard = pushGuard;
+    /** The running pass's refusals; set after {@link LoopGuard#begin}, cleared with the pass. */
+    static void refusals(PushRefusals pushRefusals) {
+        guard = pushRefusals;
     }
 
     /**
@@ -35,13 +34,13 @@ public final class PassContext {
      * (this provider refused this pattern in the tick).
      */
     public static boolean refuses(Object provider, Object details) {
-        CpuPushGuard current = guard;
+        PushRefusals current = guard;
         return current != null && current.refuses(provider, details);
     }
 
     /** {@code PatternProviderLogic.pushPattern} returned false during the running pass. */
     public static void onRefused(Object provider, Object details) {
-        CpuPushGuard current = guard;
+        PushRefusals current = guard;
         if (current != null) {
             current.refused(provider, details);
         }
@@ -49,30 +48,22 @@ public final class PassContext {
 
     /** {@code CraftingCpuHelper.extractPatternInputs} HEAD: true when the gate knows it fails. */
     public static boolean skipExtraction(Object sourceInventory, Object details) {
-        TaskGate gate = active;
+        LoopGuard gate = active;
         return gate != null && gate.skipsExtraction(sourceInventory, details);
     }
 
     /** {@code CraftingCpuHelper.extractPatternInputs} RETURN; null inputs mean short of stock. */
     public static void onExtracted(Object sourceInventory, Object details, boolean failed) {
-        TaskGate gate = active;
+        LoopGuard gate = active;
         if (gate != null) {
             gate.extracted(sourceInventory, details, failed);
-        }
-    }
-
-    /** {@code PatternProviderLogic.pushPattern} returned true. */
-    public static void onPushed(Object provider, IPatternDetails details) {
-        TaskGate gate = active;
-        if (gate != null) {
-            gate.pushed(provider, details);
         }
     }
 
     /** {@code CraftingCpuHelper.reinjectPatternInputs} HEAD (target) and RETURN (null). */
     public static void reinjecting(Object targetInventory) {
         reinjecting = targetInventory;
-        TaskGate gate = active;
+        LoopGuard gate = active;
         if (gate != null && targetInventory != null) {
             gate.loopReinject(targetInventory, guard);
         }

@@ -135,6 +135,8 @@ public final class UnifiedJobFixture {
         boolean gridless;
         BigPlan lastPlan;
         int pushes;
+        /** The CPU logic fronts by job id ({@code aco$frontOf}): none unless a fixture fronts a job. */
+        java.util.function.Function<Object, Object> fronts = id -> null;
 
         World() {
             this(ClusterJobs.cpu());
@@ -215,6 +217,7 @@ public final class UnifiedJobFixture {
                         }
                         case "aco$src" -> src;
                         case "aco$coProcessors" -> 7;
+                        case "aco$frontOf" -> fronts.apply(a[0]);
                         case "aco$freeBytes" -> Math.max(0L, freeBytes
                                 - cpuSlot.engine().accounting().reservedTotal().min(LONG_MAX).longValue());
                         case "hashCode" -> System.identityHashCode(p);

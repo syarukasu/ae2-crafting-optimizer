@@ -134,6 +134,20 @@ public final class ClusterCapacityAccounting {
         return Object2ObjectMaps.unmodifiable(copy);
     }
 
+    /**
+     * The reservations of ACO orders alone, by job id: a standard craft's storage is its CPU's own
+     * (Advanced AE's sub-CPU), so an add-on that merges both counts each job once.
+     */
+    public Map<UUID, BigInteger> exportOrderReservationMap() {
+        final Object2ObjectLinkedOpenHashMap<UUID, BigInteger> copy = new Object2ObjectLinkedOpenHashMap<>();
+        for (final JobReservation reservation : this.reservations.values()) {
+            if (reservation.origin() == JobOrigin.BIG_ORDER) {
+                copy.put(reservation.jobId(), reservation.reservedBytes());
+            }
+        }
+        return Object2ObjectMaps.unmodifiable(copy);
+    }
+
     /** One consistent view of the totals and counts. */
     public CapacityView snapshotView() {
         return new CapacityView(this.revision, this.physicalCapacity, this.reservedTotal, availableCapacity(),

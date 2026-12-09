@@ -42,7 +42,7 @@ import org.objectweb.asm.tree.MethodNode;
  *   <li>A saturated infinity cell ({@code Long.MAX_VALUE} published) that grows still moves the storage
  *       version, so a task waiting for materials wakes.</li>
  *   <li>A partial accept queues its remainder with the send list's side; a refusal has no side effect;
- *       a (provider, pattern) pair that took only part of a replay is refused for the rest of the tick,
+ *       a (provider, pattern) pair that refused a push is refused for the rest of the tick,
  *       the provider's other patterns are not.</li>
  *   <li>A tick that draws inputs and pushes nothing marks the CPU dirty.</li>
  *   <li>A broken CPU goes as AE2's: it returns what it holds and drops the rest into the world, also
@@ -78,7 +78,7 @@ public final class Audit262RegressionFixture {
         gridlessCpuParksItsJob();
         waitsOnlyForItsMissingKey();
         System.out.println("Audit #262 regression fixture passed (" + classes + " classes within " + MAX_FIELDS
-                + " fields, no @Redirect/@Overwrite; saturated wake; sided remainder; dirty draw; break drops as AE2, the rest stashed; unload detaches and reload resumes; gridless parks;"
+                + " fields, no @Redirect/@Overwrite; saturated wake; sided remainder, per-pair refusals; dirty draw; break drops as AE2, the rest stashed; unload detaches and reload resumes; gridless parks;"
                 + " waits on its missing key only)");
     }
 
@@ -126,10 +126,9 @@ public final class Audit262RegressionFixture {
     }
 
     /**
-     * Pass compression goes through the CPU's push guard: a replay that a target takes only in part
-     * queues the rest on the sink's side and refuses that (provider, pattern) pair for the rest of the
-     * tick; the refused pair's next replay is refused at once, without touching the target, while the
-     * provider's other pattern is still replayed.
+     * A sink that a target takes only in part queues the rest on the sink's side (AE2's send list), and a
+     * refusal on the slow path holds for that (provider, pattern) pair alone and only for the tick: the
+     * provider's other pattern is still asked, and the next tick asks the pair again.
      */
     private static void partialReplayRefusesThePair() {
         CpuWorld world = new CpuWorld(true);
@@ -140,27 +139,18 @@ public final class Audit262RegressionFixture {
         IPatternDetails other = world.pattern(new GenericStack[] {new GenericStack(Z, 1)},
                 new CpuWorld.Input(new GenericStack(Z, 1), 1, null));
         AdapterSink sink = new AdapterSink(provider, provider.machine, provider.side, 7);
-        DispatchLane.FastBatch lane = new DispatchLane.FastBatch(FlatPatterns.build(details), sink);
-        DispatchLane.FastBatch otherLane = new DispatchLane.FastBatch(FlatPatterns.build(other), sink);
-        CpuPushGuard guard = new CpuPushGuard();
-        guard.begin(1000, 1);
-        check(guard.insertBatches(provider, details, lane, 3) == InsertOutcome.COMPLETE
-                && !guard.isRejected(provider, details), "a whole replay leaves the pair open");
-        check(guard.insertBatches(provider, details, lane, 2) == InsertOutcome.PARTIAL_QUEUED
+        check(sink.insertBatches(FlatPatterns.build(details), 3) == InsertOutcome.COMPLETE,
+                "a whole insert queues nothing");
+        check(sink.insertBatches(FlatPatterns.build(details), 2) == InsertOutcome.PARTIAL_QUEUED
                 && provider.sendDirection == provider.side && provider.sendList.getLong(X) == 5,
-                "a partial replay queues the remainder with the side");
-        check(guard.isRejected(provider, details), "and refuses the pair for the rest of the tick");
-        long held = provider.machine.contents.getLong(X);
-        provider.sendList.clear();
-        provider.sendDirection = null;
-        check(guard.insertBatches(provider, details, lane, 1) == InsertOutcome.REFUSED
-                && provider.machine.contents.getLong(X) == held && provider.sendList.isEmpty(),
-                "a refused pair's next replay is refused without touching the target");
-        check(!guard.isRejected(provider, other) && guard.insertBatches(provider, other, otherLane, 4)
-                == InsertOutcome.COMPLETE && provider.machine.contents.getLong(Z) == 4,
-                "the same provider's other pattern still replays");
-        guard.begin(1000, 2);
-        check(!guard.isRejected(provider, details), "the next tick forgets the refusal");
+                "a partial insert queues the remainder with the side");
+        PushRefusals refusals = new PushRefusals();
+        refusals.begin(1);
+        refusals.refused(provider, details);
+        check(refusals.isRejected(provider, details) && !refusals.isRejected(provider, other),
+                "a refusal holds for its pair only");
+        refusals.begin(2);
+        check(!refusals.isRejected(provider, details), "the next tick forgets the refusal");
     }
 
     /**
