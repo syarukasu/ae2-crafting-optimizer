@@ -6,8 +6,8 @@ import java.util.List;
  * 30% integration port bridging {@link BatchExecutor} to AE2 pattern providers, machines, and energy.
  *
  * <p>A sink serves one job for one tick. On the fast lane the executor owns the job's inventory and
- * expected outputs; on the slow lane {@link #pushSlowSingle} performs AE2's whole push (input
- * extraction with substitutes and container items, energy, expected outputs) itself.</p>
+ * expected outputs; on the slow lane {@link #pushSlowBatch} performs the whole push (inputs chosen with
+ * substitutes and container items, energy, expected outputs) itself.</p>
  */
 public interface BatchSink {
 
@@ -97,8 +97,37 @@ public interface BatchSink {
      */
     boolean slowInputsReady(FlatPattern pattern);
 
-    /** Puts slow-lane inputs taken by {@link #slowInputsReady} and pushed nowhere back into the job's inventory. */
+    /**
+     * How many executions of a slow-lane {@code pattern} the job's inventory covers now, at most
+     * {@code max}: the batch {@link #pushSlowBatch} may push in this step.
+     *
+     * @param pattern flattened pattern
+     * @param max upper bound
+     * @return covered executions in {@code [0, max]}
+     */
+    default long slowInputsCover(FlatPattern pattern, long max) {
+        return slowInputsReady(pattern) ? max : 0L;
+    }
+
+    /** Ends a task's step: inputs chosen or taken by {@link #slowInputsReady} and pushed nowhere are forgotten. */
     default void releaseSlowInputs() {
+    }
+
+    /**
+     * Pushes up to {@code max} executions of a slow-lane {@code pattern} into one provider; fewer means the
+     * provider (or the network's energy) takes no more in this tick.
+     *
+     * @param binding target provider binding
+     * @param pattern flattened pattern
+     * @param max positive upper bound
+     * @return executions pushed (inputs, energy and expected outputs then booked)
+     */
+    default long pushSlowBatch(ProviderBinding binding, FlatPattern pattern, long max) {
+        long pushed = 0L;
+        while (pushed < max && slowInputsReady(pattern) && pushSlowSingle(binding, pattern)) {
+            pushed++;
+        }
+        return pushed;
     }
 
     /**

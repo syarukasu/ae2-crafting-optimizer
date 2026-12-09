@@ -492,6 +492,27 @@ final class CpuWorld {
         public void aco$setSendDirection(Direction direction) {
             sendDirection = direction;
         }
+
+        @Override
+        public appeng.api.networking.IManagedGridNode aco$mainNode() {
+            throw new AssertionError("the fixture classifies lanes itself");
+        }
+
+        @Override
+        public boolean aco$sendStacksOut() {
+            flush();
+            return true;
+        }
+
+        @Override
+        public int aco$roundRobin() {
+            return 0;
+        }
+
+        @Override
+        public void aco$setRoundRobin(int index) {
+            // one target: nothing to rotate
+        }
     }
 
     /** Grid energy: SIMULATE answers what MODULATE would take. */

@@ -42,9 +42,9 @@ public final class SlowLaneInputsFixture {
 
     public static void main(String[] args) {
         indexReadsOneBucket();
-        substitutesAndToolsWithOneExtraction();
+        substitutesAndToolsTakenOnPush();
         System.out.println("Slow lane inputs fixture passed (primary-key index without table walks, "
-                + "substitutes and variants as AE2, tools awaited back, one extraction per push)");
+                + "substitutes and variants as AE2, tools awaited back, only taken copies leave the inventory)");
     }
 
     private static AEKey key(String name, Object family) {
@@ -124,7 +124,7 @@ public final class SlowLaneInputsFixture {
                 + " held) in " + millis + " ms; one walk of the table takes " + walkNanos / 1_000L + " us");
     }
 
-    private static void substitutesAndToolsWithOneExtraction() {
+    private static void substitutesAndToolsTakenOnPush() {
         Object metal = new Object();
         AEKey plate = key("plate", metal);
         AEKey plateVariant = key("plate_variant", metal);
@@ -149,35 +149,36 @@ public final class SlowLaneInputsFixture {
         ICraftingProvider refusing = provider(offered, new boolean[] {false});
         ICraftingProvider accepting = provider(offered, accept);
         JobSink sink = SlowLaneProbe.sink(job, grid(), List.of(refusing, accepting), new WaitingBitMask());
-        check(sink.slowInputsReady(flat), "a variant of the plate and the second substitute are there");
+        held.drainRaised(key -> { });
         long version = held.version();
-        check(held.getLongClamped(id(plateVariant)) == 8 && held.getLongClamped(id(sub2)) == 4,
-                "the readiness check took one push's inputs");
-        check(sink.slowInputsReady(flat) && held.version() == version, "asked again, nothing more is taken");
+        check(sink.slowInputsReady(flat) && held.version() == version,
+                "a variant of the plate and the second substitute are there; nothing is taken to know it");
         List<ProviderBinding> bindings = sink.providersFor(patternId);
         check(bindings.size() == 2, "two providers");
         check(!sink.pushSlowSingle(bindings.get(0), flat) && held.version() == version,
-                "a refusing provider leaves the inputs held: nothing put back, nothing taken again");
+                "a refusing provider changes nothing: nothing was taken, nothing is put back");
         accept[0] = true;
-        check(sink.pushSlowSingle(bindings.get(1), flat) && held.version() == version,
-                "the next provider gets the inputs as taken, without a second search or extraction");
-        check(offered.size() == 2 && offered.get(0) == offered.get(1), "both providers were offered one extraction");
+        check(sink.pushSlowSingle(bindings.get(1), flat), "the next provider takes the copy");
+        check(held.getLongClamped(id(plateVariant)) == 8 && held.getLongClamped(id(sub2)) == 4,
+                "only the copy a provider took left the inventory, once");
+        check(held.drainRaised(key -> { }) == 0, "no rollback looked like a supply: no waiting task is woken");
+        check(offered.size() == 2 && offered.get(0) != offered.get(1),
+                "each provider got fresh per-slot inputs (a provider may keep them)");
         KeyCounter[] inputs = offered.get(1);
         check(inputs[0].get(plateVariant) == 2 && inputs[0].get(plate) == 0 && inputs[1].get(sub2) == 1
                 && inputs[1].get(sub1) == 0, "the variant and the substitute were chosen as AE2 would");
+        check(offered.get(0)[0].get(plateVariant) == 2 && offered.get(0)[1].get(sub2) == 1,
+                "the refusing provider was offered the same choice");
         BigCountTable waiting = job.waitingFor();
         check(waiting.getLongClamped(id(hammer)) == 2 && waiting.getLongClamped(id(gear)) == 1,
                 "the tool comes back: the hammer (one per plate) and the output are awaited");
         sink.releaseSlowInputs();
-        check(held.version() == version && held.getLongClamped(id(plateVariant)) == 8,
-                "after a push nothing is held to put back");
-        check(sink.slowInputsReady(flat) && held.getLongClamped(id(plateVariant)) == 6, "a second push's inputs");
+        check(held.getLongClamped(id(plateVariant)) == 8, "ending the step puts nothing back: nothing is held");
+        check(sink.slowInputsReady(flat) && held.getLongClamped(id(plateVariant)) == 8, "a second copy is covered");
         sink.releaseSlowInputs();
-        check(held.getLongClamped(id(plateVariant)) == 8 && held.getLongClamped(id(sub2)) == 4
-                && waiting.getLongClamped(id(hammer)) == 2, "inputs no provider took go back unchanged");
         held.subtractUpToLong(id(sub2), 4);
         check(!sink.slowInputsReady(flat) && held.getLongClamped(id(plateVariant)) == 8,
-                "with no substitute held, nothing is taken");
+                "with no substitute held, nothing is covered");
         check(offered.size() == 2, "and nothing is pushed");
     }
 

@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.api;
 
+import appeng.api.networking.IManagedGridNode;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.helpers.patternprovider.PatternProviderTarget;
@@ -34,4 +35,15 @@ public interface ProviderAccess {
 
     /** Sets the send list's side, as {@code PatternProviderLogic.pushPattern} does after a push. */
     void aco$setSendDirection(Direction side);
+
+    /** The provider's grid node: AE2 pushes only while it is active. */
+    IManagedGridNode aco$mainNode();
+
+    /** AE2's {@code sendStacksOut}: delivers the send list to its side. */
+    boolean aco$sendStacksOut();
+
+    /** AE2's round robin index over the provider's targets. */
+    int aco$roundRobin();
+
+    void aco$setRoundRobin(int index);
 }

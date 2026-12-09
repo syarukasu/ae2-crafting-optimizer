@@ -4,7 +4,6 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
-import java.math.BigInteger;
 
 /** A grid's crafting service carrying the grid's v3 runtime (the crafting service mixin). */
 public interface RuntimeHost {
@@ -21,8 +20,7 @@ public interface RuntimeHost {
         if (runtime == null || amount <= 0 || runtime.jobs().size() == 0) {
             return 0;
         }
-        return runtime.routeInsertIntoJobs(what, BigInteger.valueOf(amount), type == Actionable.SIMULATE)
-                .longValue();
+        return runtime.routeInsertLong(what, amount, type == Actionable.SIMULATE);
     }
 
     /** The provider generation of {@code grid}; a foreign crafting service has none and gives -1. */

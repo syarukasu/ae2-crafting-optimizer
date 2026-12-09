@@ -1,67 +1,54 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.stacks.KeyCounter;
-import appeng.crafting.execution.CraftingCpuHelper;
+import com.syaru.ae2craftingoptimizer.runtime.Diag;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import net.minecraft.world.level.Level;
 
 /**
- * One slow-lane push's inputs, taken from the job's inventory once by AE2's own
- * {@link CraftingCpuHelper#extractPatternInputs} (substitutes, fuzzy variants and container items chosen
- * exactly as on an AE2 CPU) and pushed as taken: the readiness check and the push share the one search
- * and the one extraction. A provider that refuses leaves them held for the next provider, as AE2's
- * loop would offer the same inputs; whatever no provider took goes back with {@link #release}.
+ * A task step's slow-lane inputs: the copy {@link InputResolver} chose and how many copies the choice
+ * still covers. Nothing leaves the job's inventory until a provider took it: the copies pushed are then
+ * taken at once, one subtraction per key, so a refusal or a remainder has nothing to put back and no
+ * rollback can look like a supply. A step resolves at most a few times; every provider of the step
+ * pushes from the same choice.
  */
 final class SlowInputs {
-    private final JobInventory inventory;
-    private final KeyCounter outputs = new KeyCounter();
-    private final KeyCounter containers = new KeyCounter();
-    private KeyCounter[] inputs;
+    private final InputResolver resolver;
+    private final Resolution resolution = new Resolution();
     private int patternId = -1;
+    private long covered;
 
-    SlowInputs(JobInventory inventory) {
-        this.inventory = inventory;
+    SlowInputs(BigCountTable table) {
+        this.resolver = new InputResolver(table, resolution);
     }
 
-    /** Takes one push of {@code details} unless already held for {@code id}; whether its inputs are held. */
-    boolean take(int id, IPatternDetails details, Level level) {
-        if (inputs != null && patternId == id) {
-            return true;
-        }
-        release();
-        outputs.clear();
-        containers.clear();
-        inputs = CraftingCpuHelper.extractPatternInputs(details, inventory, level, outputs, containers);
-        patternId = inputs == null ? -1 : id;
-        return inputs != null;
+    /** Chooses anew the inputs of pattern {@code id}; returns the copies covered, at most {@code max}. */
+    long cover(int id, IPatternDetails details, Level level, long max) {
+        Diag.count(Diag.Counter.SLOW_RESOLVES);
+        covered = resolver.resolve(details, level, max);
+        patternId = covered > 0L ? id : -1;
+        return covered;
     }
 
-    /** The held inputs (after a successful {@link #take}). */
-    KeyCounter[] inputs() {
-        return inputs;
+    /** The copies the step's choice for pattern {@code id} still covers, choosing anew when it covers none. */
+    long covering(int id, IPatternDetails details, Level level, long max) {
+        return patternId == id && covered > 0L ? Math.min(covered, max) : cover(id, details, level, max);
     }
 
-    /** What the held push returns: the pattern's outputs. */
-    KeyCounter outputs() {
-        return outputs;
+    Resolution resolution() {
+        return resolution;
     }
 
-    /** What the held push returns: the container items left by its inputs (buckets, tools). */
-    KeyCounter containers() {
-        return containers;
+    /** {@code copies} copies went to a provider: they leave the job's inventory now. */
+    void pushed(long copies) {
+        Diag.count(Diag.Counter.SLOW_TAKES);
+        resolver.take(copies);
+        covered -= copies;
     }
 
-    /** The held inputs went to a provider: they are no longer the job's. */
-    void pushed() {
-        inputs = null;
+    /** The step ended: the next one chooses anew. */
+    void forget() {
         patternId = -1;
-    }
-
-    /** Puts inputs no provider took back into the job's inventory. */
-    void release() {
-        if (inputs != null) {
-            CraftingCpuHelper.reinjectPatternInputs(inventory, inputs);
-            pushed();
-        }
+        covered = 0L;
     }
 }

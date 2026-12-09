@@ -41,28 +41,36 @@ public final class UnifiedJobs {
             return false;
         }
         GridRuntime<AEKey> runtime = RuntimeHost.of(host.aco$grid());
+        boolean dirty = false;
         if (runtime == null) {
             jobs.parkAll();
         } else {
-            place(host, jobs, runtime, serverTick);
+            dirty = place(host, jobs, runtime, serverTick);
         }
-        if (jobs.remark()) {
+        boolean remarked = jobs.remark();
+        if (remarked || dirty) {
             host.aco$markDirty();
         }
         return jobs.busy();
     }
 
-    /** The CPU is on the grid of {@code runtime}: its jobs join it, and run while the CPU is active. */
-    private static void place(UnifiedHost host, ClusterJobs jobs, GridRuntime<AEKey> runtime, long serverTick) {
+    /**
+     * The CPU is on the grid of {@code runtime}: its jobs join it, and run while the CPU is active.
+     * Returns whether their tick changed the CPU's saved state, which {@link #tick} marks once.
+     */
+    private static boolean place(UnifiedHost host, ClusterJobs jobs, GridRuntime<AEKey> runtime, long serverTick) {
         boolean active = host.aco$cpuActive();
         if (active) {
             restore(host, jobs, runtime);
         }
         jobs.moveAll(runtime);
-        if (active) {
-            long ops = CoprocessorAllocator.opsPerJob(host.aco$coProcessors());
-            jobs.engine().tickCluster(ops, serverTick, new ClusterDriver(host, null));
+        if (!active) {
+            return false;
         }
+        long ops = CoprocessorAllocator.opsPerJob(host.aco$coProcessors());
+        ClusterDriver driver = ClusterDriver.ticking(host);
+        jobs.engine().tickCluster(ops, serverTick, driver);
+        return driver.dirty();
     }
 
     private static void restore(UnifiedHost host, ClusterJobs jobs, GridRuntime<AEKey> runtime) {

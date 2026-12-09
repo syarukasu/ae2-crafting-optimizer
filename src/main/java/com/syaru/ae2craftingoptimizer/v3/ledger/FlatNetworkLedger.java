@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.v3.ledger;
 
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCounts;
 import java.math.BigInteger;
 import java.util.Objects;
 
@@ -45,7 +46,7 @@ public final class FlatNetworkLedger {
         if (signedDelta == 0L) {
             return;
         }
-        this.table.applySignedLong(keyId, signedDelta);
+        BigCounts.applySigned(this.table, keyId, signedDelta);
         if (AcoFlags.ENABLE_DIAG && this.diag != null) {
             this.diag.recordDeltaUpdate();
         }

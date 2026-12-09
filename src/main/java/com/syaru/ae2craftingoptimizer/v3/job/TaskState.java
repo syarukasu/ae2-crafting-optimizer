@@ -15,7 +15,7 @@ public final class TaskState {
     public static final long UNBLOCKED_VERSION = -1L;
 
     private final int patternId;
-    private BigInteger remainingExecutions;
+    private final Executions remaining;
     private int roundRobinCursor;
     private long blockedInventoryVersion;
     private long blockedNetworkVersion;
@@ -29,8 +29,8 @@ public final class TaskState {
      */
     public TaskState(final int patternId, final BigInteger remainingExecutions) {
         this.patternId = patternId;
-        this.remainingExecutions = AmountMath.requirePositiveWithinLimit(
-                remainingExecutions, "remainingExecutions");
+        this.remaining = new Executions(AmountMath.requirePositiveWithinLimit(
+                remainingExecutions, "remainingExecutions"));
         this.roundRobinCursor = 0;
         this.blockedInventoryVersion = UNBLOCKED_VERSION;
         this.blockedNetworkVersion = UNBLOCKED_VERSION;
@@ -41,12 +41,18 @@ public final class TaskState {
         return this.patternId;
     }
 
+    /** The exact remaining executions (allocates; the hot path reads {@link #remainingClamped}). */
     public BigInteger remainingExecutions() {
-        return this.remainingExecutions;
+        return this.remaining.exact();
+    }
+
+    /** The remaining executions, or {@link Long#MAX_VALUE} beyond a long, without allocating. */
+    public long remainingClamped() {
+        return this.remaining.clamped();
     }
 
     public boolean isDone() {
-        return this.remainingExecutions.signum() == 0;
+        return this.remaining.isZero();
     }
 
     /**
@@ -58,8 +64,7 @@ public final class TaskState {
         if (executedCount <= 0L) {
             return;
         }
-        final BigInteger next = this.remainingExecutions.subtract(BigInteger.valueOf(executedCount));
-        this.remainingExecutions = next.signum() <= 0 ? BigInteger.ZERO : next;
+        this.remaining.subtract(executedCount);
     }
 
     public int roundRobinCursor() {

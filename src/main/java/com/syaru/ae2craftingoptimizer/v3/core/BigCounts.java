@@ -19,6 +19,18 @@ public final class BigCounts {
         return Math.min(currentCap, table.getLongClamped(id) / perExec);
     }
 
+    /** Applies a signed delta: positive adds, negative subtracts clamped at zero; returns the magnitude applied. */
+    public static long applySigned(final BigCountTable table, final int id, final long signedDelta) {
+        if (signedDelta >= 0L) {
+            table.addLong(id, signedDelta);
+            return signedDelta;
+        }
+        if (signedDelta == Long.MIN_VALUE) {
+            return AmountMath.clampToLong(table.subtractUpToBig(id, AmountMath.MAX_LONG_BIG.add(BigInteger.ONE)));
+        }
+        return table.subtractUpToLong(id, -signedDelta);
+    }
+
     /** NBT form of an overflowing slot; empty when the slot fits a {@code long} (persist the long then). */
     public static byte[] encodeOverflowBytes(final BigCountTable table, final int id) {
         return table.isOverflow(id) ? AmountMath.encodeBig(table.getBig(id)) : new byte[0];

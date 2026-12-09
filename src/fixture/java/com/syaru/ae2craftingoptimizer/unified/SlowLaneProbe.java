@@ -20,14 +20,27 @@ public final class SlowLaneProbe {
 
     /** {@code job}'s sink on {@code grid}, whose providers of any pattern are {@code providers}, ready for a tick. */
     public static JobSink sink(UnifiedJob job, IGrid grid, List<ICraftingProvider> providers, WaitingBitMask mask) {
-        JobSink sink = new JobSink(job, new BigCountTable(), (g, details) -> providers);
-        UnifiedHost host = (UnifiedHost) Proxy.newProxyInstance(SlowLaneProbe.class.getClassLoader(),
+        return sink(job, grid, (g, details) -> providers, mask);
+    }
+
+    /** {@code job}'s sink on {@code grid} with {@code providers}, ready for server tick 1. */
+    public static JobSink sink(UnifiedJob job, IGrid grid, Providers providers, WaitingBitMask mask) {
+        JobSink sink = new JobSink(job, new BigCountTable(), providers);
+        begin(sink, grid, mask, 1L);
+        return sink;
+    }
+
+    /** Prepares {@code sink} for server tick {@code tick} on {@code grid}. */
+    public static void begin(JobSink sink, IGrid grid, WaitingBitMask mask, long tick) {
+        sink.begin(host(grid), mask, tick);
+    }
+
+    private static UnifiedHost host(IGrid grid) {
+        return (UnifiedHost) Proxy.newProxyInstance(SlowLaneProbe.class.getClassLoader(),
                 new Class<?>[] {UnifiedHost.class}, (p, m, a) -> switch (m.getName()) {
                     case "aco$grid" -> grid;
                     case "aco$level", "aco$src" -> null;
                     default -> throw new AssertionError(m.getName());
                 });
-        sink.begin(host, mask, 1L);
-        return sink;
     }
 }

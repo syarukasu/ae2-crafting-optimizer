@@ -43,8 +43,9 @@ public final class ActiveTaskListFixture {
 
     /**
      * 50 full tasks (25 fast-lane targets with no capacity, 25 slow-lane pushes refused) beside one task
-     * that pushes one execution a pass for 200,000 passes. Every full task is visited in the first pass
-     * only; each later pass visits the progressing task alone.
+     * whose provider takes one execution a push, 200,000 times. Every full task is visited in the first
+     * pass only; the progressing task's provider is asked again while it takes, so its 200,000 executions
+     * go in its first visit.
      */
     private static void testFullTasksCostNothingAfterTheFirstPass() {
         final int full = 50;
@@ -85,10 +86,10 @@ public final class ActiveTaskListFixture {
         FixtureAssert.checkEquals(progressing, pushed, "the progressing task pushes every execution in the tick");
         FixtureAssert.check(job.tasks().get(0).isDone(), "the progressing task finishes");
         FixtureAssert.checkEquals(full, fullLooks[0], "each full task's provider is asked once in the tick");
-        // Pass 1 visits all 51 tasks; passes 2..200,000 the progressing task alone; the last pass sees it done.
-        FixtureAssert.checkEquals(full + 1L + (progressing - 1L) + 1L, executor.lastTickTaskVisits(),
+        // Pass 1 visits all 51 tasks and finishes the progressing one; one more visit ends the tick.
+        FixtureAssert.checkEquals(full + 2L, executor.lastTickTaskVisits(),
                 "full tasks are never visited after the first pass");
-        System.out.println("  ops=" + OPS + ", 50 full + 1 progressing, 200,000 passes: " + millis + " ms, "
+        System.out.println("  ops=" + OPS + ", 50 full + 1 progressing, 200,000 pushes: " + millis + " ms, "
                 + executor.lastTickTaskVisits() + " task visits");
     }
 
@@ -126,10 +127,10 @@ public final class ActiveTaskListFixture {
     }
 
     /**
-     * 1,000 tasks wait, each for its own missing input, beside one fast-lane task that pushes one
-     * execution a pass for 1,000 passes (every push takes from the job's inventory). Halfway, one waiting
-     * task's input arrives. Later passes visit the pushing task and that one task only: a push supplies
-     * nothing, so it wakes nobody, and a supply wakes only the tasks waiting on what it supplied.
+     * 1,000 tasks wait, each for its own missing input, beside one fast-lane task whose target takes one
+     * execution a push, 1,000 times (every push takes from the job's inventory). Halfway, one waiting
+     * task's input arrives. Later passes visit that one task only: a push supplies nothing, so it wakes
+     * nobody, and a supply wakes only the tasks waiting on what it supplied.
      */
     private static void testOnlySuppliedWaitersComeBack() {
         final int waiting = 1_000;
@@ -174,11 +175,11 @@ public final class ActiveTaskListFixture {
         FixtureAssert.checkEquals(passes + 3L, pushed, "1,000 pushes and the 3 executions whose input arrived");
         FixtureAssert.checkEquals(BigInteger.valueOf(7L), job.tasks().get(7).remainingExecutions(),
                 "the supplied task pushed what arrived within the tick");
-        // Pass 1: all 1,001 tasks; passes 2..1,000: the pushing task; the pass after the supply: the
-        // supplied task, then once more (it pushed) before it waits again; the last pass sees the task done.
-        FixtureAssert.checkEquals(waiting + 1L + (passes - 1L) + 2L + 1L, executor.lastTickTaskVisits(),
+        // Pass 1: all 1,001 tasks, the pushing one asked again while its target takes, so all 1,000 pushes
+        // go in its visit; the passes after the supply: the supplied task, then once more (it pushed).
+        FixtureAssert.checkEquals(waiting + 1L + 2L, executor.lastTickTaskVisits(),
                 "waiting tasks are not visited again unless what they wait on arrives");
-        System.out.println("  1,000 waiting + 1 pushing, 1,000 passes: " + executor.lastTickTaskVisits()
+        System.out.println("  1,000 waiting + 1 pushing, 1,000 pushes: " + executor.lastTickTaskVisits()
                 + " task visits (a revisit of every waiting task per pass would be over 1,000,000)");
     }
 

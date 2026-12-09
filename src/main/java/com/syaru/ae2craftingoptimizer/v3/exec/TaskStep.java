@@ -7,7 +7,6 @@ import com.syaru.ae2craftingoptimizer.v3.core.BigCounts;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
-import java.math.BigInteger;
 import java.util.List;
 
 /** One job's tick inside {@link BatchExecutor}: passes over its tasks and the pushes of each task. */
@@ -18,16 +17,16 @@ final class TaskStep {
     private final BatchExecutor owner;
     private final UnifiedJob job;
     private final BatchSink sink;
-    private final WaitingBitMask mask;
     /** The tasks the passes still visit: see {@link ActiveTasks}. */
     private final ActiveTasks active;
+    private final TaskDispatch pushes;
 
     TaskStep(final BatchExecutor owner, final UnifiedJob job, final BatchSink sink, final WaitingBitMask mask) {
         this.owner = owner;
         this.job = job;
         this.sink = sink;
-        this.mask = mask;
         this.active = new ActiveTasks(job.tasks().size());
+        this.pushes = new TaskDispatch(owner, job, sink, mask);
     }
 
     /**
@@ -50,10 +49,15 @@ final class TaskStep {
         return executed;
     }
 
-    /** Keeps a task that pushed in the next pass, parks a waiting one; returns the executions pushed. */
+    /**
+     * Keeps a task that pushed in the next pass unless its providers are all full, parks a waiting one;
+     * returns the executions pushed.
+     */
     private long settle(final int index, final TaskState task, final long pushed) {
         if (pushed > 0L) {
-            this.active.progressed(index);
+            if (!this.pushes.saturated()) {
+                this.active.progressed(index);
+            }
             return pushed;
         }
         if (pushed == WAITING) {
@@ -79,7 +83,7 @@ final class TaskStep {
             return 0L;
         }
         final long bound = bound(task, pattern, providers.size(), remainingOps);
-        final long pushed = bound <= 0L ? bound : dispatch(task, pattern, providers, bound);
+        final long pushed = bound <= 0L ? bound : this.pushes.dispatch(task, pattern, providers, bound);
         this.sink.releaseSlowInputs();
         return pushed;
     }
@@ -143,19 +147,19 @@ final class TaskStep {
      */
     private long stocked(final TaskState task, final FlatPattern pattern, final long remainingOps) {
         final long bound = inventoryBound(task, pattern, remainingOps);
-        final long cap = AmountMath.minBigAndLong(task.remainingExecutions(), remainingOps);
+        final long cap = Math.min(task.remainingClamped(), remainingOps);
         if (bound >= cap) {
             return bound;
         }
-        final long window = AmountMath.minBigAndLong(task.remainingExecutions(),
+        final long window = Math.min(task.remainingClamped(),
                 AmountMath.saturatingMultiply(remainingOps, AcoFlags.DRAW_TICKS));
         return this.sink.drawInputs(pattern, window) ? inventoryBound(task, pattern, remainingOps) : bound;
     }
 
     private long inventoryBound(final TaskState task, final FlatPattern pattern, final long remainingOps) {
-        final long cap = AmountMath.minBigAndLong(task.remainingExecutions(), remainingOps);
+        final long cap = Math.min(task.remainingClamped(), remainingOps);
         if (pattern.lane() == DispatchLane.SLOW_AE2) {
-            return this.sink.slowInputsReady(pattern) ? cap : 0L;
+            return this.sink.slowInputsCover(pattern, cap);
         }
         final BigCountTable inventory = this.job.cpuInventory();
         long bound = cap;
@@ -163,85 +167,6 @@ final class TaskStep {
             bound = BigCounts.boundBatchMultiplier(inventory, pattern.inputKeyId(i), pattern.inputPerExec(i), bound);
         }
         return bound;
-    }
-
-    private long dispatch(final TaskState task, final FlatPattern pattern, final List<ProviderBinding> providers,
-            final long maxAllowed) {
-        final int count = providers.size();
-        final int start = task.roundRobinCursor() % count;
-        long executed = 0L;
-        for (int offset = 0; offset < count && executed < maxAllowed; offset++) {
-            final long pushed = tryProvider(providers.get((start + offset) % count), pattern, maxAllowed - executed);
-            if (pushed > 0L) {
-                executed += pushed;
-                task.decrementByLong(pushed);
-                task.advanceCursor(offset + 1L, count);
-                if (task.isDone()) {
-                    break;
-                }
-            }
-        }
-        return executed;
-    }
-
-    /**
-     * Pushes through one provider. A busy provider is skipped as a whole for the rest of the tick; a
-     * refusal skips only this (provider, pattern) pair, so the provider's other patterns are still
-     * asked. Returns the executions pushed, 0 on refusal, or -1 when skipped.
-     */
-    private long tryProvider(final ProviderBinding binding, final FlatPattern pattern, final long maxBatch) {
-        final TickGuardState guard = this.owner.guard();
-        final long pair = binding.pairKey(pattern.patternId());
-        if (guard.isRejected(binding.busyKey()) || guard.isRejected(pair)) {
-            countDiag(BatchExecDiag.Counter.NEGATIVE_SKIP, 0L);
-            return -1L;
-        }
-        if (this.sink.providerBusy(binding)) {
-            guard.markRejected(binding.busyKey());
-            countDiag(BatchExecDiag.Counter.NEGATIVE_SKIP, 0L);
-            return -1L;
-        }
-        final long pushed = fastLane(binding, pattern) ? pushFast(binding, pattern, maxBatch) : pushSlow(binding, pattern);
-        if (pushed <= 0L) {
-            guard.markRejected(pair);
-        }
-        return pushed;
-    }
-
-    private static boolean fastLane(final ProviderBinding binding, final FlatPattern pattern) {
-        return AcoFlags.ENABLE_BATCH_EXEC
-                && pattern.lane() == DispatchLane.FAST_BATCH
-                && binding.fastBatchCapable()
-                && !binding.overloadPending();
-    }
-
-    private long pushFast(final ProviderBinding binding, final FlatPattern pattern, final long maxBatch) {
-        final long accepted = this.sink.queryFastCapacity(binding, pattern, maxBatch);
-        if (accepted <= 0L || !this.sink.pushFastBatch(binding, pattern, accepted)) {
-            return 0L;
-        }
-        commitFast(pattern, accepted);
-        countDiag(BatchExecDiag.Counter.FAST_BATCH, accepted);
-        return accepted;
-    }
-
-    private long pushSlow(final ProviderBinding binding, final FlatPattern pattern) {
-        countDiag(BatchExecDiag.Counter.SLOW_PATH, 0L);
-        return this.sink.pushSlowSingle(binding, pattern) ? 1L : 0L;
-    }
-
-    /** Books a fast push: inputs leave the CPU inventory, energy is charged, outputs are awaited. */
-    private void commitFast(final FlatPattern pattern, final long batchCount) {
-        final BigCountTable inventory = this.job.cpuInventory();
-        final BigInteger batch = BigInteger.valueOf(batchCount);
-        for (int i = 0; i < pattern.inputCount(); i++) {
-            inventory.trySubBig(pattern.inputKeyId(i), BigInteger.valueOf(pattern.inputPerExec(i)).multiply(batch));
-        }
-        this.sink.consumeEnergy(pattern, batchCount);
-        for (int i = 0; i < pattern.outputCount(); i++) {
-            final BigInteger expected = BigInteger.valueOf(pattern.outputPerExec(i)).multiply(batch);
-            this.job.expectOutput(pattern.outputKeyId(i), expected, this.mask);
-        }
     }
 
     private void countDiag(final BatchExecDiag.Counter counter, final long batch) {

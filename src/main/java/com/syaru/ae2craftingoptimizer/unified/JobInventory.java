@@ -8,23 +8,24 @@ import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.CountWatcher;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectSets;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 
 /**
  * A v3 job's CPU inventory ({@link BigCountTable} over {@link KeyIndex#GLOBAL} ids) as AE2's
- * {@link ICraftingInventory}, so AE2's own {@link CraftingCpuHelper#extractPatternInputs} picks a slow-lane
- * push's inputs (substitutes, container items) exactly as on an AE2 CPU. Amounts beyond a long are
- * offered as {@link Long#MAX_VALUE}. Fuzzy templates are, as in AE2's list inventory, every held key of
- * the same primary key: an index from primary key to the keys held (a positive count), in the order they
- * came, kept by the table's {@link CountWatcher} (a key enters when its count turns positive, leaves when
- * it turns zero, all leave on clear), so a lookup never walks the table, however many slots are empty.
+ * {@link ICraftingInventory}, whose fuzzy lookup {@link InputResolver} reads to choose a slow-lane push's
+ * inputs (substitutes, container items) as AE2's {@link CraftingCpuHelper#extractPatternInputs} does.
+ * Amounts beyond a long are offered as {@link Long#MAX_VALUE}; an insertion puts taken inputs back, so it
+ * is no supply ({@link BigCountTable#restoreLong}). Fuzzy templates are, as in AE2's list inventory,
+ * every held key of the same primary key: an index from primary key to the keys held (a positive count),
+ * in the order they came, kept by the table's {@link CountWatcher} (a key enters when its count turns
+ * positive, leaves when it turns zero, all leave on clear), so a lookup never walks the table, however
+ * many slots are empty.
  */
 public final class JobInventory implements ICraftingInventory, CountWatcher {
     private final BigCountTable table;
     private final Object2ObjectOpenHashMap<Object, ObjectLinkedOpenHashSet<AEKey>> held =
             new Object2ObjectOpenHashMap<>();
-    private final ObjectArrayList<AEKey> templates = new ObjectArrayList<>();
 
     public JobInventory(BigCountTable table) {
         this.table = table;
@@ -35,7 +36,7 @@ public final class JobInventory implements ICraftingInventory, CountWatcher {
     @Override
     public void insert(AEKey what, long amount, Actionable mode) {
         if (amount > 0 && mode == Actionable.MODULATE) {
-            table.addLong(KeyIndex.GLOBAL.id(what), amount);
+            table.restoreLong(KeyIndex.GLOBAL.id(what), amount);
         }
     }
 
@@ -52,15 +53,15 @@ public final class JobInventory implements ICraftingInventory, CountWatcher {
         return taken;
     }
 
-    /** The held keys of {@code input}'s primary key, in the order they came; only that key's bucket is read. */
+    /**
+     * The held keys of {@code input}'s primary key, in the order they came; only that key's bucket is
+     * read, and it is handed out as it is, not copied: a reader must not change the table while it
+     * iterates (AE2's helper copies the templates first; {@link InputResolver} only reads).
+     */
     @Override
     public Iterable<AEKey> findFuzzyTemplates(AEKey input) {
-        templates.clear();
         ObjectLinkedOpenHashSet<AEKey> keys = held.get(input.getPrimaryKey());
-        if (keys != null) {
-            templates.addAll(keys);
-        }
-        return templates;
+        return keys != null ? keys : ObjectSets.emptySet();
     }
 
     @Override

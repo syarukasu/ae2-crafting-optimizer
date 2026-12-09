@@ -42,10 +42,10 @@ public final class BatchExecutorFixture {
     }
 
     /**
-     * Issue #262 hang on the unified engine: one slow task pushes one execution a pass for 100,000 passes
-     * while 50 sibling tasks have stock and only full or busy providers. Each sibling is looked at (stock,
-     * energy, provider walk) once in the tick, then left out of the passes; the slow task still pushes
-     * every operation.
+     * Issue #262 hang on the unified engine: one slow task whose provider takes one execution per call
+     * while 50 sibling tasks before it have stock and only full or busy providers. Each sibling is looked
+     * at (stock, energy, provider walk) once in the tick, then left out of the passes; the slow task's
+     * provider is asked again while it takes, so it pushes every operation in its one step.
      */
     private static void testSaturatedSiblingsLookedAtOnce() {
         final int siblings = 50;
@@ -69,8 +69,8 @@ public final class BatchExecutorFixture {
 
             @Override
             public boolean providerBusy(final ProviderBinding binding) {
-                looks[0] += binding.providerId() == 0 ? 0 : 1;
-                return binding.providerId() % 2 == 0 && binding.providerId() != 0;
+                looks[0] += binding.providerId() == siblings ? 0 : 1;
+                return binding.providerId() % 2 == 0 && binding.providerId() != siblings;
             }
 
             @Override
@@ -84,14 +84,19 @@ public final class BatchExecutorFixture {
             }
 
             @Override
+            public long slowInputsCover(final FlatPattern pat, final long max) {
+                looks[1] += pat.patternId() == 100 + siblings ? 0 : 1;
+                return max;
+            }
+
+            @Override
             public boolean slowInputsReady(final FlatPattern pat) {
-                looks[1] += pat.patternId() == 100 ? 0 : 1;
                 return true;
             }
 
             @Override
             public boolean pushSlowSingle(final ProviderBinding binding, final FlatPattern pat) {
-                return pat.patternId() == 100;
+                return pat.patternId() == 100 + siblings;
             }
 
             @Override
@@ -117,10 +122,10 @@ public final class BatchExecutorFixture {
             }
         }).executeTick(job, ops, sink, new WaitingBitMask());
         final long millis = (System.nanoTime() - start) / 1_000_000L;
-        FixtureAssert.checkEquals(ops, pushed, "the slow task pushes every operation, one a pass");
+        FixtureAssert.checkEquals(ops, pushed, "the slow task pushes every operation");
         FixtureAssert.checkEquals(siblings, looks[0], "each saturated sibling's provider is looked at once");
-        FixtureAssert.checkEquals(siblings, looks[1], "each sibling checks its inputs once");
-        System.out.println("  unified engine, 50 saturated siblings, 100,000 one-push passes: " + millis
+        FixtureAssert.checkEquals(siblings, looks[1], "each sibling's inputs are counted once");
+        System.out.println("  unified engine, 50 saturated siblings, 100,000 one-execution pushes: " + millis
                 + " ms, siblings looked at once");
     }
 

@@ -7,16 +7,35 @@ import java.math.BigInteger;
 import java.util.UUID;
 
 /**
- * Runs the {@link com.syaru.ae2craftingoptimizer.v3.quantum.QuantumClusterEngine}'s calls on the jobs of one CPU: a tick of a job in its grid's
- * runtime, and the three ways a job leaves the CPU. {@code drops} is set only for broken blocks.
+ * Runs the {@link com.syaru.ae2craftingoptimizer.v3.quantum.QuantumClusterEngine}'s calls on the jobs of
+ * one CPU: a tick of a job in its grid's runtime, and the three ways a job leaves the CPU. {@code drops}
+ * is set only for broken blocks. A tick's driver ({@link #ticking}) only notes that the CPU's saved state
+ * changed: {@link UnifiedJobs#tick} marks the CPU dirty once, at the end of its tick.
  */
 final class ClusterDriver implements QuantumJobDriver {
     private final UnifiedHost host;
     private final BreakDrops drops;
+    private final boolean deferred;
+    private boolean dirty;
 
     ClusterDriver(UnifiedHost host, BreakDrops drops) {
+        this(host, drops, false);
+    }
+
+    private ClusterDriver(UnifiedHost host, BreakDrops drops, boolean deferred) {
         this.host = host;
         this.drops = drops;
+        this.deferred = deferred;
+    }
+
+    /** The driver of one tick of {@code host}: the CPU is marked dirty after the tick, see {@link #dirty}. */
+    static ClusterDriver ticking(UnifiedHost host) {
+        return new ClusterDriver(host, null, true);
+    }
+
+    /** Whether the tick changed the CPU's saved state. */
+    boolean dirty() {
+        return dirty;
     }
 
     @Override
@@ -67,6 +86,10 @@ final class ClusterDriver implements QuantumJobDriver {
 
     @Override
     public void markClusterDirty() {
-        host.aco$markDirty();
+        if (deferred) {
+            dirty = true;
+        } else {
+            host.aco$markDirty();
+        }
     }
 }

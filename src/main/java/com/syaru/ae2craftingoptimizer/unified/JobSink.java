@@ -3,15 +3,13 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.networking.crafting.ICraftingProvider;
-import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.KeyCounter;
-import appeng.crafting.execution.CraftingCpuHelper;
+import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.runtime.InsertOutcome;
 import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchSink;
 import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
@@ -25,10 +23,10 @@ import java.util.List;
 /**
  * The v3 executor's {@link BatchSink} for one job on its CPU's grid. Inputs are drawn from the network
  * as tasks need them ({@link JobDraws}). The fast lane hands whole batches to an add-on's contract 3
- * target ({@link SpiBatches}) or inserts them through v2's verified direct sinks, never into a provider whose send list still holds items and never more than its
- * target takes (the probe); the slow lane is AE2's own push: inputs extracted from the job's inventory
- * by AE2's helper, AE energy checked and drawn, {@code pushPattern}, then the outputs and container
- * items awaited, or the inputs put back.
+ * target ({@link SpiBatches}) or inserts them through v2's verified direct sinks, never into a provider
+ * whose send list still holds items and never more than its target takes (the probe). The slow lane
+ * chooses inputs in ACO as AE2 would ({@link InputResolver}) and hands a provider as many copies as that
+ * choice covers in one call ({@link SlowPush}); only what a provider took leaves the job's inventory.
  */
 public final class JobSink implements BatchSink {
     private final UnifiedJob job;
@@ -36,6 +34,7 @@ public final class JobSink implements BatchSink {
     private final Bindings bindings;
     private final JobDraws draws;
     private final SinkContext context = new SinkContext();
+    private final SlowPush push;
 
     public JobSink(UnifiedJob job, BigCountTable owed) {
         this(job, owed, Providers.AE2);
@@ -43,7 +42,8 @@ public final class JobSink implements BatchSink {
 
     public JobSink(UnifiedJob job, BigCountTable owed, Providers providers) {
         this.job = job;
-        this.slow = new SlowInputs(new JobInventory(job.cpuInventory()));
+        this.slow = new SlowInputs(job.cpuInventory());
+        this.push = new SlowPush(slow.resolution());
         this.bindings = new Bindings(providers);
         this.draws = new JobDraws(owed, job.cpuInventory());
     }
@@ -130,51 +130,86 @@ public final class JobSink implements BatchSink {
         return outcome != InsertOutcome.REFUSED;
     }
 
-    /** Takes one push's inputs at once ({@link SlowInputs}): the push that follows uses them as taken. */
+    /**
+     * The copies of a slow-lane {@code pattern} the job's inventory covers with one choice of inputs
+     * ({@link InputResolver}: substitutes, fuzzy variants and container items as AE2 chooses them),
+     * at most {@code max}; nothing is taken yet.
+     */
+    @Override
+    public long slowInputsCover(FlatPattern pattern, long max) {
+        IPatternDetails details = PatternIds.details(pattern.patternId());
+        return details == null ? 0L : slow.cover(pattern.patternId(), details, context.level(), max);
+    }
+
     @Override
     public boolean slowInputsReady(FlatPattern pattern) {
-        IPatternDetails details = PatternIds.details(pattern.patternId());
-        return details != null && slow.take(pattern.patternId(), details, context.level());
+        return slowInputsCover(pattern, 1L) > 0L;
     }
 
     @Override
     public void releaseSlowInputs() {
-        slow.release();
+        slow.forget();
     }
 
     @Override
     public boolean pushSlowSingle(ProviderBinding binding, FlatPattern pattern) {
+        return pushSlowBatch(binding, pattern, 1L) == 1L;
+    }
+
+    /**
+     * Pushes up to {@code max} copies of a slow-lane {@code pattern} into one provider ({@link SlowPush}),
+     * at most what the step's choice of inputs covers and the network's energy pays for. The copies the
+     * provider took then leave the job's inventory at once, their energy is drawn, and their outputs and
+     * container items are awaited; a refusal or a remainder changes nothing.
+     */
+    @Override
+    public long pushSlowBatch(ProviderBinding binding, FlatPattern pattern, long max) {
         IPatternDetails details = PatternIds.details(pattern.patternId());
         BindingEntry entry = bindings.entry(binding.providerId());
         if (entry.couldUpgrade()) {
             bindings.invalidate(pattern.patternId());
         }
-        ICraftingProvider provider = entry.provider();
-        if (details == null || provider.isBusy() || !slow.take(pattern.patternId(), details, context.level())
-                || !push(provider, details, slow.inputs())) {
-            return false;
+        long copies = details == null || entry.provider().isBusy() ? 0L
+                : affordable(slow.covering(pattern.patternId(), details, context.level(), max));
+        long pushed = copies <= 0L ? 0L : push.push(entry.provider(), details, copies, context.tick());
+        if (pushed > 0L) {
+            booked(details, pushed);
         }
-        expect(slow.outputs());
-        expect(slow.containers());
-        slow.pushed();
-        return true;
+        return pushed;
     }
 
-    private boolean push(ICraftingProvider provider, IPatternDetails details, KeyCounter[] inputs) {
-        IEnergyService energy = context.grid().getEnergyService();
-        double power = CraftingCpuHelper.calculatePatternPower(inputs);
-        if (energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG) < power - 0.01
-                || !provider.pushPattern(details, inputs)) {
-            return false;
+    private long affordable(long copies) {
+        double power = slow.resolution().power();
+        if (copies <= 0L || power <= 0) {
+            return copies;
         }
-        energy.extractAEPower(power, Actionable.MODULATE, PowerMultiplier.CONFIG);
-        return true;
+        double available = context.grid().getEnergyService().extractAEPower(power * copies, Actionable.SIMULATE,
+                PowerMultiplier.CONFIG);
+        return Math.min(copies, (long) Math.floor((available + 0.01) / power));
     }
 
-    private void expect(KeyCounter expected) {
-        WaitingBitMask mask = context.mask();
-        for (Object2LongMap.Entry<AEKey> entry : expected) {
-            job.expectOutput(KeyIndex.GLOBAL.id(entry.getKey()), BigInteger.valueOf(entry.getLongValue()), mask);
+    private void booked(IPatternDetails details, long pushed) {
+        double power = slow.resolution().power();
+        slow.pushed(pushed);
+        if (power > 0) {
+            context.grid().getEnergyService().extractAEPower(power * pushed, Actionable.MODULATE,
+                    PowerMultiplier.CONFIG);
+        }
+        for (GenericStack output : details.getOutputs()) {
+            expect(output.what(), output.amount(), pushed);
+        }
+        for (Object2LongMap.Entry<AEKey> container : slow.resolution().containers()) {
+            expect(container.getKey(), container.getLongValue(), pushed);
+        }
+    }
+
+    private void expect(AEKey key, long perCopy, long copies) {
+        int id = KeyIndex.GLOBAL.id(key);
+        long amount = AmountMath.exactOrNegative(perCopy, copies);
+        if (amount >= 0L) {
+            job.expectOutputLong(id, amount, context.mask());
+        } else {
+            job.expectOutput(id, BigInteger.valueOf(perCopy).multiply(BigInteger.valueOf(copies)), context.mask());
         }
     }
 

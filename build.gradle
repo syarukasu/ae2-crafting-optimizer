@@ -212,6 +212,12 @@ def fixtureClasses = [
     'CraftAmountOrderFixture': [:],
     // Slow-lane inputs: primary-key index without table walks, substitutes, tools, one extraction per push.
     'SlowLaneInputsFixture': [:],
+    // Bulk pushes into a pattern provider equal AE2's push per copy; even shares; per-tick target cache.
+    'BulkPushFixture': [:],
+    // Slow-lane inputs chosen in ACO equal AE2's extractPatternInputs copy for copy, batched.
+    'InputResolverFixture': [:],
+    // One tick of 3.62M pending executions over mixed providers at 528,384 and Integer.MAX_VALUE ops.
+    'HighLoadBenchFixture': ['aco.diag': 'true'],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]

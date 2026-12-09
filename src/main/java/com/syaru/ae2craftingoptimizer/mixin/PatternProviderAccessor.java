@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.networking.IManagedGridNode;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
@@ -41,4 +42,20 @@ public interface PatternProviderAccessor extends ProviderAccess {
     @Override
     @Accessor("sendDirection")
     void aco$setSendDirection(Direction side);
+
+    @Override
+    @Accessor("mainNode")
+    IManagedGridNode aco$mainNode();
+
+    @Override
+    @Invoker("sendStacksOut")
+    boolean aco$sendStacksOut();
+
+    @Override
+    @Accessor("roundRobinIndex")
+    int aco$roundRobin();
+
+    @Override
+    @Accessor("roundRobinIndex")
+    void aco$setRoundRobin(int index);
 }

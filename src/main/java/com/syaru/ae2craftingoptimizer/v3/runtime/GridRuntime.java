@@ -115,6 +115,30 @@ public final class GridRuntime<K> {
         return amount.subtract(remaining);
     }
 
+    /**
+     * {@link #routeInsertIntoJobs} for an amount within a long, as {@code insertIntoCpus} passes it: no
+     * {@link BigInteger} for a key no job awaits, nor for an intermediate a job awaits (only the final
+     * output goes through its requester's BigInteger delivery).
+     */
+    public long routeInsertLong(final K key, final long amount, final boolean simulate) {
+        final int keyId = this.keyIndex.lookup(key);
+        if (amount <= 0L || this.jobs.size() == 0 || !this.waitingMask.isWaited(keyId)) {
+            return 0L;
+        }
+        long remaining = amount;
+        for (final UnifiedJob job : this.jobs.activeJobs()) {
+            remaining -= offerLong(job, keyId, remaining, simulate);
+        }
+        return amount - remaining;
+    }
+
+    private long offerLong(final UnifiedJob job, final int keyId, final long amount, final boolean simulate) {
+        if (amount <= 0L) {
+            return 0L;
+        }
+        return simulate ? job.acceptableLong(keyId, amount) : job.acceptInsertedLong(keyId, amount, this.waitingMask);
+    }
+
     private BigInteger offer(final UnifiedJob job, final int keyId, final BigInteger amount, final boolean simulate) {
         if (amount.signum() <= 0) {
             return BigInteger.ZERO;

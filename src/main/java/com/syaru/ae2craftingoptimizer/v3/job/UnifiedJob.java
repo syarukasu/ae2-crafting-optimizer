@@ -32,14 +32,7 @@ public final class UnifiedJob {
     private boolean cancelled;
     private TargetSink targetSink = TargetSink.NONE;
 
-    /**
-     * Instantiates a live job directly from a completed {@link UnifiedPlan}.
-     *
-     * @param jobId unique job ID
-     * @param cpuSlotId CPU / quantum computer slot ID
-     * @param plan completed unified plan
-     * @param currentTick current game tick
-     */
+    /** A live job of a completed {@code plan} on CPU slot {@code cpuSlotId}, submitted at {@code currentTick}. */
     public UnifiedJob(final UUID jobId, final int cpuSlotId, final UnifiedPlan plan, final long currentTick) {
         this(new JobMeta(jobId, cpuSlotId, plan.header(), currentTick), tasksOf(plan));
         final BigCountTable extracted = plan.extractedFromNetwork();
@@ -49,9 +42,6 @@ public final class UnifiedJob {
     /**
      * Restores a job from saved parts; its inventory and awaited outputs are filled in by the caller
      * ({@link #cpuInventory()}, {@link #restoreWaiting}) and its waits registered with {@link #attach}.
-     *
-     * @param meta identity and progress
-     * @param tasks remaining tasks
      */
     public UnifiedJob(final JobMeta meta, final List<TaskState> tasks) {
         this.meta = Objects.requireNonNull(meta, "meta");
@@ -102,6 +92,19 @@ public final class UnifiedJob {
         AmountMath.requirePositiveWithinLimit(amount, "amount");
         final boolean wasZero = this.waitingFor.isZero(keyId);
         this.waitingFor.addBig(keyId, amount);
+        if (wasZero) {
+            mask.registerWait(keyId);
+        }
+    }
+
+    /** {@link #expectOutput} of an amount within a long ({@code 0} expects nothing): no allocation. */
+    public void expectOutputLong(final int keyId, final long amount, final WaitingBitMask mask) {
+        Objects.requireNonNull(mask, "mask");
+        if (amount <= 0L) {
+            return;
+        }
+        final boolean wasZero = this.waitingFor.isZero(keyId);
+        this.waitingFor.addLong(keyId, amount);
         if (wasZero) {
             mask.registerWait(keyId);
         }
@@ -163,6 +166,36 @@ public final class UnifiedJob {
             return this.targetSink.deliver(keyId, accepted, false);
         }
         this.cpuInventory.addBig(keyId, accepted);
+        return accepted;
+    }
+
+    /**
+     * {@link #acceptable} within a long. An intermediate is answered from the awaited count alone; only
+     * the final output asks its requester, as a {@link BigInteger}.
+     */
+    public long acceptableLong(final int keyId, final long incomingAmount) {
+        if (this.cancelled || keyId == this.meta.targetKeyId()) {
+            return this.cancelled ? 0L : acceptable(keyId, BigInteger.valueOf(incomingAmount)).longValue();
+        }
+        return Math.min(this.waitingFor.getLongClamped(keyId), incomingAmount);
+    }
+
+    /**
+     * {@link #acceptInserted} within a long: an awaited intermediate goes straight into the CPU's
+     * inventory, a supply that wakes the tasks waiting on that key alone.
+     */
+    public long acceptInsertedLong(final int keyId, final long incomingAmount, final WaitingBitMask mask) {
+        if (keyId == this.meta.targetKeyId()) {
+            return acceptInserted(keyId, BigInteger.valueOf(incomingAmount), mask).longValue();
+        }
+        if (this.cancelled || incomingAmount <= 0L || this.waitingFor.isZero(keyId)) {
+            return 0L;
+        }
+        final long accepted = this.waitingFor.subtractUpToLong(keyId, incomingAmount);
+        if (this.waitingFor.isZero(keyId)) {
+            mask.unregisterWait(keyId);
+        }
+        this.cpuInventory.addLong(keyId, accepted);
         return accepted;
     }
 

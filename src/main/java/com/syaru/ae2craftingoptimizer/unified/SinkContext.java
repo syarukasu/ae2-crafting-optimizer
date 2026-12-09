@@ -26,6 +26,11 @@ final class SinkContext {
         return host == null ? null : host.aco$level();
     }
 
+    /** The server tick the job runs in. */
+    long tick() {
+        return tick;
+    }
+
     WaitingBitMask mask() {
         return mask;
     }

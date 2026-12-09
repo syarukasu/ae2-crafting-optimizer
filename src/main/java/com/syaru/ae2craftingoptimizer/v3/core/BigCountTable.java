@@ -86,8 +86,17 @@ public final class BigCountTable {
         return required.signum() <= 0 || getBig(id).compareTo(required) >= 0;
     }
 
-    /** Adds a non-negative {@code delta}, promoting to the overflow lane beyond 64 bits. */
+    /** Adds a non-negative {@code delta}, promoting to the overflow lane beyond 64 bits: a supply. */
     public void addLong(final int id, final long delta) {
+        add(id, delta, true);
+    }
+
+    /** {@link #addLong} for a rollback (inputs taken and put back): not journaled as a supply. */
+    public void restoreLong(final int id, final long delta) {
+        add(id, delta, false);
+    }
+
+    private void add(final int id, final long delta, final boolean supply) {
         TableKeys.requireValidId(id);
         TableKeys.requireNonNegative(delta, "delta");
         if (delta == 0L) {
@@ -96,10 +105,10 @@ public final class BigCountTable {
         this.slots.grow(id + 1);
         final long current = this.slots.small(id);
         if (!this.slots.isOverflow(id) && Long.MAX_VALUE - current >= delta) {
-            applySmall(id, current, current + delta);
+            applySmall(id, current, current + delta, supply);
             return;
         }
-        applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), BigInteger.valueOf(delta)), true);
+        applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), BigInteger.valueOf(delta)), supply);
     }
 
     /** Adds a non-negative {@code delta} up to {@code 10^1024}; the sum must stay within the limit. */
@@ -128,7 +137,7 @@ public final class BigCountTable {
         if (current < amount) {
             return false;
         }
-        applySmall(id, current, current - amount);
+        applySmall(id, current, current - amount, false);
         return true;
     }
 
@@ -147,18 +156,6 @@ public final class BigCountTable {
         return true;
     }
 
-    /** Applies a signed delta: positive adds, negative subtracts clamped at zero; returns the magnitude applied. */
-    public long applySignedLong(final int id, final long signedDelta) {
-        if (signedDelta >= 0L) {
-            addLong(id, signedDelta);
-            return signedDelta;
-        }
-        if (signedDelta == Long.MIN_VALUE) {
-            return AmountMath.clampToLong(subtractUpToBig(id, AmountMath.MAX_LONG_BIG.add(BigInteger.ONE)));
-        }
-        return subtractUpToLong(id, -signedDelta);
-    }
-
     /** Subtracts up to {@code maxAmount}, never below zero; returns the amount taken. */
     public long subtractUpToLong(final int id, final long maxAmount) {
         TableKeys.requireValidId(id);
@@ -171,7 +168,7 @@ public final class BigCountTable {
         }
         final long available = this.slots.small(id);
         final long taken = Math.min(available, maxAmount);
-        applySmall(id, available, available - taken);
+        applySmall(id, available, available - taken, false);
         return taken;
     }
 
@@ -235,10 +232,10 @@ public final class BigCountTable {
         this.events.cleared();
     }
 
-    private void applySmall(final int id, final long before, final long after) {
+    private void applySmall(final int id, final long before, final long after, final boolean supply) {
         this.slots.setSmall(id, after);
         markDirty(id);
-        this.events.changed(id, before == 0L, after == 0L, after > before);
+        this.events.changed(id, before == 0L, after == 0L, supply);
     }
 
     private void applyBig(final int id, final BigInteger next, final boolean grew) {

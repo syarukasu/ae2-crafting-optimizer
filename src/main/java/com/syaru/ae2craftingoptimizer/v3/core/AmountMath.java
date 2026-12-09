@@ -151,6 +151,15 @@ public final class AmountMath {
     }
 
     /**
+     * The exact {@code left * right} of non-negative factors while it fits a long, else -1: the long
+     * fast path of a hot loop, which takes the BigInteger path only at the overflow boundary.
+     */
+    public static long exactOrNegative(final long left, final long right) {
+        final long product = left * right;
+        return Math.multiplyHigh(left, right) == 0L && product >= 0L ? product : -1L;
+    }
+
+    /**
      * Returns {@code left * right} for non-negative inputs, or {@link Long#MAX_VALUE} on overflow.
      *
      * @param left non-negative factor
