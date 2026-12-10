@@ -9,11 +9,13 @@ import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 /**
  * The last known contribution of one occurrence of a mounted inventory to the network totals. AE2
  * lists an inventory mounted twice twice; every further occurrence has its own ledger in the chain.
+ * A mount that lists another grid's storage made only of tracked cells ({@link SubnetWatch}) is listed
+ * again only when one of those cells or the subnet's mount table changed.
  */
 final class MountLedger {
     private final MEStorage storage;
     private final CellBinding cell;
-    private final ExcessRows excess = new ExcessRows();
+    private final SubnetWatch subnet;
     private Object2LongOpenHashMap<AEKey> rows = new Object2LongOpenHashMap<>();
     private MountLedger next;
     private long pass;
@@ -21,6 +23,7 @@ final class MountLedger {
     MountLedger(MEStorage storage, CellBinding cell) {
         this.storage = storage;
         this.cell = cell;
+        this.subnet = cell == null ? new SubnetWatch(storage) : null;
     }
 
     long pass() {
@@ -37,26 +40,37 @@ final class MountLedger {
 
     /**
      * Brings the contribution up to date. Tracked cells that did not change cost O(1), changed ones
-     * cost O(touched keys); everything else (storage buses, unknown mounts) is listed and diffed.
+     * cost O(touched keys); a subnet of tracked cells that did not change costs O(subnet mounts); everything
+     * else (storage buses, unknown mounts) is listed and diffed.
      */
     void refresh(LedgerTotals totals, LedgerScratch scratch, long currentPass, boolean forceFull) {
         pass = currentPass;
         if (cell == null) {
-            relist(totals, scratch);
-            diag(Diag.Counter.LEDGER_POLLED_MOUNTS, 1);
+            refreshPolled(totals, scratch, forceFull);
             return;
         }
-        int mode = forceFull ? CellBinding.FULL : cell.mode(this);
+        int mode = forceFull ? CellBinding.FULL : cell.mode(this, storage);
         if (mode == CellBinding.UNCHANGED) {
             diag(Diag.Counter.LEDGER_CELL_SKIPS, 1);
         } else if (mode == CellBinding.JOURNAL) {
-            diag(Diag.Counter.LEDGER_DIRTY_KEYS, cell.drain(rows, excess, totals));
+            diag(Diag.Counter.LEDGER_DIRTY_KEYS, cell.drain(rows, totals));
         } else {
             relist(totals, scratch);
-            excess.relisted(rows, cell.cell(), totals);
+            cell.relisted(rows, storage, totals);
             diag(Diag.Counter.LEDGER_FULL_CELL_SCANS, 1);
             cell.afterFullListing(this, rows);
         }
+    }
+
+    /** A mount without a tracked cell: listed, unless it shows a subnet none of whose cells changed. */
+    private void refreshPolled(LedgerTotals totals, LedgerScratch scratch, boolean forceFull) {
+        if (!forceFull && subnet.unchanged()) {
+            diag(Diag.Counter.LEDGER_SUBNET_SKIPS, 1);
+            return;
+        }
+        relist(totals, scratch);
+        subnet.listed();
+        diag(Diag.Counter.LEDGER_POLLED_MOUNTS, 1);
     }
 
     /** Withdraws the occurrences not refreshed in {@code currentPass}; true when this one left. */
@@ -77,9 +91,10 @@ final class MountLedger {
             totals.add(row.getKey(), -row.getLongValue());
         }
         rows.clear();
-        excess.withdraw(totals);
         if (cell != null) {
-            cell.unbind(this);
+            cell.unbind(this, totals);
+        } else {
+            subnet.forget();
         }
         if (next != null) {
             next.withdraw(totals);

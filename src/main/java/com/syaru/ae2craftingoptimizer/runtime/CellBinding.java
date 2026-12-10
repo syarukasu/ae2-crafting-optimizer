@@ -23,16 +23,18 @@ final class CellBinding {
     static final int JOURNAL = 1;
     static final int FULL = 2;
     private static final ReferenceOpenHashSet<Object> BOUND_STORES = new ReferenceOpenHashSet<>();
+    private static final String TRACKING_STORAGE = "net.oktawia.crazyae2addons.tracking.TrackingMEStorage";
+    private static final String STORAGE_BUS_HANDLER = "appeng.parts.storagebus.StorageBusPart$StorageBusInventory";
+    private static final int MAX_UNWRAP_DEPTH = 6;
 
-    private final MEStorage mount;
     private final TrackedCell cell;
+    private final ExcessRows excess = new ExcessRows();
     private Object store;
     private boolean owner;
     private long seenVersion;
     private boolean trusted;
 
-    private CellBinding(MEStorage mount, TrackedCell cell) {
-        this.mount = mount;
+    private CellBinding(TrackedCell cell) {
         this.cell = cell;
     }
 
@@ -42,20 +44,46 @@ final class CellBinding {
         if (tracked == null || ForeignMixins.ledgerVetoed(tracked.getClass())) {
             return null;
         }
-        CellBinding binding = new CellBinding(mount, tracked);
+        CellBinding binding = new CellBinding(tracked);
         binding.claim(tracked.aco$storeIdentity());
         return binding;
     }
 
     /** The tracked cell that {@code mount} lists unchanged, or null. */
     static TrackedCell trackedCell(MEStorage mount) {
-        MEStorage inner = isPlainHandler(mount) ? unfiltered(mount) : mount;
-        return inner instanceof TrackedCell tracked ? tracked : null;
+        return unwrap(mount) instanceof TrackedCell tracked ? tracked : null;
     }
 
-    /** AE2's drive slot wrapper and plain handler list their delegate unless they filter. */
+    /**
+     * The storage {@code mount} lists unchanged, behind every wrapper that only passes its delegate's listing
+     * through: AE2's drive slot wrapper, plain handler and storage bus handler while they do not filter, and
+     * Crazy AE2 Addons' tracking wrapper of an ME interface. Stops at the first other storage.
+     */
+    static MEStorage unwrap(MEStorage mount) {
+        MEStorage current = mount;
+        for (int depth = 0; depth < MAX_UNWRAP_DEPTH; depth++) {
+            MEStorage inner = current == null ? null : step(current);
+            if (inner == null) {
+                return current;
+            }
+            current = inner;
+        }
+        return current;
+    }
+
+    private static MEStorage step(MEStorage current) {
+        if (isPlainHandler(current)) {
+            return unfiltered(current);
+        }
+        boolean tracking = TRACKING_STORAGE.equals(current.getClass().getName());
+        return tracking && current instanceof DelegateView view ? view.aco$delegate() : null;
+    }
+
+    /** AE2's drive slot wrapper, plain handler and storage bus handler list their delegate unless they filter. */
     private static boolean isPlainHandler(MEStorage mount) {
-        return mount.getClass() == DriveWatcher.class || mount.getClass() == MEInventoryHandler.class;
+        Class<?> type = mount.getClass();
+        return type == DriveWatcher.class || type == MEInventoryHandler.class
+                || STORAGE_BUS_HANDLER.equals(type.getName());
     }
 
     private static MEStorage unfiltered(MEStorage handler) {
@@ -72,13 +100,13 @@ final class CellBinding {
         trusted = false;
     }
 
-    /** The cell this binding reads, when the mount still lists it. */
-    TrackedCell cell() {
+    /** The cell this binding reads, when {@code mount} still lists it. */
+    TrackedCell cell(MEStorage mount) {
         return trackedCell(mount) == cell ? cell : null;
     }
 
-    /** How {@code reader} must bring its rows up to date. */
-    int mode(Object reader) {
+    /** How {@code reader}, the ledger of {@code mount}, must bring its rows up to date. */
+    int mode(Object reader, MEStorage mount) {
         if (!ownsStore()) {
             return FULL;
         }
@@ -104,7 +132,7 @@ final class CellBinding {
     }
 
     /** Applies the journal of touched keys to {@code rows} and the totals. Returns the key count. */
-    int drain(Object2LongOpenHashMap<AEKey> rows, ExcessRows excess, LedgerTotals totals) {
+    int drain(Object2LongOpenHashMap<AEKey> rows, LedgerTotals totals) {
         TrackedCellState state = cell.aco$trackState();
         int count = state.dirtyKeys().size();
         for (AEKey key : state.dirtyKeys()) {
@@ -116,6 +144,11 @@ final class CellBinding {
         state.drained();
         seenVersion = state.version();
         return count;
+    }
+
+    /** After a full listing of {@code mount}: the saturated rows get their excess again. */
+    void relisted(Object2LongMap<AEKey> rows, MEStorage mount, LedgerTotals totals) {
+        excess.relisted(rows, cell(mount), totals);
     }
 
     /** After a full listing of the mount: trust the journal only if every row matches the cell. */
@@ -134,7 +167,9 @@ final class CellBinding {
         seenVersion = state.version();
     }
 
-    void unbind(Object reader) {
+    /** The mount left: the excess leaves the totals and the journal is released. */
+    void unbind(Object reader, LedgerTotals totals) {
+        excess.withdraw(totals);
         cell.aco$trackState().release(reader);
         if (owner) {
             BOUND_STORES.remove(store);

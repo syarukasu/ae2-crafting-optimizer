@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "ae2_crafting_optimizer.refmap.json",
   "mixins": [
+    "AEItemKeyFuzzyMaxCacheMixin",
     "AdvCraftingBlockEntityBreakMixin",
     "AdvCraftingCpuClusterAccessor",
     "AdvCraftingCpuClusterUnifiedMixin",
@@ -22,6 +23,7 @@
     "CraftingCpuLogicUnifiedMixin",
     "CraftingCpuLogicWaitingMixin",
     "CraftingServiceWaitingMixin",
+    "CrazyTrackingStorageViewMixin",
     "DelegatingInventoryViewMixin",
     "ExecutingCraftingJobAccessor",
     "GtCoverGenMixin",

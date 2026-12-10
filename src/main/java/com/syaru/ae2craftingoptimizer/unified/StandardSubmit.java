@@ -41,12 +41,15 @@ import net.minecraft.world.entity.player.Player;
  * <p>The logic keeps the job itself (AE2's own execution, which other mods' hooks reach) when its class
  * carries a foreign mixin beyond the execution loop ({@link FrontMixins}), when the plan has no pattern to
  * run (another mod drives such a job itself, as Advanced Quantum Engineering's exact jobs), when the plan
- * relies on emitted items, or when a pattern of the plan is served by anything but a standard pattern provider of
- * AE2 or Advanced AE (AE2 Machines' factories, overload and batch providers of other mods): these jobs
- * are the slow path, left to the CPU's own logic as they are.</p>
+ * relies on emitted items, or when a pattern of the plan is served by anything but a pattern provider of AE2,
+ * Advanced AE or InsaneAE, or a provider an add-on claims through contract 3 ({@code AcoBatchTargetSpi}, which
+ * then takes the job's whole batches): these jobs (overload providers of other mods, for example) are the slow
+ * path, left to the CPU's own logic as they are. A provider that does not push exactly as AE2's does is pushed
+ * one copy at a time through its own {@code pushPattern} by the engine's slow lane.</p>
  */
 public final class StandardSubmit {
     private static final String AAE_PROVIDER = "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic";
+    private static final String INSANE_PROVIDER = "jp.main.taikun.insaneae.provider.InsanePatternProviderLogic";
 
     private StandardSubmit() {
     }
@@ -97,11 +100,11 @@ public final class StandardSubmit {
                 && standardProviders(crafting, request.plan().patternTimes().keySet());
     }
 
-    /** Whether every provider of every one of {@code patterns} is a standard pattern provider. */
+    /** Whether every provider of every one of {@code patterns} can run on the v3 engine. */
     static boolean standardProviders(CraftingService crafting, Iterable<IPatternDetails> patterns) {
         for (IPatternDetails details : patterns) {
             for (ICraftingProvider provider : crafting.getProviders(details)) {
-                if (!standard(provider)) {
+                if (!standard(provider, details)) {
                     return false;
                 }
             }
@@ -109,9 +112,12 @@ public final class StandardSubmit {
         return true;
     }
 
-    private static boolean standard(ICraftingProvider provider) {
+    /** AE2's, Advanced AE's or InsaneAE's pattern provider, or a provider an add-on's batch target claims. */
+    static boolean standard(ICraftingProvider provider, IPatternDetails details) {
         Class<?> type = provider.getClass();
-        return type == PatternProviderLogic.class || AAE_PROVIDER.equals(type.getName());
+        String name = type.getName();
+        return type == PatternProviderLogic.class || AAE_PROVIDER.equals(name) || INSANE_PROVIDER.equals(name)
+                || AcoV5.registry().findBatchTarget(provider, details, null).isPresent();
     }
 
     private static ICraftingSubmitResult start(FrontLogic logic, GridRuntime<AEKey> runtime, Request request,

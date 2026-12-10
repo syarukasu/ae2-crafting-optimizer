@@ -218,6 +218,9 @@ def fixtureClasses = [
     'InputResolverFixture': [:],
     // One tick of 3.62M pending executions over mixed providers at 528,384 and Integer.MAX_VALUE ops.
     'HighLoadBenchFixture': ['aco.diag': 'true'],
+    // Spark 1,200 t fixes: AEItemKey fuzzy bound cached, tracking wrappers and storage subnets listed only
+    // when changed (compared with AE2 every update), InsaneAE and contract 3 providers on the v3 engine.
+    'TickCostFixture': ['aco.diag': 'true'],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]
