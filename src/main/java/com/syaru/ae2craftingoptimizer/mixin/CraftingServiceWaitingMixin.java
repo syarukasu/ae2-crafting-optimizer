@@ -1,17 +1,19 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.Actionable;
+import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.hooks.ticking.TickHandler;
+import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.service.CraftingService;
 import appeng.me.service.helpers.NetworkCraftingProviders;
 import com.syaru.ae2craftingoptimizer.api.GridWaitingHost;
 import com.syaru.ae2craftingoptimizer.api.ProviderGeneration;
-import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.unified.GridCatalog;
 import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
+import java.util.Set;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,17 +26,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * M2 and the v3 jobs of the grid at {@code insertIntoCpus}. First the grid's v3 runtime takes what its
  * jobs await (one bit test when none does); the rest goes on to AE2's CPUs. Then, as before, the call
- * returns 0 at HEAD when no CPU of the grid can take the key. Priority 1100 applies after Advanced
- * AE's overwrite of the method, so both cover its CPUs.
+ * returns 0 at HEAD when no CPU of the grid can take the key, and while every CPU that can take it is
+ * tracked, the gate delivers it to those CPUs itself and returns what they took, so the method body (in
+ * Advanced AE's and add-ons' versions, which rebuild their CPU lists per call) does not run. Priority 1100
+ * applies after Advanced AE's overwrite of the method, so both cover its CPUs.
  */
 @Mixin(value = CraftingService.class, remap = false, priority = 1100)
-public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, RuntimeHost {
+public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, RuntimeHost, GridWaiting.CpuCensus {
     @Unique
-    private final GridWaiting aco$waiting = new GridWaiting(this, ((CraftingService) (Object) this)::getCpus);
+    private final GridWaiting aco$waiting = new GridWaiting(this, this);
 
     @Shadow
     @Final
     private NetworkCraftingProviders craftingProviders;
+
+    @Shadow
+    @Final
+    private Set<CraftingCPUCluster> craftingCPUClusters;
 
     @Unique
     private GridRuntime<AEKey> aco$runtime;
@@ -63,11 +71,22 @@ public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, Ru
     @Inject(method = "insertIntoCpus", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$gate(AEKey what, long amount, Actionable type, CallbackInfoReturnable<Long> cir) {
         long taken = aco$takeIntoJobs(what, amount, type);
-        if (taken > 0) {
-            cir.setReturnValue(taken);
-        } else if (aco$bypass(what)) {
-            cir.setReturnValue(0L);
+        long routed = taken > 0 ? taken
+                : aco$waiting.route(what, amount, type, TickHandler.instance().getCurrentTick());
+        if (routed != GridWaiting.METHOD) {
+            cir.setReturnValue(routed);
         }
+    }
+
+    @Override
+    public Iterable<ICraftingCPU> aco$cpus() {
+        return ((CraftingService) (Object) this).getCpus();
+    }
+
+    /** While an inactive or destroyed AE2 cluster holds a job, the gate neither skips nor delivers itself. */
+    @Override
+    public int aco$hiddenJobs() {
+        return GridWaiting.hiddenJobs(craftingCPUClusters);
     }
 
     /** What the v3 jobs take plus what AE2's CPUs then take of the rest, or 0 if the jobs take nothing. */
@@ -88,11 +107,6 @@ public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, Ru
         } finally {
             aco$routing = false;
         }
-    }
-
-    @Unique
-    private boolean aco$bypass(AEKey what) {
-        return AcoFlags.ENABLE_WAITING_MASK && aco$waiting.bypass(what, TickHandler.instance().getCurrentTick());
     }
 
     @Inject(method = "insertIntoCpus", at = @At("RETURN"), require = 1)

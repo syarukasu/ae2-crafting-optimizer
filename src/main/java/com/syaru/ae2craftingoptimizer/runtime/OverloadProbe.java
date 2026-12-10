@@ -27,6 +27,7 @@ public final class OverloadProbe {
                     .hasAnyPending(logic);
         } catch (LinkageError error) {
             broken = true;
+            GridWaiting.report("an overload probe that failed to link: " + error, error.getClass());
             return true;
         }
     }

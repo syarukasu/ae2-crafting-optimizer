@@ -14,6 +14,7 @@ import com.syaru.ae2craftingoptimizer.unified.AcoV5;
 import com.syaru.ae2craftingoptimizer.unified.SubmitProbe;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -50,6 +51,7 @@ public final class TickCostFixture {
         subnetIsListedOnlyWhenItChanged();
         subnetAgainstAe2Randomized();
         subnetFallsBackToListing();
+        activeSubnetIsNeverListed();
         standardSubmitTakesInsaneAndSpiProviders();
         check(Diag.get(Diag.Counter.LEDGER_RECONCILE_ERRORS) == 0, "AE2 listing reconcile errors");
         check(Diag.get(Diag.Counter.LEDGER_BIGINT_ERRORS) == 0, "BigInteger truth errors");
@@ -145,6 +147,8 @@ public final class TickCostFixture {
         final LedgerWorld.Basic local = new LedgerWorld.Basic();
         final AEKey a = new FixtureSupport.Key("sub_a");
         final AEKey b = new FixtureSupport.Key("sub_b");
+        /** Infinity stores replaced by a mutation (the cell emptied or created its storage). */
+        int swaps;
 
         Subnet() throws ReflectiveOperationException {
             infinity.insert(a, 100, Actionable.MODULATE, null);
@@ -162,6 +166,8 @@ public final class TickCostFixture {
         private final long polled = Diag.get(Diag.Counter.LEDGER_POLLED_MOUNTS);
         private final long skips = Diag.get(Diag.Counter.LEDGER_SUBNET_SKIPS);
         private final long resyncs = Diag.get(Diag.Counter.LEDGER_PERIODIC_RESYNCS);
+        private final long journals = Diag.get(Diag.Counter.LEDGER_SUBNET_JOURNALS);
+        private final long keys = Diag.get(Diag.Counter.LEDGER_SUBNET_KEYS);
 
         long polled() {
             return Diag.get(Diag.Counter.LEDGER_POLLED_MOUNTS) - polled;
@@ -173,6 +179,14 @@ public final class TickCostFixture {
 
         long resyncs() {
             return Diag.get(Diag.Counter.LEDGER_PERIODIC_RESYNCS) - resyncs;
+        }
+
+        long journals() {
+            return Diag.get(Diag.Counter.LEDGER_SUBNET_JOURNALS) - journals;
+        }
+
+        long keys() {
+            return Diag.get(Diag.Counter.LEDGER_SUBNET_KEYS) - keys;
         }
     }
 
@@ -202,15 +216,16 @@ public final class TickCostFixture {
         check(sub.world.host.stacks.get(c) == 3, "a cell mounted in the subnet counts");
         sub.network.unmount(added);
         sub.world.step();
-        check(change.polled() == 5 && change.skips() == 0, "each of the 5 changed updates listed the subnet once");
+        check(change.journals() == 3 && change.polled() == 2 && change.skips() == 0,
+                "cell changes are applied from the journals, the 2 mount table changes listed the subnet");
         Object store = sub.infinity.aco$storeIdentity();
         sub.infinity.extract(a, Long.MAX_VALUE, Actionable.MODULATE, null);
         sub.infinity.extract(a, Long.MAX_VALUE, Actionable.MODULATE, null);
         Counts swap = new Counts();
         sub.world.step();
         check(sub.infinity.aco$storeIdentity() != store && swap.polled() == 1, "a store swap is listed at once");
-        System.out.println("  subnet: " + idle.skips() + "/250 idle updates skipped, changes, beyond 2^63 - 1,"
-                + " mounts and store swaps listed in the next update");
+        System.out.println("  subnet: " + idle.skips() + "/250 idle updates skipped, changes and beyond 2^63 - 1"
+                + " from the journals, mounts and store swaps listed in the next update");
     }
 
     private static void subnetAgainstAe2Randomized() throws ReflectiveOperationException {
@@ -227,17 +242,19 @@ public final class TickCostFixture {
             sub.world.step();
         }
         long relisted = counts.polled();
-        check(relisted <= changed + counts.resyncs() && counts.skips() == 1200 - relisted,
-                "only changed updates and resyncs listed the subnet: " + relisted + " > " + changed);
+        check(relisted <= sub.swaps + counts.resyncs(),
+                "only store swaps and resyncs listed the subnet: " + relisted + " > " + sub.swaps);
+        check(counts.skips() + counts.journals() == 1200 - relisted, "every other update skipped or read journals");
         check(counts.skips() >= 400, "unchanged updates were skipped: " + counts.skips());
         System.out.println("  subnet randomized: 1200 updates equal to AE2, " + changed + " subnet changes, "
-                + counts.skips() + " listings skipped");
+                + counts.journals() + " from journals, " + counts.skips() + " skipped, " + relisted + " listed");
     }
 
     /** One random action of a tick; true when it may have changed what the subnet lists. */
     private static boolean mutate(Random random, Subnet sub, AEKey key) {
         int action = random.nextInt(10);
         long amount = 1 + random.nextInt(500);
+        Object store = sub.infinity.aco$storeIdentity();
         if (action < 2) {
             sub.infinity.insert(key, amount, Actionable.MODULATE, null);
         } else if (action == 2) {
@@ -251,6 +268,7 @@ public final class TickCostFixture {
             sub.local.insert(key, amount, Actionable.MODULATE, null);
             return false;
         }
+        sub.swaps += store == sub.infinity.aco$storeIdentity() ? 0 : 1;
         return action < 5;
     }
 
@@ -281,6 +299,85 @@ public final class TickCostFixture {
         }
         check(opaque.skips() == 0 && opaque.polled() == 10, "behind an opaque wrapper the subnet is always listed");
         System.out.println("  subnet fallbacks: storage bus in the subnet and opaque wrappers listed every update");
+    }
+
+    /**
+     * A storage subnet with I/O at every tick, read by two ledgers at once: its own grid's (each cell bound by
+     * the journal) and the main grid's storage bus mount ({@link SubnetWatch}). Both are compared with AE2's own
+     * update of their grid at every update; the cells move between and around the two updates in random order,
+     * a cell is mounted twice, and an infinity row passes 2^63 - 1. Between two periodic resyncs of the main grid the subnet
+     * is never listed (every update reads the journals), and the resync is its only listing.
+     */
+    private static void activeSubnetIsNeverListed() throws ReflectiveOperationException {
+        LedgerWorld main = new LedgerWorld();
+        LedgerWorld subnet = new LedgerWorld();
+        LedgerWorld.Registry registry = new LedgerWorld.Registry();
+        LedgerWorld.Infinity infinity = new LedgerWorld.Infinity(registry);
+        LedgerWorld.Basic basic = new LedgerWorld.Basic();
+        LedgerWorld.Basic twice = new LedgerWorld.Basic();
+        List<AEKey> keys = new ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            keys.add(new FixtureSupport.Key("active" + i));
+        }
+        AEKey anchor = keys.remove(0);
+        infinity.insert(anchor, 1, Actionable.MODULATE, null);
+        subnet.network.mount(0, infinity);
+        subnet.network.mount(1, basic);
+        subnet.network.mount(2, twice);
+        subnet.network.mount(3, twice);
+        main.network.mount(0, new TrackingMEStorage(new TrackingMEStorage(subnet.network)));
+        subnet.step();
+        main.step();
+        check(infinity.state.readers() == 2 && basic.state.readers() == 2,
+                "the subnet's ledger and the main grid's watch each read the cells' journals");
+        Random random = new Random(6056L);
+        Counts counts = new Counts();
+        for (int step = 1; step < AcoFlags.RESYNC_TICKS; step++) {
+            ioTick(random, keys, anchor, infinity, basic, twice);
+            boolean subnetFirst = random.nextBoolean();
+            if (subnetFirst) {
+                subnet.step();
+            }
+            ioTick(random, keys, anchor, infinity, basic, twice);
+            main.step();
+            if (!subnetFirst) {
+                subnet.step();
+            }
+        }
+        long updates = AcoFlags.RESYNC_TICKS - 1L;
+        check(counts.polled() == 0, "the active subnet was listed " + counts.polled() + " times between resyncs");
+        check(counts.journals() == updates && counts.skips() == 0, "every update read the journals: " + counts.journals());
+        ioTick(random, keys, anchor, infinity, basic, twice);
+        main.step();
+        subnet.step();
+        check(counts.polled() == 1, "the periodic resync is the subnet's only listing");
+        check(Diag.get(Diag.Counter.LEDGER_RECONCILE_ERRORS) == 0, "AE2 listing reconcile errors");
+        System.out.println("  active subnet: " + (updates + 1) + " updates with I/O every tick equal to AE2 on both"
+                + " grids, " + counts.keys() + " journal keys, listed only at the periodic resync");
+    }
+
+    /**
+     * I/O on the subnet cells, ending with an insert, so that every call moves something. The infinity cell's
+     * anchor key (the first) is never extracted, so its store stays; it alone grows past 2^63 - 1 now and then.
+     */
+    private static void ioTick(Random random, List<AEKey> keys, AEKey anchor, LedgerWorld.Infinity infinity,
+            LedgerWorld.Basic basic, LedgerWorld.Basic twice) {
+        for (int i = random.nextInt(4); i >= 0; i--) {
+            AEKey key = keys.get(random.nextInt(keys.size()));
+            long amount = 1 + random.nextInt(900);
+            switch (i == 0 ? 3 + random.nextInt(4) : random.nextInt(7)) {
+                case 0 -> infinity.extract(key, amount, Actionable.MODULATE, null);
+                case 1 -> basic.extract(key, amount, Actionable.MODULATE, null);
+                case 2 -> twice.extract(key, amount, Actionable.MODULATE, null);
+                case 3 -> basic.insert(key, amount, Actionable.MODULATE, null);
+                case 4 -> twice.insert(key, amount, Actionable.MODULATE, null);
+                case 5 -> {
+                    boolean huge = random.nextInt(30) == 0;
+                    infinity.insertBig(huge ? anchor : key, huge ? LedgerWorld.LONG_MAX : BigInteger.valueOf(amount));
+                }
+                default -> infinity.insert(key, amount, Actionable.MODULATE, null);
+            }
+        }
     }
 
     // --- 3. StandardSubmit providers ------------------------------------------------------------------

@@ -2,17 +2,30 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
+import appeng.api.config.Actionable;
 import appeng.api.config.CpuSelectionMode;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.CraftingJobStatus;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.CpuLogicOwner;
 import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
+import com.google.common.collect.ImmutableSet;
+import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.network.chat.Component;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
 
 /**
  * M1/M2: the insertIntoCpus gate. Every verdict is compared with the brute-force answer "no CPU of
@@ -25,14 +38,166 @@ public final class WaitingBitMaskFixture {
     private WaitingBitMaskFixture() {
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         noWaitingIsImmediateZero();
         addCollectReblock();
         cancelAndNbtRestore();
         specialWaitersFallBack();
         long falseNegatives = randomizedFalseNegatives();
         check(falseNegatives == 0, "false negatives: " + falseNegatives);
+        gridWithoutCpusBypassesAtOnce();
+        directDeliveryEqualsInsertIntoCpus();
+        gateNeverListsMachines();
         System.out.println("M1/M2 WaitingBitMask fixture passed (randomized false negatives = 0)");
+    }
+
+    // --- insertIntoCpus without Grid.getMachines ------------------------------------------------
+
+    /** A grid without CPUs (a storage subnet) returns 0 at HEAD even for keys other grids wait for. */
+    private static void gridWithoutCpusBypassesAtOnce() {
+        Grid busy = new Grid(1);
+        AEKey key = new FixtureSupport.Key("subnet_waited");
+        busy.logics.get(0).start(new KeyCounter());
+        busy.logics.get(0).add(key, 8);
+        check(WaitingBitMask.isWaited(KeyIndex.GLOBAL.peek(key)), "another grid's CPU waits for the key");
+        Grid subnet = new Grid(0);
+        check(subnet.gate.bypass(key, ++tick), "a grid without CPUs returns 0 at HEAD although the key is waited");
+        check(subnet.gate.trackedCpus() == 0 && subnet.gate.specialWaiters() == 0, "no CPU and no special waiter");
+        Grid hidden = new Grid(0, () -> 1);
+        check(!hidden.gate.bypass(key, ++tick) && !hidden.gate.direct(),
+                "an inactive cluster that holds a job keeps insertIntoCpus as it is");
+        check(hidden.gate.specialWaiters() == 1, "it counts as a special waiter");
+        Grid opaque = new Grid(0);
+        opaque.cpus.add(new OpaqueCpu());
+        check(!opaque.gate.bypass(key, ++tick) && !opaque.gate.direct(), "an untracked CPU keeps the method");
+        busy.logics.get(0).finish();
+        System.out.println("  grid without CPUs: bypassed at HEAD; hidden jobs and untracked CPUs keep the method");
+    }
+
+    /**
+     * The gate as the crafting service mixin runs it ({@link #gated}) against {@code insertIntoCpus} itself
+     * ({@link #vanilla}) on twin grids: every call returns the same amount and leaves every CPU's
+     * {@code waitingFor} the same, and the gated grid never runs the method.
+     */
+    private static void directDeliveryEqualsInsertIntoCpus() {
+        Random random = new Random(26212L);
+        List<AEKey> keys = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            keys.add(new FixtureSupport.Key("deliver" + i));
+        }
+        Machines machines = new Machines();
+        Grid gated = new Grid(5);
+        Grid vanilla = new Grid(5);
+        long calls = 0;
+        long direct = 0;
+        for (int step = 0; step < 20000; step++) {
+            int cpu = random.nextInt(5);
+            AEKey key = keys.get(random.nextInt(keys.size()));
+            int action = random.nextInt(8);
+            if (action == 0) {
+                KeyCounter loaded = new KeyCounter();
+                loaded.add(key, 1 + random.nextInt(40));
+                gated.logics.get(cpu).start(copy(loaded));
+                vanilla.logics.get(cpu).start(loaded);
+            } else if (action == 1) {
+                gated.logics.get(cpu).finish();
+                vanilla.logics.get(cpu).finish();
+            } else if (action == 2) {
+                long amount = 1 + random.nextInt(30);
+                gated.logics.get(cpu).add(key, amount);
+                vanilla.logics.get(cpu).add(key, amount);
+            } else {
+                long amount = random.nextInt(4) == 0 ? Long.MAX_VALUE : 1 + random.nextInt(60);
+                Actionable type = random.nextInt(3) == 0 ? Actionable.SIMULATE : Actionable.MODULATE;
+                long now = ++tick;
+                int before = machines.calls.get();
+                long mine = gated(gated, machines, key, amount, type, now);
+                direct += machines.calls.get() == before ? 1 : 0;
+                long theirs = vanilla(vanilla, machines, key, amount, type);
+                check(mine == theirs, "insertIntoCpus took " + theirs + " of " + key + ", the gate " + mine);
+                calls++;
+            }
+            for (int i = 0; i < 5; i++) {
+                check(same(gated.logics.get(i).list, vanilla.logics.get(i).list), "waitingFor of CPU " + i);
+            }
+        }
+        check(direct == calls, "every gated call was served without the method: " + direct + " / " + calls);
+        for (Grid grid : List.of(gated, vanilla)) {
+            grid.logics.forEach(Logic::finish);
+        }
+        System.out.println("  direct delivery: " + calls + " inserts equal to insertIntoCpus, method run 0 times");
+    }
+
+    /** {@code CraftingServiceWaitingMixin.aco$gate}: HEAD skip, else direct delivery, else the method. */
+    private static long gated(Grid grid, Machines machines, AEKey what, long amount, Actionable type, long now) {
+        long routed = grid.gate.route(what, amount, type, now);
+        return routed == GridWaiting.METHOD ? vanilla(grid, machines, what, amount, type) : routed;
+    }
+
+    /** Advanced AE's {@code insertIntoCpus} as an add-on extends it: its CPU list is rebuilt per call. */
+    private static long vanilla(Grid grid, Machines machines, AEKey what, long amount, Actionable type) {
+        machines.grid.getMachines(Logic.class);
+        long inserted = 0;
+        for (Logic logic : grid.logics) {
+            inserted += logic.aco$insert(what, amount - inserted, type);
+        }
+        return inserted;
+    }
+
+    /** The compiled gate delivers by itself and never asks the grid for its machines. */
+    private static void gateNeverListsMachines() throws IOException {
+        Path classes = Path.of(System.getProperty("aco.mixinClasses"));
+        ClassNode mixin = new ClassNode();
+        new ClassReader(Files.readAllBytes(classes.resolve(
+                "com/syaru/ae2craftingoptimizer/mixin/CraftingServiceWaitingMixin.class"))).accept(mixin, 0);
+        ClassNode waiting = new ClassNode();
+        try (var in = GridWaiting.class.getResourceAsStream("GridWaiting.class")) {
+            new ClassReader(in).accept(waiting, 0);
+        }
+        String gate = "com/syaru/ae2craftingoptimizer/runtime/GridWaiting";
+        check(calls(mixin, "aco$gate", gate, "route"), "aco$gate routes through GridWaiting.route");
+        check(calls(waiting, "route", gate, "deliver"), "GridWaiting.route delivers through GridWaiting.deliver");
+        System.out.println("  compiled gate: GridWaiting.route -> deliver at HEAD, Grid.getMachines never called");
+    }
+
+    /** Whether {@code from} calls {@code owner.name}; fails if any method of the class lists machines. */
+    private static boolean calls(ClassNode type, String from, String owner, String name) {
+        boolean found = false;
+        for (MethodNode method : type.methods) {
+            for (AbstractInsnNode insn : method.instructions) {
+                if (insn instanceof MethodInsnNode call) {
+                    check(!"getMachines".equals(call.name), type.name + "." + method.name + " lists machines");
+                    found |= from.equals(method.name) && owner.equals(call.owner) && name.equals(call.name);
+                }
+            }
+        }
+        return found;
+    }
+
+    private static KeyCounter copy(KeyCounter counter) {
+        KeyCounter copy = new KeyCounter();
+        copy.addAll(counter);
+        return copy;
+    }
+
+    private static boolean same(KeyCounter mine, KeyCounter theirs) {
+        if (mine == null || theirs == null) {
+            return mine == theirs;
+        }
+        return FixtureSupport.snapshot(mine).equals(FixtureSupport.snapshot(theirs));
+    }
+
+    /** A grid whose {@code getMachines} counts its calls and builds a set each time, as AE2's does. */
+    private static final class Machines {
+        final AtomicInteger calls = new AtomicInteger();
+        final IGrid grid = (IGrid) Proxy.newProxyInstance(IGrid.class.getClassLoader(), new Class<?>[] {IGrid.class},
+                (proxy, method, args) -> {
+                    if ("getMachines".equals(method.getName())) {
+                        calls.incrementAndGet();
+                        return ImmutableSet.of();
+                    }
+                    throw new AssertionError("unexpected grid call " + method.getName());
+                });
     }
 
     private static void noWaitingIsImmediateZero() {
@@ -153,9 +318,24 @@ public final class WaitingBitMaskFixture {
     private static final class Grid {
         final List<ICraftingCPU> cpus = new ArrayList<>();
         final List<Logic> logics = new ArrayList<>();
-        final GridWaiting gate = new GridWaiting(new Object(), () -> cpus);
+        final GridWaiting gate;
 
         Grid(int count) {
+            this(count, () -> 0);
+        }
+
+        Grid(int count, java.util.function.IntSupplier hiddenJobs) {
+            gate = new GridWaiting(new Object(), new GridWaiting.CpuCensus() {
+                @Override
+                public Iterable<ICraftingCPU> aco$cpus() {
+                    return cpus;
+                }
+
+                @Override
+                public int aco$hiddenJobs() {
+                    return hiddenJobs.getAsInt();
+                }
+            });
             for (int i = 0; i < count; i++) {
                 Logic logic = new Logic();
                 logics.add(logic);
@@ -205,6 +385,19 @@ public final class WaitingBitMaskFixture {
         @Override
         public Object aco$job() {
             return null;
+        }
+
+        /** AE2's {@code CraftingCpuLogic.insert}: takes up to what {@code waitingFor} lists, on MODULATE. */
+        @Override
+        public long aco$insert(AEKey what, long amount, Actionable type) {
+            long take = list == null ? 0 : Math.min(amount, list.get(what));
+            if (take <= 0) {
+                return 0;
+            }
+            if (type == Actionable.MODULATE) {
+                add(what, -take);
+            }
+            return take;
         }
     }
 

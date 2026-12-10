@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.runtime.CpuWaiting;
@@ -38,6 +39,14 @@ public abstract class AdvCraftingCpuLogicWaitingMixin implements CpuWaitingHost 
     @Override
     public Object aco$job() {
         return job;
+    }
+
+    @Shadow
+    public abstract long insert(AEKey what, long amount, Actionable type);
+
+    @Override
+    public long aco$insert(AEKey what, long amount, Actionable type) {
+        return insert(what, amount, type);
     }
 
     @Inject(method = "postChange", at = @At("TAIL"), require = 1)

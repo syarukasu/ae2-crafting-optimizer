@@ -9,6 +9,7 @@ import com.syaru.ae2craftingoptimizer.api.FilterView;
 import com.syaru.ae2craftingoptimizer.api.TrackedCell;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectSet;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 
 /**
@@ -131,17 +132,18 @@ final class CellBinding {
         return true;
     }
 
-    /** Applies the journal of touched keys to {@code rows} and the totals. Returns the key count. */
-    int drain(Object2LongOpenHashMap<AEKey> rows, LedgerTotals totals) {
+    /** Applies {@code reader}'s journal of touched keys to {@code rows} and the totals. Returns the key count. */
+    int drain(Object reader, Object2LongOpenHashMap<AEKey> rows, LedgerTotals totals) {
         TrackedCellState state = cell.aco$trackState();
-        int count = state.dirtyKeys().size();
-        for (AEKey key : state.dirtyKeys()) {
+        ObjectSet<AEKey> keys = state.dirtyKeys(reader);
+        int count = keys.size();
+        for (AEKey key : keys) {
             long now = cell.aco$listedAmount(key);
             long before = now == 0 ? rows.removeLong(key) : rows.put(key, now);
             totals.add(key, now - before);
             excess.settle(key, now, cell, totals);
         }
-        state.drained();
+        state.drained(reader);
         seenVersion = state.version();
         return count;
     }

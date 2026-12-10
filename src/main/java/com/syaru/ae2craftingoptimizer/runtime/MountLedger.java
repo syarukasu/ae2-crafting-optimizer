@@ -9,8 +9,8 @@ import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 /**
  * The last known contribution of one occurrence of a mounted inventory to the network totals. AE2
  * lists an inventory mounted twice twice; every further occurrence has its own ledger in the chain.
- * A mount that lists another grid's storage made only of tracked cells ({@link SubnetWatch}) is listed
- * again only when one of those cells or the subnet's mount table changed.
+ * A mount that lists another grid's storage made only of tracked cells ({@link SubnetWatch}) applies the
+ * keys those cells touched and is listed again only when the subnet's mount table or a cell's store changed.
  */
 final class MountLedger {
     private final MEStorage storage;
@@ -53,7 +53,7 @@ final class MountLedger {
         if (mode == CellBinding.UNCHANGED) {
             diag(Diag.Counter.LEDGER_CELL_SKIPS, 1);
         } else if (mode == CellBinding.JOURNAL) {
-            diag(Diag.Counter.LEDGER_DIRTY_KEYS, cell.drain(rows, totals));
+            diag(Diag.Counter.LEDGER_DIRTY_KEYS, cell.drain(this, rows, totals));
         } else {
             relist(totals, scratch);
             cell.relisted(rows, storage, totals);
@@ -62,10 +62,19 @@ final class MountLedger {
         }
     }
 
-    /** A mount without a tracked cell: listed, unless it shows a subnet none of whose cells changed. */
+    /**
+     * A mount without a tracked cell: listed, unless it shows a subnet of tracked cells, which costs O(subnet
+     * mounts) when none of its cells changed and O(touched keys x subnet mounts) when some did.
+     */
     private void refreshPolled(LedgerTotals totals, LedgerScratch scratch, boolean forceFull) {
-        if (!forceFull && subnet.unchanged()) {
+        int verdict = forceFull ? SubnetWatch.RELIST : subnet.update(rows, totals);
+        if (verdict == SubnetWatch.UNCHANGED) {
             diag(Diag.Counter.LEDGER_SUBNET_SKIPS, 1);
+            return;
+        }
+        if (verdict > 0) {
+            diag(Diag.Counter.LEDGER_SUBNET_JOURNALS, 1);
+            diag(Diag.Counter.LEDGER_SUBNET_KEYS, verdict);
             return;
         }
         relist(totals, scratch);
