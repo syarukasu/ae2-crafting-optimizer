@@ -40,12 +40,8 @@ import net.minecraft.world.entity.player.Player;
  *
  * <p>The logic keeps the job itself (AE2's own execution, which other mods' hooks reach) when its class
  * carries a foreign mixin beyond the execution loop ({@link FrontMixins}), when the plan has no pattern to
- * run (another mod drives such a job itself, as Advanced Quantum Engineering's exact jobs), when the plan
- * relies on emitted items, or when a pattern of the plan is served by anything but a pattern provider of AE2,
- * Advanced AE or InsaneAE, or a provider an add-on claims through contract 3 ({@code AcoBatchTargetSpi}, which
- * then takes the job's whole batches): these jobs (overload providers of other mods, for example) are the slow
- * path, left to the CPU's own logic as they are. A provider that does not push exactly as AE2's does is pushed
- * one copy at a time through its own {@code pushPattern} by the engine's slow lane.</p>
+ * run (another mod drives such a job itself, as Advanced Quantum Engineering's exact jobs), or when the
+ * plan relies on emitted items. The engine chooses each provider's lane when the pattern runs.</p>
  */
 public final class StandardSubmit {
     private static final String AAE_PROVIDER = "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic";
@@ -95,18 +91,16 @@ public final class StandardSubmit {
     static boolean eligible(FrontLogic logic, Request request) {
         return AcoFlags.ENABLE_STANDARD_V3 && !request.plan().patternTimes().isEmpty()
                 && request.plan().emittedItems().isEmpty()
-                && request.grid().getCraftingService() instanceof CraftingService crafting
+                && request.grid().getCraftingService() instanceof CraftingService
                 && !FrontMixins.vetoed(logic.getClass())
-                && standardProviders(crafting, request.plan().patternTimes().keySet());
+                && standardProviders(request.plan().patternTimes().keySet());
     }
 
-    /** Whether every provider of every one of {@code patterns} can run on the v3 engine. */
-    static boolean standardProviders(CraftingService crafting, Iterable<IPatternDetails> patterns) {
+    /** The sink selects the lane for each provider. Only missing pattern details prevent admission. */
+    static boolean standardProviders(Iterable<IPatternDetails> patterns) {
         for (IPatternDetails details : patterns) {
-            for (ICraftingProvider provider : crafting.getProviders(details)) {
-                if (!standard(provider, details)) {
-                    return false;
-                }
+            if (details == null) {
+                return false;
             }
         }
         return true;
@@ -116,7 +110,7 @@ public final class StandardSubmit {
     static boolean standard(ICraftingProvider provider, IPatternDetails details) {
         Class<?> type = provider.getClass();
         String name = type.getName();
-        return type == PatternProviderLogic.class || AAE_PROVIDER.equals(name) || INSANE_PROVIDER.equals(name)
+        return provider instanceof PatternProviderLogic || AAE_PROVIDER.equals(name) || INSANE_PROVIDER.equals(name)
                 || AcoV5.registry().findBatchTarget(provider, details, null).isPresent();
     }
 

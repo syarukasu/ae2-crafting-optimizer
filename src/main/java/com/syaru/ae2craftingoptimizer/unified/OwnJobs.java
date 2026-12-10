@@ -31,17 +31,16 @@ import org.slf4j.Logger;
  * stays linked to it), its owner and its elapsed time. From that tick on it runs on the unified engine,
  * fast path and contract 3 batches included, and the logic only fronts it ({@link StandardFront}).
  *
- * <p>The same rules as for a new standard craft decide ({@link StandardSubmit}): a job with no task left
- * (Advanced Quantum Engineering's exact jobs), a logic with a foreign mixin beyond the execution loop, or a
- * pattern served by anything but a standard pattern provider keeps the job on the logic. Such a job is
- * not looked at again. A CPU that cannot take a v3 job now (saved v3 state not restored yet, no room)
- * is asked again next tick. Server thread only.</p>
+ * <p>Jobs with supported CPU logic can move even while only waiting for their final output. The sink
+ * chooses a lane for each provider after admission. A CPU that cannot take a v3 job now is asked again
+ * next tick. Server thread only.</p>
  */
 public final class OwnJobs {
     private static final Logger LOG = LogUtils.getLogger();
     private static final long NANOS_PER_TICK = 50_000_000L;
     /** Jobs that stay on their logic; weak, so a finished job is forgotten with it. */
     private static final Set<Object> KEPT = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<Object> REPORTED = Collections.newSetFromMap(new WeakHashMap<>());
 
     private OwnJobs() {
     }
@@ -51,11 +50,18 @@ public final class OwnJobs {
         OwnJob own = pending(logic);
         UnifiedHost host = own == null ? null : logic.aco$host();
         GridRuntime<AEKey> runtime = host == null ? null : RuntimeHost.of(host.aco$grid());
-        if (runtime == null || !host.aco$jobs().accepts()) {
+        if (runtime == null) {
             return;
         }
-        if (!eligible(logic, host.aco$grid(), own.job())) {
-            KEPT.add(own.job());
+        JobAccess job = own.job();
+        if (!accepts(host, runtime)) {
+            warnKept(job, "cluster has pending saved slots or no room");
+            return;
+        }
+        String reason = rejection(logic, host.aco$grid(), job);
+        if (reason != null) {
+            warnKept(job, reason);
+            KEPT.add(job);
             return;
         }
         start(logic, host, runtime, own);
@@ -70,18 +76,50 @@ public final class OwnJobs {
         return own == null || KEPT.contains(own.job()) ? null : own;
     }
 
-    /** Whether the v3 engine may run the job, by {@link StandardSubmit}'s rules. */
-    private static boolean eligible(FrontLogic logic, IGrid grid, JobAccess job) {
-        Map<IPatternDetails, ?> tasks = job.aco$tasks();
-        return AcoFlags.ENABLE_STANDARD_V3 && !tasks.isEmpty() && job.aco$finalOutput() != null
-                && job.aco$remainingAmount() > 0 && standard(logic, grid, tasks.keySet());
+    private static boolean accepts(UnifiedHost host, GridRuntime<AEKey> runtime) {
+        ClusterJobs jobs = host.aco$jobs();
+        if (!jobs.accepts() && host.aco$cpuActive()) {
+            UnifiedJobs.restorePending(host, runtime);
+        }
+        return jobs.accepts();
     }
 
-    /** Whether the logic has no foreign mixin in the way and every provider of the patterns is standard. */
-    private static boolean standard(FrontLogic logic, IGrid grid, Set<IPatternDetails> patterns) {
-        return grid.getCraftingService() instanceof CraftingService crafting
-                && !FrontMixins.vetoed(logic.getClass())
-                && StandardSubmit.standardProviders(crafting, patterns);
+    private static String rejection(FrontLogic logic, IGrid grid, JobAccess job) {
+        if (!AcoFlags.ENABLE_STANDARD_V3) {
+            return "standard v3 execution is disabled";
+        }
+        if (job.aco$finalOutput() == null || job.aco$remainingAmount() <= 0) {
+            return "no remaining final output";
+        }
+        if (!(grid.getCraftingService() instanceof CraftingService)) {
+            return "unsupported crafting service";
+        }
+        if (FrontMixins.vetoed(logic.getClass())) {
+            return "incompatible CPU logic mixin";
+        }
+        return taskRejection(job);
+    }
+
+    private static String taskRejection(JobAccess job) {
+        Map<IPatternDetails, ?> tasks = job.aco$tasks();
+        if (!StandardSubmit.standardProviders(tasks.keySet())) {
+            return "missing pattern details";
+        }
+        for (Object task : tasks.values()) {
+            if (!(task instanceof TaskProgressAccess)) {
+                return "unreadable task progress";
+            }
+        }
+        return tasks.isEmpty() && job.aco$waitingFor().list.get(job.aco$finalOutput().what()) <= 0
+                ? "no tasks or final output in flight" : null;
+    }
+
+    private static void warnKept(JobAccess job, String reason) {
+        if (REPORTED.add(job)) {
+            LOG.warn("ACO kept job {} ({} x{} left, {} tasks) on legacy logic: {}",
+                    job.aco$link().getCraftingID(), job.aco$finalOutput(), job.aco$remainingAmount(),
+                    job.aco$tasks().size(), reason);
+        }
     }
 
     private static void start(FrontLogic logic, UnifiedHost host, GridRuntime<AEKey> runtime, OwnJob own) {
@@ -92,6 +130,7 @@ public final class OwnJobs {
         UnifiedJob job = runtime.submitDirect(craftId, jobs.slotId(), plan(own), started);
         if (!jobs.engine().trySubmit(jobs.reservation(job, BigInteger.ZERO, true))) {
             runtime.jobs().remove(craftId);
+            warnKept(access, "cluster rejected the reservation");
             return;
         }
         for (var waiting : access.aco$waitingFor().list) {

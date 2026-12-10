@@ -80,6 +80,11 @@ public final class UnifiedJobs {
         }
     }
 
+    /** Reattaches saved slots before deciding whether another legacy job can be admitted. */
+    static void restorePending(UnifiedHost host, GridRuntime<AEKey> runtime) {
+        restore(host, host.aco$jobs(), runtime);
+    }
+
     /**
      * Each restored standard craft meets its CPU logic again (restored from the same saved CPU), so its
      * final output goes to its link from the first insert on.
