@@ -19,6 +19,9 @@ import net.minecraft.world.level.Level;
  * a second time.
  */
 final class SpiBatches {
+    /** Returned by {@link #limitOrStale} when the adapter no longer supports the cached provider. */
+    static final long STALE = -1L;
+
     private SpiBatches() {
     }
 
@@ -27,6 +30,17 @@ final class SpiBatches {
         AcoBatchRequest request = request(entry, details, level, maxBatch);
         BigInteger limit = request == null ? null : entry.spiAdapter().limitExecutions(request);
         return limit == null || limit.signum() <= 0 ? 0 : limit.min(BigInteger.valueOf(maxBatch)).longValue();
+    }
+
+    /** The executions taken now, 0 if full while still supported, or {@link #STALE} if unsupported. */
+    static long limitOrStale(BindingEntry entry, IPatternDetails details, Level level, long maxBatch) {
+        long limit = limit(entry, details, level, maxBatch);
+        return limit == 0 && !stillSupported(entry, details) ? STALE : limit;
+    }
+
+    /** Whether the adapter still supports {@code details} on {@code entry}'s cached provider. */
+    static boolean stillSupported(BindingEntry entry, IPatternDetails details) {
+        return details != null && entry.spiAdapter().supports(entry.provider(), details, entry.spiTarget());
     }
 
     /** Whether the adapter prepared and committed all {@code batchCount} executions. */

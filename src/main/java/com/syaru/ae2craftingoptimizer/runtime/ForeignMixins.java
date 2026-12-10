@@ -28,6 +28,7 @@ public final class ForeignMixins {
      */
     private static final Set<String> WAITING = Set.of(
             "net.pedroksl.advanced_ae.mixins.cpu.MixinCraftingService",
+            "com.syaru.advancedquantumengineering.mixin.CraftingServiceAqeClustersMixin",
             TB + "ExtendedCraftingCpuServiceMixin", TB + "CraftingCpuLogicMixin", TB + "CraftingCpuLogicBatchMixin",
             TB + "AdvCraftingCpuLogicMixin", TB + "AdvCraftingCpuLogicBatchMixin",
             LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin");

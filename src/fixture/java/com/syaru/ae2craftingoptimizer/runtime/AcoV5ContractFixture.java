@@ -2,15 +2,29 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
+import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
 import com.syaru.ae2craftingoptimizer.unified.AcoV5;
+import com.syaru.ae2craftingoptimizer.unified.JobSink;
+import com.syaru.ae2craftingoptimizer.unified.PatternIds;
+import com.syaru.ae2craftingoptimizer.unified.SlowLaneProbe;
 import com.syaru.ae2craftingoptimizer.unified.SpiProbe;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchAccountingMode;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchPreparation;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchReceipt;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchRequest;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchTargetSpi;
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
+import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoDistributionPlan;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoOutputLedger;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlanView;
@@ -20,6 +34,7 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The v5 contracts on ACO's side: the registry orders adapters by priority and replaces them by id,
@@ -37,6 +52,7 @@ public final class AcoV5ContractFixture {
         FixtureSupport.markBootstrapped();
         registryOrdersByPriority();
         capacityProvidersAnswerInOrder();
+        spiInvalidatesWhenAdapterStopsSupporting();
         batchesAreAllOrNothing();
         policySplitsDemand();
         ledgerDrainsExactly();
@@ -63,6 +79,55 @@ public final class AcoV5ContractFixture {
         check(HUGE.equals(registry.resolvePhysicalCapacity("cpu").orElseThrow()), "the first valid capacity answers");
         check(registry.resolvePhysicalCapacity(null).isEmpty(), "no cpu has no capacity");
         System.out.println("  capacity: null and negative answers skipped, exact beyond a long");
+    }
+
+    private static void spiInvalidatesWhenAdapterStopsSupporting() {
+        AEKey in = key("spi_toggle_in");
+        AEKey out = key("spi_toggle_out");
+        BigWorld.Pattern details = pattern("spi_toggle", out, in);
+        int patternId = PatternIds.id(details);
+        FlatPattern flat = PatternIds.flat(patternId);
+        boolean[] busy = {false};
+        int[] slowPushes = {0};
+        ICraftingProvider provider = BigWorld.proxy(ICraftingProvider.class, (method, args) -> switch (method.getName()) {
+            case "isBusy" -> busy[0];
+            case "pushPattern" -> {
+                slowPushes[0]++;
+                yield true;
+            }
+            default -> throw new AssertionError(method.getName());
+        });
+        ToggleBatchTarget adapter = new ToggleBatchTarget(provider, details, 8L);
+        AcoV5.registerBatchTarget(adapter);
+        UnifiedJob job = new UnifiedJob(UUID.randomUUID(), 1,
+                new UnifiedPlanBuilder(KeyIndex.GLOBAL.id(out), BigInteger.TEN)
+                        .addTask(patternId, BigInteger.TEN).build(BigInteger.ONE, false), 0L);
+        job.cpuInventory().addLong(KeyIndex.GLOBAL.id(in), 10L);
+        IEnergyService energy = BigWorld.proxy(IEnergyService.class, (method, args) -> args[0]);
+        IGrid grid = BigWorld.proxy(IGrid.class, (method, args) -> switch (method.getName()) {
+            case "getEnergyService" -> energy;
+            case "getCraftingService", "getStorageService" -> null;
+            default -> throw new AssertionError(method.getName());
+        });
+        JobSink sink = SlowLaneProbe.sink(job, grid, List.of(provider), new WaitingBitMask());
+        List<ProviderBinding> first = sink.providersFor(patternId);
+        check(first.size() == 1 && first.get(0).fastBatchCapable(), "SPI adapter claims the provider");
+        check(sink.queryFastCapacity(first.get(0), flat, 16L) == 8L, "SPI limit answers while supported");
+        busy[0] = true;
+        check(sink.queryFastCapacity(first.get(0), flat, 16L) == 0L, "busy provider returns 0");
+        check(sink.providersFor(patternId) == first, "a busy provider never invalidates its cached SPI binding");
+        busy[0] = false;
+        adapter.accept = BigInteger.ZERO;
+        check(sink.queryFastCapacity(first.get(0), flat, 16L) == 0L, "full target returns 0");
+        check(sink.providersFor(patternId) == first, "a full but still supported SPI target keeps its cache");
+        adapter.supported = false;
+        check(sink.queryFastCapacity(first.get(0), flat, 16L) == 0L, "unsupported SPI target returns 0");
+        List<ProviderBinding> rebuilt = sink.providersFor(patternId);
+        check(rebuilt != first && rebuilt.size() == 1 && !rebuilt.get(0).fastBatchCapable(),
+                "stopping support invalidates the cache so the provider falls back to the slow lane");
+        check(sink.pushSlowSingle(rebuilt.get(0), flat) && slowPushes[0] == 1,
+                "the provider keeps pushing via pushPattern after SPI fallback");
+        System.out.println("  spi fallback: busy/full kept cached, config change invalidates to slow pushPattern");
     }
 
     private static void batchesAreAllOrNothing() {
@@ -125,6 +190,56 @@ public final class AcoV5ContractFixture {
     private static BigWorld.Pattern pattern(String name, AEKey output, AEKey input) {
         BigWorld.Input in = new BigWorld.Input(new GenericStack[] {new GenericStack(input, 1)}, 1, null, false);
         return new BigWorld.Pattern(name, new GenericStack[] {new GenericStack(output, 1)}, new BigWorld.Input[] {in});
+    }
+
+    /** Scoped contract 3 adapter whose support and limit can be toggled during a job. */
+    private static final class ToggleBatchTarget implements AcoBatchTargetSpi {
+        private final Object owner;
+        private final Object pattern;
+        private boolean supported = true;
+        private BigInteger accept;
+
+        ToggleBatchTarget(Object owner, Object pattern, long accept) {
+            this.owner = owner;
+            this.pattern = pattern;
+            this.accept = BigInteger.valueOf(accept);
+        }
+
+        @Override
+        public String id() {
+            return "fixture:toggle_spi";
+        }
+
+        @Override
+        public int priority() {
+            return 20;
+        }
+
+        @Override
+        public AcoBatchAccountingMode accountingMode() {
+            return AcoBatchAccountingMode.PER_LOGICAL_EXECUTION;
+        }
+
+        @Override
+        public boolean supports(Object provider, Object candidate, Object target) {
+            return supported && provider == owner && candidate == pattern;
+        }
+
+        @Override
+        public BigInteger limitExecutions(AcoBatchRequest request) {
+            return supported ? accept : BigInteger.ZERO;
+        }
+
+        @Override
+        public Optional<AcoBatchPreparation> prepare(AcoBatchRequest request) {
+            return Optional.empty();
+        }
+
+        @Override
+        public AcoBatchReceipt commit(AcoBatchRequest request, AcoBatchPreparation preparation) {
+            return new AcoBatchReceipt(preparation.transactionId(), preparation.payloadDigest(),
+                    AcoBatchReceipt.State.CANCELLED, Map.of(), "");
+        }
     }
 
     /** Controls {@code what}: 3 from the first pattern, the rest from the second. */

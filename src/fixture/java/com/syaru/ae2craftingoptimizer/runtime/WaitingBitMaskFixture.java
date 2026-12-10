@@ -48,7 +48,16 @@ public final class WaitingBitMaskFixture {
         gridWithoutCpusBypassesAtOnce();
         directDeliveryEqualsInsertIntoCpus();
         gateNeverListsMachines();
+        aqeClusterMixinIsAllowedInWaitingGate();
         System.out.println("M1/M2 WaitingBitMask fixture passed (randomized false negatives = 0)");
+    }
+
+    /** AQE's single-core cluster discovery mixin on CraftingService keeps the waiting gate active. */
+    private static void aqeClusterMixinIsAllowedInWaitingGate() {
+        check(ForeignMixins.knownCpuMixin("com.syaru.advancedquantumengineering.mixin.CraftingServiceAqeClustersMixin"),
+                "AQE CraftingServiceAqeClustersMixin must be allowed in ForeignMixins.WAITING");
+        check(!ForeignMixins.knownCpuMixin("com.example.UnknownCraftingServiceMixin"),
+                "unknown mixins stay fail-closed");
     }
 
     // --- insertIntoCpus without Grid.getMachines ------------------------------------------------

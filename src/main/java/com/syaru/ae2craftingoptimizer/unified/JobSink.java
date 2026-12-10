@@ -105,15 +105,18 @@ public final class JobSink implements BatchSink {
     }
 
     private long spiCapacity(BindingEntry entry, FlatPattern pattern, long maxBatch) {
-        return entry.provider().isBusy() ? 0
-                : SpiBatches.limit(entry, PatternIds.details(pattern.patternId()), context.level(), maxBatch);
+        long limit = entry.provider().isBusy() ? 0
+                : SpiBatches.limitOrStale(entry, PatternIds.details(pattern.patternId()), context.level(), maxBatch);
+        if (limit < 0) {
+            bindings.invalidate(pattern.patternId());
+            return 0;
+        }
+        return limit;
     }
 
     /**
-     * The probe bounds the batch by what the target takes. {@link InsertOutcome#REFUSED} is false:
-     * nothing inserted, nothing booked. {@link InsertOutcome#COMPLETE} and {@link
-     * InsertOutcome#PARTIAL_QUEUED} (a remainder joined the send list on the sink's side) are true: the
-     * inputs are committed exactly once.
+     * The probe bounds the batch by what the target takes. {@link InsertOutcome#REFUSED} is false;
+     * {@link InsertOutcome#COMPLETE} and {@link InsertOutcome#PARTIAL_QUEUED} commit inputs once.
      */
     @Override
     public boolean pushFastBatch(ProviderBinding binding, FlatPattern pattern, long batchCount) {
