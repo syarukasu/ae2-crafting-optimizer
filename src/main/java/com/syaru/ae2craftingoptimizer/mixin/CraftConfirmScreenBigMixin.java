@@ -29,7 +29,7 @@ public abstract class CraftConfirmScreenBigMixin {
         }
     }
 
-    @Inject(method = {"keyPressed", "m_7933_"}, at = @At("HEAD"), cancellable = true, require = 1)
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$copyExactRow(int keyCode, int scanCode, int modifiers, CallbackInfoReturnable<Boolean> cir) {
         if (BigConfirmScreens.copy(keyCode, table.getHoveredStack())) {
             cir.setReturnValue(true);

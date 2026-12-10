@@ -5,6 +5,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
@@ -54,17 +55,17 @@ public final class Fronts {
     }
 
     /** The logic's {@code writeToNBT}: the front is saved beside AE2's data. */
-    public static void save(FrontLogic logic, CompoundTag data) {
+    public static void save(FrontLogic logic, CompoundTag data, HolderLookup.Provider registries) {
         StandardFront front = logic.aco$front();
         if (front != null) {
-            data.put(FrontInfo.TAG, front.info().save());
+            data.put(FrontInfo.TAG, front.info().save(registries));
         }
     }
 
     /** The logic's {@code readFromNBT}: the front saved with it, met by its job once the CPU restores it. */
-    public static void load(FrontLogic logic, CompoundTag data) {
+    public static void load(FrontLogic logic, CompoundTag data, HolderLookup.Provider registries) {
         FrontInfo info = data.contains(FrontInfo.TAG, Tag.TAG_COMPOUND)
-                ? FrontInfo.load(data.getCompound(FrontInfo.TAG), logic.aco$cpu()) : null;
+                ? FrontInfo.load(data.getCompound(FrontInfo.TAG), logic.aco$cpu(), registries) : null;
         logic.aco$front(info == null ? null : new StandardFront(logic, info));
     }
 

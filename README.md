@@ -1,3 +1,5 @@
+> This branch ports ACO 3.0.0 to Minecraft 1.21.1 / NeoForge. See main for Forge 1.20.1.
+
 # AE2 Crafting Optimizer (ACO)
 
 [日本語](README_ja.md) · [Releases](https://github.com/syarukasu/ae2-crafting-optimizer/releases)

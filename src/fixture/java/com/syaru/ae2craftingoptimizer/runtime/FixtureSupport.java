@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -55,12 +57,17 @@ final class FixtureSupport {
         }
 
         @Override
-        public AEKey readFromPacket(FriendlyByteBuf input) {
+        public MapCodec<? extends AEKey> codec() {
+            throw new AssertionError("fixture keys are never serialized");
+        }
+
+        @Override
+        public AEKey readFromPacket(RegistryFriendlyByteBuf input) {
             throw new AssertionError("fixture key types are never serialized");
         }
 
         @Override
-        public AEKey loadKeyFromTag(CompoundTag tag) {
+        public AEKey loadKeyFromTag(HolderLookup.Provider registries, CompoundTag tag) {
             throw new AssertionError("fixture key types are never serialized");
         }
     }
@@ -85,6 +92,11 @@ final class FixtureSupport {
         }
 
         @Override
+        public boolean hasComponents() {
+            return false;
+        }
+
+        @Override
         public AEKey dropSecondary() {
             return this;
         }
@@ -98,7 +110,7 @@ final class FixtureSupport {
         }
 
         @Override
-        public CompoundTag toTag() {
+        public CompoundTag toTag(HolderLookup.Provider registries) {
             throw unexpected();
         }
 
@@ -108,7 +120,7 @@ final class FixtureSupport {
         }
 
         @Override
-        public void writeToPacket(FriendlyByteBuf buffer) {
+        public void writeToPacket(RegistryFriendlyByteBuf buffer) {
             throw unexpected();
         }
 

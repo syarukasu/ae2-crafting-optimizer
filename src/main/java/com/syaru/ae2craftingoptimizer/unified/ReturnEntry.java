@@ -61,21 +61,21 @@ final class ReturnEntry {
         lastVersion = Long.MIN_VALUE;
     }
 
-    CompoundTag write() {
+    CompoundTag write(JobCodecs codecs) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("id", id);
         tag.putString("dim", dimension.location().toString());
         tag.putLongArray("pos", positions);
-        tag.put("items", JobCodec.writeTable(items, JobCodecs.AE2));
+        tag.put("items", JobCodec.writeTable(items, codecs));
         return tag;
     }
 
-    static ReturnEntry read(CompoundTag tag) {
+    static ReturnEntry read(CompoundTag tag, JobCodecs codecs) {
         ResourceLocation location = ResourceLocation.tryParse(tag.getString("dim"));
         ResourceKey<Level> dim = ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
                 location == null ? Level.OVERWORLD.location() : location);
         ReturnEntry entry = new ReturnEntry(tag.getInt("id"), dim, tag.getLongArray("pos"));
-        JobCodec.readTable(tag.getList("items", Tag.TAG_COMPOUND), entry.items, JobCodecs.AE2);
+        JobCodec.readTable(tag.getList("items", Tag.TAG_COMPOUND), entry.items, codecs);
         return entry;
     }
 }

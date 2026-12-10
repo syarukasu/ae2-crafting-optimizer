@@ -73,7 +73,7 @@ public final class PatternProviderPorts {
         }
         for (Direction side : access.aco$activeSides()) {
             BlockPos pos = host.getBlockPos().relative(side);
-            if (ICraftingMachine.of(level, pos, side.getOpposite(), level.getBlockEntity(pos)) != null) {
+            if (ICraftingMachine.of(level, pos, side.getOpposite()) != null) {
                 cache.markMachine();
             }
             PatternProviderTarget target = access.aco$findAdapter(side);

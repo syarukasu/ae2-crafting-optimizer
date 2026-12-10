@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 /**
  * Whether a CPU has pending overload claims of Thunderbolt or AE2 Lightning Tech. Such a CPU accepts

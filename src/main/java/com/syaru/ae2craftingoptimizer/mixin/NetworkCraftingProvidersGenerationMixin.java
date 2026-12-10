@@ -1,6 +1,5 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import appeng.api.networking.IGridNode;
 import appeng.me.service.helpers.NetworkCraftingProviders;
 import com.syaru.ae2craftingoptimizer.api.ProviderGeneration;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,13 +23,8 @@ public abstract class NetworkCraftingProvidersGenerationMixin implements Provide
         return aco$generation;
     }
 
-    @Inject(method = "addProvider", at = @At("TAIL"), require = 1)
-    private void aco$added(IGridNode node, CallbackInfo ci) {
-        aco$generation++;
-    }
-
-    @Inject(method = "removeProvider", at = @At("TAIL"), require = 1)
-    private void aco$removed(IGridNode node, CallbackInfo ci) {
+    @Inject(method = {"addProvider", "removeProvider"}, at = @At("TAIL"), require = 4)
+    private void aco$changed(CallbackInfo ci) {
         aco$generation++;
     }
 }

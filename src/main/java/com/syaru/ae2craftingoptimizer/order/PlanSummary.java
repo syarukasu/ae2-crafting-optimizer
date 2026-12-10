@@ -14,7 +14,7 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 
 /**
  * An exact plan summary for the confirm screen: the requested amount, the plan's bytes and AE2's rows
@@ -81,7 +81,7 @@ public record PlanSummary(AEKey what, BigInteger requested, BigInteger bytes, bo
         return new CraftingPlanSummary(OrderAmounts.saturated(bytes), simulation, List.copyOf(rows));
     }
 
-    public void write(FriendlyByteBuf buffer) {
+    public void write(RegistryFriendlyByteBuf buffer) {
         AEKey.writeKey(buffer, what);
         BigWire.write(buffer, requested);
         BigWire.write(buffer, bytes);
@@ -92,7 +92,7 @@ public record PlanSummary(AEKey what, BigInteger requested, BigInteger bytes, bo
         }
     }
 
-    public static PlanSummary read(FriendlyByteBuf buffer) {
+    public static PlanSummary read(RegistryFriendlyByteBuf buffer) {
         AEKey what = AEKey.readKey(buffer);
         BigInteger requested = BigWire.read(buffer);
         BigInteger bytes = BigWire.read(buffer);

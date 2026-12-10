@@ -7,8 +7,8 @@ import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.AEKeyTypes;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
-import appeng.core.sync.network.NetworkHandler;
-import appeng.core.sync.packets.CraftingJobStatusPacket;
+import net.neoforged.neoforge.network.PacketDistributor;
+import appeng.core.network.clientbound.CraftingJobStatusPacket;
 import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.job.TargetSink;
@@ -103,8 +103,8 @@ public final class StandardFront implements TargetSink {
                 : IPlayerRegistry.getConnected(server, info.playerId());
         if (player != null) {
             long left = job == null ? info.output().amount() : AmountMath.clampToLong(job.meta().remainingTarget());
-            NetworkHandler.instance().sendTo(new CraftingJobStatusPacket(jobId(), info.output().what(),
-                    info.output().amount(), left, status), player);
+            PacketDistributor.sendToPlayer(player, new CraftingJobStatusPacket(jobId(), info.output().what(),
+                    info.output().amount(), left, status));
         }
     }
 

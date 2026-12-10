@@ -78,7 +78,7 @@ public final class BigAmountWidgets {
         ConfirmableTextField field = access.aco$textField();
         String prefix = field.getValue().startsWith("=") ? "=" : "";
         field.setValue(prefix + access.aco$format().format(AmountText.units(amount, access.aco$type().amountPerUnit())));
-        field.moveCursorToEnd();
+        field.moveCursorToEnd(false);
         field.setHighlightPos(0);
     }
 }

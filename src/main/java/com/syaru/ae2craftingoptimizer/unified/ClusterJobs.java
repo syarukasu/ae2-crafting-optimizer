@@ -193,11 +193,6 @@ public final class ClusterJobs {
         return changed;
     }
 
-    /** {@link #write(CompoundTag, JobCodecs)} with AE2's codecs. */
-    public void write(CompoundTag data) {
-        write(data, JobCodecs.AE2);
-    }
-
     /** Saves every job and saved state into {@code data} with {@code codecs}. */
     public void write(CompoundTag data, JobCodecs codecs) {
         ListTag list = new ListTag();

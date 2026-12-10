@@ -42,7 +42,7 @@ public abstract class CraftConfirmMenuBigMixin implements BigConfirmMenu {
         aco$order = null;
     }
 
-    @Inject(method = {"broadcastChanges", "m_38946_"}, at = @At("RETURN"), require = 1)
+    @Inject(method = "broadcastChanges", at = @At("RETURN"), require = 1)
     private void aco$showExactPlan(CallbackInfo ci) {
         if (aco$order != null) {
             BigConfirmFlow.poll((CraftConfirmMenu) (Object) this, aco$order);
@@ -80,7 +80,7 @@ public abstract class CraftConfirmMenuBigMixin implements BigConfirmMenu {
         }
     }
 
-    @Inject(method = {"removed", "m_6877_"}, at = @At("HEAD"), require = 1)
+    @Inject(method = "removed", at = @At("HEAD"), require = 1)
     private void aco$stopPlanning(Player player, CallbackInfo ci) {
         BigConfirmFlow.end(aco$order);
     }

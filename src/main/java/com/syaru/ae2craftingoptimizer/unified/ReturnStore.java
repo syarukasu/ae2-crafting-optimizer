@@ -14,6 +14,7 @@ import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.Collection;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -42,8 +43,7 @@ public final class ReturnStore extends SavedData {
 
     /** The server's store, saved with the overworld. */
     static ReturnStore of(MinecraftServer started) {
-        ReturnStore store = started.overworld().getDataStorage().computeIfAbsent(ReturnStore::load,
-                ReturnStore::new, NAME);
+        ReturnStore store = started.overworld().getDataStorage().computeIfAbsent(new Factory<>(ReturnStore::new, ReturnStore::load), NAME);
         store.server = started;
         return store;
     }
@@ -152,20 +152,20 @@ public final class ReturnStore extends SavedData {
     }
 
     @Override
-    public CompoundTag save(CompoundTag tag) {
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
         for (ReturnEntry entry : entries.values()) {
-            list.add(entry.write());
+            list.add(entry.write(JobCodecs.ae2(registries)));
         }
         tag.put("entries", list);
         tag.putInt("next", nextId);
         return tag;
     }
 
-    private static ReturnStore load(CompoundTag tag) {
+    private static ReturnStore load(CompoundTag tag, HolderLookup.Provider registries) {
         ReturnStore store = new ReturnStore();
         for (Tag element : tag.getList("entries", Tag.TAG_COMPOUND)) {
-            ReturnEntry entry = ReturnEntry.read((CompoundTag) element);
+            ReturnEntry entry = ReturnEntry.read((CompoundTag) element, JobCodecs.ae2(registries));
             if (entry.items().nonZeroCount() > 0) {
                 store.entries.put(entry.id(), entry);
             }

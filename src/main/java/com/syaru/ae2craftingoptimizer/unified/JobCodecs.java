@@ -4,34 +4,37 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 
 /** How a saved v3 job writes and reads keys and patterns: AE2's generic key tags and pattern items. */
 public interface JobCodecs {
     /** AE2's own codecs. */
-    JobCodecs AE2 = new JobCodecs() {
-        @Override
-        public CompoundTag keyTag(AEKey key) {
-            return key.toTagGeneric();
-        }
+    static JobCodecs ae2(HolderLookup.Provider registries) {
+        return new JobCodecs() {
+            @Override
+            public CompoundTag keyTag(AEKey key) {
+                return key.toTagGeneric(registries);
+            }
 
-        @Override
-        public AEKey key(CompoundTag tag) {
-            return AEKey.fromTagGeneric(tag);
-        }
+            @Override
+            public AEKey key(CompoundTag tag) {
+                return AEKey.fromTagGeneric(registries, tag);
+            }
 
-        @Override
-        public CompoundTag patternTag(IPatternDetails details) {
-            return details.getDefinition().toTagGeneric();
-        }
+            @Override
+            public CompoundTag patternTag(IPatternDetails details) {
+                return details.getDefinition().toTagGeneric(registries);
+            }
 
-        @Override
-        public IPatternDetails pattern(CompoundTag tag, Level level) {
-            return AEKey.fromTagGeneric(tag) instanceof AEItemKey definition
-                    ? PatternDetailsHelper.decodePattern(definition, level) : null;
-        }
-    };
+            @Override
+            public IPatternDetails pattern(CompoundTag tag, Level level) {
+                return AEKey.fromTagGeneric(registries, tag) instanceof AEItemKey definition
+                        ? PatternDetailsHelper.decodePattern(definition, level) : null;
+            }
+        };
+    }
 
     CompoundTag keyTag(AEKey key);
 

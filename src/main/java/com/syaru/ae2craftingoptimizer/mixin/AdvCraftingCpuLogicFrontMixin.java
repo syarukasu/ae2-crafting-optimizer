@@ -24,6 +24,7 @@ import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import java.util.Set;
 import java.util.function.Consumer;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU;
@@ -155,13 +156,13 @@ public abstract class AdvCraftingCpuLogicFrontMixin implements FrontLogic {
     }
 
     @Inject(method = "writeToNBT", at = @At("TAIL"), require = 1)
-    private void aco$saveFront(CompoundTag data, CallbackInfo ci) {
-        Fronts.save(this, data);
+    private void aco$saveFront(CompoundTag data, HolderLookup.Provider registries, CallbackInfo ci) {
+        Fronts.save(this, data, registries);
     }
 
     @Inject(method = "readFromNBT", at = @At("TAIL"), require = 1)
-    private void aco$loadFront(CompoundTag data, CallbackInfo ci) {
-        Fronts.load(this, data);
+    private void aco$loadFront(CompoundTag data, HolderLookup.Provider registries, CallbackInfo ci) {
+        Fronts.load(this, data, registries);
     }
 
     @Override

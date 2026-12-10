@@ -18,7 +18,7 @@ public abstract class MekanismConfigGenMixin {
     @Final
     public TileEntityMekanism tile;
 
-    @Inject(method = {"sideChanged", "read"}, at = @At("HEAD"), require = 2)
+    @Inject(method = {"sideChangedBasic", "deserialize", "applyImplicitComponents"}, at = @At("HEAD"), require = 3)
     private void aco$configChanging(CallbackInfo ci) {
         AcoChunkGen.bump(tile);
     }

@@ -5,8 +5,8 @@ import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.CraftingSubmitErrorCode;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.security.IActionHost;
-import appeng.core.sync.network.NetworkHandler;
-import appeng.core.sync.packets.CraftConfirmPlanPacket;
+import net.neoforged.neoforge.network.PacketDistributor;
+import appeng.core.network.clientbound.CraftConfirmPlanPacket;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.hooks.ticking.TickHandler;
 import appeng.menu.AEBaseMenu;
@@ -79,7 +79,7 @@ public final class BigConfirmFlow {
         menu.setPlan(summary.toAe2());
         if (menu.getPlayer() instanceof ServerPlayer player) {
             OrderNetwork.toPlayer(player, new PlanSummaryMessage(menu.containerId, summary));
-            NetworkHandler.instance().sendTo(new CraftConfirmPlanPacket(menu.getPlan()), player);
+            PacketDistributor.sendToPlayer(player, new CraftConfirmPlanPacket(menu.getPlan()));
         }
     }
 

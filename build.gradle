@@ -1,6 +1,6 @@
 plugins {
-    id 'net.minecraftforge.gradle' version '6.0.54'
-    id 'org.spongepowered.mixin' version '0.7.38'
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.143'
     id 'checkstyle'
     id 'pmd'
     id 'com.github.spotbugs' version '6.0.26'
@@ -14,7 +14,7 @@ base {
 }
 
 java {
-    toolchain.languageVersion = JavaLanguageVersion.of(17)
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
 }
 
 // Compile-only signatures of optional mods without a Maven artifact; never bundled.
@@ -27,18 +27,20 @@ sourceSets {
     }
 }
 
-minecraft {
-    mappings channel: 'official', version: '1.20.1'
-    runs {
-        server {
-            workingDirectory project.file('run-server')
-            args '--nogui'
-            property 'forge.logging.console.level', 'info'
-            mods { ae2_crafting_optimizer { source sourceSets.main } }
-        }
+neoForge {
+    version = neo_version
+    parchment {
+        minecraftVersion = parchment_minecraft_version
+        mappingsVersion = parchment_mappings_version
     }
+    runs {
+        client { client() }
+        server { server(); programArgument '--nogui' }
+    }
+    mods { ae2_crafting_optimizer { sourceSet(sourceSets.main) } }
+    addModdingDependenciesTo sourceSets.test
+    addModdingDependenciesTo sourceSets.stubs
 }
-
 repositories {
     mavenCentral()
     maven {
@@ -67,33 +69,29 @@ repositories {
 // into libs/ so that the mixin target fixture can inspect them. They are never bundled.
 def packJars = fileTree(dir: 'libs', include: '*.jar')
 
+def modJar = { String name ->
+    def file = new File(project.file(findProperty('acoLocalModsDir') ?: 'libs'), name)
+    if (!file.isFile()) throw new GradleException("Missing NeoForge dependency " + file)
+    return file
+}
+
 dependencies {
-    minecraft 'net.minecraftforge:forge:1.20.1-47.4.18'
-    implementation fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
-    def advancedAe = project.dependencies.create('curse.maven:advancedae-1084104:7939754') { transitive = false }
-    def gtceu = project.dependencies.create('com.gregtechceu.gtceu:gtceu-1.20.1:7.5.3') { transitive = false }
-    def ldlib = project.dependencies.create('com.lowdragmc.ldlib:ldlib-forge-1.20.1:1.0.40.b') { transitive = false }
-    compileOnly fg.deobf(advancedAe)
-    compileOnly fg.deobf(gtceu)
-    compileOnly fg.deobf(ldlib)
-    compileOnly fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
-    testImplementation fg.deobf(advancedAe)
-    testImplementation fg.deobf(gtceu)
-    testImplementation fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
+    def ae2 = files(modJar('appliedenergistics2-19.2.17.jar'))
+    def advancedAe = files(modJar('AdvancedAE-1.6.11-1.21.1.jar'))
+    def gtceu = files(modJar('gtceu-1.21.1-7.0.2.jar'))
+    implementation ae2
+    implementation files(modJar('guideme-21.1.17.jar'))
+    compileOnly advancedAe
+    compileOnly gtceu
+    compileOnly files(modJar('ldlib2-neoforge-1.21.1-2.2.32-all.jar'))
+    compileOnly 'mekanism:Mekanism:1.21.1-10.7.19.85'
     compileOnly sourceSets.stubs.output
-    stubsCompileOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
-    stubsCompileOnly 'it.unimi.dsi:fastutil:8.5.9'
+    stubsCompileOnly ae2
+    testImplementation advancedAe
+    testImplementation gtceu
+    testImplementation 'mekanism:Mekanism:1.21.1-10.7.19.85'
     testRuntimeOnly packJars
-    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
-
-// The mixin annotation processor writes the refmap the config names. Every mixin is remap = false, so it
-// holds no mappings, but it is generated and bundled so Mixin reads it without a warning.
-mixin {
-    add sourceSets.main, 'ae2_crafting_optimizer.refmap.json'
-    config 'ae2_crafting_optimizer.mixins.json'
-}
-
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
@@ -103,16 +101,14 @@ jar {
         attributes(
             'Specification-Title': mod_id,
             'Implementation-Title': project.name,
-            'Implementation-Version': project.version,
-            'MixinConfigs': 'ae2_crafting_optimizer.mixins.json'
+            'Implementation-Version': project.version
         )
     }
-    finalizedBy 'reobfJar'
 }
 
-// The release artifact CI checks and uploads: the reobfuscated jar under its published name.
+// The release artifact CI checks and uploads: the NeoForge jar under its published name.
 tasks.register('distributionJar', Copy) {
-    dependsOn 'reobfJar'
+    dependsOn 'jar'
     from(tasks.named('jar').flatMap { it.archiveFile })
     into layout.buildDirectory.dir("distributions/${mod_version}")
     rename { "aco${mod_version}_${minecraft_version}.jar" }
@@ -122,7 +118,7 @@ tasks.named('assemble') { dependsOn 'distributionJar' }
 // The released jar must carry the refmap its mixin config names, as JSON Mixin can read.
 tasks.register('checkRefmap') {
     group = 'verification'
-    dependsOn 'reobfJar'
+    dependsOn 'jar'
     def jarFile = tasks.named('jar').flatMap { it.archiveFile }
     doLast {
         def zip = new java.util.zip.ZipFile(jarFile.get().asFile)
@@ -145,7 +141,7 @@ tasks.named('check') { dependsOn 'checkRefmap' }
 
 processResources {
     inputs.property 'version', project.version
-    filesMatching('META-INF/mods.toml') {
+    filesMatching('META-INF/neoforge.mods.toml') {
         expand 'file': ['jarVersion': project.version]
     }
 }
@@ -237,7 +233,6 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
         systemProperties properties
         systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
         systemProperty 'aco.mixinClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
-        systemProperty 'aco.srgMap', "${gradle.gradleUserHomeDir}/caches/forge_gradle/minecraft_user_repo/de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/srg_to_official_1.20.1.tsrg"
     }
 }
 tasks.register('fixtures') {

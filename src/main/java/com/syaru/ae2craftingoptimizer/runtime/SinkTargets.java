@@ -6,7 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 /** The whitelist of direct-insertable push targets. Everything else stays on the slow lane. */
 public final class SinkTargets {
@@ -24,7 +24,7 @@ public final class SinkTargets {
     public static int classify(Level level, long packed, Direction face) {
         BlockPos pos = BlockPos.of(packed);
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity == null || ICraftingMachine.of(level, pos, face, blockEntity) != null) {
+        if (blockEntity == null || ICraftingMachine.of(blockEntity, face) != null) {
             return REJECT;
         }
         if (blockEntity instanceof InterfaceLogicHost) {

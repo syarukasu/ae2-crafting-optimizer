@@ -4,7 +4,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.menu.MenuOpener;
-import appeng.menu.locator.MenuLocator;
+import appeng.menu.locator.MenuHostLocator;
 import appeng.menu.me.crafting.CraftAmountMenu;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 import com.syaru.ae2craftingoptimizer.api.BigConfirmMenu;
@@ -48,7 +48,7 @@ public final class BigOrders {
     }
 
     private static void open(ServerPlayer player, CraftAmountMenu menu, BigConfirm order, boolean autoStart) {
-        MenuLocator locator = menu.getLocator();
+        MenuHostLocator locator = menu.getLocator();
         if (locator == null || !MenuOpener.open(CraftConfirmMenu.TYPE, player, locator)) {
             return;
         }

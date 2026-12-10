@@ -245,7 +245,7 @@ public final class UnifiedJobFixture {
                     }
                 }
             }
-            machine.addAll(List.of(details.getOutputs()));
+            machine.addAll(details.getOutputs());
             return true;
         }
 

@@ -1,3 +1,5 @@
+> このブランチは ACO 3.0.0 の Minecraft 1.21.1 / NeoForge 移植です。Forge 1.20.1 版は main を参照してください。
+
 # AE2 Crafting Optimizer (ACO)
 
 [English](README.md) · [リリース一覧](https://github.com/syarukasu/ae2-crafting-optimizer/releases)

@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.CraftingLink;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
@@ -19,20 +20,20 @@ import net.minecraft.nbt.Tag;
 public record FrontInfo(CraftingLink link, int playerId, GenericStack output, CompoundTag startedWork) {
     static final String TAG = "aco:front";
 
-    CompoundTag save() {
+    CompoundTag save(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         CompoundTag linkTag = new CompoundTag();
         link.writeToNBT(linkTag);
         tag.put("link", linkTag);
         tag.putInt("player", playerId);
-        tag.put("output", GenericStack.writeTag(output));
+        tag.put("output", GenericStack.writeTag(registries, output));
         tag.put("started", startedWork.copy());
         return tag;
     }
 
     /** The info saved in {@code tag}, its link the CPU side of {@code cpu}; null if its output is gone. */
-    static FrontInfo load(CompoundTag tag, ICraftingCPU cpu) {
-        GenericStack output = GenericStack.readTag(tag.getCompound("output"));
+    static FrontInfo load(CompoundTag tag, ICraftingCPU cpu, HolderLookup.Provider registries) {
+        GenericStack output = GenericStack.readTag(registries, tag.getCompound("output"));
         if (output == null || !tag.contains("link", Tag.TAG_COMPOUND)) {
             return null;
         }

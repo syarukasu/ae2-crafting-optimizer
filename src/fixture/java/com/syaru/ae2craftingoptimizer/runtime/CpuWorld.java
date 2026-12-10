@@ -291,8 +291,8 @@ final class CpuWorld {
         }
 
         @Override
-        public GenericStack[] getOutputs() {
-            return outputs;
+        public List<GenericStack> getOutputs() {
+            return List.of(outputs);
         }
 
         @Override

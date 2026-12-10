@@ -1,5 +1,5 @@
 modLoader = "javafml"
-loaderVersion = "[47,)"
+loaderVersion = "[4,)"
 license = "LGPL-3.0-only"
 issueTrackerURL = "https://github.com/syarukasu/ae2-crafting-optimizer/issues"
 
@@ -16,50 +16,53 @@ AE2 remains authoritative for recipes, crafting eligibility, job submission, and
 '''
 
 [[dependencies.ae2_crafting_optimizer]]
-modId = "forge"
-mandatory = true
-versionRange = "[47.4.18,)"
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.247,)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.ae2_crafting_optimizer]]
 modId = "minecraft"
-mandatory = true
-versionRange = "[1.20.1,1.20.2)"
+type = "required"
+versionRange = "[1.21.1,1.21.2)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.ae2_crafting_optimizer]]
 modId = "ae2"
-mandatory = true
-versionRange = "[15.4.10,)"
+type = "required"
+versionRange = "[19.2.17,)"
 ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.ae2_crafting_optimizer]]
 modId = "neoecoae"
-mandatory = false
-versionRange = "*"
+type = "optional"
+versionRange = ""
 ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.ae2_crafting_optimizer]]
 modId = "appliede"
-mandatory = false
-versionRange = "*"
+type = "optional"
+versionRange = ""
 ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.ae2_crafting_optimizer]]
 modId = "advanced_ae"
-mandatory = false
-versionRange = "*"
+type = "optional"
+versionRange = ""
 ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.ae2_crafting_optimizer]]
 modId = "gtceu"
-mandatory = false
-versionRange = "*"
+type = "optional"
+versionRange = ""
 ordering = "AFTER"
 side = "BOTH"
+
+[[mixins]]
+config = "ae2_crafting_optimizer.mixins.json"

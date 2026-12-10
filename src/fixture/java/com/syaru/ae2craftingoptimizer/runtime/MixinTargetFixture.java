@@ -63,7 +63,6 @@ public final class MixinTargetFixture {
 
     public static void main(String[] args) throws IOException {
         MixinTargetFixture fixture = new MixinTargetFixture();
-        fixture.loadSrg(Path.of(System.getProperty("aco.srgMap")));
         Path config = Path.of(System.getProperty("aco.mixinConfig"));
         Path classes = Path.of(System.getProperty("aco.mixinClasses"));
         JsonObject json = JsonParser.parseString(Files.readString(config, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -83,9 +82,15 @@ public final class MixinTargetFixture {
             check(compiled.equals(names.stream().sorted().toList()),
                     "every compiled mixin is listed in the config and nothing else: " + compiled + " vs " + names);
         }
+        List<String> failures = new ArrayList<>();
         for (String name : names) {
-            fixture.checkMixin(read(Files.readAllBytes(classes.resolve(pkg + "/" + name + ".class"))));
+            try {
+                fixture.checkMixin(read(Files.readAllBytes(classes.resolve(pkg + "/" + name + ".class"))));
+            } catch (AssertionError failure) {
+                failures.add(failure.getMessage());
+            }
         }
+        check(failures.isEmpty(), String.join(System.lineSeparator(), failures));
         System.out.println("  " + names.size() + " mixins, " + fixture.injectors + " injectors, " + fixture.members
                 + " shadow/accessor/invoker members, " + fixture.srgAliases + " SRG aliases verified");
         for (String line : fixture.unverified) {

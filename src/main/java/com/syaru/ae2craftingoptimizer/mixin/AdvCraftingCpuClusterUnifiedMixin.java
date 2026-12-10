@@ -11,6 +11,8 @@ import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.UUID;
+import com.syaru.ae2craftingoptimizer.unified.JobCodecs;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU;
@@ -94,12 +96,12 @@ public abstract class AdvCraftingCpuClusterUnifiedMixin implements UnifiedHost {
     }
 
     @Inject(method = "writeToNBT", at = @At("TAIL"), require = 1)
-    private void aco$saveV3(CompoundTag data, CallbackInfo ci) {
-        aco$jobs.write(data);
+    private void aco$saveV3(CompoundTag data, HolderLookup.Provider registries, CallbackInfo ci) {
+        aco$jobs.write(data, JobCodecs.ae2(registries));
     }
 
     @Inject(method = "readFromNBT", at = @At("TAIL"), require = 1)
-    private void aco$loadV3(CompoundTag data, CallbackInfo ci) {
+    private void aco$loadV3(CompoundTag data, HolderLookup.Provider registries, CallbackInfo ci) {
         if (aco$jobs.read(data)) {
             UnifiedTicker.register(this);
         }

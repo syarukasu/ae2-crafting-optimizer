@@ -11,10 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * M4 AcoChunkGen. Named by both the official (development) and SRG (production) method names, as
- * the refmap-free {@code remap = false} configuration of this mod requires; exactly one set exists.
- */
+/** Counts block and block-entity changes under NeoForge's official runtime names. */
 @Mixin(value = LevelChunk.class, remap = false)
 public abstract class LevelChunkGenMixin implements ChunkGenHolder {
     @Unique
@@ -30,12 +27,12 @@ public abstract class LevelChunkGenMixin implements ChunkGenHolder {
         aco$gen = AcoChunkGen.next();
     }
 
-    @Inject(method = {"setBlockState", "m_6978_"}, at = @At("HEAD"), require = 1)
+    @Inject(method = "setBlockState", at = @At("HEAD"), require = 1)
     private void aco$blockChanging(CallbackInfoReturnable<BlockState> cir) {
         aco$bump();
     }
 
-    @Inject(method = {"setBlockEntity", "m_142169_", "removeBlockEntity", "m_8114_"}, at = @At("HEAD"),
+    @Inject(method = {"setBlockEntity", "removeBlockEntity"}, at = @At("HEAD"),
             require = 2)
     private void aco$blockEntityChanging(CallbackInfo ci) {
         aco$bump();

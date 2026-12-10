@@ -4,7 +4,7 @@ import appeng.api.stacks.AEKey;
 import appeng.menu.me.crafting.CraftingPlanSummaryEntry;
 import java.math.BigInteger;
 import java.util.Comparator;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 
 /** One row of an exact plan summary: AE2's {@link CraftingPlanSummaryEntry} with BigInteger amounts. */
 public record PlanEntry(AEKey what, BigInteger missing, BigInteger stored, BigInteger craft) {
@@ -18,14 +18,14 @@ public record PlanEntry(AEKey what, BigInteger missing, BigInteger stored, BigIn
                 OrderAmounts.saturated(craft));
     }
 
-    public void write(FriendlyByteBuf buffer) {
+    public void write(RegistryFriendlyByteBuf buffer) {
         AEKey.writeKey(buffer, what);
         BigWire.write(buffer, missing);
         BigWire.write(buffer, stored);
         BigWire.write(buffer, craft);
     }
 
-    public static PlanEntry read(FriendlyByteBuf buffer) {
+    public static PlanEntry read(RegistryFriendlyByteBuf buffer) {
         AEKey what = AEKey.readKey(buffer);
         BigInteger missing = BigWire.read(buffer);
         BigInteger stored = BigWire.read(buffer);

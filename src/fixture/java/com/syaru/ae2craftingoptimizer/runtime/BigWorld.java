@@ -16,7 +16,6 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.AEKeyFilter;
 import appeng.api.config.FuzzyMode;
 import appeng.crafting.CraftingCalculation;
-import appeng.crafting.inv.NetworkCraftingSimulationState;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
@@ -30,7 +29,9 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -80,7 +81,10 @@ final class BigWorld {
     /** AE2's calculation, run on this thread without pausing. */
     ICraftingPlan ae2(AEKey what, long amount, boolean craftLess) throws ReflectiveOperationException {
         IStorageService storage = proxy(IStorageService.class, (m, a) -> {
-            throw new AssertionError("storage is not read without an action source");
+            if ("getCachedInventory".equals(m.getName())) {
+                return stock;
+            }
+            throw new AssertionError("unexpected storage call " + m.getName());
         });
         IGrid[] grid = new IGrid[1];
         IGridNode node = proxy(IGridNode.class, (m, a) -> grid[0]);
@@ -94,17 +98,6 @@ final class BigWorld {
         CraftingCalculation calculation = new CraftingCalculation(null, grid[0], requester,
                 new GenericStack(what, amount),
                 craftLess ? CalculationStrategy.CRAFT_LESS : CalculationStrategy.REPORT_MISSING_ITEMS);
-        NetworkCraftingSimulationState network = (NetworkCraftingSimulationState) field(CraftingCalculation.class,
-                "networkInv").get(calculation);
-        // As NetworkCraftingSimulationState's constructor fills it (AE2 15.4.10): the cached inventory in
-        // its own order, one add per positive amount. KeyCounter.addAll would copy the variant maps' slot
-        // layout instead, an order AE2 never plans with (Issue #262: seed 1935 under -XX:hashCode=2).
-        KeyCounter list = (KeyCounter) field(NetworkCraftingSimulationState.class, "list").get(network);
-        for (Object2LongMap.Entry<AEKey> entry : stock) {
-            if (entry.getLongValue() > 0) {
-                list.add(entry.getKey(), entry.getLongValue());
-            }
-        }
         field(CraftingCalculation.class, "running").setBoolean(calculation, true);
         field(CraftingCalculation.class, "time").setInt(calculation, Integer.MAX_VALUE);
         Method compute = CraftingCalculation.class.getDeclaredMethod("computePlan");
@@ -190,8 +183,8 @@ final class BigWorld {
         }
 
         @Override
-        public GenericStack[] getOutputs() {
-            return outputs;
+        public List<GenericStack> getOutputs() {
+            return List.of(outputs);
         }
 
         @Override
@@ -214,12 +207,17 @@ final class BigWorld {
         }
 
         @Override
-        public AEKey readFromPacket(FriendlyByteBuf input) {
+        public MapCodec<? extends AEKey> codec() {
+            throw new AssertionError("fixture keys are never serialized");
+        }
+
+        @Override
+        public AEKey readFromPacket(RegistryFriendlyByteBuf input) {
             throw new AssertionError("never serialized");
         }
 
         @Override
-        public AEKey loadKeyFromTag(CompoundTag tag) {
+        public AEKey loadKeyFromTag(HolderLookup.Provider registries, CompoundTag tag) {
             throw new AssertionError("never serialized");
         }
     }
@@ -259,6 +257,11 @@ final class BigWorld {
         }
 
         @Override
+        public boolean hasComponents() {
+            return false;
+        }
+
+        @Override
         public AEKey dropSecondary() {
             return this;
         }
@@ -269,7 +272,7 @@ final class BigWorld {
         }
 
         @Override
-        public CompoundTag toTag() {
+        public CompoundTag toTag(HolderLookup.Provider registries) {
             throw unexpected();
         }
 
@@ -279,7 +282,7 @@ final class BigWorld {
         }
 
         @Override
-        public void writeToPacket(FriendlyByteBuf buffer) {
+        public void writeToPacket(RegistryFriendlyByteBuf buffer) {
             throw unexpected();
         }
 

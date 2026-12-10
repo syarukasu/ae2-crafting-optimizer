@@ -13,7 +13,8 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.math.BigInteger;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -43,7 +44,7 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
     @Unique
     private InfinityDataStorage aco$data;
     @Unique
-    private CompoundTag aco$dataTag;
+    private CustomData aco$dataTag;
     @Unique
     private long aco$dataGeneration = InfinityStores.UNSEEN;
 
@@ -56,7 +57,7 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
     @Unique
     private InfinityDataStorage aco$storage() {
         long generation = InfinityStores.generation();
-        CompoundTag tag = self.getTag();
+        CustomData tag = self.get(DataComponents.CUSTOM_DATA);
         if (aco$dataGeneration != generation || aco$dataTag != tag) {
             aco$data = getExistingCellStorage();
             aco$dataGeneration = generation;
