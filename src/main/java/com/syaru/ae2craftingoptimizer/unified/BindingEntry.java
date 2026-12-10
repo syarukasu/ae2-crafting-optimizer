@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.helpers.patternprovider.PatternProviderLogic;
 import com.syaru.ae2craftingoptimizer.runtime.DirectBatchSink;
 import com.syaru.ae2craftingoptimizer.runtime.DispatchLane;
 import com.syaru.ae2craftingoptimizer.runtime.Lanes;
@@ -29,7 +30,11 @@ final class BindingEntry {
         DispatchLane lane = spiAdapter == null ? Lanes.classifyStructure(provider, details) : null;
         this.sink = lane instanceof DispatchLane.FastBatch fast ? fast.sink() : null;
         this.targetGen = sink == null ? 0 : Lanes.targetGen(provider, sink);
-        this.configLimited = lane != null && sink == null && !Lanes.configPlain(provider);
+        this.configLimited = lane != null && sink == null && hasConfigSwitch(provider);
+    }
+
+    private static boolean hasConfigSwitch(ICraftingProvider provider) {
+        return provider.getClass() == PatternProviderLogic.class && !Lanes.configPlain(provider);
     }
 
     private static Object ownedTarget(AcoBatchTargetSpi adapter, ICraftingProvider provider) {
