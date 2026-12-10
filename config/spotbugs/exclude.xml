@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Minimal exclusions only: Mixin @Shadow/@Unique false positives and EI_EXPOSE_REP(2). -->
+<FindBugsFilter>
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+    <!-- @Shadow fields are written by the target class; injector handlers are called by it. -->
+    <Match>
+        <Package name="com.syaru.ae2craftingoptimizer.mixin"/>
+        <Bug pattern="UWF_UNWRITTEN_FIELD,UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR,NP_UNWRITTEN_FIELD,UPM_UNCALLED_PRIVATE_METHOD,BC_UNCONFIRMED_CAST,BC_IMPOSSIBLE_CAST,BC_IMPOSSIBLE_INSTANCEOF,URF_UNREAD_FIELD"/>
+    </Match>
+</FindBugsFilter>

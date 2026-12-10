@@ -1,3 +1,8 @@
 {
-  "mod.ae2_crafting_optimizer": "AE2 Crafting Optimizer"
+  "aco.order.plan": "%s requested, %s bytes",
+  "aco.order.digits": "%s (%s digits)",
+  "aco.order.copy": "Ctrl+C: copy the exact amounts",
+  "aco.order.server_missing": "The server does not have ACO: up to 2,147,483,647 can be ordered.",
+  "aco.order.failed": "ACO could not calculate the crafting plan.",
+  "aco.order.too_complex": "The crafting plan is too complex to calculate."
 }

@@ -7,19 +7,6 @@ out/
 
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
-/*.md
-!/README*.md
-!/LICENSE*.md
-!/NOTICE*.md
-!/COPYING*.md
-!/CREDITS*.md
-!/THIRD_PARTY*.md
-/.github/ISSUE_TEMPLATE*
-/.github/CONTRIBUTING.md
-/.github/pull_request_template.md
-/.github/scripts/update_changes.py
-/.github/workflows/changes-*.yml
-/.github/workflows/update-changes.yml
 
 *.log
 *.hprof
@@ -54,3 +41,20 @@ CHANGES.md
 RELEASE*.md
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
+/*.md
+!/README*.md
+!/CLAUDE.md
+!/LICENSE*.md
+!/NOTICE*.md
+!/COPYING*.md
+!/CREDITS*.md
+!/THIRD_PARTY*.md
+/.github/ISSUE_TEMPLATE*
+/.github/CONTRIBUTING.md
+/.github/pull_request_template.md
+/.github/known-test-failures.txt
+/.github/scripts/update_changes.py
+/.github/workflows/changes-*.yml
+/.github/workflows/update-changes.yml
+/.github/workflows/verify-2.0.6-parity-snapshot.yml
+/print-configs.gradle

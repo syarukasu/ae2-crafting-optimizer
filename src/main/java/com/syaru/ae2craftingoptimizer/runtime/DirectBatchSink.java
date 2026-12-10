@@ -1,0 +1,25 @@
+package com.syaru.ae2craftingoptimizer.runtime;
+
+/** A push target that can take whole copies of a {@link FlatPattern} at once. */
+public interface DirectBatchSink {
+    /** The largest {@code k <= limit} for which every key of {@code k} copies fits entirely. */
+    long probeMaxBatches(FlatPattern pattern, long limit);
+
+    /**
+     * Whether {@link #insertBatches} may start: the sink knows the side a remainder is sent to and
+     * nothing waits in the provider's send list.
+     */
+    boolean ready();
+
+    /**
+     * Inserts {@code copies} copies. {@link InsertOutcome#COMPLETE}: all taken. {@link
+     * InsertOutcome#PARTIAL_QUEUED}: a remainder, which a successful probe rules out, joined the
+     * provider's send list with the send list's side set, exactly as AE2 handles one; the inputs are
+     * committed. {@link InsertOutcome#REFUSED}: nothing inserted or queued; the caller keeps the inputs
+     * and the push counts as refused.
+     */
+    InsertOutcome insertBatches(FlatPattern pattern, long copies);
+
+    /** Packed position of the target block, used to keep two replays off one target. */
+    long targetPos();
+}

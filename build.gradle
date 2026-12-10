@@ -1,6 +1,9 @@
 plugins {
-    id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.143'
+    id 'net.minecraftforge.gradle' version '6.0.54'
+    id 'org.spongepowered.mixin' version '0.7.38'
+    id 'checkstyle'
+    id 'pmd'
+    id 'com.github.spotbugs' version '6.0.26'
 }
 
 group = mod_group
@@ -10,129 +13,235 @@ base {
     archivesName = "aco${mod_version}_${minecraft_version}"
 }
 
-tasks.named('jar') {
-    // Keep the public filename identical across local and release builds.
-    archiveFileName = "aco${mod_version}_${minecraft_version}.jar"
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
 }
 
-java {
-    toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Compile-only signatures of optional mods without a Maven artifact; never bundled.
+sourceSets {
+    stubs
+    // Fixtures live outside src/test, which the public .gitignore excludes.
+    test {
+        java { srcDirs = ['src/fixture/java'] }
+        resources { srcDirs = [] }
+    }
+}
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    runs {
+        server {
+            workingDirectory project.file('run-server')
+            args '--nogui'
+            property 'forge.logging.console.level', 'info'
+            mods { ae2_crafting_optimizer { source sourceSets.main } }
+        }
+    }
 }
 
 repositories {
     mavenCentral()
+    maven {
+        name = 'ModMaven'
+        url = 'https://modmaven.dev/'
+        content { includeGroup 'appeng'; includeGroup 'mekanism' }
+    }
+    maven {
+        name = 'GTCEu'
+        url = 'https://maven.gtceu.com/'
+        content { includeGroup 'com.gregtechceu.gtceu' }
+    }
+    maven {
+        name = 'FirstDarkDev'
+        url = 'https://maven.firstdark.dev/snapshots'
+        content { includeGroup 'com.lowdragmc.ldlib' }
+    }
+    maven {
+        name = 'CurseMaven'
+        url = 'https://www.cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
 }
 
-neoForge {
-    version = neo_version
-
-    parchment {
-        minecraftVersion = parchment_minecraft_version
-        mappingsVersion = parchment_mappings_version
-    }
-
-    runs {
-        client {
-            client()
-            gameDirectory = file('run')
-        }
-        server {
-            server()
-            gameDirectory = file('run-server')
-            programArgument '--nogui'
-        }
-        configureEach {
-            logLevel = org.slf4j.event.Level.INFO
-        }
-    }
-
-    mods {
-        ae2_crafting_optimizer {
-            sourceSet(sourceSets.main)
-        }
-    }
-
-}
-
-configurations {
-    runtimeClasspath.extendsFrom localRuntime
-}
+// Jars of the installed pack that have no Maven source (for example ExtendedAE Plus) may be dropped
+// into libs/ so that the mixin target fixture can inspect them. They are never bundled.
+def packJars = fileTree(dir: 'libs', include: '*.jar')
 
 dependencies {
-    def localModsDir = file(findProperty('acoLocalModsDir') ?: '../../mods')
-    def requiredMod = { String fileName ->
-        File dependency = new File(localModsDir, fileName)
-        if (!dependency.isFile()) {
-            throw new GradleException("Required 1.21.1 dependency is missing: ${dependency}")
-        }
-        dependency
-    }
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.18'
+    implementation fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
+    def advancedAe = project.dependencies.create('curse.maven:advancedae-1084104:7939754') { transitive = false }
+    def gtceu = project.dependencies.create('com.gregtechceu.gtceu:gtceu-1.20.1:7.5.3') { transitive = false }
+    def ldlib = project.dependencies.create('com.lowdragmc.ldlib:ldlib-forge-1.20.1:1.0.40.b') { transitive = false }
+    compileOnly fg.deobf(advancedAe)
+    compileOnly fg.deobf(gtceu)
+    compileOnly fg.deobf(ldlib)
+    compileOnly fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
+    testImplementation fg.deobf(advancedAe)
+    testImplementation fg.deobf(gtceu)
+    testImplementation fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
+    compileOnly sourceSets.stubs.output
+    stubsCompileOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
+    stubsCompileOnly 'it.unimi.dsi:fastutil:8.5.9'
+    testRuntimeOnly packJars
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
 
-    implementation files(requiredMod('appliedenergistics2-19.2.17.jar'))
-    implementation files(requiredMod('guideme-21.1.17.jar'))
-    def advancedAeJar = requiredMod('AdvancedAE-1.6.11-1.21.1.jar')
-    compileOnly files(advancedAeJar)
-    // Mixin契約テストでも、実際に導入するAdvancedAEの記述子を直接検証する。
-    compileOnly files(requiredMod('neoecoae-21.1.1.jar'))
-    compileOnly files(requiredMod('ldlib2-neoforge-1.21.1-2.2.32-all.jar'))
-
-    // インスタンスへ任意連携先が入っている場合は、その実体を優先してコンパイルする。
-    fileTree(localModsDir).matching {
-        include 'gtceu-*.jar'
-        include 'Mekanism-*.jar'
-        include 'Applied-Mekanistics-*.jar'
-        include 'appliede-*.jar'
-    }.files.each { compileOnly files(it) }
-
-    // 空の移植用インスタンスでも、公式JARを実行環境へ導入せず任意連携を検証する。
-    def portCompileDeps = file('../../port-upstream/compile-deps')
-    fileTree(portCompileDeps).matching {
-        include 'gtceu-*.jar'
-        include 'Mekanism-*.jar'
-        include 'Applied-Mekanistics-*.jar'
-    }.files.each { compileOnly files(it) }
-
-    // Optional native integrations live outside the common source tree. They
-    // are compiled into this artifact only when the corresponding 1.21.1 API
-    // JAR is supplied, without hiding platform code with source exclusions.
-    def hasGtceu = !fileTree(localModsDir).matching { include 'gtceu-*.jar' }.isEmpty()
-            || !fileTree(portCompileDeps).matching { include 'gtceu-*.jar' }.isEmpty()
-    def hasMekanism = !fileTree(localModsDir).matching { include 'Mekanism-*.jar' }.isEmpty()
-            || !fileTree(portCompileDeps).matching { include 'Mekanism-*.jar' }.isEmpty()
-    if (hasGtceu) {
-        sourceSets.main.java.srcDir('src/optional/java/com/syaru/ae2craftingoptimizer/gtceu')
-    }
-    if (hasMekanism) {
-        sourceSets.main.java.srcDir('src/optional/java/com/syaru/ae2craftingoptimizer/mekanism')
-    }
-
-    annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
-
+// The mixin annotation processor writes the refmap the config names. Every mixin is remap = false, so it
+// holds no mappings, but it is generated and bundled so Mixin reads it without a warning.
+mixin {
+    add sourceSets.main, 'ae2_crafting_optimizer.refmap.json'
+    config 'ae2_crafting_optimizer.mixins.json'
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+jar {
+    manifest {
+        attributes(
+            'Specification-Title': mod_id,
+            'Implementation-Title': project.name,
+            'Implementation-Version': project.version,
+            'MixinConfigs': 'ae2_crafting_optimizer.mixins.json'
+        )
+    }
+    finalizedBy 'reobfJar'
+}
 
+// The release artifact CI checks and uploads: the reobfuscated jar under its published name.
+tasks.register('distributionJar', Copy) {
+    dependsOn 'reobfJar'
+    from(tasks.named('jar').flatMap { it.archiveFile })
+    into layout.buildDirectory.dir("distributions/${mod_version}")
+    rename { "aco${mod_version}_${minecraft_version}.jar" }
+}
+tasks.named('assemble') { dependsOn 'distributionJar' }
+
+// The released jar must carry the refmap its mixin config names, as JSON Mixin can read.
+tasks.register('checkRefmap') {
+    group = 'verification'
+    dependsOn 'reobfJar'
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    doLast {
+        def zip = new java.util.zip.ZipFile(jarFile.get().asFile)
+        try {
+            def entry = zip.getEntry('ae2_crafting_optimizer.refmap.json')
+            if (entry == null) {
+                throw new GradleException('ae2_crafting_optimizer.refmap.json is missing from ' + jarFile.get().asFile)
+            }
+            def json = new groovy.json.JsonSlurper().parse(zip.getInputStream(entry))
+            if (!(json instanceof Map) || !json.containsKey('mappings')) {
+                throw new GradleException('ae2_crafting_optimizer.refmap.json has no mappings object')
+            }
+            println "refmap bundled: ${entry.size} bytes, ${json.mappings.size()} mixin(s) with mappings"
+        } finally {
+            zip.close()
+        }
+    }
+}
+tasks.named('check') { dependsOn 'checkRefmap' }
 
 processResources {
     inputs.property 'version', project.version
-    filesMatching('META-INF/neoforge.mods.toml') {
+    filesMatching('META-INF/mods.toml') {
         expand 'file': ['jarVersion': project.version]
     }
 }
 
-jar {
-    manifest {
-        attributes([
-                'Specification-Title'     : mod_id,
-                'Specification-Vendor'    : 'syaru',
-                'Specification-Version'   : '1',
-                'Implementation-Title'    : project.name,
-                'Implementation-Version'  : project.version,
-                'Implementation-Vendor'   : 'syaru',
-                'MixinConfigs'             : 'ae2_crafting_optimizer.mixins.json'
-        ])
+// --- Deterministic lint gate over all of src/main/java: any finding fails the build. ---
+checkstyle {
+    toolVersion = '10.20.2'
+    configFile = file('config/checkstyle/checkstyle.xml')
+    maxWarnings = 0
+    maxErrors = 0
+    ignoreFailures = false
+}
+tasks.named('checkstyleTest') { enabled = false }
+tasks.named('checkstyleStubs') { enabled = false }
+
+pmd {
+    toolVersion = '7.7.0'
+    ruleSetFiles = files('config/pmd/ruleset.xml')
+    ruleSets = []
+    consoleOutput = true
+    ignoreFailures = false
+}
+tasks.named('pmdTest') { enabled = false }
+tasks.named('pmdStubs') { enabled = false }
+
+spotbugs {
+    toolVersion = '4.8.6'
+    effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
+    reportLevel = com.github.spotbugs.snom.Confidence.valueOf('LOW')
+    excludeFilter = file('config/spotbugs/exclude.xml')
+    ignoreFailures = false
+}
+tasks.named('spotbugsTest') { enabled = false }
+tasks.named('spotbugsStubs') { enabled = false }
+tasks.named('spotbugsMain') {
+    reports { text { required = true } }
+    doLast {
+        def report = reports.getByName('text').outputLocation.get().asFile
+        if (report.exists() && report.text.trim()) {
+            println report.text
+        }
     }
 }
+
+// --- Non-startup fixtures: plain main classes, no Minecraft bootstrap, no mixins applied. ---
+// They live in the runtime package (src/fixture/java) to reach its package-private seams.
+// R01 and SB01 are the regression fixtures of the 2.0.6 baseline, re-expressed on the v2 classes.
+def fixtureClasses = [
+    'WaitingBitMaskFixture': [:],
+    'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
+    'MixinTargetFixture': [:],
+    'SingleCraftingProviderExecutionFixture': [:],
+    'StorageBusReadSetFixture': ['aco.diag': 'true'],
+    'BigPlannerFixture': [:],
+    'UnifiedJobFixture': [:],
+    'QuantumUnifiedFixture': [:],
+    // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
+    'StandardFrontFixture': [:],
+    // Issue #262 audit regressions: field budget (ASM), saturated wake, sided remainder, dirty draw, break/unload.
+    'Audit262RegressionFixture': [:],
+    // The v5 contracts: registry order, capacity providers, all-or-nothing batches, policy splits, ledger.
+    'AcoV5ContractFixture': [:],
+    // Craft amount screen orders: expressions up to 10^1024, the wire, and the exact plan summary.
+    'CraftAmountOrderFixture': [:],
+    // Slow-lane inputs: primary-key index without table walks, substitutes, tools, one extraction per push.
+    'SlowLaneInputsFixture': [:],
+    // Bulk pushes into a pattern provider equal AE2's push per copy; even shares; per-tick target cache.
+    'BulkPushFixture': [:],
+    // Slow-lane inputs chosen in ACO equal AE2's extractPatternInputs copy for copy, batched.
+    'InputResolverFixture': [:],
+    // One tick of 3.62M pending executions over mixed providers at 528,384 and Integer.MAX_VALUE ops.
+    'HighLoadBenchFixture': ['aco.diag': 'true'],
+    // Spark 1,200 t fixes: AEItemKey fuzzy bound cached, tracking wrappers and storage subnets listed only
+    // when changed (compared with AE2 every update), InsaneAE and contract 3 providers on the v3 engine.
+    'TickCostFixture': ['aco.diag': 'true'],
+    // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
+    'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
+]
+def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
+    def taskName = simpleName.contains('.') ? simpleName.substring(simpleName.lastIndexOf('.') + 1) : simpleName
+    tasks.register("fixture${taskName}", JavaExec) {
+        group = 'verification'
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = simpleName.contains('.') ? simpleName : "com.syaru.ae2craftingoptimizer.runtime.${simpleName}"
+        jvmArgs '-ea'
+        // Extra JVM flags for a fixture run, e.g. -Daco.fixtureJvmArgs='-XX:+UnlockExperimentalVMOptions -XX:hashCode=2'.
+        if (System.getProperty('aco.fixtureJvmArgs')) { jvmArgs System.getProperty('aco.fixtureJvmArgs').split(' ') }
+        if (System.getProperty('aco.bigSeed')) { systemProperty 'aco.bigSeed', System.getProperty('aco.bigSeed') }
+        systemProperties properties
+        systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
+        systemProperty 'aco.mixinClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
+        systemProperty 'aco.srgMap', "${gradle.gradleUserHomeDir}/caches/forge_gradle/minecraft_user_repo/de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/srg_to_official_1.20.1.tsrg"
+    }
+}
+tasks.register('fixtures') {
+    group = 'verification'
+    dependsOn fixtureTasks
+}
+tasks.named('check') { dependsOn 'fixtures' }

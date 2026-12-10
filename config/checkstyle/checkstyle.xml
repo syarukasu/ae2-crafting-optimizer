@@ -1,0 +1,103 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!-- ACO v2 deterministic gate: every finding is an error and fails the build. -->
+<module name="Checker">
+    <property name="severity" value="error"/>
+    <property name="charset" value="UTF-8"/>
+
+    <module name="FileLength">
+        <property name="max" value="250"/>
+    </module>
+    <!-- No escape hatches anywhere, comments included. -->
+    <module name="RegexpSingleline">
+        <property name="id" value="noEscapeHatch"/>
+        <property name="format" value="@SuppressWarnings|NOPMD|CHECKSTYLE:OFF|CHECKSTYLE\.OFF"/>
+        <property name="message" value="Lint escape hatches are forbidden."/>
+    </module>
+    <!-- Mixin handlers carry at most one decision more than a straight delegation. -->
+    <module name="SuppressionSingleFilter">
+        <property name="id" value="mixinComplexity"/>
+        <property name="files" value="^(?!.*Mixin\.java$).*$"/>
+    </module>
+    <!-- Hot-path collections in runtime/ come from fastutil and are allocated once. -->
+    <module name="SuppressionSingleFilter">
+        <property name="id" value="runtimeCollections"/>
+        <property name="files" value="^(?!.*[\\/]runtime[\\/].*$).*$"/>
+    </module>
+    <!-- Optional is allowed only in the frozen v5 public contract (v3/api/v5), whose signatures the
+         add-ons compile against, and in the classes that implement it (unified/AcoV5*, AeUnifiedApi);
+         the engine behind them unwraps with orElse and never imports it. -->
+    <module name="SuppressionSingleFilter">
+        <property name="id" value="noOptional"/>
+        <property name="files" value="([\\/]v3[\\/]api[\\/]v5[\\/][^\\/]+|[\\/]unified[\\/](AcoV5[A-Za-z]*|AeUnifiedApi))\.java$"/>
+    </module>
+
+    <module name="TreeWalker">
+        <module name="MethodLength">
+            <property name="max" value="35"/>
+            <property name="countEmpty" value="false"/>
+        </module>
+        <module name="ParameterNumber">
+            <property name="max" value="4"/>
+            <property name="ignoreOverriddenMethods" value="true"/>
+            <!-- Mixin injector signatures are dictated by the target method. -->
+            <property name="ignoreAnnotatedBy" value="Inject, Redirect"/>
+        </module>
+        <module name="CyclomaticComplexity">
+            <property name="max" value="6"/>
+            <property name="switchBlockAsSingleDecisionPoint" value="true"/>
+        </module>
+        <module name="CyclomaticComplexity">
+            <property name="id" value="mixinComplexity"/>
+            <property name="max" value="3"/>
+            <property name="switchBlockAsSingleDecisionPoint" value="true"/>
+        </module>
+        <module name="NestedIfDepth">
+            <property name="max" value="2"/>
+        </module>
+        <module name="NestedForDepth">
+            <property name="max" value="2"/>
+        </module>
+        <module name="IllegalImport">
+            <property name="illegalPkgs" value="java.util.stream, java.lang.reflect"/>
+            <property name="illegalClasses" value="java.lang.StackWalker"/>
+        </module>
+        <module name="RegexpSinglelineJava">
+            <property name="format" value="\.stream\(\)|java\.util\.stream\.|java\.lang\.reflect\.|StackWalker"/>
+            <property name="message" value="Streams, reflection and StackWalker are forbidden."/>
+            <property name="ignoreComments" value="true"/>
+        </module>
+        <module name="RegexpSinglelineJava">
+            <property name="id" value="noOptional"/>
+            <property name="format" value="java\.util\.Optional|\bOptional\."/>
+            <property name="message" value="Optional is forbidden outside the v5 public contract."/>
+            <property name="ignoreComments" value="true"/>
+        </module>
+        <module name="RegexpSinglelineJava">
+            <property name="id" value="runtimeCollections"/>
+            <property name="format" value="new\s+(HashMap|HashSet|ArrayList|LinkedHashMap|IdentityHashMap)\b"/>
+            <property name="message" value="runtime/ must not allocate java.util hash or array collections."/>
+            <property name="ignoreComments" value="true"/>
+        </module>
+        <module name="UnusedImports"/>
+        <module name="AvoidStarImport"/>
+        <module name="EmptyBlock">
+            <property name="option" value="text"/>
+        </module>
+        <module name="EmptyCatchBlock"/>
+        <module name="MissingSwitchDefault"/>
+        <module name="FallThrough"/>
+        <module name="OneStatementPerLine"/>
+        <module name="MultipleVariableDeclarations"/>
+        <module name="NeedBraces"/>
+        <module name="EqualsHashCode"/>
+        <module name="SimplifyBooleanExpression"/>
+        <module name="SimplifyBooleanReturn"/>
+        <module name="StringLiteralEquality"/>
+        <module name="ModifiedControlVariable"/>
+        <module name="FinalClass"/>
+        <module name="HideUtilityClassConstructor"/>
+        <module name="InnerAssignment"/>
+    </module>
+</module>

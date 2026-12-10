@@ -1,0 +1,54 @@
+package com.syaru.ae2craftingoptimizer.unified;
+
+import appeng.api.networking.IGrid;
+import appeng.api.networking.security.IActionSource;
+import java.util.UUID;
+import net.minecraft.world.level.Level;
+
+/**
+ * A crafting CPU that runs v3 jobs: an AE2 crafting CPU (one job), or an Advanced AE (and AQE) quantum
+ * computer (any number, beside its own sub-CPU jobs). Implemented by the cluster mixins.
+ */
+public interface UnifiedHost {
+    ClusterJobs aco$jobs();
+
+    /** Whether the CPU was taken apart (re-formed); its job lives on in the saved state of the re-formed CPU. */
+    boolean aco$cpuGone();
+
+    /** Whether the CPU is formed, powered and on a grid. */
+    boolean aco$cpuActive();
+
+    /** Whether AE2 runs a job of its own on this CPU, so it takes no v3 job (a quantum computer never). */
+    boolean aco$ownJobs();
+
+    IGrid aco$grid();
+
+    Level aco$level();
+
+    IActionSource aco$src();
+
+    int aco$coProcessors();
+
+    /** Free crafting storage as the CPU reports it, the v3 jobs' reservations already taken out. */
+    long aco$freeBytes();
+
+    void aco$markDirty();
+
+    /**
+     * The v3 jobs' reservations changed: the CPU recounts its free storage (Advanced AE's remaining
+     * storage, from which AE2 picks CPUs for its own jobs).
+     */
+    default void aco$capacityChanged() {
+        // An AE2 CPU runs one job at a time and reports no free storage while it runs one.
+    }
+
+    /** The logic front of the standard craft {@code jobId} on this CPU, or null. */
+    default StandardFront aco$frontOf(UUID jobId) {
+        return null;
+    }
+
+    /** How the CPU's saved job writes and reads keys and patterns: AE2's own codecs. */
+    default JobCodecs aco$codecs() {
+        return JobCodecs.AE2;
+    }
+}

@@ -1,0 +1,143 @@
+package com.syaru.ae2craftingoptimizer.unified;
+
+import appeng.api.config.Actionable;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingCPU;
+import appeng.api.stacks.AEKey;
+import appeng.api.storage.MEStorage;
+import com.syaru.ae2craftingoptimizer.api.ClusterOwner;
+import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
+import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
+import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
+import java.math.BigInteger;
+
+/**
+ * Submits a complete v3 plan to one CPU of a grid, as AE2 submits a job: an AE2 CPU must be idle (no
+ * job of AE2 or v3), a quantum computer takes any number of jobs beside its own, and the CPU's free
+ * storage must hold the plan's bytes (reserved exactly by its {@link ClusterJobs}), and the network must hold the plan's
+ * items now ({@code SIMULATE}, up to a long per key). Nothing is taken at submit: the plan's network
+ * items are owed and the job draws them a few ticks of work at a time as its tasks need them.
+ */
+public final class UnifiedSubmit {
+    private UnifiedSubmit() {
+    }
+
+    /** Each v3-capable CPU of {@code grid} once; a quantum computer stands for its sub-CPUs. */
+    public static ObjectArrayList<UnifiedHost> hosts(IGrid grid) {
+        ReferenceLinkedOpenHashSet<UnifiedHost> found = new ReferenceLinkedOpenHashSet<>();
+        for (ICraftingCPU cpu : grid.getCraftingService().getCpus()) {
+            UnifiedHost host = host(cpu);
+            if (host != null) {
+                found.add(host);
+            }
+        }
+        found.addAll(UnifiedTicker.on(grid));
+        return new ObjectArrayList<>(found);
+    }
+
+    /** The v3 host of an AE2 CPU, a quantum computer or one of its sub-CPUs, or null. */
+    public static UnifiedHost host(Object cpu) {
+        if (cpu instanceof UnifiedHost host) {
+            return host;
+        }
+        return cpu instanceof ClusterOwner owner && owner.aco$cluster() instanceof UnifiedHost host ? host : null;
+    }
+
+    /**
+     * The free crafting storage of {@code host}, its v3 jobs' reservations taken out: an exact capacity
+     * registered by an add-on (AQE), else the CPU's own.
+     */
+    public static BigInteger capacity(UnifiedHost host) {
+        BigInteger provided = AcoV5.capacityOf(host);
+        return provided != null ? provided : BigInteger.valueOf(host.aco$freeBytes());
+    }
+
+    /** Whether {@code cpu} is a v3 CPU that may take a job of {@code bytes} now (the confirm screen's list). */
+    public static boolean takes(Object cpu, BigInteger bytes) {
+        UnifiedHost host = host(cpu);
+        return host != null && candidate(host, bytes, -1).signum() >= 0;
+    }
+
+    public static AcoSubmitResult submit(IGrid grid, UnifiedPlan plan, int targetSlotId, long serverTick) {
+        if (!plan.isComplete()) {
+            return AcoSubmitResult.rejected(AcoSubmitResult.Status.INCOMPLETE_PLAN);
+        }
+        UnifiedHost host = select(grid, plan.header().bytesRequired(), targetSlotId);
+        GridRuntime<AEKey> runtime = RuntimeHost.of(grid);
+        if (host == null || runtime == null) {
+            return AcoSubmitResult.rejected(AcoSubmitResult.Status.NO_AVAILABLE_CPU);
+        }
+        if (!inStock(host, plan.extractedFromNetwork())) {
+            return AcoSubmitResult.rejected(AcoSubmitResult.Status.INSUFFICIENT_NETWORK_STOCK);
+        }
+        ClusterJobs jobs = host.aco$jobs();
+        UnifiedSlot slot = new UnifiedSlot();
+        UnifiedJob job = runtime.submitDirect(jobs.slotId(), plan, serverTick);
+        if (!jobs.engine().trySubmit(jobs.reservation(job, plan.header().bytesRequired(), false))) {
+            throw new IllegalStateException("a CPU chosen for its free storage refused the job");
+        }
+        BigCountTable owed = slot.tables().owed();
+        BigCountTable held = job.cpuInventory();
+        owed.clearAll();
+        held.forEachNonZero(id -> owed.setExact(id, held.getBig(id)));
+        held.clearAll();
+        slot.bind(job, runtime);
+        jobs.add(slot);
+        host.aco$capacityChanged();
+        host.aco$markDirty();
+        UnifiedTicker.register(host);
+        return AcoSubmitResult.accepted(job.meta().jobId());
+    }
+
+    /** The CPU of slot {@code targetSlotId} (or with the most free storage, for -1) that takes {@code bytes}. */
+    private static UnifiedHost select(IGrid grid, BigInteger bytes, int targetSlotId) {
+        UnifiedHost best = null;
+        BigInteger bestCapacity = BigInteger.ONE.negate();
+        for (UnifiedHost host : hosts(grid)) {
+            BigInteger capacity = candidate(host, bytes, targetSlotId);
+            if (capacity.compareTo(bestCapacity) > 0) {
+                best = host;
+                bestCapacity = capacity;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * The free storage of {@code host} if it may take the job, else -1. The engine reserves from what the
+     * CPU's own jobs hold plus what is free, so its accounting matches the CPU's at every submit.
+     */
+    private static BigInteger candidate(UnifiedHost host, BigInteger bytes, int targetSlotId) {
+        ClusterJobs jobs = host.aco$jobs();
+        boolean wanted = targetSlotId < 0 || jobs.slotId() == targetSlotId;
+        if (!wanted || !accepts(host)) {
+            return BigInteger.ONE.negate();
+        }
+        BigInteger capacity = capacity(host);
+        jobs.engine().accounting().updatePhysicalCapacity(jobs.engine().accounting().reservedTotal().add(capacity));
+        return jobs.engine().accounting().canFit(bytes) ? capacity : BigInteger.ONE.negate();
+    }
+
+    /** Whether {@code host} may start a job: active, no own AE2 job, below its job limit. */
+    private static boolean accepts(UnifiedHost host) {
+        return host.aco$cpuActive() && !host.aco$ownJobs() && host.aco$jobs().accepts();
+    }
+
+    /** Whether the network holds each key the plan uses (up to a long per key), taking nothing. */
+    private static boolean inStock(UnifiedHost host, BigCountTable wanted) {
+        MEStorage inventory = host.aco$grid().getStorageService().getInventory();
+        for (int id = 0; id < wanted.capacity(); id++) {
+            AEKey key = wanted.isZero(id) ? null : KeyIndex.GLOBAL.key(id);
+            long amount = wanted.getLongClamped(id);
+            if (key != null && inventory.extract(key, amount, Actionable.SIMULATE, host.aco$src()) < amount) {
+                return false;
+            }
+        }
+        return true;
+    }
+}
