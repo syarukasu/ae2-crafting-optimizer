@@ -41,6 +41,7 @@ public final class QuantumUnifiedFixture {
     }
 
     public static void main(String[] args) {
+        FixtureSupport.markBootstrapped();
         everyJobGetsTheWholeBudget();
         exactCapacityRejectionAndCancel();
         unloadVersusBreak();
