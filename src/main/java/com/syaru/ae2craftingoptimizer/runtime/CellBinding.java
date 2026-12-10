@@ -26,7 +26,7 @@ final class CellBinding {
     private static final ReferenceOpenHashSet<Object> BOUND_STORES = new ReferenceOpenHashSet<>();
     private static final String TRACKING_STORAGE = "net.oktawia.crazyae2addons.tracking.TrackingMEStorage";
     private static final String STORAGE_BUS_HANDLER = "appeng.parts.storagebus.StorageBusPart$StorageBusInventory";
-    private static final int MAX_UNWRAP_DEPTH = 6;
+    static final int MAX_UNWRAP_DEPTH = 6;
 
     private final TrackedCell cell;
     private final ExcessRows excess = new ExcessRows();
@@ -64,7 +64,7 @@ final class CellBinding {
         MEStorage current = mount;
         for (int depth = 0; depth < MAX_UNWRAP_DEPTH; depth++) {
             MEStorage inner = current == null ? null : step(current);
-            if (inner == null) {
+            if (inner == null || inner == current) {
                 return current;
             }
             current = inner;
@@ -72,7 +72,7 @@ final class CellBinding {
         return current;
     }
 
-    private static MEStorage step(MEStorage current) {
+    static MEStorage step(MEStorage current) {
         if (isPlainHandler(current)) {
             return unfiltered(current);
         }

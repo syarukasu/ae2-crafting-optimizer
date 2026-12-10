@@ -3,12 +3,16 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.IncludeExclude;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.DelegatingMEInventory;
 import appeng.me.storage.MEInventoryHandler;
+import appeng.util.prioritylist.IPartitionList;
+import com.syaru.ae2craftingoptimizer.api.DelegateView;
+import com.syaru.ae2craftingoptimizer.api.FilterView;
 import com.syaru.ae2craftingoptimizer.mixin.AEItemKeyFuzzyMaxCacheMixin;
 import com.syaru.ae2craftingoptimizer.unified.AcoV5;
 import com.syaru.ae2craftingoptimizer.unified.SubmitProbe;
@@ -48,6 +52,7 @@ public final class TickCostFixture {
         check(AcoFlags.ENABLE_DIAG, "run with -Daco.diag=true");
         fuzzyMaxIsComputedOnce();
         trackingWrappersUnwrapToTheCell();
+        trackedFilteredSubnet();
         subnetIsListedOnlyWhenItChanged();
         subnetAgainstAe2Randomized();
         subnetFallsBackToListing();
@@ -135,6 +140,110 @@ public final class TickCostFixture {
         check(Diag.get(Diag.Counter.LEDGER_CELL_SKIPS) - skips == 1, "the unchanged update costs O(1)");
         check(Diag.get(Diag.Counter.LEDGER_DIRTY_KEYS) - dirty == 2, "the changed updates read the journal");
         System.out.println("  tracking wrappers: 3 deep to the cell, journal reads, AE2-equal values");
+    }
+
+    private static void trackedFilteredSubnet() throws ReflectiveOperationException {
+        LedgerWorld world = new LedgerWorld();
+        LedgerWorld.Network subnet = new LedgerWorld.Network();
+        LedgerWorld.Basic cell = new LedgerWorld.Basic();
+        AEKey visible = new FixtureSupport.Key("visible");
+        AEKey hidden = new FixtureSupport.Key("hidden");
+        cell.insert(visible, 10, Actionable.MODULATE, null);
+        cell.insert(hidden, 20, Actionable.MODULATE, null);
+        subnet.mount(0, new TrackingMEStorage(cell));
+        ListingHandler handler = new ListingHandler(subnet);
+        var partition = IPartitionList.builder();
+        partition.add(visible);
+        handler.setPartitionList(partition.build());
+        handler.setExtractFiltering(true, true);
+        var outer = new TrackingMEStorage(new TrackingMEStorage(handler));
+        world.network.mount(0, outer);
+        world.step();
+
+        Counts count = new Counts();
+        world.step();
+        cell.insert(visible, 3, Actionable.MODULATE, null);
+        cell.insert(hidden, 5, Actionable.MODULATE, null);
+        world.step();
+        check(count.skips() == 1 && count.journals() == 1 && count.polled() == 0,
+                "tracking and a filtering handler still use the subnet journal");
+        check(world.host.stacks.get(visible) == 13 && world.host.stacks.get(hidden) == 0,
+                "the journal applies the handler's real extraction predicate");
+
+        Counts reconfigure = new Counts();
+        handler.setWhitelist(IncludeExclude.BLACKLIST);
+        world.step();
+        check(world.host.stacks.get(visible) == 0 && world.host.stacks.get(hidden) == 25,
+                "an unchanged row enters or leaves on a partition mode change");
+        handler.setAllowExtraction(false);
+        world.step();
+        check(world.host.stacks.isEmpty() && reconfigure.polled() == 2,
+                "an extraction permission change rebuilds exactly once");
+        handler.setAllowExtraction(true);
+        world.step();
+        world.network.unmount(outer);
+        world.step();
+        check(world.host.stacks.isEmpty(), "unmount withdraws the original wrapper's contribution");
+    }
+
+    /** Calls AE2's real listing and canExtract, with the view that ACO weaves into a handler in-game. */
+    private static final class ListingHandler extends MEInventoryHandler implements FilterView, DelegateView {
+        private long version;
+        private boolean filters;
+
+        ListingHandler(MEStorage storage) {
+            super(storage);
+        }
+
+        @Override
+        public void setExtractFiltering(boolean onExtract, boolean onListing) {
+            super.setExtractFiltering(onExtract, onListing);
+            filters = onListing;
+            version++;
+        }
+
+        @Override
+        public void setPartitionList(IPartitionList partition) {
+            super.setPartitionList(partition);
+            version++;
+        }
+
+        @Override
+        public void setWhitelist(IncludeExclude mode) {
+            super.setWhitelist(mode);
+            version++;
+        }
+
+        @Override
+        public void setAllowExtraction(boolean allowed) {
+            super.setAllowExtraction(allowed);
+            version++;
+        }
+
+        @Override
+        public MEStorage aco$delegate() {
+            return getDelegate();
+        }
+
+        @Override
+        public boolean aco$filtersListing() {
+            return filters;
+        }
+
+        @Override
+        public boolean aco$canWatchListing() {
+            return true;
+        }
+
+        @Override
+        public long aco$listingVersion() {
+            return version;
+        }
+
+        @Override
+        public boolean aco$allowsListedKey(AEKey key) {
+            return canExtract(key);
+        }
     }
 
     /** One storage subnet (infinity and basic cell) behind two tracking wrappers on the grid under test. */

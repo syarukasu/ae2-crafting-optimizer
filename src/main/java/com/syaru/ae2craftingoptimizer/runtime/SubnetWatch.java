@@ -36,7 +36,7 @@ final class SubnetWatch {
     /** No subnet cell moved: the rows are those of a listing now. A positive verdict counts journal keys. */
     static final int UNCHANGED = 0;
 
-    private final MEStorage mount;
+    private final SubnetPath path;
     /** Per subnet mount, in listing order: the tracked cell, then its backing store. */
     private final ReferenceArrayList<Object> seen = new ReferenceArrayList<>();
     private final LongArrayList versions = new LongArrayList();
@@ -46,7 +46,7 @@ final class SubnetWatch {
     private int generation;
 
     SubnetWatch(MEStorage mount) {
-        this.mount = mount;
+        path = new SubnetPath(mount);
     }
 
     /**
@@ -61,7 +61,7 @@ final class SubnetWatch {
         }
         collectTouched();
         for (AEKey key : touched) {
-            apply(key, listing(key), rows, totals);
+            apply(key, path.allows(key) ? listing(key) : 0, rows, totals);
         }
         int keys = touched.size();
         touched.clear();
@@ -71,7 +71,7 @@ final class SubnetWatch {
 
     /** The moved subnet cells, or -1 when the mount no longer shows the same subnet table as listed. */
     private int changedSinceListing() {
-        MountTable now = table == null ? null : subnet();
+        MountTable now = table == null ? null : path.find(false);
         boolean same = now != null && now == table && now.aco$mountGeneration() == generation;
         return same ? changedCells(now) : -1;
     }
@@ -84,7 +84,7 @@ final class SubnetWatch {
     /** The mount has just been listed: remembers the subnet's state, if it is one of tracked cells only. */
     void listed() {
         forget();
-        MountTable now = subnet();
+        MountTable now = path.find(true);
         if (now == null || !record(now)) {
             forget();
             return;
@@ -102,6 +102,7 @@ final class SubnetWatch {
             cellAt(index).aco$trackState().release(this);
         }
         table = null;
+        path.clear();
         seen.clear();
         versions.clear();
     }
@@ -137,14 +138,6 @@ final class SubnetWatch {
 
     private TrackedCell cellAt(int index) {
         return (TrackedCell) seen.get(2 * index);
-    }
-
-    /** The network storage of another grid the mount shows, when no listing of it is in progress. */
-    private MountTable subnet() {
-        MEStorage inner = CellBinding.unwrap(mount);
-        boolean usable = inner instanceof MountTable found && !found.aco$mountsInUse()
-                && !ForeignMixins.ledgerVetoed(inner.getClass());
-        return usable ? (MountTable) inner : null;
     }
 
     private boolean record(MountTable subnet) {
