@@ -1,5 +1,6 @@
 {
   "required": true,
+  "plugin": "com.syaru.ae2craftingoptimizer.AcoMixinPlugin",
   "minVersion": "0.8",
   "package": "com.syaru.ae2craftingoptimizer.mixin",
   "compatibilityLevel": "JAVA_21",

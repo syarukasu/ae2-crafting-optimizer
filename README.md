@@ -23,7 +23,9 @@ API v5 provides four optional contracts for cluster capacity, output ledgers, ba
 
 ## Installation
 
-Use Minecraft **1.20.1**, **Forge 47.4.18 or later**, **Java 17 or later**, and **AE2 Forge 15.4.10 or later within the 1.20.1 line**. AE2 15.4.10 was used for the build checks. Install `aco3.0.0_1.20.1.jar` from Releases in `mods/`. Use matching ACO jars on the server and client for the large-order screen.
+Use Minecraft **1.21.1**, **NeoForge 21.1.247 or later**, **Java 21**, and **AE2 19.2.17** (the version used for verification). Install `aco3.0.0_1.21.1.jar` from the build artifacts in `mods/`. Use matching ACO jars on the server and client for the large-order screen.
+
+The Infinity Cell fast path targets ExtendedAE Plus 1.5.5. Other versions use their own storage implementation.
 
 ## Verification and limits
 

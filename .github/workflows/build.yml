@@ -34,6 +34,8 @@ jobs:
           curl -fL -o .ci-mods/AdvancedAE-1.6.11-1.21.1.jar https://edge.forgecdn.net/files/7849/217/AdvancedAE-1.6.11-1.21.1.jar
           curl -fL -o .ci-mods/ldlib2-neoforge-1.21.1-2.2.32-all.jar https://edge.forgecdn.net/files/8554/985/ldlib2-neoforge-1.21.1-2.2.32-all.jar
           curl -fL --retry 3 -o .ci-mods/gtceu-1.21.1-7.0.2.jar https://github.com/GregTechCEu/GregTech-Modern/releases/download/v7.0.2-1.21.1/gtceu-1.21.1-7.0.2.jar
+          mkdir -p libs
+          curl -fL --retry 3 -o libs/extendedae_plus-1.5.5.jar https://www.cursemaven.com/curse/maven/extendedae-plus-1337639/8379620/extendedae-plus-1337639-8379620.jar
 
       - name: Build
         run: |
