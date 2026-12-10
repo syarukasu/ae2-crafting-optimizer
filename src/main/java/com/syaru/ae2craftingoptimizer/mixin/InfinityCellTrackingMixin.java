@@ -82,6 +82,11 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
     }
 
     @Override
+    public long aco$listInto(long listed, AEKey key) {
+        return InfinityRows.listInto(listed, aco$row(key));
+    }
+
+    @Override
     public Object aco$storeIdentity() {
         InfinityDataStorage data = aco$storage();
         return data == null ? this : data;

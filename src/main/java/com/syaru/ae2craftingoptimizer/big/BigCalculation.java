@@ -3,13 +3,17 @@ package com.syaru.ae2craftingoptimizer.big;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoDistributionPlan;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlannerSession;
 import java.math.BigInteger;
+import java.util.List;
 import net.minecraft.world.level.Level;
 
 /**
  * {@code CraftingCalculation} with exact amounts. The same tree is reused for every attempt, as in
  * AE2 (including the {@code possible} flags of multi-branch nodes); missing items are only recorded
- * by the final simulated attempt.
+ * by the final simulated attempt. Planner policies of other mods (contract 4, {@link AcoPlannerSession})
+ * may split the demand of the outputs they control between that output's patterns.
  */
 public final class BigCalculation {
     private static final BigInteger EIGHT = BigInteger.valueOf(8);
@@ -17,14 +21,13 @@ public final class BigCalculation {
     private final Level level;
     private final BigStock network;
     private final BigNode tree;
-    private final AEKey output;
+    private List<AcoPlannerSession> sessions = List.of();
     private Attempt attempt;
 
     public BigCalculation(ICraftingService service, Level level, BigStock network, AEKey output) {
         this.service = service;
         this.level = level;
         this.network = network;
-        this.output = output;
         this.tree = new BigNode(this, new GenericStack(output, 1), null, null);
     }
 
@@ -34,6 +37,31 @@ public final class BigCalculation {
 
     Level level() {
         return level;
+    }
+
+    /** Attaches the planner sessions the registered policies opened for this calculation's grid and key. */
+    public void attachPolicySessions(List<AcoPlannerSession> opened) {
+        this.sessions = List.copyOf(opened);
+    }
+
+    boolean hasPolicies() {
+        return !sessions.isEmpty();
+    }
+
+    /**
+     * How the first session that controls {@code what} splits {@code demand} of it between the
+     * {@code candidates} patterns (output amounts by pattern), or null when no session controls it.
+     */
+    AcoDistributionPlan distribution(AEKey what, BigInteger demand, List<Object> candidates,
+            AcoPlannerSession.StockReader stock) {
+        for (AcoPlannerSession session : sessions) {
+            AcoDistributionPlan plan = session.isControlledOutput(what)
+                    ? session.distributeDemand(what, demand, candidates, stock).orElse(null) : null;
+            if (plan != null && !plan.isEmpty()) {
+                return plan;
+            }
+        }
+        return null;
     }
 
     Guard guard() {
@@ -59,7 +87,7 @@ public final class BigCalculation {
             BigPlan found = full != null ? full : less;
             return found != null ? found : attempt(true, amount, budget);
         } catch (TooComplex e) {
-            return BigPlan.tooComplex(output, amount);
+            return BigPlan.tooComplex(tree.what(), amount);
         }
     }
 
@@ -81,7 +109,7 @@ public final class BigCalculation {
         attempt = new Attempt(new Guard(budget), simulate, new BigCounter());
         attempt.guard().note(amount);
         BigSimState inv = network.child();
-        inv.ignore(output);
+        inv.ignore(tree.what());
         try {
             tree.request(inv, amount, null);
         } catch (BranchFailure failure) {
@@ -100,7 +128,7 @@ public final class BigCalculation {
                 | (safe ? BigPlan.LONG_SAFE : 0);
         BigPlan.Items items = new BigPlan.Items(inv.required(), inv.emitted(), attempt.missing(), inv.crafts(),
                 tree.needs(inv.crafts()));
-        return new BigPlan(output, amount, bytes, ae2, flags, items);
+        return new BigPlan(tree.what(), amount, bytes, ae2, flags, items);
     }
 
     private boolean longSafe(BigSimState inv, BigInteger bytes) {

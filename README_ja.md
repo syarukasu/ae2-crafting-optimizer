@@ -1,200 +1,40 @@
-# AE2 Crafting Optimizer
+# AE2 Crafting Optimizer (ACO)
 
-<p align="center">
-  <img src="src/main/resources/logo.png" alt="AE2 Crafting Optimizer icon" width="192">
-</p>
+[English](README.md) · [リリース一覧](https://github.com/syarukasu/ae2-crafting-optimizer/releases)
 
-[English](README.md) | 日本語
+ACOは、Minecraft 1.20.1 Forge版のApplied Energistics 2で、自動クラフトと在庫更新を軽くするMODです。3.0.0では、注文残数・在庫・出力待ちを `BigInteger` で正確に扱う統合クラフトエンジンを導入しました。
 
-## 2.0.0 リリース候補版
+## 3.0.0の変更点
 
-**2.0.0-rc.3はプレリリースです。** 改善内容・移行時の注意・既知の制限は
-[リリースノート](https://github.com/syarukasu/ae2-crafting-optimizer/releases)を確認してください。
-今回の候補版の実機での完了・取消返却・再起動復旧には、未確認項目が残っています。
+- **クラフト実行**。対応する加工パターンでは、素材の引当・抽出・搬入をまとめて処理します。素材待ちのタスクは関係する在庫が変わったときに再評価します。コプロセッサは元の設定で動作します。
+- **大口注文**。数量欄と確認画面で `10^21` や `1e21` などの式を使えます。最大 `10^1024` までの注文数量を通信でも正確に保持します。AE2標準の入力範囲を超える注文には、クライアントとサーバーの両方にACOが必要です。
+- **在庫更新**。対応セルやサブネットは変更されたキーだけを台帳に反映します。変更を追跡できないマウントは通常の列挙経路を使います。ファジー検索で使う `AEItemKey` の境界値も再利用します。
+- **CPUへの返却**。待機キー索引で不要なCPU探索を省き、待機状態を把握できるCPUには直接配送します。追跡できないCPU、互換性を確認できないMixin、Overloadの保留がある場合は通常経路を使います。
 
-AE2 Crafting Optimizer（ACO）は、Applied Energistics 2向けのForge
-1.20.1最適化・連携MODです。重複するクラフト計算を減らし、巨大CPUの一tick
-負荷を制御し、数量に比例しない作業台クラフト取引を提供します。
+## アドオンとの連携
 
-通常のレシピ、Provider、クラフトJob、ストレージの正本はAE2です。深い経路は、
-入力へ触る前に会計全体を証明できた場合だけ使います。
+API v5は、クラスタ容量、出力台帳、一括搬入、計画方針の4つの連携契約を提供します。Contract 3の `AcoBatchTargetSpi` は適格性・容量照会・準備・コミットを分離します。ブロッキングやクラフトロックの切り替えで搬入先が適格性を失った場合は、接続を再判定して通常の搬入へ戻れます。
 
-## 対象環境
+- [Advanced Quantum Engineering](https://github.com/syarukasu/advanced-quantum-engineering) 3.0.0はAPI v5で容量を連携し、3種類の量子コアを1×1×1の単体設置で登録できます。
+- ACO v5連携パッチを含むInsaneAE 1.1.4は、加工パターンプロバイダをContract 3へ登録できます。
+- ExtendedAE PlusのInfinityセルや、対応する追跡可能なストレージは、在庫台帳に変更を反映できます。
 
-- Minecraft `1.20.1`
-- Forge `47.4.18+`
-- Java `17`
-- Applied Energistics 2 `15.4.10`
-- Advanced AE `1.3.5-1.20.1`（任意）
-- Neo ECO AE Extension `20.3.x`または`20.4.x`（任意）
-- GTCEu Modern `7.5.3`（任意）
-- 専用サーバー、シングルプレイ、通常Forge MODとしてのArclight
+## 導入
 
-サーバーと全クライアントへ同じJARを導入してください。共通Configは次です。
+Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge 15.4.10以上の1.20.1向けビルド**が必要です。ビルド検証はAE2 15.4.10で行いました。リリースから `aco3.0.0_1.20.1.jar` を取得し、`mods/` に入れてください。大口注文画面を使う場合は、サーバーとクライアントに同じ版を入れてください。
 
-```text
-config/ae2_crafting_optimizer-common.toml
-```
+## 実測と既知の制限
 
-## 主な最適化
+隔離サーバーでQIO Drive Supermassiveを1,000個新規注文した試行では、未処理パターンが **1,230ティックで1,413,428回分** 減りました。対照は **1,217ティックで584,514回分** でした。Sparkで集計したAE2・ACO対象経路の合計は **13.20から11.29 ms/tick** に下がりました。計測終了時点の完成品残数は両方とも1,000個です。
 
-### クラフト計算
-
-- Provider・レシピ世代単位のCompiled Pattern Graph
-- 一計算内の在庫・候補メモ化
-- レシピ選択と会計を証明できる場合だけ使う厳密なCompiled Planner
-- `add`、`multiply`、`ceilDiv`のオーバーフロー検査
-- `long`優先と、overflow時だけの`BigInteger`昇格
-- 世代変更時の古い計算結果破棄
-
-代替素材、循環、動的出力、不明な返却物などを完全に証明できなければ、
-ストレージへ触る前にAE2へ戻します。
-
-### CPU実行
-
-- CPU単位・Grid単位のPattern Push時間予算
-- 巨大コプロセッサ数向けの適応上限
-- AE2本来の抽出・Provider・電力・Task・出力会計を保つSequential Instant
-- 対応Adapter向けの永続Transactional Batch
-
-表示上のCPU容量やコプロセッサ数は減らしません。一tickに開始できる仕事量だけを
-実測時間で制御します。
-
-### 機械Recipe Intent
-
-Pattern Providerが指定したレシピ意図を保持し、対応GTCEu機械が毎tick同じレシピを
-総当たりする回数を減らします。電圧、条件、電力、Tank、出力容量などの最終判定は
-GTCEuが行います。Mekanismの`RecipeCacheLookupMonitor`と機械レシピ探索はMekanism自身が
-所有し、ACOは第二のcacheを追加せず`getRecipe`も横取りしません。
-
-## 物理クラフトツリー
-
-旧来の「ツリー全体を直接最終成果物へ変換する経路」は削除しました。現在は、
-厳密な作業台クラフトをレシピ一段ずつ実設備で処理します。
-
-設計は次の長所を組み合わせています。
-
-- [InsaneAE](https://github.com/taikun24/InsaneAE):
-  一回だけ実クラフトし、証明済み式へ正確な係数を掛ける
-- Neo ECO AE Extension:
-  Pattern Bus、Worker、Thread、実進捗、実電力、構造、NBT復旧
-
-### 実行順
-
-1. 現在のProvider・レシピ世代から決定的なPattern DAGを一度だけコンパイル
-2. 境界入力、slot入力、各段の実行係数、最終出力、固定返却物を正確に計算
-3. MEの全境界入力を一括でACO所有Escrowへ予約
-4. Escrowに全入力があるレシピ段だけ実行可能
-5. AACが実NeoECO Workerでエンコード済みレシピを一回assemble
-6. 一回分の実入出力へ`BigInteger`係数を掛ける
-7. Workerの永続Receiptから実出力をEscrowへ追加
-8. その後だけ依存する次段を解禁
-9. 最終成果物もEscrowからMEへ返却
-10. ME挿入完了後だけ親CPU Jobを完了
-
-20段直列レシピは、注文が`1`でも`Long.MAX_VALUE`でも対応範囲の
-`BigInteger`でも20物理段です。独立した枝は複数Workerへ並列配置できます。
-計算量は注文数量ではなく固有レシピ数と境界キー数に比例します。
-
-### 所有権と復旧
-
-- ACO: Plan、Escrow、正確なME変更、親Job会計、取消、復旧判断
-- AAC: NeoECO物理AdapterとWorker Receiptのみ
-- ME変更前にキーごとの正確なbefore/afterを保存
-- 再起動後、after済みキーは再実行せずbeforeのキーだけ再試行
-- WorkerはThread解放より先に終端Receiptを同じBlock Entity NBTへ保存
-- ACOは実出力を一度だけ会計し、後からReceipt削除を明示要求
-- タグ・代替素材はPlannerが選んだ具体キーを保存し、再起動後も同じ選択だけを再検証
-- 解決済み一回分レシピ式はProvider・Recipe世代が変わるまで配列から再利用
-- AACはTransaction UUIDからWorker・Threadを直接引き、再起動後だけ一度索引を再構築
-- before/afterのどちらにも一致しない値は推測せず隔離
-
-Fallbackできるのは入力所有権の移動前だけです。移動後は再開、正確な取消返却、
-または隔離のいずれかになります。
-
-### 対象レシピ
-
-- AE2 Molecular Assembler対応Pattern
-- slotごとの決定済み入力
-- Pattern宣言と一致する一回の実assemble出力
-- 固定返却物
-- 循環がなく世代が一致するProducer Graph
-- 各段を所有する形成済みAAC/NeoECO設備
-
-Processing Patternは境界です。GTCEu、Mekanism、液体、Chemicalは本来の機械で
-処理され、下流作業台クラフトは実際の機械出力が戻るまで待ちます。
-
-## BigInteger境界
-
-ACOは任意連携用の版付きHost APIを提供します。通常AE2 CPUを勝手に
-BigInteger化しません。
-
-- 正確に収まる間は`long`
-- overflowした計算だけ`BigInteger`
-- 実装上限は`10^16384 - 1`
-- NBTは10進文字列ではなく正規byte array
-- `long`しか受け取れないAE2 APIに限り表示・互換Facadeを`Long.MAX_VALUE`へ飽和
-- 在庫、材料不足、Task進捗、Escrow、ReceiptはFacadeから逆算しない
-
-AQEとInsaneAEは、自身のCPU実行を保持したままACOの版付きexact plan APIを
-利用できます。AACは物理Worker契約を登録できます。いずれもACO本体の必須依存
-ではありません。
-
-## 安全規則
-
-ACOは次を行いません。
-
-- Planから最終成果物を直接生成
-- 注文個数ぶんJava処理を反復
-- 正確な在庫・Task会計を暗黙に`long`へクランプ
-- 成否不明な外部変更を再実行
-- 入力受理後に通常経路へFallback
-- GTCEu/Mekanismのレシピ成立条件を書き換え
-- レシピやQuantum Computer構造ルールを変更
-- Bukkit、Paper、Spigot、Arclight APIを使用
-
-## 主な設定
-
-```toml
-[exactVectorCrafting]
-enabled = true
-enablePhysicalExecution = true
-maximumPatternNodes = 1024
-maximumUniqueInputKeys = 128
-maximumUniqueOutputKeys = 128
-maximumStartsPerGridPerTick = 1
-maximumActiveStagesPerGridPerTick = 256
-gridTimeBudgetMillis = 2
-logExecutionStalls = true
-verifyStorageRouteBeforeOwnership = true
-
-[diagnostics]
-logCraftingDecisionFlow = true
-```
-
-`exactVectorCrafting`は本項の物理クラフトツリーです。外部CPUの選択や実行は
-この設定から行いません。
-
-`logCraftingDecisionFlow`は`debug.log`へ、上限付きの
-`ACO-DIAG event=...`行を出します。計画結果と状態遷移だけを記録し、毎tickの正常処理、
-全在庫、巨大値の全10進桁は出力しません。
-
-Issue #164では、旧Pattern Batch V1、外部CPU実行Manager、内蔵GTCEu/Mekanism
-Native Batch、独立Fair Scheduler、端末・ストレージ・Bus・P2P書換えを削除しました。
-これらはlegacy fallbackやno-op設定としても残していません。
-
+検証したパックでは、既存アドオンのMixin適用失敗が4件残っています。Thunderbolt 2.0.0-beta.2環境では旧Overload照会クラスを解決できず、該当経路の `insertIntoCpus` は通常処理に委譲されました。計測値はこのパックと負荷での結果です。
 
 ## ビルド
 
 ```powershell
-.\gradlew.bat clean build --no-daemon
+.\gradlew.bat clean check build
 ```
 
-生成JARは`build/libs`へ出力されます。
+`check` でCheckstyle、PMD、SpotBugs、Mixinターゲットと非起動fixtureを検証します。実パック向けのターゲット検査には、該当するExtendedAE PlusのJARを `libs/` に配置してください。配布用JARは `build/distributions/3.0.0/aco3.0.0_1.20.1.jar` です。
 
-## ライセンス
-
-`LGPL-3.0-only`
-
-ACO固有の問題はまず本プロジェクトへ報告してください。ACOなしで再現していない
-問題をAE2や依存MODの作者へ直接報告しないでください。
+ライセンスは [LGPL-3.0-only](LICENSE) です。第三者への帰属表示は [NOTICE.md](NOTICE.md) に記載しています。

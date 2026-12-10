@@ -28,6 +28,7 @@ public final class ForeignMixins {
      */
     private static final Set<String> WAITING = Set.of(
             "net.pedroksl.advanced_ae.mixins.cpu.MixinCraftingService",
+            "com.syaru.advancedquantumengineering.mixin.CraftingServiceAqeClustersMixin",
             TB + "ExtendedCraftingCpuServiceMixin", TB + "CraftingCpuLogicMixin", TB + "CraftingCpuLogicBatchMixin",
             TB + "AdvCraftingCpuLogicMixin", TB + "AdvCraftingCpuLogicBatchMixin",
             LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin");
@@ -62,6 +63,16 @@ public final class ForeignMixins {
     /** Whether a CPU logic class carries a mixin that could change its executeCrafting pass. */
     public static boolean cpuVetoed(Class<?> type) {
         return vetoed(type.getName(), WAITING);
+    }
+
+    /** Whether {@code mixinClass} is a mixin of another mod read and found compatible with the CPU gates. */
+    static boolean knownCpuMixin(String mixinClass) {
+        return mixinClass.startsWith(OWN) || WAITING.contains(mixinClass);
+    }
+
+    /** Whether a mixin service is running (never in plain JVM fixtures). */
+    static boolean serviceRunning() {
+        return SERVICE;
     }
 
     /** Whether a pattern class carries a mixin that could change its inputs or outputs. */
@@ -107,7 +118,7 @@ public final class ForeignMixins {
         return veto;
     }
 
-    private static boolean accessorOnly(IMixinInfo info) {
+    static boolean accessorOnly(IMixinInfo info) {
         return (info.getClassNode(0).access & Opcodes.ACC_INTERFACE) != 0;
     }
 }

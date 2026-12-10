@@ -43,6 +43,7 @@ RELEASE*.md
 !gradle/wrapper/gradle-wrapper.jar
 /*.md
 !/README*.md
+!/CLAUDE.md
 !/LICENSE*.md
 !/NOTICE*.md
 !/COPYING*.md

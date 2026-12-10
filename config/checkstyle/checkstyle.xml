@@ -25,6 +25,13 @@
         <property name="id" value="runtimeCollections"/>
         <property name="files" value="^(?!.*[\\/]runtime[\\/].*$).*$"/>
     </module>
+    <!-- Optional is allowed only in the frozen v5 public contract (v3/api/v5), whose signatures the
+         add-ons compile against, and in the classes that implement it (unified/AcoV5*, AeUnifiedApi);
+         the engine behind them unwraps with orElse and never imports it. -->
+    <module name="SuppressionSingleFilter">
+        <property name="id" value="noOptional"/>
+        <property name="files" value="([\\/]v3[\\/]api[\\/]v5[\\/][^\\/]+|[\\/]unified[\\/](AcoV5[A-Za-z]*|AeUnifiedApi))\.java$"/>
+    </module>
 
     <module name="TreeWalker">
         <module name="MethodLength">
@@ -54,11 +61,17 @@
         </module>
         <module name="IllegalImport">
             <property name="illegalPkgs" value="java.util.stream, java.lang.reflect"/>
-            <property name="illegalClasses" value="java.util.Optional, java.lang.StackWalker"/>
+            <property name="illegalClasses" value="java.lang.StackWalker"/>
         </module>
         <module name="RegexpSinglelineJava">
-            <property name="format" value="\.stream\(\)|java\.util\.stream\.|java\.lang\.reflect\.|java\.util\.Optional|StackWalker"/>
-            <property name="message" value="Streams, reflection, Optional and StackWalker are forbidden."/>
+            <property name="format" value="\.stream\(\)|java\.util\.stream\.|java\.lang\.reflect\.|StackWalker"/>
+            <property name="message" value="Streams, reflection and StackWalker are forbidden."/>
+            <property name="ignoreComments" value="true"/>
+        </module>
+        <module name="RegexpSinglelineJava">
+            <property name="id" value="noOptional"/>
+            <property name="format" value="java\.util\.Optional|\bOptional\."/>
+            <property name="message" value="Optional is forbidden outside the v5 public contract."/>
             <property name="ignoreComments" value="true"/>
         </module>
         <module name="RegexpSinglelineJava">

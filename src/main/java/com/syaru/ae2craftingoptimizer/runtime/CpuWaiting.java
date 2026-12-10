@@ -55,6 +55,11 @@ public final class CpuWaiting {
         }
     }
 
+    /** Whether this CPU waits for the key of global id {@code id}. */
+    public boolean waits(int id) {
+        return ids.contains(id);
+    }
+
     /** Number of keys this CPU waits for (fixtures). */
     public int size() {
         return ids.size();

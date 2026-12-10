@@ -3,39 +3,41 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.LedgerHost;
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Map;
 
 /**
- * Exact network totals per key: a primitive {@code long} for every key whose true sum fits, a
- * {@link BigInteger} only for the rare sums beyond 64 bits, and one dirty bit per key changed since
- * the last flush. Published values are {@code min(true sum, Long.MAX_VALUE)}; sums of 0 or less are
- * absent from the cached inventory.
+ * Exact network totals per key on the v3 core's {@link BigCountTable} (M3, shared with every other
+ * layer): a sum is {@code surplus - deficit}, two unsigned tables of which at most one is non-zero per
+ * key, so the transient negative sums of v2's bookkeeping stay exact. A {@code long} slot serves every
+ * sum that fits, a BigInteger only the rare sums beyond 64 bits, and the surplus table's dirty bits
+ * mark the keys changed since the last flush. Published values are {@code min(sum, Long.MAX_VALUE)};
+ * sums of 0 or less are absent from the cached inventory.
  */
 final class LedgerTotals {
     private final KeyIndex index = new KeyIndex();
-    private final Int2ObjectOpenHashMap<BigInteger> overflow = new Int2ObjectOpenHashMap<>();
-    private long[] amounts = new long[256];
-    private long[] dirty = new long[4];
+    private final BigCountTable surplus = new BigCountTable(256);
+    private final BigCountTable deficit = new BigCountTable();
+    private int[] drained = new int[64];
+    private int drainedCount;
 
     /** Adds {@code delta} to the true sum of {@code key}. */
     void add(AEKey key, long delta) {
         if (delta == 0) {
             return;
         }
-        int id = slot(key);
-        BigInteger big = overflow.get(id);
-        long before = amounts[id];
-        long after = before + delta;
-        if (big != null || ((before ^ after) & (delta ^ after)) < 0) {
-            settleBig(id, (big == null ? BigInteger.valueOf(before) : big).add(BigInteger.valueOf(delta)));
+        int id = index.id(key);
+        if (delta > 0) {
+            surplus.addLong(id, delta - deficit.subtractUpToLong(id, delta));
+        } else if (delta == Long.MIN_VALUE) {
+            addBig(key, BigInteger.valueOf(delta));
         } else {
-            amounts[id] = after;
+            deficit.addLong(id, -delta - surplus.subtractUpToLong(id, -delta));
         }
-        dirty[id >>> 6] |= 1L << id;
+        surplus.markDirty(id);
     }
 
     /** Adds a BigInteger {@code delta} (the excess of rows beyond 64 bits) to the true sum of {@code key}. */
@@ -43,9 +45,14 @@ final class LedgerTotals {
         if (delta.signum() == 0) {
             return;
         }
-        int id = slot(key);
-        settleBig(id, truth(id).add(delta));
-        dirty[id >>> 6] |= 1L << id;
+        int id = index.id(key);
+        if (delta.signum() > 0) {
+            surplus.addBig(id, delta.subtract(deficit.subtractUpToBig(id, delta)));
+        } else {
+            BigInteger magnitude = delta.negate();
+            deficit.addBig(id, magnitude.subtract(surplus.subtractUpToBig(id, magnitude)));
+        }
+        surplus.markDirty(id);
     }
 
     /** Diagnostics: keys whose exact sum differs from {@code expected} (absent means 0). */
@@ -61,34 +68,28 @@ final class LedgerTotals {
     }
 
     private BigInteger truth(int id) {
-        BigInteger big = overflow.get(id);
-        return big == null ? BigInteger.valueOf(amounts[id]) : big;
+        return surplus.getBig(id).subtract(deficit.getBig(id));
     }
 
     /** Marks {@code key} for comparison with the published value at the next flush. */
     void touch(AEKey key) {
-        int id = slot(key);
-        dirty[id >>> 6] |= 1L << id;
-    }
-
-    private int slot(AEKey key) {
-        int id = index.id(key);
-        if (id >= amounts.length) {
-            amounts = Arrays.copyOf(amounts, Math.max(id + 1, amounts.length * 2));
-            dirty = Arrays.copyOf(dirty, (amounts.length + 63) >>> 6);
-        }
-        return id;
+        surplus.markDirty(index.id(key));
     }
 
     /** Forgets every total; keys that were published stay dirty so the next flush can withdraw them. */
     void reset() {
-        for (int id = 0; id < index.size(); id++) {
-            if (amounts[id] != 0 || overflow.containsKey(id)) {
-                dirty[id >>> 6] |= 1L << id;
-            }
-        }
-        Arrays.fill(amounts, 0L);
-        overflow.clear();
+        surplus.clearAll();
+        deficit.clearAll();
+        deficit.drainDirty(id -> { });
+    }
+
+    /**
+     * The truth version: it moves with every change of a true sum (each change marks its key dirty in
+     * the surplus table, which counts it), clamped or not, so a sum beyond {@code Long.MAX_VALUE} that
+     * grows while its published value stays saturated still moves it.
+     */
+    long truthVersion() {
+        return surplus.version() + deficit.version();
     }
 
     /** The clamped value AE2 consumers see. */
@@ -99,28 +100,36 @@ final class LedgerTotals {
 
     /**
      * Publishes every dirty key whose clamped value differs from the cached inventory, in two phases
-     * like AE2: keys that are present first, withdrawn keys second; each key is notified once.
+     * like AE2: keys that are present first, withdrawn keys second; each key is notified once. Every
+     * dirty key (its true sum changed, published or not) moves its version in {@code clock}.
      */
-    void flush(LedgerHost host) {
+    void flush(LedgerHost host, LedgerClock clock) {
+        drainedCount = 0;
+        surplus.drainDirty(this::collect);
+        deficit.drainDirty(id -> { });
+        for (int i = 0; i < drainedCount; i++) {
+            clock.changed(KeyIndex.GLOBAL.id(index.key(drained[i])));
+        }
         publishPhase(host, false);
         publishPhase(host, true);
-        Arrays.fill(dirty, 0L);
+    }
+
+    private void collect(int id) {
+        if (drainedCount == drained.length) {
+            drained = Arrays.copyOf(drained, drainedCount * 2);
+        }
+        drained[drainedCount++] = id;
     }
 
     private void publishPhase(LedgerHost host, boolean withdrawn) {
-        for (int word = 0; word < dirty.length; word++) {
-            long bits = dirty[word];
-            while (bits != 0) {
-                int id = word << 6 | Long.numberOfTrailingZeros(bits);
-                bits &= bits - 1;
-                long value = published(id);
-                if (value == 0 == withdrawn) {
-                    publishOne(host, index.key(id), value);
-                }
+        for (int i = 0; i < drainedCount; i++) {
+            int id = drained[i];
+            long value = published(id);
+            if (value == 0 == withdrawn) {
+                publishOne(host, index.key(id), value);
             }
         }
     }
-
     private static void publishOne(LedgerHost host, AEKey key, long value) {
         Object2LongMap<AEKey> previous = host.aco$cachedAmounts();
         if (previous.getLong(key) == value) {
@@ -138,19 +147,6 @@ final class LedgerTotals {
     }
 
     private long published(int id) {
-        BigInteger big = overflow.get(id);
-        if (big == null) {
-            return Math.max(0L, amounts[id]);
-        }
-        return big.signum() <= 0 ? 0L : Long.MAX_VALUE;
-    }
-
-    private void settleBig(int id, BigInteger sum) {
-        if (sum.bitLength() < 64) {
-            overflow.remove(id);
-            amounts[id] = sum.longValue();
-        } else {
-            overflow.put(id, sum);
-        }
+        return deficit.isZero(id) ? surplus.getLongClamped(id) : 0L;
     }
 }

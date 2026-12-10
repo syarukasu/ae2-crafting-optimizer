@@ -1,0 +1,71 @@
+package com.syaru.ae2craftingoptimizer.v3.plan;
+
+import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Direct builder for emitting {@link UnifiedPlan} straight from a BigInteger planner (ACO's exact port of
+ * AE2's planner) without converting through AE2 {@code KeyCounter} or {@code long} window slices.
+ */
+public final class UnifiedPlanBuilder {
+
+    private final int targetKeyId;
+    private final BigInteger requestedAmount;
+    private final BigCountTable extracted;
+    private final BigCountTable missing;
+    private final BigCountTable byproducts;
+    private final List<PlannedTask> tasks;
+
+    /**
+     * Starts building a plan for {@code requestedAmount} of {@code targetKeyId}.
+     *
+     * @param targetKeyId dense target key ID
+     * @param requestedAmount positive target quantity up to {@code 10^1024}
+     */
+    public UnifiedPlanBuilder(final int targetKeyId, final BigInteger requestedAmount) {
+        this.targetKeyId = targetKeyId;
+        this.requestedAmount = AmountMath.requirePositiveWithinLimit(
+                requestedAmount, "requestedAmount");
+        this.extracted = new BigCountTable();
+        this.missing = new BigCountTable();
+        this.byproducts = new BigCountTable();
+        this.tasks = new ArrayList<>();
+    }
+
+    public UnifiedPlanBuilder addExtracted(final int keyId, final BigInteger amount) {
+        this.extracted.addBig(keyId, amount);
+        return this;
+    }
+
+    public UnifiedPlanBuilder addMissing(final int keyId, final BigInteger amount) {
+        this.missing.addBig(keyId, amount);
+        return this;
+    }
+
+    public UnifiedPlanBuilder addByproduct(final int keyId, final BigInteger amount) {
+        this.byproducts.addBig(keyId, amount);
+        return this;
+    }
+
+    public UnifiedPlanBuilder addTask(final int patternId, final BigInteger executions) {
+        this.tasks.add(new PlannedTask(patternId, executions));
+        return this;
+    }
+
+    /**
+     * Finalizes the immutable {@link UnifiedPlan}.
+     *
+     * @param bytesRequired total crafting storage bytes computed by VM
+     * @param simulationOnly whether planning ended incomplete
+     * @return immutable unified plan
+     */
+    public UnifiedPlan build(final BigInteger bytesRequired, final boolean simulationOnly) {
+        final boolean incomplete = simulationOnly || this.missing.nonZeroCount() > 0;
+        final PlanHeader header = new PlanHeader(
+                this.targetKeyId, this.requestedAmount, bytesRequired, incomplete);
+        return new UnifiedPlan(header, new PlanTables(this.extracted, this.missing, this.byproducts), this.tasks);
+    }
+}

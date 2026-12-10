@@ -20,13 +20,23 @@ public final class Diag {
     public enum Counter {
         WAIT_CALLS, WAIT_SKIP_ELIGIBLE, WAIT_FALSE_NEGATIVE,
         LEDGER_FULL_CELL_SCANS, LEDGER_CELL_SKIPS, LEDGER_DIRTY_KEYS, LEDGER_POLLED_MOUNTS,
-        LEDGER_PERIODIC_RESYNCS, LEDGER_RECONCILE_ERRORS, LEDGER_BIGINT_ERRORS,
+        LEDGER_PERIODIC_RESYNCS, LEDGER_RECONCILE_ERRORS, LEDGER_BIGINT_ERRORS, LEDGER_SUBNET_SKIPS,
+        LEDGER_SUBNET_JOURNALS, LEDGER_SUBNET_KEYS,
         BATCH_FAST_PASSES, BATCH_REPLAYS, BATCH_COMPRESSED_PUSHES, BATCH_SLOW_PASSES, BATCH_VERSION_SKIPS,
-        BATCH_FALSE_SKIPS, BATCH_REMAINDERS, BATCH_STOCK_ERRORS
+        BATCH_DORMANT_SKIPS,
+        BATCH_FALSE_SKIPS, BATCH_REMAINDERS, BATCH_STOCK_ERRORS, GUARD_SKIPS,
+        SLOW_RESOLVES, SLOW_TAKES, BULK_PUSHES, PATTERN_PUSHES
     }
 
     public static void add(Counter counter, long amount) {
         COUNTS[counter.ordinal()] += amount;
+    }
+
+    /** Counts one {@code counter} when diagnostics are on. */
+    public static void count(Counter counter) {
+        if (AcoFlags.ENABLE_DIAG) {
+            add(counter, 1);
+        }
     }
 
     public static long get(Counter counter) {

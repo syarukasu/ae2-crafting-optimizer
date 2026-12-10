@@ -28,6 +28,7 @@ public final class FlatNetworkLedgerFixture {
         longMaxCrossing();
         cellSwapResyncsImmediately();
         preferredStorageWithoutSimulate();
+        saturatedInfinityWakesWaiters();
         check(Diag.get(Diag.Counter.LEDGER_RECONCILE_ERRORS) == 0, "AE2 listing reconcile errors");
         long bigErrors = Diag.get(Diag.Counter.LEDGER_BIGINT_ERRORS);
         check(bigErrors == 0, "BigInteger truth errors");
@@ -108,6 +109,38 @@ public final class FlatNetworkLedgerFixture {
         } else {
             cell.insert(key, amount, Actionable.MODULATE, null);
         }
+    }
+
+    /**
+     * Regression of #262: an infinity row beyond {@code Long.MAX_VALUE} that grows leaves the published
+     * value saturated (AE2 posts no watcher update), yet the storage version moves, so a task waiting for
+     * materials at the old version wakes; an idle update leaves the version alone (no polling).
+     */
+    static void saturatedInfinityWakesWaiters() throws ReflectiveOperationException {
+        LedgerWorld world = new LedgerWorld();
+        LedgerWorld.Infinity cell = new LedgerWorld.Infinity(new LedgerWorld.Registry());
+        AEKey key = new FixtureSupport.Key("saturated");
+        world.network.mount(0, cell);
+        cell.insertBig(key, LONG_MAX.add(BigInteger.valueOf(1000)));
+        world.step();
+        world.step();
+        check(world.host.stacks.get(key) == Long.MAX_VALUE, "published saturated");
+        long before = world.ledger.version();
+        world.step();
+        check(world.ledger.version() == before, "an idle update leaves the version alone");
+        com.syaru.ae2craftingoptimizer.v3.job.TaskState waiting =
+                new com.syaru.ae2craftingoptimizer.v3.job.TaskState(0, BigInteger.TEN);
+        waiting.markBlockedAtVersions(1, before);
+        cell.insertBig(key, BigInteger.valueOf(5000));
+        world.step();
+        check(world.host.events.isEmpty() && world.host.stacks.get(key) == Long.MAX_VALUE,
+                "still saturated: no watcher update, as AE2");
+        long after = world.ledger.version();
+        check(after != before && !waiting.isBlockedAt(1, after), "the truth moved: the waiting task wakes");
+        cell.extract(key, 3000, Actionable.MODULATE, null);
+        world.step();
+        check(world.ledger.version() != after, "a saturated decrease moves it too");
+        System.out.println("  saturated infinity: version moves with the BigInteger truth, not the clamped long");
     }
 
     private static void longMaxCrossing() throws ReflectiveOperationException {

@@ -32,12 +32,13 @@ public final class FlatNetworkLedger {
     private final LedgerScratch scratch = new LedgerScratch();
     private long pass;
     private int mountGeneration;
-    private long nextResyncTick;
+    private final LedgerClock clock = new LedgerClock();
 
     /** Returns false when AE2's own update must run (re-entrant use, foreign mixins); the ledger then resets. */
     public boolean update(LedgerHost host, long tick) {
         if (!(host.aco$storage() instanceof MountTable table) || !usable(host, table)) {
             pass = 0;
+            clock.changedAll();
             return false;
         }
         if (pass == 0) {
@@ -45,7 +46,7 @@ public final class FlatNetworkLedger {
         }
         pass++;
         refreshMounts(table, startResync(tick));
-        totals.flush(host);
+        totals.flush(host, clock);
         if (AcoFlags.ENABLE_DIAG && pass % RECONCILE_PERIOD == 0) {
             Diag.add(Diag.Counter.LEDGER_RECONCILE_ERRORS, reconcile(host));
             Diag.add(Diag.Counter.LEDGER_BIGINT_ERRORS, totals.mismatches(LedgerTruth.of(table)));
@@ -59,10 +60,9 @@ public final class FlatNetworkLedger {
     }
 
     private boolean startResync(long tick) {
-        if (tick < nextResyncTick) {
+        if (!clock.resyncDue(tick)) {
             return false;
         }
-        nextResyncTick = tick + AcoFlags.RESYNC_TICKS;
         countDiag(Diag.Counter.LEDGER_PERIODIC_RESYNCS, 1);
         return true;
     }
@@ -77,6 +77,39 @@ public final class FlatNetworkLedger {
             mountGeneration = table.aco$mountGeneration();
             withdrawUnmounted();
         }
+    }
+
+    /**
+     * The storage version. It is read from the ledger's exact totals ({@link LedgerTotals#truthVersion}, the
+     * {@code BigCountTable} versions, moved by every true change including infinity rows beyond
+     * {@code Long.MAX_VALUE}) and from every published change, the ledger's or AE2's own. It does not
+     * depend on a watcher notification: a saturated {@code long} that does not change still moves it
+     * when the truth behind it does. While the ledger is not in use (AE2's own update runs), the version
+     * moves at every update, so a task waiting for materials never sleeps on a truth nobody tracks.
+     */
+    public long version() {
+        return clock.version() + totals.truthVersion();
+    }
+
+    /**
+     * The version of one key ({@link KeyIndex#GLOBAL} id): it moves when that key's published amount
+     * changes (AE2's watcher update) or its true sum changes at a ledger update (an infinity row beyond
+     * {@code Long.MAX_VALUE} that grows included), and when every key may have changed (the ledger
+     * restarts or is not in use). Other keys never move it, so a task waiting for this key alone sleeps
+     * through any traffic of other keys.
+     */
+    public long keyVersion(int keyId) {
+        return clock.version(keyId);
+    }
+
+    /** {@code key}'s published amount changed. */
+    public void changed(AEKey key) {
+        clock.changed(KeyIndex.GLOBAL.id(key));
+    }
+
+    /** Every key may have changed: AE2's own update runs. */
+    public void changedAll() {
+        clock.changedAll();
     }
 
     /** AE2's own update ran or must run next; the next ledger update starts from scratch. */
@@ -117,7 +150,7 @@ public final class FlatNetworkLedger {
             totals.touch(published);
         }
         mountGeneration = Integer.MIN_VALUE;
-        nextResyncTick = Long.MIN_VALUE;
+        clock.restart();
     }
 
     /** Diagnostics: compares the cached inventory with a full AE2 listing; returns the mismatching keys. */

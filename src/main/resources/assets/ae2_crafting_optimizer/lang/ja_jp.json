@@ -1,0 +1,8 @@
+{
+  "aco.order.plan": "要求 %s / 使用 %s バイト",
+  "aco.order.digits": "%s（%s 桁）",
+  "aco.order.copy": "Ctrl+C: 正確な数量をコピー",
+  "aco.order.server_missing": "サーバーに ACO が無いため、注文できるのは 2,147,483,647 までです。",
+  "aco.order.failed": "ACO がクラフト計画を計算できませんでした。",
+  "aco.order.too_complex": "クラフト計画が複雑すぎて計算できません。"
+}

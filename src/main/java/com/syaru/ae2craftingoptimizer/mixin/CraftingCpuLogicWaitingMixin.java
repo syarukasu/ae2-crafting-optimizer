@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
@@ -37,6 +38,14 @@ public abstract class CraftingCpuLogicWaitingMixin implements CpuWaitingHost {
     @Override
     public Object aco$job() {
         return job;
+    }
+
+    @Shadow
+    public abstract long insert(AEKey what, long amount, Actionable type);
+
+    @Override
+    public long aco$insert(AEKey what, long amount, Actionable type) {
+        return insert(what, amount, type);
     }
 
     /** Every waitingFor insert, extract and clear reaches postChange through the list listener. */

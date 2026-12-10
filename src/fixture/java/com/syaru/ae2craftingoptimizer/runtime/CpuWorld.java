@@ -5,6 +5,7 @@ import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -13,11 +14,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.helpers.patternprovider.PatternProviderTarget;
-import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
-import com.syaru.ae2craftingoptimizer.api.InsertVersioned;
-import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import com.syaru.ae2craftingoptimizer.api.ProviderAccess;
-import com.syaru.ae2craftingoptimizer.api.TaskState;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.ArrayList;
@@ -35,36 +32,29 @@ import net.minecraft.world.level.Level;
  * {@code executeCrafting} while it pushes and operations remain, and {@code executeCrafting} follows
  * the bytecode of {@code CraftingCpuLogic} (task walk, extraction, provider round robin with the busy
  * and energy checks, push, outputs and containers into waitingFor, re-extraction, reinjection).
- * In ACO mode the hooks are called where the mixins inject: pass start, task {@code next()},
- * extraction HEAD and RETURN, reinjection bracket, push RETURN true, pass RETURN.
+ * ACO hooks none of it: a CPU logic's own jobs run AE2's loop as compiled, so the fixtures use this
+ * world for the providers, sinks and targets the v3 fast lane shares with it.
  */
 final class CpuWorld {
-    final boolean aco;
     final Inventory inventory = new Inventory();
     final ListCraftingInventory waitingFor = new ListCraftingInventory(key -> { });
     final LinkedHashMap<IPatternDetails, Task> tasks = new LinkedHashMap<>();
+    /** The job's task map as the CPU sees it. */
+    Map<IPatternDetails, ?> taskView = tasks;
+    /** {@code getProviders} calls of the task loop and of {@code machines$inputs}-like wrappers. */
+    int providerLookups;
     final Map<IPatternDetails, RoundRobin> providers = new HashMap<>();
     final List<Provider> allProviders = new ArrayList<>();
     final Energy energy = new Energy();
     final List<Integer> opsPerTick = new ArrayList<>();
-    final TaskGate gate;
-    private final Cpu cpu = new Cpu();
     long tick;
     int passes;
     private int patterns;
     int extractionAttempts;
+    /** Extraction attempts per task pattern (those that reached AE2's extraction code). */
+    final Map<IPatternDetails, Integer> extractionsByTask = new HashMap<>();
 
-    CpuWorld(boolean aco) {
-        this.aco = aco;
-        this.gate = new TaskGate(this::classify);
-    }
-
-    /** {@link Lanes#classify} without the mixin-only preconditions; the sink is AE2's adapter path. */
-    private DispatchLane classify(Object provider, IPatternDetails details) {
-        FlatPattern flat = FlatPatterns.build(details);
-        return flat != FlatPattern.NONE && provider instanceof Provider plain && !plain.isBusy()
-                ? new DispatchLane.FastBatch(flat, new AdapterSink(plain, plain.machine, plain.position))
-                : DispatchLane.SLOW;
+    CpuWorld() {
     }
 
     Pattern pattern(GenericStack[] outputs, Input... inputs) {
@@ -105,24 +95,28 @@ final class CpuWorld {
         opsPerTick.add(operations - remaining);
     }
 
+    /**
+     * AE2's {@code executeCrafting} as compiled, with the ACO hooks where the mixins put them: the HEAD
+     * inject (loop guard, push refusals) and the RETURN inject; {@code maxPatterns} is AE2's own. The task loop's
+     * {@code next()} and the provider's {@code pushPattern} call are not redirected.
+     */
     int executeCrafting(int maxPatterns) {
         passes++;
-        if (aco) {
-            gate.begin(cpu, inventory, providers::get, tick);
-        }
         int pushed = 0;
-        Iterator<Map.Entry<IPatternDetails, Task>> it = tasks.entrySet().iterator();
+        Iterator<? extends Map.Entry<IPatternDetails, ?>> it = taskView.entrySet().iterator();
         outer:
         while (it.hasNext()) {
-            Map.Entry<IPatternDetails, Task> task = aco ? cast(gate.next(it)) : it.next();
-            if (task.getValue().value <= 0) {
+            Map.Entry<IPatternDetails, ?> entry = it.next();
+            Task task = (Task) entry.getValue();
+            if (task.value <= 0) {
                 it.remove();
                 continue;
             }
-            Pattern details = (Pattern) task.getKey();
+            Pattern details = (Pattern) entry.getKey();
             KeyCounter outputs = new KeyCounter();
             KeyCounter containers = new KeyCounter();
             KeyCounter[] inputs = extract(details, outputs, containers);
+            providerLookups++;
             Iterator<Provider> candidates = providers.get(details).iterator();
             while (candidates.hasNext()) {
                 Provider provider = candidates.next();
@@ -145,13 +139,13 @@ final class CpuWorld {
                     for (Object2LongMap.Entry<AEKey> container : containers) {
                         waitingFor.insert(container.getKey(), container.getLongValue(), Actionable.MODULATE);
                     }
-                    task.getValue().value--;
-                    if (task.getValue().value <= 0) {
+                    task.value--;
+                    if (task.value <= 0) {
                         it.remove();
                         continue outer;
                     }
                     if (pushed == maxPatterns) {
-                        return finish(maxPatterns, pushed);
+                        return finish(pushed);
                     }
                     outputs.reset();
                     containers.reset();
@@ -162,24 +156,17 @@ final class CpuWorld {
                 reinject(inputs);
             }
         }
-        return finish(maxPatterns, pushed);
+        return finish(pushed);
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map.Entry<IPatternDetails, Task> cast(Object entry) {
-        return (Map.Entry<IPatternDetails, Task>) entry;
-    }
-
-    private int finish(int maxPatterns, int pushed) {
-        return aco ? pushed + BatchExecutor.finishPass(gate, maxPatterns, pushed, energy) : pushed;
+    private int finish(int pushed) {
+        return pushed;
     }
 
     /** {@code CraftingCpuHelper.extractPatternInputs}: all inputs or nothing (taken ones reinjected). */
     private KeyCounter[] extract(Pattern details, KeyCounter outputs, KeyCounter containers) {
-        if (aco && PassContext.skipExtraction(inventory, details)) {
-            return null;
-        }
         extractionAttempts++;
+        extractionsByTask.merge(details, 1, Integer::sum);
         KeyCounter[] taken = new KeyCounter[details.inputs.length];
         boolean complete = true;
         for (int i = 0; i < taken.length && complete; i++) {
@@ -203,14 +190,10 @@ final class CpuWorld {
                 outputs.add(output.what(), output.amount());
             }
         }
-        if (aco) {
-            PassContext.onExtracted(inventory, details, taken == null);
-        }
         return taken;
     }
 
     private void reinject(KeyCounter[] inputs) {
-        PassContext.reinjecting(inventory);
         for (KeyCounter slot : inputs) {
             if (slot != null) {
                 for (Object2LongMap.Entry<AEKey> row : slot) {
@@ -218,7 +201,6 @@ final class CpuWorld {
                 }
             }
         }
-        PassContext.reinjecting(null);
     }
 
     private static double power(KeyCounter[] inputs) {
@@ -319,59 +301,18 @@ final class CpuWorld {
         }
     }
 
-    static final class Task implements TaskState {
+    static final class Task {
         long value;
-        long failedVersion;
-        long failedTick;
 
         Task(long value) {
             this.value = value;
         }
-
-        @Override
-        public long aco$value() {
-            return value;
-        }
-
-        @Override
-        public void aco$consume(long copies) {
-            value -= copies;
-        }
-
-        @Override
-        public long aco$failedVersion() {
-            return failedVersion;
-        }
-
-        @Override
-        public long aco$failedTick() {
-            return failedTick;
-        }
-
-        @Override
-        public void aco$markFailed(long versionPlusOne, long at) {
-            failedVersion = versionPlusOne;
-            failedTick = at;
-        }
     }
 
-    /** The CPU inventory with the insert version of the ListCraftingInventory mixin. */
-    static final class Inventory extends ListCraftingInventory implements InsertVersioned {
-        private long version;
-
+    /** The CPU inventory. */
+    static final class Inventory extends ListCraftingInventory {
         Inventory() {
             super(key -> { });
-        }
-
-        @Override
-        public void insert(AEKey what, long amount, Actionable mode) {
-            version += PassContext.versionStep(this, amount, mode);
-            super.insert(what, amount, mode);
-        }
-
-        @Override
-        public long aco$insertVersion() {
-            return version;
         }
     }
 
@@ -438,22 +379,38 @@ final class CpuWorld {
      * input must be accepted by a SIMULATE insert, the MODULATE remainder goes to the send list, and a
      * non-empty send list makes the provider busy.
      */
-    final class Provider implements ProviderAccess {
+    final class Provider implements ProviderAccess, ICraftingProvider {
         final Machine machine;
         final Object2LongOpenHashMap<AEKey> sendList = new Object2LongOpenHashMap<>();
         final long position;
+        final Direction side = Direction.NORTH;
+        Direction sendDirection;
         RuntimeException failure;
+        int pushCalls;
 
         Provider(long position, Machine machine) {
             this.position = position;
             this.machine = machine;
         }
 
-        boolean isBusy() {
+        @Override
+        public boolean isBusy() {
             return !sendList.isEmpty();
         }
 
-        boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+        @Override
+        public List<IPatternDetails> getAvailablePatterns() {
+            return List.of();
+        }
+
+        /** {@code PatternProviderLogic.pushPattern}. */
+        @Override
+        public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+            pushCalls++;
+            return push(inputs);
+        }
+
+        private boolean push(KeyCounter[] inputs) {
             if (failure != null) {
                 throw failure;
             }
@@ -468,18 +425,26 @@ final class CpuWorld {
                 for (Object2LongMap.Entry<AEKey> row : slot) {
                     long inserted = machine.insert(row.getKey(), row.getLongValue(), Actionable.MODULATE);
                     if (inserted < row.getLongValue()) {
-                        aco$addToSendList(row.getKey(), row.getLongValue() - inserted);
+                        aco$appendToSendList(row.getKey(), row.getLongValue() - inserted);
                     }
                 }
             }
-            if (aco) {
-                PassContext.onPushed(this, details);
-            }
+            sendDirection = side;
+            flush();
             return true;
         }
 
-        /** The provider's tick: the send list is flushed when the machine has room. */
+        /**
+         * {@code sendStacksOut}, the provider's tick: the send list is flushed when the machine has room.
+         * As in AE2 a non-empty send list without a side is a broken provider state and throws.
+         */
         void flush() {
+            if (sendDirection == null) {
+                if (!sendList.isEmpty()) {
+                    throw new IllegalStateException("Invalid pattern provider state, this is a bug.");
+                }
+                return;
+            }
             for (AEKey key : new ArrayList<>(sendList.keySet())) {
                 long left = sendList.getLong(key) - machine.insert(key, sendList.getLong(key), Actionable.MODULATE);
                 if (left == 0) {
@@ -487,6 +452,9 @@ final class CpuWorld {
                 } else {
                     sendList.put(key, left);
                 }
+            }
+            if (sendList.isEmpty()) {
+                sendDirection = null;
             }
         }
 
@@ -501,7 +469,7 @@ final class CpuWorld {
         }
 
         @Override
-        public void aco$addToSendList(AEKey what, long amount) {
+        public void aco$appendToSendList(AEKey what, long amount) {
             sendList.addTo(what, amount);
         }
 
@@ -509,34 +477,41 @@ final class CpuWorld {
         public PatternProviderLogicHost aco$host() {
             throw new AssertionError("the fixture classifies lanes itself");
         }
-    }
-
-    final class Cpu implements CpuWaitingHost, JobAccess {
-        private final CpuWaiting waiting = new CpuWaiting();
 
         @Override
-        public CpuWaiting aco$cpuWaiting() {
-            return waiting;
+        public boolean aco$sendsPending() {
+            return isBusy();
         }
 
         @Override
-        public boolean aco$hasJob() {
+        public Direction aco$sendDirection() {
+            return sendDirection;
+        }
+
+        @Override
+        public void aco$setSendDirection(Direction direction) {
+            sendDirection = direction;
+        }
+
+        @Override
+        public appeng.api.networking.IManagedGridNode aco$mainNode() {
+            throw new AssertionError("the fixture classifies lanes itself");
+        }
+
+        @Override
+        public boolean aco$sendStacksOut() {
+            flush();
             return true;
         }
 
         @Override
-        public Object aco$job() {
-            return this;
+        public int aco$roundRobin() {
+            return 0;
         }
 
         @Override
-        public ListCraftingInventory aco$waitingFor() {
-            return waitingFor;
-        }
-
-        @Override
-        public Map<IPatternDetails, ?> aco$tasks() {
-            return tasks;
+        public void aco$setRoundRobin(int index) {
+            // one target: nothing to rotate
         }
     }
 

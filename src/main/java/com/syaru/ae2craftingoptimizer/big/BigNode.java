@@ -73,6 +73,10 @@ final class BigNode {
 
     private BigInteger craft(BigSimState inv, BigInteger total) throws BranchFailure, TooComplex {
         buildChildren();
+        BigInteger distributed = calc.hasPolicies() ? Distributions.craft(inv, this, children, total) : null;
+        if (distributed != null) {
+            return distributed;
+        }
         if (children.size() == 1) {
             return Branches.single(inv, children.get(0), template.what(), total);
         }
