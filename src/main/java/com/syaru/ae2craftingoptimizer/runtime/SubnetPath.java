@@ -47,7 +47,7 @@ final class SubnetPath {
     }
 
     private MountTable accept(MountTable table, FilterView seen, boolean capture) {
-        if (!watchable(table) || !usable(seen)) {
+        if (!watchable(table, seen)) {
             return null;
         }
         long seenVersion = seen == null ? 0 : seen.aco$listingVersion();
@@ -58,8 +58,8 @@ final class SubnetPath {
         return filter == seen && version == seenVersion ? table : null;
     }
 
-    private static boolean watchable(MountTable table) {
-        return !table.aco$mountsInUse() && !ForeignMixins.ledgerVetoed(table.getClass());
+    private static boolean watchable(MountTable table, FilterView seen) {
+        return !table.aco$mountsInUse() && !ForeignMixins.ledgerVetoed(table.getClass()) && usable(seen);
     }
     private static boolean usable(FilterView seen) {
         return seen == null || seen.aco$canWatchListing() && !ForeignMixins.ledgerVetoed(seen.getClass())
