@@ -4,10 +4,12 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import java.math.BigInteger;
 import net.minecraft.world.level.Level;
 
 /**
@@ -105,15 +107,23 @@ final class InputResolver {
         return id < 0 ? 0L : table.getLongClamped(id);
     }
 
-    /** Takes {@code copies} copies of the choice out of the table: one subtraction per key. */
+    /** Takes {@code copies} copies of the choice out of the table: one subtraction per key; a short key is counted. */
     void take(long copies) {
         CopyInputs merged = into.merged();
         for (int i = 0; i < merged.size(); i++) {
             int id = KeyIndex.GLOBAL.peek(merged.key(i));
-            long amount = AmountMath.exactOrNegative(merged.amount(i), copies);
-            if (id >= 0 && amount > 0L) {
-                table.subtractUpToLong(id, amount);
+            if (id >= 0 && !subtract(id, merged.amount(i), copies)) {
+                Diag.count(Diag.Counter.BATCH_STOCK_ERRORS);
             }
         }
+    }
+
+    /** Takes {@code copies} times {@code perCopy} of {@code id}; whether the table held it all. */
+    private boolean subtract(int id, long perCopy, long copies) {
+        long amount = AmountMath.exactOrNegative(perCopy, copies);
+        if (amount < 0L) {
+            return table.trySubBig(id, BigInteger.valueOf(perCopy).multiply(BigInteger.valueOf(copies)));
+        }
+        return table.subtractUpToLong(id, amount) == amount;
     }
 }

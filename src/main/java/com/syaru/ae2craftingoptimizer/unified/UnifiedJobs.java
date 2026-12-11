@@ -40,18 +40,26 @@ public final class UnifiedJobs {
             jobs.dropAll();
             return false;
         }
-        GridRuntime<AEKey> runtime = RuntimeHost.of(host.aco$grid());
-        boolean dirty = false;
-        if (runtime == null) {
-            jobs.parkAll();
-        } else {
-            dirty = place(host, jobs, runtime, serverTick);
-        }
-        boolean remarked = jobs.remark();
-        if (remarked || dirty) {
-            host.aco$markDirty();
+        boolean dirty = true;
+        try {
+            dirty = run(host, jobs, serverTick);
+        } finally {
+            boolean remarked = jobs.remark();
+            if (remarked || dirty) {
+                host.aco$markDirty();
+            }
         }
         return jobs.busy();
+    }
+
+    /** Runs or parks the jobs; whether the tick changed the CPU's saved state. A tick that throws marks it changed. */
+    private static boolean run(UnifiedHost host, ClusterJobs jobs, long serverTick) {
+        GridRuntime<AEKey> runtime = RuntimeHost.of(host.aco$grid());
+        if (runtime == null) {
+            jobs.parkAll();
+            return false;
+        }
+        return place(host, jobs, runtime, serverTick);
     }
 
     /**

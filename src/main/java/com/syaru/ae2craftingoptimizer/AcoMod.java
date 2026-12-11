@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer;
 import com.syaru.ae2craftingoptimizer.order.OrderNetwork;
 import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
+import com.syaru.ae2craftingoptimizer.runtime.TickOrderProbe;
 import com.syaru.ae2craftingoptimizer.unified.ReturnCommand;
 import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedCommand;
@@ -28,6 +29,7 @@ public final class AcoMod {
         MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
             UnifiedTicker.clear();
             ReturnStores.detach();
+            TickOrderProbe.reset();
         });
     }
 
@@ -38,6 +40,7 @@ public final class AcoMod {
 
     private void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
+            TickOrderProbe.serverTickStart();
             return;
         }
         UnifiedTicker.tick(appeng.hooks.ticking.TickHandler.instance().getCurrentTick());

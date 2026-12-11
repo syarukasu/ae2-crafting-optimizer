@@ -8,6 +8,7 @@ import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Exact network totals per key on the v3 core's {@link BigCountTable} (M3, shared with every other
@@ -53,6 +54,44 @@ final class LedgerTotals {
             deficit.addBig(id, magnitude.subtract(surplus.subtractUpToBig(id, magnitude)));
         }
         surplus.markDirty(id);
+    }
+
+    /**
+     * Replaces a row of {@code before} by {@code after} in the true sum of {@code key}. The two moves are added
+     * apart, so no difference of two rows is ever taken in 64 bits; a row of {@code Long.MIN_VALUE} (a wrapped
+     * listing) is withdrawn as a BigInteger.
+     */
+    void replace(AEKey key, long before, long after) {
+        add(key, after);
+        if (before == Long.MIN_VALUE) {
+            addBig(key, BigInteger.valueOf(before).negate());
+        } else {
+            add(key, -before);
+        }
+    }
+
+    /** The true sum of {@code key} clamped to {@code [-Long.MAX_VALUE, Long.MAX_VALUE]}, without allocation. */
+    long exactClamped(AEKey key) {
+        int id = index.peek(key);
+        if (id < 0) {
+            return 0L;
+        }
+        return deficit.isZero(id) ? surplus.getLongClamped(id) : -deficit.getLongClamped(id);
+    }
+
+    /** The part of the true sum of {@code key} beyond {@link #exactClamped}, or null when it fits in 64 bits. */
+    BigInteger beyondLong(AEKey key) {
+        int id = index.peek(key);
+        if (id < 0 || !surplus.isOverflow(id) && !deficit.isOverflow(id)) {
+            return null;
+        }
+        return truth(id).subtract(BigInteger.valueOf(exactClamped(key)));
+    }
+
+    /** Visits every key whose true sum is not 0. */
+    void forEachKey(Consumer<AEKey> visitor) {
+        surplus.forEachNonZero(id -> visitor.accept(index.key(id)));
+        deficit.forEachNonZero(id -> visitor.accept(index.key(id)));
     }
 
     /** Diagnostics: keys whose exact sum differs from {@code expected} (absent means 0). */
@@ -101,14 +140,18 @@ final class LedgerTotals {
     /**
      * Publishes every dirty key whose clamped value differs from the cached inventory, in two phases
      * like AE2: keys that are present first, withdrawn keys second; each key is notified once. Every
-     * dirty key (its true sum changed, published or not) moves its version in {@code clock}.
+     * dirty key (its true sum changed, published or not) moves its version in {@code clock} and enters
+     * {@code journal}, so the storage buses of other grids that read this ledger see a sum beyond
+     * {@code Long.MAX_VALUE} change while its published value stays saturated.
      */
-    void flush(LedgerHost host, LedgerClock clock) {
+    void flush(LedgerHost host, LedgerClock clock, KeyJournal journal) {
         drainedCount = 0;
         surplus.drainDirty(this::collect);
         deficit.drainDirty(id -> { });
         for (int i = 0; i < drainedCount; i++) {
-            clock.changed(KeyIndex.GLOBAL.id(index.key(drained[i])));
+            AEKey key = index.key(drained[i]);
+            clock.changed(KeyIndex.GLOBAL.id(key));
+            journal.onMutation(key);
         }
         publishPhase(host, false);
         publishPhase(host, true);

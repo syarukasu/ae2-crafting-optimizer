@@ -28,6 +28,7 @@ public final class ProviderBulk {
 
     /** Pushes up to {@code copies} copies of the inputs into {@code port}; returns the copies pushed. */
     public long push(BulkPort port, long copies, long tick) {
+        pushed = 0L;
         long want = Math.min(copies, inputs.maxCopies());
         if (want <= 0L || port.aco$bulkBusy()) {
             return 0L;
@@ -36,7 +37,6 @@ public final class ProviderBulk {
         if (targets.count() == 0) {
             return 0L;
         }
-        pushed = 0L;
         last = -1;
         exhausted = 0;
         int start = Math.floorMod(port.aco$bulkRotation(), targets.count());
@@ -44,6 +44,11 @@ public final class ProviderBulk {
         if (pushed > 0L) {
             port.aco$bulkPushed(targets.side(last), Math.floorMod(last - start, targets.count()) + 1);
         }
+        return pushed;
+    }
+
+    /** The copies the last {@link #push} put into the provider so far, also when a target threw. */
+    public long pushed() {
         return pushed;
     }
 

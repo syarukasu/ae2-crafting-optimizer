@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
+import com.mojang.logging.LogUtils;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchPreparation;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchReceipt;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchRequest;
@@ -8,6 +9,7 @@ import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchTargetSpi;
 import java.math.BigInteger;
 import java.util.UUID;
 import net.minecraft.world.level.Level;
+import org.slf4j.Logger;
 
 /**
  * Contract 3 on the v3 fast lane: whole batches handed to an add-on's provider-owned target. The
@@ -16,9 +18,11 @@ import net.minecraft.world.level.Level;
  * committed batch the executor books it as any fast push (inputs leave the CPU inventory, energy is
  * charged, outputs are awaited as they come back through the network), and the receipt is acknowledged
  * at once, since that booking cannot fail; a receipt's ready outputs are informational, never inserted
- * a second time.
+ * a second time. A commit that throws is asked for its receipt: a batch the receipt shows committed is
+ * booked and the exception logged; with no such receipt nothing is booked and the exception goes on.
  */
 final class SpiBatches {
+    private static final Logger LOG = LogUtils.getLogger();
     /** Returned by {@link #limitOrStale} when the adapter no longer supports the cached provider. */
     static final long STALE = -1L;
 
@@ -51,12 +55,27 @@ final class SpiBatches {
         if (prepared == null || prepared.acceptedExecutions().compareTo(request.offeredExecutions()) != 0) {
             return false;
         }
-        AcoBatchReceipt receipt = adapter.commit(request, prepared);
+        AcoBatchReceipt receipt = commit(entry, request, prepared);
         if (!committed(receipt)) {
             return false;
         }
         adapter.acknowledgeReceipt(entry.spiTarget(), prepared.transactionId(), prepared.payloadDigest());
         return true;
+    }
+
+    private static AcoBatchReceipt commit(BindingEntry entry, AcoBatchRequest request, AcoBatchPreparation prepared) {
+        try {
+            return entry.spiAdapter().commit(request, prepared);
+        } catch (RuntimeException failure) {
+            AcoBatchReceipt receipt = entry.spiAdapter()
+                    .queryReceipt(entry.spiTarget(), prepared.transactionId(), prepared.payloadDigest()).orElse(null);
+            if (!committed(receipt)) {
+                throw failure;
+            }
+            LOG.error("ACO: batch target {} threw after committing; its receipt shows it committed, booked",
+                    entry.spiAdapter().id(), failure);
+            return receipt;
+        }
     }
 
     private static boolean committed(AcoBatchReceipt receipt) {

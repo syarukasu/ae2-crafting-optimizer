@@ -9,13 +9,13 @@ import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 /**
  * The last known contribution of one occurrence of a mounted inventory to the network totals. AE2
  * lists an inventory mounted twice twice; every further occurrence has its own ledger in the chain.
- * A mount that lists another grid's storage made only of tracked cells ({@link SubnetWatch}) applies the
- * keys those cells touched and is listed again only when the subnet's mount table or a cell's store changed.
+ * A mount that shows another grid's network storage reads that grid's ledger ({@link SubnetFeed}) and is
+ * listed only when that ledger cannot serve it.
  */
 final class MountLedger {
     private final MEStorage storage;
     private final CellBinding cell;
-    private final SubnetWatch subnet;
+    private final SubnetFeed feed;
     private Object2LongOpenHashMap<AEKey> rows = new Object2LongOpenHashMap<>();
     private MountLedger next;
     private long pass;
@@ -23,11 +23,16 @@ final class MountLedger {
     MountLedger(MEStorage storage, CellBinding cell) {
         this.storage = storage;
         this.cell = cell;
-        this.subnet = cell == null ? new SubnetWatch(storage) : null;
+        this.feed = cell == null ? new SubnetFeed(storage) : null;
     }
 
     long pass() {
         return pass;
+    }
+
+    /** The subnet feed, or null for a tracked cell. */
+    SubnetFeed feed() {
+        return feed;
     }
 
     /** The ledger of the next occurrence of the same inventory. */
@@ -40,8 +45,8 @@ final class MountLedger {
 
     /**
      * Brings the contribution up to date. Tracked cells that did not change cost O(1), changed ones
-     * cost O(touched keys); a subnet of tracked cells that did not change costs O(subnet mounts); everything
-     * else (storage buses, unknown mounts) is listed and diffed.
+     * cost O(touched keys); a storage subnet costs what its own ledger's update costs plus O(keys it changed);
+     * everything else (storage buses that are not served that way, unknown mounts) is listed and diffed.
      */
     void refresh(LedgerTotals totals, LedgerScratch scratch, long currentPass, boolean forceFull) {
         pass = currentPass;
@@ -62,24 +67,18 @@ final class MountLedger {
         }
     }
 
-    /**
-     * A mount without a tracked cell: listed, unless it shows a subnet of tracked cells, which costs O(subnet
-     * mounts) when none of its cells changed and O(touched keys x subnet mounts) when some did.
-     */
+    /** A mount without a tracked cell: served from a subnet's ledger, else listed. */
     private void refreshPolled(LedgerTotals totals, LedgerScratch scratch, boolean forceFull) {
-        int verdict = forceFull ? SubnetWatch.RELIST : subnet.update(rows, totals);
-        if (verdict == SubnetWatch.UNCHANGED) {
+        int applied = feed.update(rows, totals, scratch, forceFull);
+        if (applied == SubnetFeed.RELIST) {
+            relist(totals, scratch);
+            diag(Diag.Counter.LEDGER_POLLED_MOUNTS, 1);
+        } else if (applied == 0) {
             diag(Diag.Counter.LEDGER_SUBNET_SKIPS, 1);
-            return;
-        }
-        if (verdict > 0) {
+        } else {
             diag(Diag.Counter.LEDGER_SUBNET_JOURNALS, 1);
-            diag(Diag.Counter.LEDGER_SUBNET_KEYS, verdict);
-            return;
+            diag(Diag.Counter.LEDGER_SUBNET_KEYS, applied);
         }
-        relist(totals, scratch);
-        subnet.listed();
-        diag(Diag.Counter.LEDGER_POLLED_MOUNTS, 1);
     }
 
     /** Withdraws the occurrences not refreshed in {@code currentPass}; true when this one left. */
@@ -103,7 +102,7 @@ final class MountLedger {
         if (cell != null) {
             cell.unbind(this, totals);
         } else {
-            subnet.forget();
+            feed.forget(totals);
         }
         if (next != null) {
             next.withdraw(totals);

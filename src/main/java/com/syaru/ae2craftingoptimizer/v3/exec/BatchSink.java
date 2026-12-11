@@ -131,6 +131,20 @@ public interface BatchSink {
     }
 
     /**
+     * The executions the last {@link #pushSlowBatch} handed to its provider, also when it threw: the sink
+     * booked them, and the executor takes them off the task. The default knows none.
+     *
+     * @return executions handed over by the last slow push
+     */
+    default long slowPushedSoFar() {
+        return 0L;
+    }
+
+    /** A booked push found the job's inventory short of an input: counted, nothing else changes. */
+    default void inventoryShort() {
+    }
+
+    /**
      * Executes a single vanilla-equivalent {@code pushPattern} on the 5% slow path.
      *
      * @param binding target provider binding

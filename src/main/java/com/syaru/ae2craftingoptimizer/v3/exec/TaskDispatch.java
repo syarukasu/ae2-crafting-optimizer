@@ -44,10 +44,10 @@ final class TaskDispatch {
         long executed = 0L;
         int last = 0;
         for (int offset = 0; offset < count && executed < maxAllowed; offset++) {
-            final long pushed = tryProvider(providers.get((start + offset) % count), pattern, maxAllowed - executed);
+            final long pushed = tryProvider(task, providers.get((start + offset) % count), pattern,
+                    maxAllowed - executed);
             if (pushed > 0L) {
                 executed += pushed;
-                task.decrementByLong(pushed);
                 last = offset;
             }
         }
@@ -59,9 +59,11 @@ final class TaskDispatch {
     /**
      * Pushes through one provider, asking again while it takes some but not all (a target may take a
      * batch per call). Returns the executions pushed, or -1 when the provider or the pair is skipped for
-     * the tick; a provider that ends taking nothing more is skipped from now on for the pattern.
+     * the tick; a provider that ends taking nothing more is skipped from now on for the pattern. Each push
+     * leaves the task at once.
      */
-    private long tryProvider(final ProviderBinding binding, final FlatPattern pattern, final long maxBatch) {
+    private long tryProvider(final TaskState task, final ProviderBinding binding, final FlatPattern pattern,
+            final long maxBatch) {
         final long pair = binding.pairKey(pattern.patternId());
         if (skipped(binding, pair)) {
             countDiag(BatchExecDiag.Counter.NEGATIVE_SKIP, 0L);
@@ -70,7 +72,7 @@ final class TaskDispatch {
         long pushed = 0L;
         long got;
         do {
-            got = pushOnce(binding, pattern, maxBatch - pushed);
+            got = pushOnce(task, binding, pattern, maxBatch - pushed);
             pushed += got;
         } while (got > 0L && pushed < maxBatch);
         if (pushed < maxBatch) {
@@ -92,8 +94,12 @@ final class TaskDispatch {
         return false;
     }
 
-    private long pushOnce(final ProviderBinding binding, final FlatPattern pattern, final long maxBatch) {
-        return fastLane(binding, pattern) ? pushFast(binding, pattern, maxBatch) : pushSlow(binding, pattern, maxBatch);
+    private long pushOnce(final TaskState task, final ProviderBinding binding, final FlatPattern pattern,
+            final long maxBatch) {
+        final long pushed = fastLane(binding, pattern) ? pushFast(binding, pattern, maxBatch)
+                : pushSlow(task, binding, pattern, maxBatch);
+        task.decrementByLong(pushed);
+        return pushed;
     }
 
     private static boolean fastLane(final ProviderBinding binding, final FlatPattern pattern) {
@@ -113,9 +119,20 @@ final class TaskDispatch {
         return accepted;
     }
 
-    private long pushSlow(final ProviderBinding binding, final FlatPattern pattern, final long maxBatch) {
+    /** A slow push; should the provider throw, what it took first still leaves the task, as the sink booked it. */
+    private long pushSlow(final TaskState task, final ProviderBinding binding, final FlatPattern pattern,
+            final long maxBatch) {
         countDiag(BatchExecDiag.Counter.SLOW_PATH, 0L);
-        return this.sink.pushSlowBatch(binding, pattern, maxBatch);
+        boolean returned = false;
+        try {
+            final long pushed = this.sink.pushSlowBatch(binding, pattern, maxBatch);
+            returned = true;
+            return pushed;
+        } finally {
+            if (!returned) {
+                task.decrementByLong(this.sink.slowPushedSoFar());
+            }
+        }
     }
 
     /** Books a fast push: inputs leave the CPU inventory, energy is charged, outputs are awaited. */
@@ -129,10 +146,10 @@ final class TaskDispatch {
         final BigCountTable inventory = this.job.cpuInventory();
         for (int i = 0; i < pattern.inputCount(); i++) {
             final long amount = AmountMath.exactOrNegative(pattern.inputPerExec(i), batchCount);
-            if (amount >= 0L) {
-                inventory.trySubLong(pattern.inputKeyId(i), amount);
-            } else {
-                inventory.trySubBig(pattern.inputKeyId(i), product(pattern.inputPerExec(i), batchCount));
+            final boolean held = amount >= 0L ? inventory.trySubLong(pattern.inputKeyId(i), amount)
+                    : inventory.trySubBig(pattern.inputKeyId(i), product(pattern.inputPerExec(i), batchCount));
+            if (!held) {
+                this.sink.inventoryShort();
             }
         }
     }

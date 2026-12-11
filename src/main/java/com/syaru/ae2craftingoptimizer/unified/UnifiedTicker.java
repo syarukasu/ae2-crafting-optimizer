@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.networking.IGrid;
+import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
+import com.syaru.ae2craftingoptimizer.runtime.TickOrderProbe;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
 
@@ -38,6 +40,9 @@ public final class UnifiedTicker {
     }
 
     public static void tick(long serverTick) {
+        if (AcoFlags.ENABLE_DIAG) {
+            TickOrderProbe.unifiedTick();
+        }
         SCRATCH.clear();
         SCRATCH.addAll(HOSTS);
         for (UnifiedHost host : SCRATCH) {

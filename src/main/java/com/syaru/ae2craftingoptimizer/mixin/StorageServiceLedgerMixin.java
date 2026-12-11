@@ -62,6 +62,11 @@ public abstract class StorageServiceLedgerMixin implements LedgerHost, StorageVe
     }
 
     @Override
+    public FlatNetworkLedger aco$ledger() {
+        return aco$ledger;
+    }
+
+    @Override
     public long aco$storageVersion() {
         return aco$ledger.version();
     }

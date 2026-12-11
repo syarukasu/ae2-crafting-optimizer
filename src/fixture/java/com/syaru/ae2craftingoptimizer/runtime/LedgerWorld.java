@@ -36,17 +36,20 @@ import net.minecraft.network.chat.Component;
 
 /**
  * One grid for the ledger fixtures: a network storage with mounts, the ledger under test, and AE2's
- * own {@code StorageService.updateCachedStacks} as the reference, with an all-stacks watcher.
+ * own {@code StorageService.updateCachedStacks} as the reference, with an all-stacks watcher. A grid can
+ * mount another grid's network storage (a storage subnet); the other grid's ledger may then be updated by
+ * this grid's update, so a grid's notifications are compared as their net effect since its last step.
  */
 final class LedgerWorld {
     static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
 
     final Network network = new Network();
     final Host host = new Host(network);
-    final FlatNetworkLedger ledger = new FlatNetworkLedger();
+    final FlatNetworkLedger ledger = host.ledger;
     final StorageService reference = new StorageService();
     final List<Event> referenceEvents = new ArrayList<>();
     private final Method referenceUpdate;
+    private Map<AEKey, Long> lastCompared = new HashMap<>();
     long tick;
     int referenceUpdates;
     long wrappedKeys;
@@ -67,15 +70,30 @@ final class LedgerWorld {
 
     /** One ledger update and one AE2 update of the same network; compares values and notifications. */
     void step() throws ReflectiveOperationException {
+        check(stepOrAe2(), "the ledger serves the update");
+    }
+
+    /**
+     * One update as in-game: the ledger's, compared with AE2's own as {@link #step} does, or, when the ledger
+     * declines, AE2's own update, whose cached inventory the host then holds. Returns whether the ledger served.
+     */
+    boolean stepOrAe2() throws ReflectiveOperationException {
         tick++;
         host.events.clear();
-        check(ledger.update(host, tick), "the ledger serves the update");
+        if (!ledger.update(host, tick)) {
+            tick--;
+            referenceOnly();
+            return false;
+        }
         referenceEvents.clear();
         Infinity.LISTING_ALLOWED[0] = false;
         referenceUpdate.invoke(reference);
         Infinity.LISTING_ALLOWED[0] = true;
         referenceUpdates++;
         compare();
+        host.sinceCompare.clear();
+        lastCompared = FixtureSupport.snapshot(host.stacks);
+        return true;
     }
 
     /**
@@ -91,6 +109,8 @@ final class LedgerWorld {
             host.stacks.set(row.getKey(), row.getValue());
             host.amounts.put(row.getKey(), row.getValue().longValue());
         }
+        host.sinceCompare.clear();
+        lastCompared = FixtureSupport.snapshot(host.stacks);
     }
 
     private void compare() {
@@ -112,12 +132,28 @@ final class LedgerWorld {
         compareEvents(wrapped);
     }
 
-    /** Same notifications per key (count and value), and every change before every withdrawal. */
+    /**
+     * Same notifications per key (count and value) in this update, every change before every withdrawal, and
+     * the same net effect since the last step, where updates pulled by another grid's update took part.
+     */
     private void compareEvents(Set<AEKey> wrapped) {
-        Map<AEKey, Long> mine = once(host.events, wrapped);
+        once(host.events, wrapped);
+        Map<AEKey, Long> mine = net(host.sinceCompare, wrapped);
         Map<AEKey, Long> theirs = once(referenceEvents, wrapped);
         check(mine.equals(theirs), "watcher notifications differ: " + mine + " vs " + theirs);
         check(phased(host.events) && phased(referenceEvents), "changes are notified before withdrawals");
+    }
+
+    /** The last notification per key since the last step, without keys that ended where they started. */
+    private Map<AEKey, Long> net(List<Event> events, Set<AEKey> wrapped) {
+        Map<AEKey, Long> last = new HashMap<>();
+        for (Event event : events) {
+            if (!wrapped.contains(event.key())) {
+                last.put(event.key(), event.amount());
+            }
+        }
+        last.entrySet().removeIf(row -> row.getValue().equals(lastCompared.getOrDefault(row.getKey(), 0L)));
+        return last;
     }
 
     private static Map<AEKey, Long> once(List<Event> events, Set<AEKey> wrapped) {
@@ -157,20 +193,48 @@ final class LedgerWorld {
         }
     }
 
-    /** NetworkStorage with the mount table the NetworkStorage mixin exposes. */
+    /** NetworkStorage with the mount table and ledger binding the NetworkStorage mixin exposes. */
     static final class Network extends NetworkStorage implements MountTable {
         private int generation;
+        private LedgerHost ledgerHost;
+        private int listingDepth;
+
+        @Override
+        public void aco$ledgerListing(int depth) {
+            listingDepth = depth;
+            write("mountsInUse", depth != 0);
+        }
+
+        @Override
+        public void getAvailableStacks(KeyCounter out) {
+            if (listingDepth != 0) {
+                PullCascade.listedWhileListing(listingDepth);
+            }
+            super.getAvailableStacks(out);
+        }
 
         @Override
         public void mount(int priority, MEStorage inventory) {
             super.mount(priority, inventory);
             generation++;
+            PullCascade.mountsChanged();
         }
 
         @Override
         public void unmount(MEStorage inventory) {
             super.unmount(inventory);
             generation++;
+            PullCascade.mountsChanged();
+        }
+
+        @Override
+        public LedgerHost aco$ledgerHost() {
+            return ledgerHost;
+        }
+
+        @Override
+        public void aco$bindLedgerHost(LedgerHost host) {
+            ledgerHost = host;
         }
 
         @Override
@@ -198,13 +262,27 @@ final class LedgerWorld {
                 throw new AssertionError(e);
             }
         }
+
+        private void write(String name, Object value) {
+            try {
+                Field field = NetworkStorage.class.getDeclaredField(name);
+                field.setAccessible(true);
+                field.set(this, value);
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        }
     }
 
-    /** The storage service as the ledger mixin exposes it. */
+    /** The storage service as the ledger mixin exposes it, with its own ledger. */
     static final class Host implements LedgerHost {
         final KeyCounter stacks = new KeyCounter();
         final Object2LongOpenHashMap<AEKey> amounts = new Object2LongOpenHashMap<>();
+        /** The notifications of the current step's own update. */
         final List<Event> events = new ArrayList<>();
+        /** Every notification since the last step compared, including updates another grid pulled. */
+        final List<Event> sinceCompare = new ArrayList<>();
+        final FlatNetworkLedger ledger = new FlatNetworkLedger();
         private final Network network;
 
         Host(Network network) {
@@ -229,6 +307,12 @@ final class LedgerWorld {
         @Override
         public void aco$post(AEKey what, long amount) {
             events.add(new Event(what, amount));
+            sinceCompare.add(new Event(what, amount));
+        }
+
+        @Override
+        public FlatNetworkLedger aco$ledger() {
+            return ledger;
         }
     }
 
