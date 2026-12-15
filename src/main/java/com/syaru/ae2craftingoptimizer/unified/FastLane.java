@@ -64,10 +64,11 @@ final class FastLane {
      */
     long capacity(ProviderBinding binding, FlatPattern pattern, Level level, long maxBatch) {
         BindingEntry entry = bindings.entry(binding.providerId());
-        if (entry.spiAdapter() != null) {
+        ProviderPort port = ProviderPort.fast(entry);
+        if (port == ProviderPort.SPI) {
             return spiCapacity(entry, pattern, level, maxBatch);
         }
-        if (entry.sink() == null || !pattern.direct() || entry.provider().isBusy()) {
+        if (port != ProviderPort.DIRECT || !pattern.direct() || entry.provider().isBusy()) {
             return 0;
         }
         if (!entry.fastStillValid()) {
@@ -93,7 +94,7 @@ final class FastLane {
      */
     boolean push(ProviderBinding binding, FlatPattern pattern, Level level, long batchCount) {
         BindingEntry entry = bindings.entry(binding.providerId());
-        if (entry.spiAdapter() != null) {
+        if (ProviderPort.fast(entry) == ProviderPort.SPI) {
             return spiPush(entry, pattern, level, batchCount);
         }
         InsertOutcome outcome = pattern.direct() ? insert(bindings.sink(binding), pattern, batchCount)

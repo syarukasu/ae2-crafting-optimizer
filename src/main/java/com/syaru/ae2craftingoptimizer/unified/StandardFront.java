@@ -32,6 +32,7 @@ public final class StandardFront implements TargetSink {
     private final FrontInfo info;
     private final ObjectOpenHashSet<AEKey> shown = new ObjectOpenHashSet<>();
     private UnifiedJob job;
+    private long menuStamp = Long.MIN_VALUE;
 
     StandardFront(FrontLogic logic, FrontInfo info) {
         this.logic = logic;
@@ -54,6 +55,7 @@ public final class StandardFront implements TargetSink {
     /** {@code restored} is this front's job: its final output goes to the link from now on. */
     void attach(UnifiedJob restored) {
         this.job = restored;
+        this.menuStamp = Long.MIN_VALUE;
         restored.deliverTargetTo(this);
         BigInteger left = restored.meta().remainingTarget();
         logic.aco$updateOutput(left.signum() > 0
@@ -110,13 +112,21 @@ public final class StandardFront implements TargetSink {
 
     /**
      * Open menus hear of every key the job holds, awaits or will make, and of each key shown before that
-     * is gone: AE2 posts each change as it happens, the v3 job's changes are posted once per tick.
+     * is gone: AE2 posts each change as it happens, the v3 job's changes are posted once per tick, and only
+     * in a tick that committed a push or an arrival (the job's held or awaited items moved). A menu that
+     * opens reads the whole CPU itself, as AE2's does.
      */
     void refreshMenus() {
         if (!logic.aco$watched()) {
             shown.clear();
+            menuStamp = Long.MIN_VALUE;
             return;
         }
+        long stamp = job == null ? 0L : job.cpuInventory().version() + job.waitingFor().version();
+        if (stamp == menuStamp) {
+            return;
+        }
+        menuStamp = stamp;
         KeyCounter now = new KeyCounter();
         FrontView.addAll(job, now);
         ObjectOpenHashSet<AEKey> current = new ObjectOpenHashSet<>();

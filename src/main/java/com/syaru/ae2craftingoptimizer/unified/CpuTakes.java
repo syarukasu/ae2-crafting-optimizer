@@ -43,7 +43,7 @@ final class CpuTakes {
     }
 
     /** Settle a provisional debit against real pushes. A refusal never publishes a change or a supply. */
-    static void finish(BigCountTable table, CopyInputs inputs, long copies, SlowPush push) {
+    static void finish(BigCountTable table, CopyInputs inputs, long copies, PushReceipt push) {
         long stranded = push.stranded();
         if (stranded > 0L) {
             Diag.count(Diag.Counter.BATCH_STRANDED);

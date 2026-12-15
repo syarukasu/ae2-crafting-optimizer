@@ -23,7 +23,7 @@ import java.util.List;
  * as tasks need them ({@link JobDraws}). The fast lane hands whole batches to an add-on's contract 3
  * target or a verified direct sink, until the job gives it up ({@link FastLane}). The slow lane
  * chooses inputs in ACO as AE2 would ({@link InputResolver}) and hands a provider as many copies as that
- * choice covers in one call ({@link SlowPush}). In both lanes a push's inputs leave the job's inventory
+ * choice covers in one call ({@link PushStep}). In both lanes a push's inputs leave the job's inventory
  * before the provider or target is called and what it was not handed comes back, as in AE2.
  */
 public final class JobSink implements BatchSink {
@@ -32,7 +32,7 @@ public final class JobSink implements BatchSink {
     private final FastLane fast;
     private final JobDraws draws;
     private final SinkContext context = new SinkContext();
-    private final SlowPush push;
+    private final PushStep push;
 
     public JobSink(UnifiedJob job, BigCountTable owed) {
         this(job, owed, Providers.AE2);
@@ -41,7 +41,7 @@ public final class JobSink implements BatchSink {
     public JobSink(UnifiedJob job, BigCountTable owed, Providers providers) {
         this.job = job;
         this.slow = new SlowInputs(job.cpuInventory());
-        this.push = new SlowPush(slow);
+        this.push = new PushStep(slow);
         this.fast = new FastLane(new Bindings(providers), job);
         this.draws = new JobDraws(owed, job);
     }
@@ -148,7 +148,7 @@ public final class JobSink implements BatchSink {
     }
 
     /**
-     * Pushes up to {@code max} copies of a slow-lane {@code pattern} into one provider ({@link SlowPush}),
+     * Pushes up to {@code max} copies of a slow-lane {@code pattern} into one provider ({@link PushStep}),
      * at most what the step's choice of inputs covers and the network's energy pays for. As in AE2, their
      * inputs leave the job's inventory before the provider is called; the copies it took then draw their
      * energy and await their outputs and container items, and the copies it was not handed come back
@@ -157,7 +157,7 @@ public final class JobSink implements BatchSink {
      */
     @Override
     public long pushSlowBatch(ProviderBinding binding, FlatPattern pattern, long max) {
-        push.clear();
+        push.receipt().reset();
         IPatternDetails details = PatternIds.details(pattern.patternId());
         BindingEntry entry = fast.bindings().entry(binding.providerId());
         if (entry.couldUpgrade()) {
@@ -174,16 +174,16 @@ public final class JobSink implements BatchSink {
             try {
                 push.push(entry.provider(), details, copies, context.tick());
             } finally {
-                slow.finish(push);
-                booked(details, push.taken(), perCopy);
+                slow.finish(push.receipt());
+                booked(details, push.receipt().taken(), perCopy);
             }
         }
-        return push.taken();
+        return push.receipt().taken();
     }
 
     @Override
     public long slowPushedSoFar() {
-        return push.taken();
+        return push.receipt().taken();
     }
 
     @Override
