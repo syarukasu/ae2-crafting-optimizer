@@ -32,7 +32,6 @@
     "InternalInventoryProbeMixin",
     "InventoryHandlerFilterMixin",
     "KeyCounterAccessor",
-    "LevelChunkGenMixin",
     "NetworkBlockEntityUnloadMixin",
     "NetworkCraftingProvidersGenerationMixin",
     "NetworkStorageMountMixin",

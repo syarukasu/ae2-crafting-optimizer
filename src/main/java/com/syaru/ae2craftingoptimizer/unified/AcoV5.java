@@ -5,7 +5,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoApiVersion;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchTargetSpi;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoCapacityContract;
@@ -171,6 +171,6 @@ public final class AcoV5 {
 
     /** The key of a snapshot's {@code targetKeyId}, or null. */
     public static AEKey keyOf(int keyId) {
-        return KeyIndex.GLOBAL.key(keyId);
+        return KeyIndex.GLOBAL.keyOf(keyId);
     }
 }

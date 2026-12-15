@@ -61,15 +61,15 @@ final class CpuTakes {
         }
     }
 
-    /** Stranded copies of a v2 flat pattern: counted, and the keys from {@code reached} on come back. */
-    static void stranded(BigCountTable table, com.syaru.ae2craftingoptimizer.runtime.FlatPattern flat, int reached,
+    /** Stranded copies of a direct pattern: counted, and the keys from {@code reached} on come back. */
+    static void stranded(BigCountTable table, com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, int reached,
             long copies) {
         if (copies <= 0L) {
             return;
         }
         Diag.count(Diag.Counter.BATCH_STRANDED);
-        for (int i = Math.max(reached, 0); i < flat.keyIds().length; i++) {
-            add(table, flat.keyIds()[i], flat.amounts()[i], copies);
+        for (int i = Math.max(reached, 0); i < flat.inputCount(); i++) {
+            add(table, flat.inputKeyId(i), flat.inputPerExec(i), copies);
         }
     }
 

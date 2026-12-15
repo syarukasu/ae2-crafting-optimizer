@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
@@ -68,7 +70,7 @@ public final class WaitingBitMaskFixture {
         AEKey key = new FixtureSupport.Key("subnet_waited");
         busy.logics.get(0).start(new KeyCounter());
         busy.logics.get(0).add(key, 8);
-        check(WaitingBitMask.isWaited(KeyIndex.GLOBAL.peek(key)), "another grid's CPU waits for the key");
+        check(WaitingBitMask.SHARED.isWaited(KeyIndex.GLOBAL.lookup(key)), "another grid's CPU waits for the key");
         Grid subnet = new Grid(0);
         check(subnet.gate.bypass(key, ++tick), "a grid without CPUs returns 0 at HEAD although the key is waited");
         check(subnet.gate.trackedCpus() == 0 && subnet.gate.specialWaiters() == 0, "no CPU and no special waiter");
@@ -213,7 +215,7 @@ public final class WaitingBitMaskFixture {
         Grid grid = new Grid(2);
         AEKey key = new FixtureSupport.Key("idle");
         check(grid.gate.bypass(key, ++tick), "no waiting CPU: insertIntoCpus returns 0 at HEAD");
-        check(KeyIndex.GLOBAL.peek(key) < 0, "a key nobody waits for is never indexed by the gate");
+        check(KeyIndex.GLOBAL.lookup(key) < 0, "a key nobody waits for is never indexed by the gate");
     }
 
     private static void addCollectReblock() {
@@ -231,7 +233,7 @@ public final class WaitingBitMaskFixture {
         grid.logics.get(1).add(key, 2);
         logic.add(key, -1);
         check(!grid.gate.bypass(key, ++tick), "the other CPU still waits");
-        check(WaitingBitMask.refCount(KeyIndex.GLOBAL.peek(key)) == 1, "one CPU left");
+        check(WaitingBitMask.SHARED.refCount(KeyIndex.GLOBAL.lookup(key)) == 1, "one CPU left");
         grid.logics.get(1).finish();
         check(grid.gate.bypass(key, ++tick), "finished: released");
     }

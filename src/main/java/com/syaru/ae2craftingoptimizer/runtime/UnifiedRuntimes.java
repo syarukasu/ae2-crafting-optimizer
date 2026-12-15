@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.v3.plan.PatternCatalog;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
@@ -14,6 +16,6 @@ public final class UnifiedRuntimes {
     }
 
     public static GridRuntime<AEKey> create(PatternCatalog catalog) {
-        return new GridRuntime<>(catalog, KeyIndex.GLOBAL.core(), WaitingBitMask.shared());
+        return new GridRuntime<>(catalog, KeyIndex.GLOBAL, WaitingBitMask.SHARED);
     }
 }

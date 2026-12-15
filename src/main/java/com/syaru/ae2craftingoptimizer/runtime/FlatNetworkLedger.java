@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.api.LedgerHost;
@@ -164,7 +166,7 @@ public final class FlatNetworkLedger {
 
     /** {@code key}'s published amount changed. */
     public void changed(AEKey key) {
-        clock.changed(KeyIndex.GLOBAL.id(key));
+        clock.changed(KeyIndex.GLOBAL.idOf(key));
     }
 
     /** Every key may have changed: AE2's own update runs, and the readers of this ledger read it in full. */

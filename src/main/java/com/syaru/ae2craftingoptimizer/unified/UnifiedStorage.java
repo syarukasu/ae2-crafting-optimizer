@@ -5,7 +5,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.InventoryReturnSink;
@@ -37,7 +37,7 @@ public final class UnifiedStorage implements InventoryReturnSink {
      */
     @Override
     public BigInteger returnToNetwork(int keyId, BigInteger amount) {
-        AEKey key = KeyIndex.GLOBAL.key(keyId);
+        AEKey key = KeyIndex.GLOBAL.keyOf(keyId);
         BigInteger rest = key == null || grid == null ? amount
                 : insert(grid.getStorageService().getInventory(), key, amount, src);
         if (rest.signum() > 0) {

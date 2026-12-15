@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
@@ -46,9 +47,9 @@ public final class SingleCraftingProviderExecutionFixture {
     private static void unknownPatternsAndProvidersStaySlow() {
         CpuWorld world = new CpuWorld();
         CpuWorld.Pattern pattern = world.pattern(out(Z, 1), in(X, 1));
-        check(FlatPattern.of(pattern) == null, "a foreign pattern class is not flattened");
-        check(Lanes.classifyStructure(new Object(), pattern) == DispatchLane.SLOW, "a foreign provider is slow");
-        check(Lanes.classifyStructure(world.provider(1), pattern) == DispatchLane.SLOW, "a provider wrapper is slow");
+        check(FlatPatterns.of(pattern) == null, "a foreign pattern class is not flattened");
+        check(Lanes.fastSink(new Object(), pattern) == null, "a foreign provider is slow");
+        check(Lanes.fastSink(world.provider(1), pattern) == null, "a provider wrapper is slow");
     }
 
     /**

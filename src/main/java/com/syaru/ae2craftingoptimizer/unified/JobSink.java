@@ -5,7 +5,7 @@ import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.exec.AssemblyTurns;
@@ -205,7 +205,7 @@ public final class JobSink implements BatchSink {
     }
 
     private void expect(AEKey key, long perCopy, long copies) {
-        int id = KeyIndex.GLOBAL.id(key);
+        int id = KeyIndex.GLOBAL.idOf(key);
         long amount = AmountMath.exactOrNegative(perCopy, copies);
         if (amount >= 0L) {
             job.expectOutputLong(id, amount, context.mask());
@@ -229,13 +229,12 @@ public final class JobSink implements BatchSink {
         return context.grid().getEnergyService();
     }
 
-    /** A fast-lane pattern's power: v2's for a processing pattern, else per slot from its exact inputs. */
+    /** A fast-lane pattern's power: a direct pattern's own, else per slot from its exact inputs. */
     private static double power(FlatPattern pattern) {
-        com.syaru.ae2craftingoptimizer.runtime.FlatPattern flat = FastLane.v2(pattern);
-        IPatternDetails details = PatternIds.details(pattern.patternId());
-        if (flat != null || details == null || !pattern.exactInputs()) {
-            return flat == null ? 0 : flat.power();
+        if (pattern.direct()) {
+            return pattern.power();
         }
-        return JobEnergy.exactPower(details);
+        IPatternDetails details = PatternIds.details(pattern.patternId());
+        return details == null || !pattern.exactInputs() ? 0 : JobEnergy.exactPower(details);
     }
 }

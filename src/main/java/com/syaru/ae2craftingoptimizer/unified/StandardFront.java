@@ -9,7 +9,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.CraftingJobStatusPacket;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.job.TargetSink;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
@@ -63,7 +63,7 @@ public final class StandardFront implements TargetSink {
     /** As AE2's {@code insert} gives an arrived final output to the job's link, and shows what is left. */
     @Override
     public BigInteger deliver(int keyId, BigInteger amount, boolean simulate) {
-        AEKey key = KeyIndex.GLOBAL.key(keyId);
+        AEKey key = KeyIndex.GLOBAL.keyOf(keyId);
         if (key == null) {
             return BigInteger.ZERO;
         }

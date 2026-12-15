@@ -4,6 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.api.ProviderAccess;
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import net.minecraft.core.Direction;
 
 /**
@@ -30,7 +31,7 @@ final class AdapterSink implements DirectBatchSink {
      * The largest batch whose every key fits the target now, or 0 while the provider's send list still
      * holds items: a fast push never adds to a send list, so it cannot grow however large the operation
      * budget (a quantum computer's) is. The batch is also bounded so that no amount overflows a long.
-     * Flat patterns have one key per AE key type ({@link FlatPatterns}), so their keys do not share the
+     * Direct patterns have one key per AE key type ({@link FlatPatterns}), so their keys do not share the
      * target's space and the per-key probe is exact.
      */
     @Override
@@ -39,25 +40,25 @@ final class AdapterSink implements DirectBatchSink {
             return 0;
         }
         long copies = Math.min(limit, overflowCap(pattern));
-        for (int i = 0; i < pattern.keys().length && copies > 0; i++) {
-            long fit = target.insert(pattern.keys()[i], copies * pattern.amounts()[i], Actionable.SIMULATE);
-            copies = Math.min(copies, fit / pattern.amounts()[i]);
+        for (int i = 0; i < pattern.inputCount() && copies > 0; i++) {
+            long fit = target.insert(pattern.inputKey(i), copies * pattern.inputPerExec(i), Actionable.SIMULATE);
+            copies = Math.min(copies, fit / pattern.inputPerExec(i));
         }
         return copies > 0 && fitsExactly(pattern, copies) ? copies : 0;
     }
 
     private static long overflowCap(FlatPattern pattern) {
         long largest = 1;
-        for (long amount : pattern.amounts()) {
-            largest = Math.max(largest, amount);
+        for (int i = 0; i < pattern.inputCount(); i++) {
+            largest = Math.max(largest, pattern.inputPerExec(i));
         }
         return Long.MAX_VALUE / largest;
     }
 
     private boolean fitsExactly(FlatPattern pattern, long copies) {
-        for (int i = 0; i < pattern.keys().length; i++) {
-            long amount = copies * pattern.amounts()[i];
-            if (target.insert(pattern.keys()[i], amount, Actionable.SIMULATE) != amount) {
+        for (int i = 0; i < pattern.inputCount(); i++) {
+            long amount = copies * pattern.inputPerExec(i);
+            if (target.insert(pattern.inputKey(i), amount, Actionable.SIMULATE) != amount) {
                 return false;
             }
         }
@@ -81,17 +82,17 @@ final class AdapterSink implements DirectBatchSink {
         if (copies <= 0 || !ready()) {
             return InsertOutcome.REFUSED;
         }
-        long first = copies * pattern.amounts()[0];
+        long first = copies * pattern.inputPerExec(0);
         reached = 1;
-        long inserted = target.insert(pattern.keys()[0], first, Actionable.MODULATE);
+        long inserted = target.insert(pattern.inputKey(0), first, Actionable.MODULATE);
         if (inserted == 0) {
             return InsertOutcome.REFUSED;
         }
-        boolean complete = queueRemainder(pattern.keys()[0], first, inserted);
-        for (int i = 1; i < pattern.keys().length; i++) {
-            long amount = copies * pattern.amounts()[i];
+        boolean complete = queueRemainder(pattern.inputKey(0), first, inserted);
+        for (int i = 1; i < pattern.inputCount(); i++) {
+            long amount = copies * pattern.inputPerExec(i);
             reached = i + 1;
-            complete &= queueRemainder(pattern.keys()[i], amount, target.insert(pattern.keys()[i], amount,
+            complete &= queueRemainder(pattern.inputKey(i), amount, target.insert(pattern.inputKey(i), amount,
                     Actionable.MODULATE));
         }
         return complete ? InsertOutcome.COMPLETE : InsertOutcome.PARTIAL_QUEUED;

@@ -6,7 +6,7 @@ package com.syaru.ae2craftingoptimizer.v3.config;
  * <p>All boolean flags are {@code static final} so the JIT completely eliminates
  * diagnostic branches from hot paths when {@link #ENABLE_DIAG} is {@code false}. Each boolean accepts
  * both its {@code aco.*} name and its {@code aco.v3.*} name, in that order, exactly as the runtime
- * layer's {@link com.syaru.ae2craftingoptimizer.runtime.AcoFlags} reads them, so one switch turns a
+ * layer's {@link com.syaru.ae2craftingoptimizer.v3.config.AcoFlags} reads them, so one switch turns a
  * layer on or off in both.
  */
 public final class AcoFlags {
@@ -29,6 +29,12 @@ public final class AcoFlags {
      */
     public static final boolean ENABLE_STANDARD_V3 =
             readBool("aco.standardV3", "aco.v3.enableStandard", true);
+
+    /**
+     * Upper bound in ticks for any cached "nothing changed" verdict (ledger cells, failed extractions); 0
+     * or less resyncs every time.
+     */
+    public static final int RESYNC_TICKS = Integer.getInteger("aco.resyncTicks", 1200);
 
     /** Enables diagnostic counters and independent BigInteger truth verification. */
     public static final boolean ENABLE_DIAG =

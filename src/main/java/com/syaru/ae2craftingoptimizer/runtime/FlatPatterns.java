@@ -4,11 +4,23 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.api.FlatPatternHolder;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatSide;
+import it.unimi.dsi.fastutil.ints.Int2LongLinkedOpenHashMap;
 import java.util.Arrays;
 
-/** Builds {@link FlatPattern}s; package-private helper of {@link FlatPattern#of}. */
-final class FlatPatterns {
+/**
+ * The {@link FlatPattern#direct} form of AE2's plain processing patterns: one candidate per slot, no
+ * container item, and pairwise distinct key types so that every key reaches its own handler of the target.
+ * Built once and cached on the pattern object ({@link FlatPatternHolder}).
+ */
+public final class FlatPatterns {
     private static final boolean VETOED = ForeignMixins.patternVetoed(AEProcessingPattern.class);
+    /** Marker cached on patterns that are not direct. */
+    private static final FlatPattern NONE = FlatPattern.direct(FlatSide.of(new int[0], new long[0]),
+            FlatSide.of(new int[] {0}, new long[] {1}));
 
     private final AEKey[] keys;
     private final long[] amounts;
@@ -19,8 +31,31 @@ final class FlatPatterns {
         amounts = new long[capacity];
     }
 
-    static boolean vetoed() {
-        return VETOED;
+    /** The direct form of {@code details} (detached from any pattern id), or null. Cached on the pattern. */
+    public static FlatPattern of(IPatternDetails details) {
+        boolean exact = details != null && details.getClass() == AEProcessingPattern.class;
+        return exact && details instanceof FlatPatternHolder holder && !VETOED ? cached(holder, details) : null;
+    }
+
+    private static FlatPattern cached(FlatPatternHolder holder, IPatternDetails details) {
+        FlatPattern flat = holder.aco$flat();
+        if (flat == null) {
+            flat = build(details);
+            holder.aco$flat(flat);
+        }
+        return flat == NONE ? null : flat;
+    }
+
+    /** The outputs of {@code details}, summed per {@link KeyIndex#GLOBAL} id. */
+    public static FlatSide outputs(IPatternDetails details) {
+        Int2LongLinkedOpenHashMap sums = new Int2LongLinkedOpenHashMap();
+        for (GenericStack output : details.getOutputs()) {
+            long amount = output.amount();
+            if (amount > 0) {
+                sums.addTo(KeyIndex.GLOBAL.idOf(output.what()), amount);
+            }
+        }
+        return FlatSide.of(sums.keySet().toIntArray(), sums.values().toLongArray());
     }
 
     static FlatPattern build(IPatternDetails details) {
@@ -28,10 +63,11 @@ final class FlatPatterns {
         FlatPatterns sums = new FlatPatterns(inputs.length);
         for (IPatternDetails.IInput input : inputs) {
             if (!sums.add(input)) {
-                return FlatPattern.NONE;
+                return NONE;
             }
         }
-        return sums.size == 0 || !sums.distinctTypes() ? FlatPattern.NONE : sums.flat();
+        FlatSide outputs = outputs(details);
+        return sums.size == 0 || !sums.distinctTypes() || outputs.count() == 0 ? NONE : sums.flat(outputs);
     }
 
     /** Adds one slot; false when it has alternatives, a container item or an unusable amount. */
@@ -81,11 +117,12 @@ final class FlatPatterns {
         return false;
     }
 
-    private FlatPattern flat() {
+    private FlatPattern flat(FlatSide outputs) {
         int[] ids = new int[size];
         for (int i = 0; i < size; i++) {
-            ids[i] = KeyIndex.GLOBAL.id(keys[i]);
+            ids[i] = KeyIndex.GLOBAL.idOf(keys[i]);
         }
-        return new FlatPattern(ids, Arrays.copyOf(amounts, size), Arrays.copyOf(keys, size));
+        return FlatPattern.direct(FlatSide.of(ids, Arrays.copyOf(amounts, size)), outputs);
     }
+
 }

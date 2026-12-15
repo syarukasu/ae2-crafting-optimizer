@@ -9,7 +9,7 @@ import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigCounter;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
@@ -71,12 +71,12 @@ public final class UnifiedPlanner {
 
     /** The plan as a {@link UnifiedPlan} over global ids (server thread). */
     public static UnifiedPlan convert(BigPlan plan) {
-        UnifiedPlanBuilder builder = new UnifiedPlanBuilder(KeyIndex.GLOBAL.id(plan.what()), plan.amount());
+        UnifiedPlanBuilder builder = new UnifiedPlanBuilder(KeyIndex.GLOBAL.idOf(plan.what()), plan.amount());
         for (Object2ObjectMap.Entry<AEKey, BigInteger> used : plan.items().used().entries()) {
-            builder.addExtracted(KeyIndex.GLOBAL.id(used.getKey()), used.getValue());
+            builder.addExtracted(KeyIndex.GLOBAL.idOf(used.getKey()), used.getValue());
         }
         for (Object2ObjectMap.Entry<AEKey, BigInteger> missing : plan.items().missing().entries()) {
-            builder.addMissing(KeyIndex.GLOBAL.id(missing.getKey()), missing.getValue());
+            builder.addMissing(KeyIndex.GLOBAL.idOf(missing.getKey()), missing.getValue());
         }
         for (Map.Entry<IPatternDetails, BigInteger> craft : plan.items().crafts().entrySet()) {
             builder.addTask(PatternIds.id(craft.getKey()), craft.getValue());

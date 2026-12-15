@@ -5,7 +5,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.storage.StorageHelper;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
@@ -91,7 +91,7 @@ final class JobDraws {
     }
 
     private long drawKey(int id, long amount, SinkContext context) {
-        AEKey key = KeyIndex.GLOBAL.key(id);
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
         long want = Math.min(owed.getLongClamped(id), amount);
         if (key == null || want <= 0) {
             return 0;
@@ -113,7 +113,7 @@ final class JobDraws {
         for (int slot = 0; slot < inputs.length; slot++) {
             scratch.clear();
             for (GenericStack possible : inputs[slot].getPossibleInputs()) {
-                addOwed(scratch, KeyIndex.GLOBAL.peek(possible.what()));
+                addOwed(scratch, KeyIndex.GLOBAL.lookup(possible.what()));
             }
             IPatternDetails.IInput input = inputs[slot];
             owed.forEachNonZero(id -> addValid(scratch, id, input, level));
@@ -130,7 +130,7 @@ final class JobDraws {
     }
 
     private static void addValid(IntArrayList keys, int id, IPatternDetails.IInput input, Level level) {
-        AEKey key = KeyIndex.GLOBAL.key(id);
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
         if (key != null && !keys.contains(id) && input.isValid(key, level)) {
             keys.add(id);
         }

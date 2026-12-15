@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.v3.exec;
 
+import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -79,7 +80,7 @@ final class TaskStep {
     /** Executions the task pushed, 0 when it is full for the tick, or {@link #WAITING}. */
     private long step(final int index, final TaskState task, final long remainingOps) {
         if (stillBlocked(task)) {
-            countDiag(BatchExecDiag.Counter.VERSION_SKIP, 0L);
+            Diag.count(Diag.Counter.BATCH_VERSION_SKIPS);
             return WAITING;
         }
         final FlatPattern pattern = this.owner.catalog().patternById(task.patternId());
@@ -184,9 +185,5 @@ final class TaskStep {
             bound = BigCounts.boundBatchMultiplier(inventory, pattern.inputKeyId(i), pattern.inputPerExec(i), bound);
         }
         return bound;
-    }
-
-    private void countDiag(final BatchExecDiag.Counter counter, final long batch) {
-        BatchExecDiag.count(this.owner.diagOrNull(), counter, batch);
     }
 }

@@ -1,5 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
@@ -65,14 +68,14 @@ public final class FailClosedFixture {
         check(threw(() -> lane.insert(sink, flat, COPIES)), "the target's exception goes on");
         int inFlight = index(flat, F);
         check(sink.keysReached() == inFlight + 1, "the sink names the key in flight");
-        for (int i = 0; i < flat.keys().length; i++) {
-            long left = held.getLongClamped(flat.keyIds()[i]);
-            check(left == (i <= inFlight ? 0L : COPIES * flat.amounts()[i]),
+        for (int i = 0; i < flat.inputCount(); i++) {
+            long left = held.getLongClamped(flat.inputKeyId(i));
+            check(left == (i <= inFlight ? 0L : COPIES * flat.inputPerExec(i)),
                     "keys handed over and the key in flight stay out, keys never reached come back: " + i);
         }
         check(lane.demoted() && Diag.get(Diag.Counter.BATCH_STRANDED) == stranded + 1,
                 "the job gives up its fast lane and the stranded inputs are counted");
-        check(job.waitingFor().getLongClamped(KeyIndex.GLOBAL.id(Z)) == 0L, "no output is awaited");
+        check(job.waitingFor().getLongClamped(KeyIndex.GLOBAL.idOf(Z)) == 0L, "no output is awaited");
     }
 
     private static void bulkInsertNamesTheKeyInFlight() {
@@ -152,14 +155,14 @@ public final class FailClosedFixture {
 
     private static UnifiedJob job(IPatternDetails details) {
         int patternId = PatternIds.id(details);
-        int out = KeyIndex.GLOBAL.id(Z);
+        int out = KeyIndex.GLOBAL.idOf(Z);
         return new UnifiedJob(UUID.randomUUID(), 1, new UnifiedPlanBuilder(out, BigInteger.valueOf(COPIES))
                 .addTask(patternId, BigInteger.valueOf(COPIES)).build(BigInteger.ONE, false), 0L);
     }
 
     private static int index(FlatPattern flat, AEKey key) {
-        for (int i = 0; i < flat.keys().length; i++) {
-            if (flat.keys()[i].equals(key)) {
+        for (int i = 0; i < flat.inputCount(); i++) {
+            if (flat.inputKey(i).equals(key)) {
                 return i;
             }
         }

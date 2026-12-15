@@ -6,7 +6,7 @@ import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.api.ClusterOwner;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
@@ -132,7 +132,7 @@ public final class UnifiedSubmit {
     private static boolean inStock(UnifiedHost host, BigCountTable wanted) {
         MEStorage inventory = host.aco$grid().getStorageService().getInventory();
         for (int id = 0; id < wanted.capacity(); id++) {
-            AEKey key = wanted.isZero(id) ? null : KeyIndex.GLOBAL.key(id);
+            AEKey key = wanted.isZero(id) ? null : KeyIndex.GLOBAL.keyOf(id);
             long amount = wanted.getLongClamped(id);
             if (key != null && inventory.extract(key, amount, Actionable.SIMULATE, host.aco$src()) < amount) {
                 return false;

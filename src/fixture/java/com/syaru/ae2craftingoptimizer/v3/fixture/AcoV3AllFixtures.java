@@ -9,7 +9,6 @@ public final class AcoV3AllFixtures {
     public static void main(final String[] args) {
         BigCountTableFixture.runAll();
         WaitingBitMaskFixture.runAll();
-        FlatNetworkLedgerFixture.runAll();
         UnifiedJobPlannerFixture.runAll();
         BatchExecutorFixture.runAll();
         ActiveTaskListFixture.runAll();

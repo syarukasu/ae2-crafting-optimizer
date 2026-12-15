@@ -4,7 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.inv.ICraftingInventory;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.CountWatcher;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -45,13 +45,13 @@ public final class JobInventory implements ICraftingInventory, CountWatcher {
     @Override
     public void insert(AEKey what, long amount, Actionable mode) {
         if (amount > 0 && mode == Actionable.MODULATE) {
-            table.restoreLong(KeyIndex.GLOBAL.id(what), amount);
+            table.restoreLong(KeyIndex.GLOBAL.idOf(what), amount);
         }
     }
 
     @Override
     public long extract(AEKey what, long amount, Actionable mode) {
-        int id = KeyIndex.GLOBAL.peek(what);
+        int id = KeyIndex.GLOBAL.lookup(what);
         long taken = id < 0 ? 0 : Math.min(table.getLongClamped(id), amount);
         if (taken <= 0) {
             return 0;
@@ -69,7 +69,7 @@ public final class JobInventory implements ICraftingInventory, CountWatcher {
     @Override
     public Iterable<AEKey> findFuzzyTemplates(AEKey input) {
         int id = single(input);
-        return id >= 0 ? ObjectSets.singleton(KeyIndex.GLOBAL.key(id)) : alternatives(input, id);
+        return id >= 0 ? ObjectSets.singleton(KeyIndex.GLOBAL.keyOf(id)) : alternatives(input, id);
     }
 
     /** Even when substitution is allowed, a sole candidate has no competing earlier variant. */
@@ -83,7 +83,7 @@ public final class JobInventory implements ICraftingInventory, CountWatcher {
 
     @Override
     public void positive(int id) {
-        AEKey key = KeyIndex.GLOBAL.key(id);
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
         if (key == null) {
             return;
         }
@@ -95,7 +95,7 @@ public final class JobInventory implements ICraftingInventory, CountWatcher {
             held.put(primary, id);
         } else if (previous != id) {
             var group = free.isEmpty() ? new ObjectLinkedOpenHashSet<AEKey>(2) : free.pop();
-            group.add(KeyIndex.GLOBAL.key(previous));
+            group.add(KeyIndex.GLOBAL.keyOf(previous));
             group.add(key);
             groups.put(primary, group);
             held.put(primary, SEVERAL);
@@ -104,7 +104,7 @@ public final class JobInventory implements ICraftingInventory, CountWatcher {
 
     @Override
     public void zero(int id) {
-        AEKey key = KeyIndex.GLOBAL.key(id);
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
         if (key == null) {
             return;
         }
@@ -120,7 +120,7 @@ public final class JobInventory implements ICraftingInventory, CountWatcher {
     private void retire(Object primary, AEKey key) {
         var group = groups.get(primary);
         if (group.remove(key) && group.size() == 1) {
-            held.put(primary, KeyIndex.GLOBAL.peek(group.first()));
+            held.put(primary, KeyIndex.GLOBAL.lookup(group.first()));
             groups.remove(primary);
             group.clear();
             free.add(group);

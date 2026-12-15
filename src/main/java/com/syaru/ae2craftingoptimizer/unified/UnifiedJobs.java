@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.quantum.CoprocessorAllocator;
@@ -158,7 +158,7 @@ public final class UnifiedJobs {
 
     /** Drops what {@code drops} can of one key; the rest stays in {@code leftovers}. */
     private static void dropOne(BreakDrops drops, BigCountTable leftovers, int keyId) {
-        AEKey key = KeyIndex.GLOBAL.key(keyId);
+        AEKey key = KeyIndex.GLOBAL.keyOf(keyId);
         if (key == null) {
             return;
         }
