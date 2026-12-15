@@ -4,7 +4,6 @@ import com.syaru.ae2craftingoptimizer.compat.TileContext;
 import com.syaru.ae2craftingoptimizer.order.OrderNetwork;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
-import com.syaru.ae2craftingoptimizer.runtime.TargetStamp;
 import com.syaru.ae2craftingoptimizer.unified.ReturnCommand;
 import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedCommand;
@@ -34,7 +33,6 @@ public final class AcoMod {
             TileContext.detach();
             UnifiedTicker.clear();
             ReturnStores.detach();
-            TargetStamp.clear();
         });
     }
 

@@ -2,7 +2,6 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.syaru.ae2craftingoptimizer.compat.TargetUpdates;
 import com.syaru.ae2craftingoptimizer.runtime.TargetStamp;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -18,11 +17,8 @@ public abstract class GtCoverGenMixin implements TargetUpdates {
     @Shadow
     public abstract Level getLevel();
 
-    @Shadow
-    public abstract BlockPos getPos();
-
     @Inject(method = "setCoverAtSide", at = @At("HEAD"), require = 1)
     private void aco$coverChanging(CallbackInfo ci) {
-        TargetStamp.bump(getLevel(), getPos());
+        TargetStamp.bump(getLevel());
     }
 }

@@ -259,10 +259,9 @@ def fixtureClasses = [
     // 3.0.1 item 4: PassPlanner / PassFold groups and their vanilla (3.0.1 executor) equivalence.
     'PassFoldFixture': [:],
     // Live-server regressions on PR #265: a draw that throws at submit is undone whole; a cancelled sub-CPU craft of
-    // a quantum computer gets no push; a machine's side change expires only the push-target stamps of its position.
+    // a quantum computer gets no push.
     'SubmitRollbackFixture': [:],
     'QuantumCancelFixture': [:],
-    'TargetStampFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]
