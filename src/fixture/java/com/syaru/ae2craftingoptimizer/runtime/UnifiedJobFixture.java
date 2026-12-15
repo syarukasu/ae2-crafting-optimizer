@@ -134,6 +134,10 @@ public final class UnifiedJobFixture {
          * submitted meanwhile keeps its items owed and draws them as its tasks need them (the fallback).
          */
         boolean withholding;
+        /** The network throws on its {@code n}-th MODULATE extract from now (0: never). */
+        int throwOnExtract;
+        /** The network throws on every MODULATE insert. */
+        boolean insertThrows;
         /** The CPU's blocks are no longer there (chunk unload or re-form): the ticker drops the live job. */
         boolean gone;
         /** The CPU is not active on its grid (powered down): its saved state stays saved. */
@@ -266,6 +270,9 @@ public final class UnifiedJobFixture {
 
         /** As AE2's network: the crafting service's storage first (the v3 jobs), then the cells. */
         long insert(AEKey key, long amount, Actionable mode) {
+            if (insertThrows && mode == Actionable.MODULATE) {
+                throw new IllegalStateException("storage insert failed");
+            }
             long accepted = Math.min(amount, acceptPerCall);
             long jobs = RuntimeHost.take(runtime, key, accepted, mode);
             if (mode == Actionable.MODULATE) {
@@ -277,6 +284,9 @@ public final class UnifiedJobFixture {
 
         private long extract(AEKey key, long amount, Actionable mode) {
             counters[EXTRACTS]++;
+            if (mode == Actionable.MODULATE && throwOnExtract > 0 && --throwOnExtract == 0) {
+                throw new IllegalStateException("storage extract failed");
+            }
             counters[VERSION] += mode == Actionable.MODULATE ? 1 : 0;
             long taken = stock.getOrDefault(key, BigInteger.ZERO).min(BigInteger.valueOf(amount)).longValue();
             taken = withholding && mode == Actionable.MODULATE ? 0L : taken;

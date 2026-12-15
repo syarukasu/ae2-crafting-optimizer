@@ -56,8 +56,24 @@ public final class TargetStamp {
 
     /** Whether the target is loaded and unchanged since it was taken; allocates nothing. */
     public boolean unchanged(Level level) {
-        LevelChunk chunk = seen == generation(level, pos) ? chunk(level, pos) : null;
+        LevelChunk chunk = current(level) ? chunk(level, pos) : null;
         return chunk != null && chunk.getBlockState(pos) == state && chunk.getBlockEntity(pos) == entity;
+    }
+
+    /** Whether no side change of this stamp's position in {@code level} happened since it was taken. */
+    boolean current(Level level) {
+        return seen == generation(level, pos);
+    }
+
+    /** A stamp of {@code pos} in {@code level} without its block (fixtures: generations only). */
+    static TargetStamp detached(Level level, BlockPos pos) {
+        return new TargetStamp(pos, null, null, generation(level, pos));
+    }
+
+    /** How many positions of {@code level} ever changed sides (fixtures: nothing is registered by a read). */
+    static int positions(Level level) {
+        Long2IntOpenHashMap generations = GENERATIONS.get(level);
+        return generations == null ? 0 : generations.size();
     }
 
     public BlockPos pos() {
