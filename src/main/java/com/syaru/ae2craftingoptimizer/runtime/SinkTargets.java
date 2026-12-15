@@ -45,6 +45,13 @@ public final class SinkTargets {
 
     private static boolean loaded(String modId) {
         ModList mods = ModList.get();
-        return mods != null && mods.isLoaded(modId);
+        if (mods == null || !mods.isLoaded(modId)) {
+            return false;
+        }
+        try {
+            return "mekanism".equals(modId) ? MekanismFaces.watched() : GtTargets.watched();
+        } catch (NoClassDefFoundError | NoSuchFieldError incompatible) {
+            return false;
+        }
     }
 }

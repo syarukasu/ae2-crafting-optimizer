@@ -1,6 +1,5 @@
 package com.syaru.ae2craftingoptimizer.v3.job;
 
-import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import java.math.BigInteger;
 
 /**
@@ -15,11 +14,9 @@ public final class TaskState {
     public static final long UNBLOCKED_VERSION = -1L;
 
     private final int patternId;
-    private final Executions remaining;
+    private final TaskRows rows;
+    private final int row;
     private int roundRobinCursor;
-    private long blockedInventoryVersion;
-    private long blockedNetworkVersion;
-    private int blockerKeyId;
 
     /**
      * Creates a task state.
@@ -28,13 +25,13 @@ public final class TaskState {
      * @param remainingExecutions positive initial execution count up to {@code 10^1024}
      */
     public TaskState(final int patternId, final BigInteger remainingExecutions) {
+        this(patternId, remainingExecutions, new TaskRows(1));
+    }
+
+    TaskState(int patternId, BigInteger remainingExecutions, TaskRows rows) {
         this.patternId = patternId;
-        this.remaining = new Executions(AmountMath.requirePositiveWithinLimit(
-                remainingExecutions, "remainingExecutions"));
-        this.roundRobinCursor = 0;
-        this.blockedInventoryVersion = UNBLOCKED_VERSION;
-        this.blockedNetworkVersion = UNBLOCKED_VERSION;
-        this.blockerKeyId = -1;
+        this.rows = rows;
+        this.row = rows.append(remainingExecutions);
     }
 
     public int patternId() {
@@ -43,16 +40,16 @@ public final class TaskState {
 
     /** The exact remaining executions (allocates; the hot path reads {@link #remainingClamped}). */
     public BigInteger remainingExecutions() {
-        return this.remaining.exact();
+        return rows.exact(row);
     }
 
     /** The remaining executions, or {@link Long#MAX_VALUE} beyond a long, without allocating. */
     public long remainingClamped() {
-        return this.remaining.clamped();
+        return rows.clamped(row);
     }
 
     public boolean isDone() {
-        return this.remaining.isZero();
+        return rows.clamped(row) == 0L;
     }
 
     /**
@@ -64,7 +61,7 @@ public final class TaskState {
         if (executedCount <= 0L) {
             return;
         }
-        this.remaining.subtract(executedCount);
+        rows.subtract(row, executedCount);
     }
 
     public int roundRobinCursor() {
@@ -86,11 +83,11 @@ public final class TaskState {
     }
 
     public long blockedInventoryVersion() {
-        return this.blockedInventoryVersion;
+        return rows.inventory(row);
     }
 
     public long blockedNetworkVersion() {
-        return this.blockedNetworkVersion;
+        return rows.storage(row);
     }
 
     public void markBlockedAtVersion(final long inventoryVersion) {
@@ -117,14 +114,12 @@ public final class TaskState {
      * @param networkVersion the version now (the key's, or the whole storage's)
      */
     public void markBlockedOn(final int keyId, final long inventoryVersion, final long networkVersion) {
-        this.blockerKeyId = keyId;
-        this.blockedInventoryVersion = inventoryVersion;
-        this.blockedNetworkVersion = networkVersion;
+        rows.block(row, keyId, inventoryVersion, networkVersion);
     }
 
     /** The key the task waits for, or -1 when it waits on the whole inventory and storage. */
     public int blockerKeyId() {
-        return this.blockerKeyId;
+        return rows.blocker(row);
     }
 
     /**
@@ -135,10 +130,13 @@ public final class TaskState {
      * @return {@code true} if it can be skipped
      */
     public boolean isBlockedAt(final long inventoryVersion, final long networkVersion) {
-        return this.blockedInventoryVersion == inventoryVersion && this.blockedNetworkVersion == networkVersion;
+        return rows.inventory(row) == inventoryVersion && rows.storage(row) == networkVersion;
     }
 
     public void clearBlockedVersion() {
-        markBlockedOn(-1, UNBLOCKED_VERSION, UNBLOCKED_VERSION);
+        if (blockedInventoryVersion() != UNBLOCKED_VERSION || blockedNetworkVersion() != UNBLOCKED_VERSION
+                || blockerKeyId() != -1) {
+            markBlockedOn(-1, UNBLOCKED_VERSION, UNBLOCKED_VERSION);
+        }
     }
 }

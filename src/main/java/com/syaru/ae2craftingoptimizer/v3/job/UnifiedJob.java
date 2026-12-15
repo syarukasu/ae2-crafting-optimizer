@@ -54,8 +54,9 @@ public final class UnifiedJob {
             throw new IllegalArgumentException("Cannot submit incomplete plan");
         }
         final List<TaskState> states = new ArrayList<>(plan.tasks().size());
+        final TaskRows rows = new TaskRows(plan.tasks().size());
         for (final PlannedTask planned : plan.tasks()) {
-            states.add(new TaskState(planned.patternId(), planned.executions()));
+            states.add(rows.add(planned.patternId(), planned.executions()));
         }
         return states;
     }

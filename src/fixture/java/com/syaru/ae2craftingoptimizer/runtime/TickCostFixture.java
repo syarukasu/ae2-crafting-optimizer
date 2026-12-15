@@ -17,6 +17,8 @@ import java.lang.reflect.Method;
 import java.util.function.IntSupplier;
 import jp.main.taikun.insaneae.provider.InsanePatternProviderLogic;
 import net.oktawia.crazyae2addons.tracking.TrackingMEStorage;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -42,6 +44,7 @@ public final class TickCostFixture {
     public static void main(String[] args) throws ReflectiveOperationException {
         check(AcoFlags.ENABLE_DIAG, "run with -Daco.diag=true");
         fuzzyMaxIsComputedOnce();
+        inheritedProvider();
         trackingWrappersUnwrapToTheCell();
         standardSubmitTakesInsaneAndSpiProviders();
         check(Diag.get(Diag.Counter.LEDGER_RECONCILE_ERRORS) == 0, "AE2 listing reconcile errors");
@@ -50,6 +53,19 @@ public final class TickCostFixture {
     }
 
     // --- 1. AEItemKey fuzzy bound cache -------------------------------------------------------------
+
+    private static void inheritedProvider() {
+        ClassNode type = new ClassNode();
+        MethodNode method = new MethodNode();
+        method.name = "appendHoverText";
+        type.methods.add(method);
+        check(PlainProviders.inheritsPush(type), "a UI-only extension keeps AE2's push");
+        for (String name : new String[]{"pushPattern", "getActiveSides", "isBusy", "getConfigManager",
+                "getCraftingLockedReason", "isBlocking", "sendStacksOut"}) {
+            method.name = name;
+            check(!PlainProviders.inheritsPush(type), "custom " + name + " stays with the provider");
+        }
+    }
 
     private static void fuzzyMaxIsComputedOnce() throws ReflectiveOperationException {
         Method head = AEItemKeyFuzzyMaxCacheMixin.class.getDeclaredMethod("aco$cachedFuzzyMax",

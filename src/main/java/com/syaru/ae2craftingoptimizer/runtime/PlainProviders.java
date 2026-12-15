@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.helpers.patternprovider.PatternProviderLogic;
-import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
 import java.io.IOException;
 import java.util.Set;
 import org.objectweb.asm.tree.ClassNode;
@@ -21,19 +20,19 @@ public final class PlainProviders {
             "adapterAcceptsAll", "addToSendList", "sendStacksOut", "isBusy", "getCraftingLockedReason",
             "isBlocking", "onPushPatternSuccess", "rearrangeRoundRobin", "resetCraftingLock",
             "getAvailablePatterns", "getConfigManager");
-    private static final Object2BooleanOpenHashMap<Class<?>> CACHE = new Object2BooleanOpenHashMap<>();
+    private static final ClassValue<Boolean> CACHE = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            return scan(type);
+        }
+    };
 
     private PlainProviders() {
     }
 
     /** Whether {@code type} (a {@code PatternProviderLogic}) keeps AE2's push. */
     public static boolean plain(Class<?> type) {
-        synchronized (CACHE) {
-            if (!CACHE.containsKey(type)) {
-                CACHE.put(type, scan(type));
-            }
-            return CACHE.getBoolean(type);
-        }
+        return CACHE.get(type);
     }
 
     private static boolean scan(Class<?> type) {
@@ -49,15 +48,18 @@ public final class PlainProviders {
 
     private static boolean keepsPush(String className) {
         try {
-            ClassNode node = MixinService.getService().getBytecodeProvider().getClassNode(className);
-            for (MethodNode method : node.methods) {
-                if (PUSH.contains(method.name)) {
-                    return false;
-                }
-            }
-            return true;
+            return inheritsPush(MixinService.getService().getBytecodeProvider().getClassNode(className));
         } catch (ClassNotFoundException | IOException unreadable) {
             return false;
         }
+    }
+
+    static boolean inheritsPush(ClassNode node) {
+        for (MethodNode method : node.methods) {
+            if (PUSH.contains(method.name)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

@@ -165,13 +165,17 @@ public final class JobSink implements BatchSink {
         }
         long limit = details == null || entry.provider().isBusy() ? 0L
                 : slow.covering(pattern.patternId(), details, context.level(), max);
-        long copies = limit > 0L ? JobEnergy.affordable(energy(), slow.resolution().power(), limit) : 0L;
+        if (limit <= 0L) {
+            return 0L;
+        }
+        double perCopy = slow.resolution().power();
+        long copies = JobEnergy.affordable(energy(), perCopy, limit);
         if (copies > 0L) {
             try {
                 push.push(entry.provider(), details, copies, context.tick());
             } finally {
                 slow.finish(push);
-                booked(details, push.taken());
+                booked(details, push.taken(), perCopy);
             }
         }
         return push.taken();
@@ -187,11 +191,11 @@ public final class JobSink implements BatchSink {
         Diag.count(Diag.Counter.BATCH_STOCK_ERRORS);
     }
 
-    private void booked(IPatternDetails details, long pushed) {
+    private void booked(IPatternDetails details, long pushed, double perCopy) {
         if (pushed <= 0L) {
             return;
         }
-        JobEnergy.draw(energy(), slow.resolution().power(), pushed);
+        JobEnergy.draw(energy(), perCopy, pushed);
         for (GenericStack output : details.getOutputs()) {
             expect(output.what(), output.amount(), pushed);
         }

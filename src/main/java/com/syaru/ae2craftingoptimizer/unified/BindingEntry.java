@@ -34,7 +34,7 @@ final class BindingEntry {
     }
 
     private static boolean hasConfigSwitch(ICraftingProvider provider) {
-        return provider.getClass() == PatternProviderLogic.class && !Lanes.configPlain(provider);
+        return provider instanceof PatternProviderLogic logic && Lanes.standard(logic) && !Lanes.configPlain(logic);
     }
 
     private static Object ownedTarget(AcoBatchTargetSpi adapter, ICraftingProvider provider) {

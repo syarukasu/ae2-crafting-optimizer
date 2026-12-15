@@ -121,10 +121,17 @@ final class TaskStep {
      * whole versions.
      */
     private boolean stillBlocked(final TaskState task) {
+        if (task.blockedInventoryVersion() == TaskState.UNBLOCKED_VERSION) {
+            return false;
+        }
         final int key = task.blockerKeyId();
         final BigCountTable inventory = this.job.cpuInventory();
-        return key < 0 ? task.isBlockedAt(inventory.version(), this.sink.networkVersion())
-                : task.isBlockedAt(inventory.keyVersion(key), this.sink.networkKeyVersion(key));
+        long local = key < 0 ? inventory.version() : inventory.keyVersion(key);
+        if (task.blockedInventoryVersion() != local) {
+            return false;
+        }
+        long stored = key < 0 ? this.sink.networkVersion() : this.sink.networkKeyVersion(key);
+        return task.blockedNetworkVersion() == stored;
     }
 
     /**

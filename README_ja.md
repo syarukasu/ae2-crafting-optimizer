@@ -4,6 +4,29 @@
 
 ACOは、Minecraft 1.20.1 Forge版のApplied Energistics 2で、自動クラフトと在庫更新を軽くするMODです。3.0.0では、注文残数・在庫・出力待ちを `BigInteger` で正確に扱う統合クラフトエンジンを導入しました。
 
+## 3.0.1-SNAPSHOT の任意連携
+
+Forge 1.20.1 用。設定ファイルを置かなくても起動時に自動判定します。JAR のファイル名は問いません。
+`latest.log` の `ACO compat` 行に、Forge が読み込んだ Mod ID、バージョン、機能名、ON/OFF と無効理由が出ます。
+無関係なメソッドやデバッグ行番号が変わっても、対象部分が一致すれば有効です。搬入や在庫の意味を変え得る処理が変わった場合は、その機能だけ元の処理に任せます。
+
+- ExtendedAE 1.4.17 以降では、本体に Matrix 用の入力キャッシュがあるため `MatrixInputsMixin` が自動で切れます。回路スライサーと刻印機は別々に判定します。
+- Mekanism は向きの変換と元の面設定キャッシュを利用します。ApoEx が対応版なら、各機械の処理後に機械への参照を消してスレッド内の空き枠を再利用します。
+- GTCEu のレシピ判定では、能力が 1 種類のときと、標準のアイテム・液体・EU の組み合わせでキーの再探索を省きます。能力の入れ替えを確認し、判定メソッドは毎回呼びます。
+- 搬入先の面設定・カバー・向きの変更を確認できないときは、その機械への直接搬入を使いません。AE2 の通常搬入は利用できます。
+
+任意機能の停止は、インスタンスの `config/ae2_crafting_optimizer-compat.properties` に以下のように記入して再起動します。省略、`auto`、`true` はいずれも自動判定です。`false` で機能を止められます。
+
+```properties
+# Disable only the ApoEx integration. Other settings stay automatic.
+ApoExTileContextMixin=false
+expatternprovider=auto
+mekanism=auto
+gtceu=auto
+```
+
+Mod 単位には `expatternprovider`（旧名 `extendedae` も可）、`ae2_overclocked`、`crazyae2addons`、`storagedrawers`、`mbd2`、`mekanism`、`apoex`、`gtceu` を使えます。個別にはログの Mixin 名、機械の直接搬入だけには `mekanism.target`、`gtceu.target` を使えます。数量や並列度の設定はここでは変更しません。
+
 ## 3.0.0の変更点
 
 - **クラフト実行**。対応する加工パターンでは、素材の引当・抽出・搬入をまとめて処理します。素材待ちのタスクは関係する在庫が変わったときに再評価します。コプロセッサは元の設定で動作します。

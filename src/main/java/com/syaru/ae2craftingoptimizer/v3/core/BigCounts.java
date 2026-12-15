@@ -13,10 +13,15 @@ public final class BigCounts {
         if (currentCap <= 0L || perExec <= 0L) {
             return 0L;
         }
-        if (table.isOverflow(id)) {
+        long held = table.getLongClamped(id);
+        if (perExec == 1L) {
+            return Math.min(currentCap, held);
+        }
+        long bound = held / perExec;
+        if (bound < currentCap && table.isOverflow(id)) {
             return AmountMath.boundByBigStock(table.getBig(id), perExec, currentCap);
         }
-        return Math.min(currentCap, table.getLongClamped(id) / perExec);
+        return Math.min(currentCap, bound);
     }
 
     /** Applies a signed delta: positive adds, negative subtracts clamped at zero; returns the magnitude applied. */

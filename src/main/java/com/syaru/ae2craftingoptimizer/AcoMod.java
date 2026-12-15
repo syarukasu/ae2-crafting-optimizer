@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer;
 
+import com.syaru.ae2craftingoptimizer.compat.TileContext;
 import com.syaru.ae2craftingoptimizer.order.OrderNetwork;
 import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
@@ -25,8 +26,12 @@ public final class AcoMod {
         OrderNetwork.register();
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(this::onServerTick);
-        MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> ReturnStores.attach(event.getServer()));
+        MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
+            TileContext.attach();
+            ReturnStores.attach(event.getServer());
+        });
         MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+            TileContext.detach();
             UnifiedTicker.clear();
             ReturnStores.detach();
             TickOrderProbe.reset();

@@ -9,7 +9,6 @@ import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
-import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.world.level.Level;
@@ -23,8 +22,7 @@ import net.minecraft.world.level.Level;
 final class JobDraws {
     private final BigCountTable owed;
     private final BigCountTable held;
-    private final Int2ObjectOpenHashMap<int[][]> slotKeys = new Int2ObjectOpenHashMap<>();
-    private final Int2LongOpenHashMap claimed = new Int2LongOpenHashMap();
+    private final Int2ObjectOpenHashMap<DrawKeys> slotKeys = new Int2ObjectOpenHashMap<>();
     private final InputShare[] shares;
 
     JobDraws(BigCountTable owed, UnifiedJob job) {
@@ -47,14 +45,25 @@ final class JobDraws {
         if (details == null || owed.nonZeroCount() == 0 || context.grid() == null) {
             return false;
         }
-        int[][] keys = slotKeys.computeIfAbsent(patternId, id -> keysOf(details, context.level()));
+        DrawKeys keys = cachedKeys(patternId, details, context);
         IPatternDetails.IInput[] inputs = details.getInputs();
-        claimed.clear();
+        keys.begin();
         boolean drew = false;
         for (int slot = 0; slot < inputs.length; slot++) {
-            drew |= drawSlot(keys[slot], need(inputs[slot], executions), context);
+            if (keys.start(slot) != keys.start(slot + 1)) {
+                drew |= drawSlot(keys, slot, need(inputs[slot], executions), context);
+            }
         }
         return drew;
+    }
+
+    private DrawKeys cachedKeys(int patternId, IPatternDetails details, SinkContext context) {
+        DrawKeys keys = slotKeys.get(patternId);
+        if (keys == null) {
+            keys = keysOf(details, context.level());
+            slotKeys.put(patternId, keys);
+        }
+        return keys;
     }
 
     private static long need(IPatternDetails.IInput input, long executions) {
@@ -64,18 +73,18 @@ final class JobDraws {
     }
 
     /** Covers {@code need} from what is held and not yet claimed by another slot, then draws the rest. */
-    private boolean drawSlot(int[] keys, long need, SinkContext context) {
+    private boolean drawSlot(DrawKeys keys, int slot, long need, SinkContext context) {
         long missing = need;
         boolean drew = false;
-        for (int i = 0; i < keys.length && missing > 0; i++) {
-            int id = keys[i];
-            long use = Math.min(Math.max(0, held.getLongClamped(id) - claimed.get(id)), missing);
+        for (int i = keys.start(slot); i < keys.start(slot + 1) && missing > 0; i++) {
+            int id = keys.id(i);
+            long use = Math.min(Math.max(0, held.getLongClamped(id) - keys.claimed(i)), missing);
             if (use < missing) {
                 long got = drawKey(id, missing - use, context);
                 drew |= got > 0;
                 use += got;
             }
-            claimed.addTo(id, use);
+            keys.claim(i, use);
             missing -= use;
         }
         return drew;
@@ -83,7 +92,7 @@ final class JobDraws {
 
     private long drawKey(int id, long amount, SinkContext context) {
         AEKey key = KeyIndex.GLOBAL.key(id);
-        long want = AmountMath.minBigAndLong(owed.getBig(id), amount);
+        long want = Math.min(owed.getLongClamped(id), amount);
         if (key == null || want <= 0) {
             return 0;
         }
@@ -96,9 +105,10 @@ final class JobDraws {
     }
 
     /** For each input slot, the owed keys it accepts: the listed inputs first, then fuzzy variants. */
-    private int[][] keysOf(IPatternDetails details, Level level) {
+    private DrawKeys keysOf(IPatternDetails details, Level level) {
         IPatternDetails.IInput[] inputs = details.getInputs();
-        int[][] keys = new int[inputs.length][];
+        int[] boundaries = new int[inputs.length + 1];
+        IntArrayList keys = new IntArrayList(inputs.length);
         IntArrayList scratch = new IntArrayList();
         for (int slot = 0; slot < inputs.length; slot++) {
             scratch.clear();
@@ -107,9 +117,10 @@ final class JobDraws {
             }
             IPatternDetails.IInput input = inputs[slot];
             owed.forEachNonZero(id -> addValid(scratch, id, input, level));
-            keys[slot] = scratch.toIntArray();
+            keys.addElements(keys.size(), scratch.elements(), 0, scratch.size());
+            boundaries[slot + 1] = keys.size();
         }
-        return keys;
+        return new DrawKeys(boundaries, keys.toIntArray());
     }
 
     private void addOwed(IntArrayList keys, int id) {

@@ -36,7 +36,7 @@ public final class PatternProviderPorts {
     }
 
     private static boolean open(PatternProviderLogic logic, ProviderAccess access, IPatternDetails details) {
-        return PlainProviders.plain(logic.getClass()) && configPlain(logic) && !access.aco$sendsPending()
+        return Lanes.standard(logic) && configPlain(logic) && !access.aco$sendsPending()
                 && access.aco$mainNode().isActive() && logic.getAvailablePatterns().contains(details);
     }
 
@@ -45,7 +45,7 @@ public final class PatternProviderPorts {
                 && details.supportsPushInputsToExternalInventory();
     }
 
-    private static boolean configPlain(PatternProviderLogic logic) {
+    static boolean configPlain(PatternProviderLogic logic) {
         return !logic.isBlocking() && logic.getCraftingLockedReason() == LockCraftingMode.NONE
                 && logic.getConfigManager().getSetting(Settings.LOCK_CRAFTING_MODE) == LockCraftingMode.NONE;
     }

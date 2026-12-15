@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import com.syaru.ae2craftingoptimizer.compat.TargetUpdates;
 import com.syaru.ae2craftingoptimizer.runtime.AcoChunkGen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -13,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** M4 AcoChunkGen: a GTCEu machine turning changes which side its handlers face. */
 @Pseudo
 @Mixin(targets = "com.gregtechceu.gtceu.api.machine.MetaMachine", remap = false)
-public abstract class GtMachineGenMixin {
+public abstract class GtMachineGenMixin implements TargetUpdates {
     @Shadow
     public abstract Level getLevel();
 

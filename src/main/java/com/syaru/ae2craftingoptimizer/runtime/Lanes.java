@@ -1,6 +1,5 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import appeng.api.config.LockCraftingMode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderTarget;
@@ -19,7 +18,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * each push. Everything else is LegacySlow, AE2's own push.
  */
 public final class Lanes {
-    private static final boolean PROVIDER_VETOED = ForeignMixins.providerVetoed(PatternProviderLogic.class);
+    private static final boolean STANDARD = PlainProviders.plain(PatternProviderLogic.class);
 
     private Lanes() {
     }
@@ -34,10 +33,13 @@ public final class Lanes {
         return flat != null && configPlain(provider) ? lane((PatternProviderLogic) provider, flat) : DispatchLane.SLOW;
     }
 
-    /** A standard AE2 pattern provider, blocking mode off and no crafting lock. */
+    /** A provider inheriting AE2's actual push logic, with blocking and crafting locks off. */
     public static boolean configPlain(Object provider) {
-        return provider instanceof PatternProviderLogic logic && logic.getClass() == PatternProviderLogic.class
-                && !PROVIDER_VETOED && !logic.isBlocking() && logic.getCraftingLockedReason() == LockCraftingMode.NONE;
+        return provider instanceof PatternProviderLogic logic && standard(logic) && PatternProviderPorts.configPlain(logic);
+    }
+
+    public static boolean standard(PatternProviderLogic logic) {
+        return logic.getClass() == PatternProviderLogic.class ? STANDARD : PlainProviders.plain(logic.getClass());
     }
 
     /**

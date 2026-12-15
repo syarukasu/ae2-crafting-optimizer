@@ -3,7 +3,9 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.api.BulkPort;
+import com.syaru.ae2craftingoptimizer.compat.MatrixInputs;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
 
@@ -24,6 +26,7 @@ final class SlowPush {
     private long taken;
     private boolean viaBulk;
     private boolean pending;
+    private KeyCounter[] scratch;
 
     SlowPush(SlowInputs slow) {
         this.slow = slow;
@@ -77,15 +80,28 @@ final class SlowPush {
         Resolution resolution = slow.resolution();
         resolution.resolveContainers();
         int slots = details.getInputs().length;
+        boolean reusable = details.getClass() == AECraftingPattern.class && MatrixInputs.reusable(provider);
         boolean took = true;
         while (taken < copies && took) {
             Diag.count(Diag.Counter.PATTERN_PUSHES);
-            KeyCounter[] inputs = resolution.counters(slots);
+            KeyCounter[] inputs = inputs(resolution, slots, reusable);
             pending = true;
             took = provider.pushPattern(details, inputs);
             pending = false;
+            if (reusable) {
+                scratch = inputs;
+            }
             taken += took ? 1L : 0L;
         }
         return taken;
+    }
+
+    private KeyCounter[] inputs(Resolution resolution, int slots, boolean reusable) {
+        if (!reusable) {
+            return resolution.counters(slots);
+        }
+        KeyCounter[] owned = scratch;
+        scratch = null;
+        return resolution.refill(owned, slots);
     }
 }

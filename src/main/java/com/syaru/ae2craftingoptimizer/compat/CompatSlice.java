@@ -1,0 +1,57 @@
+package com.syaru.ae2craftingoptimizer.compat;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Set;
+import java.util.function.Function;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
+
+/**
+ * A dependency of one optimization. Only the named methods and fields matter. A fresh constant pool
+ * excludes changes to unrelated code, line numbers, source paths, stack frames and debug locals.
+ * Include the parent for lookups through a superclass and the method bodies for behavioral assumptions.
+ */
+record CompatSlice(String owner, String members, String fingerprint) {
+    boolean matches(Function<String, InputStream> lookup) {
+        try (InputStream raw = lookup.apply(owner + ".class")) {
+            return raw != null && fingerprint.equals(signature(raw, members));
+        } catch (IOException | RuntimeException unreadable) {
+            return false;
+        }
+    }
+
+    static String signature(InputStream raw, String names) throws IOException {
+        ClassNode node = new ClassNode();
+        new ClassReader(raw).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        Set<String> selected = Set.of(names.split(" "));
+        ClassWriter out = new ClassWriter(0);
+        out.visit(Opcodes.V17, node.access, node.name, null, node.superName, null);
+        for (var field : node.fields) {
+            if (selected.contains(field.name)) {
+                out.visitField(field.access, field.name, field.desc, null, field.value).visitEnd();
+            }
+        }
+        for (MethodNode method : node.methods) {
+            if (selected.contains(method.name)) {
+                method.accept(out);
+            }
+        }
+        out.visitEnd();
+        return digest(out.toByteArray());
+    }
+
+    private static String digest(byte[] code) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(code));
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException(unavailable);
+        }
+    }
+}

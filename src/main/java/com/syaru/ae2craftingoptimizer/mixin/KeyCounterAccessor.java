@@ -7,7 +7,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Read-only view of the primary buckets for grid fills and streaming a whole mount listing. */
+/** Only ACO's private matrix scratch counters may be cleared. All borrowed buckets are read-only. */
 @Mixin(value = KeyCounter.class, remap = false)
 public interface KeyCounterAccessor {
     @Accessor("lists")

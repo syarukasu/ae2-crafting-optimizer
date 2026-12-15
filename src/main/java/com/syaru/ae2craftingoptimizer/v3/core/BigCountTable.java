@@ -77,7 +77,7 @@ public final class BigCountTable {
 
     /** Whether the slot holds at least {@code required}, without allocation. */
     public boolean hasAtLeastLong(final int id, final long required) {
-        return required <= 0L || this.slots.isOverflow(id) || this.slots.clamped(id) >= required;
+        return required <= 0L || this.slots.clamped(id) >= required;
     }
 
     public boolean hasAtLeastBig(final int id, final BigInteger required) {

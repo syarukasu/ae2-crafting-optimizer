@@ -5,6 +5,7 @@ import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.JobMeta;
+import com.syaru.ae2craftingoptimizer.v3.job.TaskRows;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.plan.PlanHeader;
@@ -71,13 +72,14 @@ public final class JobCodec {
     }
 
     private static ObjectArrayList<TaskState> readTasks(ListTag list, Level level, JobCodecs codecs) {
-        ObjectArrayList<TaskState> tasks = new ObjectArrayList<>();
+        ObjectArrayList<TaskState> tasks = new ObjectArrayList<>(list.size());
+        TaskRows rows = new TaskRows(list.size());
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
             IPatternDetails details = codecs.pattern(entry.getCompound(KEY), level);
             BigInteger remaining = big(entry, AMOUNT);
             if (details != null && remaining.signum() > 0) {
-                tasks.add(new TaskState(PatternIds.id(details), remaining));
+                tasks.add(rows.add(PatternIds.id(details), remaining));
             }
         }
         return tasks;

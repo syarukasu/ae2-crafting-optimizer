@@ -214,6 +214,8 @@ def fixtureClasses = [
     'RecipeTurnFixture': [:],
     'LiveStorageFixture': [:],
     'StorageCompatFixture': [:],
+    'com.syaru.ae2craftingoptimizer.compat.CompatSelectionFixture': [:],
+    'com.syaru.ae2craftingoptimizer.unified.CompactTaskFixture': [:],
     // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
     'StandardFrontFixture': [:],
     // Issue #262 audit regressions: field budget (ASM), saturated wake, sided remainder, dirty draw, break/unload.

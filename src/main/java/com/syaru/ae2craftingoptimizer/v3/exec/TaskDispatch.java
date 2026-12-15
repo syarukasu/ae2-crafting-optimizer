@@ -47,6 +47,11 @@ final class TaskDispatch {
     long dispatch(final TaskState task, final FlatPattern pattern, final List<ProviderBinding> providers,
             final long maxAllowed) {
         final int count = providers.size();
+        if (count == 1) {
+            long pushed = Math.max(0L, tryProvider(task, providers.get(0), pattern, maxAllowed));
+            this.saturated = pushed < maxAllowed;
+            return pushed;
+        }
         final int start = task.roundRobinCursor() % count;
         long executed = 0L;
         int last = 0;
