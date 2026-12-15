@@ -48,6 +48,7 @@ public final class InputResolverFixture {
             copies += counted[0];
             batches += counted[1];
         }
+        shortFirstChoice(keys);
         beyondALong(keys);
         System.out.println("Input resolver fixture passed (seed " + seed + ", " + CASES + " patterns: " + copies
                 + " copies as AE2 extracts them, in " + batches + " batches)");
@@ -132,6 +133,35 @@ public final class InputResolverFixture {
             parts.add(snapshot(slot));
         }
         return parts + "+" + snapshot(containers);
+    }
+
+    /** Zero extracted by AE2 is observable in the raw KeyCounter and can change the order of other keys. */
+    private static void shortFirstChoice(List<AEKey> keys) {
+        AEKey a = keys.get(8);
+        AEKey b = keys.get(2);
+        var options = new GenericStack[] {new GenericStack(a, 2), new GenericStack(b, 3), new GenericStack(a, 1)};
+        var details = new BigWorld.Pattern("short", new GenericStack[0],
+                new BigWorld.Input[] {new BigWorld.Input(options, 3L, null, false)});
+        var ours = new BigCountTable();
+        ours.addLong(KeyIndex.GLOBAL.id(a), 1L);
+        ours.addLong(KeyIndex.GLOBAL.id(b), 24L);
+        var theirs = new JobInventory(copyOf(ours));
+        var resolver = new ResolverProbe(ours);
+        for (long copies : new long[] {2L, 1L, 1L}) {
+            var reference = CraftingCpuHelper.extractPatternInputs(details, theirs, null, new KeyCounter(), new KeyCounter());
+            check(resolver.resolve(details, 50L) == copies, "a zero entry consumes no inventory or batch capacity");
+            check(rows(reference[0]).equals(rows(resolver.counters(1)[0])), "same raw variant order including zero");
+            resolver.take(1L);
+        }
+        check(ours.nonZeroCount() == 0, "the last copy consumed one A and six B");
+    }
+
+    private static List<String> rows(KeyCounter slot) {
+        List<String> rows = new ArrayList<>();
+        for (var entry : slot) {
+            rows.add(entry.getKey() + "=" + entry.getLongValue());
+        }
+        return rows;
     }
 
     /** Counts beyond a long: a batch is bounded by what a long offers, and the rest stays exact. */

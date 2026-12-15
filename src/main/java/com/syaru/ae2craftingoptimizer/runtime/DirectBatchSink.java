@@ -20,6 +20,13 @@ public interface DirectBatchSink {
      */
     InsertOutcome insertBatches(FlatPattern pattern, long copies);
 
+    /**
+     * The keys the last {@link #insertBatches} began to hand over, in key order. Should it throw, the keys
+     * before the last of them went whole into the target or the send list, the last may have gone in part,
+     * and the keys after it never left the caller.
+     */
+    int keysReached();
+
     /** Packed position of the target block, used to keep two replays off one target. */
     long targetPos();
 }

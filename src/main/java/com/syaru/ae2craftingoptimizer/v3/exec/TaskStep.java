@@ -19,13 +19,15 @@ final class TaskStep {
     private final BatchSink sink;
     /** The tasks the passes still visit: see {@link ActiveTasks}. */
     private final ActiveTasks active;
+    private final AssemblyTurns turns;
     private final TaskDispatch pushes;
 
     TaskStep(final BatchExecutor owner, final UnifiedJob job, final BatchSink sink, final WaitingBitMask mask) {
         this.owner = owner;
         this.job = job;
         this.sink = sink;
-        this.active = new ActiveTasks(job.tasks().size());
+        this.turns = sink.assemblyTurns();
+        this.active = owner.startTasks(job.tasks().size(), turns);
         this.pushes = new TaskDispatch(owner, job, sink, mask);
     }
 
@@ -43,7 +45,7 @@ final class TaskStep {
                 index = this.active.nextTask()) {
             final TaskState task = tasks.get(index);
             if (!task.isDone()) {
-                executed += settle(index, task, step(task, remainingOps - executed));
+                executed += settle(index, task, step(index, task, remainingOps - executed));
             }
         }
         return executed;
@@ -55,6 +57,9 @@ final class TaskStep {
      */
     private long settle(final int index, final TaskState task, final long pushed) {
         if (pushed > 0L) {
+            if (turns != null) {
+                turns.pushed(index, pushed);
+            }
             if (!this.pushes.saturated()) {
                 this.active.progressed(index);
             }
@@ -66,13 +71,13 @@ final class TaskStep {
         return 0L;
     }
 
-    /** How many task visits this tick made over all its passes. */
-    long visits() {
-        return this.active.visits();
+    /** Return just the buffers after the last pass. */
+    ActiveTasks finishedTasks() {
+        return this.active;
     }
 
     /** Executions the task pushed, 0 when it is full for the tick, or {@link #WAITING}. */
-    private long step(final TaskState task, final long remainingOps) {
+    private long step(final int index, final TaskState task, final long remainingOps) {
         if (stillBlocked(task)) {
             countDiag(BatchExecDiag.Counter.VERSION_SKIP, 0L);
             return WAITING;
@@ -82,10 +87,15 @@ final class TaskStep {
         if (providers.isEmpty()) {
             return 0L;
         }
-        final long bound = bound(task, pattern, providers.size(), remainingOps);
+        final long available = bound(task, pattern, providers.size(), remainingOps);
+        final long bound = firstBatch(index, available);
         final long pushed = bound <= 0L ? bound : this.pushes.dispatch(task, pattern, providers, bound);
         this.sink.releaseSlowInputs();
         return pushed;
+    }
+
+    private long firstBatch(final int index, final long available) {
+        return available > 1L && this.active.firstTurn() ? this.sink.firstBatch(index, available) : available;
     }
 
     /**

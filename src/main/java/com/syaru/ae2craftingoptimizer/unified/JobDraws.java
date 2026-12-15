@@ -8,6 +8,7 @@ import appeng.api.storage.StorageHelper;
 import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
+import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -24,10 +25,20 @@ final class JobDraws {
     private final BigCountTable held;
     private final Int2ObjectOpenHashMap<int[][]> slotKeys = new Int2ObjectOpenHashMap<>();
     private final Int2LongOpenHashMap claimed = new Int2LongOpenHashMap();
+    private final InputShare[] shares;
 
-    JobDraws(BigCountTable owed, BigCountTable held) {
+    JobDraws(BigCountTable owed, UnifiedJob job) {
         this.owed = owed;
-        this.held = held;
+        this.held = job.cpuInventory();
+        this.shares = InputShare.index(job.tasks());
+    }
+
+    long firstBatch(int index, long available) {
+        long batch = available;
+        for (InputShare slot = shares[index]; slot != null; slot = slot.next()) {
+            batch = Math.min(batch, slot.allow(held, batch));
+        }
+        return batch;
     }
 
     /** Draws inputs for {@code executions} executions of pattern {@code patternId}; whether any came. */

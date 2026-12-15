@@ -1,0 +1,26 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.syaru.ae2craftingoptimizer.mixin",
+  "plugin": "com.syaru.ae2craftingoptimizer.compat.AcoCompatMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "ae2_crafting_optimizer.refmap.json",
+  "mixins": [
+    "compat.CutterInputsMixin",
+    "compat.CutterLookupMixin",
+    "compat.ExtendedInscriberWorkMixin",
+    "OverclockFilterMixin",
+    "EnergyCardLookupMixin",
+    "NetworkExtractionMixin",
+    "GridOrderMixin",
+    "PublicGridListMixin",
+    "CompositeStorageViewMixin",
+    "CompositeCacheMixin",
+    "compat.HandlerSlotsMixin",
+    "compat.DrawerPeekMixin",
+    "DrawerExtractionMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

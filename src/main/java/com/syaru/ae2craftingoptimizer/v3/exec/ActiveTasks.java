@@ -14,15 +14,23 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
  */
 final class ActiveTasks {
     private IntArrayList current = new IntArrayList();
-    private IntArrayList next;
-    private final ParkedTasks parked = new ParkedTasks();
+    private IntArrayList next = new IntArrayList();
+    private final ParkedTasks parked = new ParkedTasks(current);
     private int cursor;
+    private int repeats;
     private long visits;
 
-    ActiveTasks(final int taskCount) {
-        this.next = new IntArrayList(taskCount);
+    void start(final int taskCount, AssemblyTurns turns) {
+        this.visits = 0L;
+        this.parked.start(taskCount);
+        this.current.clear();
+        this.next.clear();
+        this.next.ensureCapacity(taskCount);
         for (int index = 0; index < taskCount; index++) {
             this.next.add(index);
+        }
+        if (turns != null) {
+            turns.arrange(this.next);
         }
     }
 
@@ -33,6 +41,8 @@ final class ActiveTasks {
         this.next = visited;
         this.next.clear();
         this.cursor = 0;
+        // Continuing tasks precede any newly supplied tasks appended by wake.
+        this.repeats = this.visits == 0L ? 0 : this.current.size();
         this.parked.wake(inventory, sink, this.current);
     }
 
@@ -43,6 +53,11 @@ final class ActiveTasks {
         }
         this.visits++;
         return this.current.getInt(this.cursor++);
+    }
+
+    /** True on the initial visit or on resuming after a same-tick material arrival. */
+    boolean firstTurn() {
+        return this.cursor > this.repeats;
     }
 
     /** The task pushed in this pass: it is visited again in the next. */

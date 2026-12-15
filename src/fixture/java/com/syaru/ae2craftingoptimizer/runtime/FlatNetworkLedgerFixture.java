@@ -29,6 +29,8 @@ public final class FlatNetworkLedgerFixture {
         cellSwapResyncsImmediately();
         preferredStorageWithoutSimulate();
         saturatedInfinityWakesWaiters();
+        GridTickFixture.runAll();
+        CompositeListingFixture.runAll();
         check(Diag.get(Diag.Counter.LEDGER_RECONCILE_ERRORS) == 0, "AE2 listing reconcile errors");
         long bigErrors = Diag.get(Diag.Counter.LEDGER_BIGINT_ERRORS);
         check(bigErrors == 0, "BigInteger truth errors");

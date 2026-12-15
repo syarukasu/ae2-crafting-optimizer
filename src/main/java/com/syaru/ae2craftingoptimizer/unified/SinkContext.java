@@ -2,7 +2,10 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
+import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import com.syaru.ae2craftingoptimizer.api.StorageVersion;
+import com.syaru.ae2craftingoptimizer.v3.exec.AssemblyTurns;
+import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import net.minecraft.world.level.Level;
 
@@ -11,11 +14,24 @@ final class SinkContext {
     private UnifiedHost host;
     private WaitingBitMask mask;
     private long tick;
+    private AssemblyTurns turns;
 
     void set(UnifiedHost cpu, WaitingBitMask waitingMask, long serverTick) {
         this.host = cpu;
         this.mask = waitingMask;
         this.tick = serverTick;
+    }
+
+    void prepareTurns(UnifiedJob job, boolean competing) {
+        if (!competing) {
+            turns = null;
+        } else if (turns == null) {
+            turns = new AssemblyTurns(job.tasks(), id -> PatternIds.details(id) instanceof IMolecularAssemblerSupportedPattern);
+        }
+    }
+
+    AssemblyTurns turns() {
+        return turns;
     }
 
     IGrid grid() {

@@ -65,6 +65,9 @@ final class ExcessRows {
     }
 
     void withdraw(LedgerTotals totals) {
+        if (rows.isEmpty()) {
+            return;
+        }
         for (Object2ObjectMap.Entry<AEKey, BigInteger> row : rows.object2ObjectEntrySet()) {
             totals.addBig(row.getKey(), row.getValue().negate());
         }

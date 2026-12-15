@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.order;
 
 import com.syaru.ae2craftingoptimizer.AcoMod;
+import java.util.Objects;
 import net.minecraft.network.Connection;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,7 +18,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 public final class OrderNetwork {
     private static final String VERSION = "1";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(AcoMod.MOD_ID, "order"), () -> VERSION,
+            Objects.requireNonNull(ResourceLocation.tryBuild(AcoMod.MOD_ID, "order")), () -> VERSION,
             NetworkRegistry.acceptMissingOr(VERSION), NetworkRegistry.acceptMissingOr(VERSION));
 
     private OrderNetwork() {

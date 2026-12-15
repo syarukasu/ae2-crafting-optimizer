@@ -77,6 +77,11 @@ public abstract class InventoryHandlerFilterMixin implements FilterView {
         return filterAvailableContents;
     }
 
+    @Override
+    public boolean aco$fixedPartition() {
+        return partitionList == DefaultPriorityList.INSTANCE;
+    }
+
     /** AE2's answer without the SIMULATE extract when the delegate is an infinity cell ({@link PreferredStorage}). */
     @Inject(method = "isPreferredStorageFor", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$preferredWithoutSimulate(AEKey what, IActionSource source, CallbackInfoReturnable<Boolean> cir) {

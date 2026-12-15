@@ -10,15 +10,12 @@ import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.unified.AcoV5;
+import com.syaru.ae2craftingoptimizer.unified.FastLaneProbe;
 import com.syaru.ae2craftingoptimizer.unified.JobSink;
 import com.syaru.ae2craftingoptimizer.unified.PatternIds;
 import com.syaru.ae2craftingoptimizer.unified.SlowLaneProbe;
 import com.syaru.ae2craftingoptimizer.unified.SpiProbe;
-import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchAccountingMode;
-import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchPreparation;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchReceipt;
-import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchRequest;
-import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchTargetSpi;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
@@ -27,16 +24,17 @@ import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder;
 import java.math.BigInteger;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
  * One booking contract for every push (3.0.1, 7.2): what a provider took is booked even when it throws
  * (inputs leave the job's inventory, energy is drawn, outputs are awaited, and the executor takes them
- * off the task); a draw the network does not pay in full and an inventory short of a booked input are
- * counted and change nothing else; a pattern with exact inputs that v2 does not flatten draws AE2's
- * per-slot power; a contract 3 commit that throws is booked only when its receipt shows it committed.
+ * off the task), and the copy in flight leaves its inputs only, as AE2 took them out first; a draw the
+ * network does not pay in full is counted and changes nothing else; an input gone before a push is
+ * counted and the push does not go, as AE2 extracts a copy's inputs first; a pattern with exact inputs
+ * that v2 does not flatten draws AE2's per-slot power; a contract 3 commit that throws is booked only
+ * when its receipt shows it committed, and else the exception goes on and the job gives up its fast
+ * lane (7.2b).
  */
 public final class AccountingContractFixture {
     private AccountingContractFixture() {
@@ -47,9 +45,13 @@ public final class AccountingContractFixture {
         throwingProviderKeepsWhatItTook();
         shortfallsAreCounted();
         exactPowerIsPerSlot();
-        throwingCommitIsBookedOnlyByItsReceipt();
+        ThrowingBatchTarget target = new ThrowingBatchTarget();
+        AcoV5.registerBatchTarget(target);
+        throwingCommitIsBookedOnlyByItsReceipt(target);
+        throwingCommitGivesUpTheFastLane(target);
         System.out.println("Accounting contract fixture passed (a throwing push books what was taken, "
-                + "short energy and stock counted, per-slot power, receipts after a throwing commit)");
+                + "short energy and stock counted, per-slot power, receipts after a throwing commit, "
+                + "the fast lane given up when a commit throws on)");
     }
 
     private static void throwingProviderKeepsWhatItTook() {
@@ -78,7 +80,8 @@ public final class AccountingContractFixture {
         }
         check(threw, "the provider's exception goes on");
         check(sink.slowPushedSoFar() == 2L, "the two copies taken before it are known");
-        check(setup.held().getLongClamped(setup.in) == 8L, "and they left the job's inventory");
+        check(setup.held().getLongClamped(setup.in) == 7L,
+                "they left the job's inventory, and so did the inputs of the copy in flight, as in AE2 (7.2b)");
         check(setup.job.waitingFor().getLongClamped(setup.out) == 2L, "their outputs are awaited");
         check(drawn[0] == 2.0 / setup.input.getAmountPerOperation(), "their energy was drawn");
     }
@@ -97,9 +100,12 @@ public final class AccountingContractFixture {
         long stockErrors = Diag.get(Diag.Counter.BATCH_STOCK_ERRORS);
         check(sink.slowInputsCover(setup.flat, 1L) == 1L, "one copy is covered");
         setup.held().subtractUpToLong(setup.in, 4L);
+        check(sink.pushSlowBatch(binding, setup.flat, 1L) == 0L && drawn[0] == 0.0,
+                "an input gone before the push: nothing goes and nothing is drawn, as AE2 extracts first (7.2b)");
+        check(Diag.get(Diag.Counter.BATCH_STOCK_ERRORS) == stockErrors + 1, "the input short is counted");
+        setup.held().addLong(setup.in, 1L);
         check(sink.pushSlowBatch(binding, setup.flat, 1L) == 1L, "the provider takes it");
         check(Diag.get(Diag.Counter.BATCH_ENERGY_ERRORS) == energyErrors + 1, "half the power drawn is counted");
-        check(Diag.get(Diag.Counter.BATCH_STOCK_ERRORS) == stockErrors + 1, "an input short is counted");
         check(drawn[0] == 0.5 / setup.input.getAmountPerOperation() && setup.held().getLongClamped(setup.in) == 0L,
                 "and nothing else changes");
     }
@@ -116,24 +122,43 @@ public final class AccountingContractFixture {
                 "each slot's first choice times its multiplier, over its amount per operation, in slot order");
     }
 
-    private static void throwingCommitIsBookedOnlyByItsReceipt() {
-        ThrowingTarget target = new ThrowingTarget();
-        AcoV5.registerBatchTarget(target);
+    private static void throwingCommitIsBookedOnlyByItsReceipt(ThrowingBatchTarget target) {
         ICraftingProvider provider = BigWorld.proxy(ICraftingProvider.class, (m, a) -> null);
         IPatternDetails pattern = pattern("spi_throw", key("spi_throw_out"), key("spi_throw_in"));
-        target.receipt = AcoBatchReceipt.State.READY;
-        check(SpiProbe.push(provider, pattern, 8L) && target.acks == 1,
+        target.answer(AcoBatchReceipt.State.READY);
+        check(SpiProbe.push(provider, pattern, 8L) && target.acks() == 1,
                 "a commit that threw but whose receipt shows it committed is booked and acknowledged");
         for (AcoBatchReceipt.State state : new AcoBatchReceipt.State[] {null, AcoBatchReceipt.State.CANCELLED}) {
-            target.receipt = state;
+            target.answer(state);
             boolean threw = false;
             try {
                 SpiProbe.push(provider, pattern, 8L);
             } catch (IllegalStateException expected) {
                 threw = true;
             }
-            check(threw && target.acks == 1, "with no committed receipt nothing is booked and the exception goes on");
+            check(threw && target.acks() == 1, "with no committed receipt nothing is booked and the exception goes on");
         }
+    }
+
+    /** 7.2b: a commit whose receipt shows it committed keeps the fast lane; one that throws on gives it up. */
+    private static void throwingCommitGivesUpTheFastLane(ThrowingBatchTarget target) {
+        ICraftingProvider provider = BigWorld.proxy(ICraftingProvider.class, (m, a) -> null);
+        AEKey input = key("spi_lane_in");
+        IPatternDetails pattern = pattern("spi_lane", key("spi_lane_out"), input);
+        FastLaneProbe lane = FastLaneProbe.of(new Setup("spi_lane_job", 1L).job);
+        target.answer(AcoBatchReceipt.State.READY);
+        check(lane.spiPush(provider, pattern, 8L) && !lane.demoted(), "a commit its receipt shows committed keeps the lane");
+        int in = KeyIndex.GLOBAL.peek(input);
+        check(in >= 0 && lane.held(in) == 0L, "committed inputs stay out of the inventory");
+        target.answer(null);
+        boolean threw = false;
+        try {
+            lane.spiPush(provider, pattern, 8L);
+        } catch (IllegalStateException expected) {
+            threw = true;
+        }
+        check(threw && lane.demoted(), "a commit that throws on, its state unknown, gives up the fast lane");
+        check(lane.held(in) == 8L, "nothing was handed over: the inputs taken out for it come back");
     }
 
     private static IEnergyService energy(double[] drawn, double paid) {
@@ -188,60 +213,6 @@ public final class AccountingContractFixture {
                 default -> throw new AssertionError(m.getName());
             });
             return SlowLaneProbe.sink(job, grid, List.of(provider), new WaitingBitMask());
-        }
-    }
-
-    /** A contract 3 target whose commit throws; its receipt answers {@code receipt}, or nothing when null. */
-    private static final class ThrowingTarget implements AcoBatchTargetSpi {
-        private AcoBatchReceipt.State receipt;
-        private int acks;
-
-        @Override
-        public String id() {
-            return "throwing";
-        }
-
-        @Override
-        public int priority() {
-            return 100;
-        }
-
-        @Override
-        public AcoBatchAccountingMode accountingMode() {
-            return AcoBatchAccountingMode.PER_LOGICAL_EXECUTION;
-        }
-
-        @Override
-        public boolean supports(Object provider, Object pattern, Object target) {
-            return provider != null && pattern != null;
-        }
-
-        @Override
-        public BigInteger limitExecutions(AcoBatchRequest request) {
-            return request.offeredExecutions();
-        }
-
-        @Override
-        public Optional<AcoBatchPreparation> prepare(AcoBatchRequest request) {
-            return Optional.of(new AcoBatchPreparation(request.transactionId(), request.offeredExecutions(),
-                    "digest", Map.of(), Map.of(), null));
-        }
-
-        @Override
-        public AcoBatchReceipt commit(AcoBatchRequest request, AcoBatchPreparation preparation) {
-            throw new IllegalStateException("commit failed");
-        }
-
-        @Override
-        public Optional<AcoBatchReceipt> queryReceipt(Object target, UUID transactionId, String payloadDigest) {
-            return receipt == null ? Optional.empty()
-                    : Optional.of(new AcoBatchReceipt(transactionId, payloadDigest, receipt, Map.of(), null));
-        }
-
-        @Override
-        public boolean acknowledgeReceipt(Object target, UUID transactionId, String payloadDigest) {
-            acks++;
-            return true;
         }
     }
 }

@@ -1,0 +1,121 @@
+package com.syaru.ae2craftingoptimizer.runtime;
+
+import appeng.api.config.FuzzyMode;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
+import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern.CraftingGridAccessor;
+import appeng.crafting.pattern.AECraftingPattern;
+import com.syaru.ae2craftingoptimizer.mixin.KeyCounterAccessor;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+
+/**
+ * An immutable 3x3 layout for the ordinary item-only case. Check once per compressed input before
+ * writing any cell. Substituted keys, fluid slots, split rows and tools use AE2's original fill.
+ * No inventory, item stack, consumer or mutable amount is retained between calls.
+ */
+public final class CraftingSlots {
+    private static final int CELLS = AECraftingPattern.CRAFTING_GRID_SLOTS;
+    private static final CraftingSlots VANILLA = new CraftingSlots(new int[0], 0);
+    private final int[] layout;
+    private final AEItemKey[] keys;
+    private final int[] needed;
+
+    private CraftingSlots(int[] sparse, int size) {
+        layout = sparse.clone();
+        keys = new AEItemKey[size];
+        needed = new int[size];
+    }
+
+    /** Only AECraftingPattern itself has the known slot and substitution rules. */
+    public static CraftingSlots of(AECraftingPattern pattern, int[] sparse) {
+        if (pattern.getClass() != AECraftingPattern.class || sparse.length != CELLS) {
+            return VANILLA;
+        }
+        CraftingSlots slots = new CraftingSlots(sparse, pattern.getInputs().length);
+        return slots.index(pattern) ? slots : VANILLA;
+    }
+
+    private boolean index(AECraftingPattern pattern) {
+        for (int i = 0; i < CELLS; i++) {
+            if (layout[i] != -1 && !indexCell(pattern, i)) {
+                return false;
+            }
+        }
+        return distinctRows();
+    }
+
+    /** A single-row counter shared between two compressed slots must never pass the preflight. */
+    private boolean distinctRows() {
+        for (int i = 0; i < keys.length; i++) {
+            if (keys[i] == null || repeated(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean repeated(int row) {
+        for (int i = 0; i < row; i++) {
+            if (keys[row].equals(keys[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean indexCell(AECraftingPattern pattern, int cell) {
+        int row = layout[cell];
+        if (row < 0 || row >= keys.length || pattern.getValidFluid(cell) != null) {
+            return false;
+        }
+        AEKey key = pattern.getSparseInputs()[cell].what();
+        if (!(key instanceof AEItemKey item) || item.getFuzzySearchMaxValue() > 0) {
+            return false;
+        }
+        keys[row] = item;
+        needed[row]++;
+        return true;
+    }
+
+    /**
+     * The grid callback runs before that cell's debit, including when it throws. A new stack for
+     * every cell keeps tags and capabilities independent. AE2's own remove retains its zero rows.
+     */
+    public boolean fill(KeyCounter[] inputs, CraftingGridAccessor grid) {
+        if (this == VANILLA || inputs.length != keys.length || !covered(inputs)) {
+            return false;
+        }
+        for (int cell = 0; cell < CELLS; cell++) {
+            int row = layout[cell];
+            if (row != -1) {
+                AEItemKey key = keys[row];
+                grid.set(cell, key.toStack());
+                inputs[row].remove(key, 1L);
+            }
+        }
+        return true;
+    }
+
+    private boolean covered(KeyCounter[] inputs) {
+        for (int row = 0; row < keys.length; row++) {
+            KeyCounter counter = inputs[row];
+            AEItemKey key = keys[row];
+            if (!single(counter, key) || counter.get(key) < needed[row]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean single(KeyCounter counter, AEItemKey key) {
+        return singlePrimary(counter)
+                && counter.findFuzzy(key, FuzzyMode.IGNORE_ALL) instanceof Object2LongMap.FastEntrySet<?> rows
+                && rows.size() == 1;
+    }
+
+    private static boolean singlePrimary(Object counter) {
+        return counter instanceof KeyCounterAccessor view ? view.aco$lists().size() == 1
+                : counter instanceof KeyCounter table && table.size() == 1;
+    }
+}

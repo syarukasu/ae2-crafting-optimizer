@@ -15,8 +15,6 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
     public static final int MULTIPLE_PATHS = 2;
     /** Every amount AE2 would compute for this plan fits a long, bytes included. */
     public static final int LONG_SAFE = 4;
-    /** The plan needed more steps than allowed; no amounts are known. */
-    public static final int TOO_COMPLEX = 8;
 
     /**
      * Used, emitted and missing amounts, pattern crafts, and what the requested item's own crafts take
@@ -24,11 +22,6 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
      */
     public record Items(BigCounter used, BigCounter emitted, BigCounter missing,
             Map<IPatternDetails, BigInteger> crafts, BigCounter rootNeeds) {
-    }
-
-    static BigPlan tooComplex(AEKey what, BigInteger amount) {
-        BigCounter none = new BigCounter();
-        return new BigPlan(what, amount, BigInteger.ZERO, 0, TOO_COMPLEX, new Items(none, none, none, Map.of(), none));
     }
 
     public boolean is(int flag) {

@@ -286,7 +286,7 @@ public final class UnifiedJobFixture {
             planner.stock.clear();
             stock.forEach((key, value) -> planner.stock.add(key, value.min(LONG_MAX).longValue()));
             BigPlan plan = new BigCalculation(planner.service, null, BigStock.of(planner.stock), what)
-                    .run(BigInteger.valueOf(amount), false, 1_000_000);
+                    .run(BigInteger.valueOf(amount), false);
             lastPlan = plan;
             return UnifiedPlanner.convert(plan);
         }
@@ -536,7 +536,7 @@ public final class UnifiedJobFixture {
         check(RuntimeHost.take(world.runtime, world.top, 3, Actionable.MODULATE) == 0
                 && job.meta().completedTarget().intValue() == 3, "the final output counts and goes on to storage");
         check(RuntimeHost.take(world.runtime, world.leaf, 3, Actionable.MODULATE) == 0, "unawaited keys pass");
-        world.runtime.cancel(job.meta().jobId(), (id, amount) -> { });
+        world.runtime.cancel(job.meta().jobId(), (id, amount) -> amount);
     }
 
     private static void returnsAreBounded() {
@@ -545,7 +545,8 @@ public final class UnifiedJobFixture {
         BigCountTable leftovers = new BigCountTable();
         UnifiedStorage storage = new UnifiedStorage(world.grid, null, leftovers);
         int leaf = KeyIndex.GLOBAL.id(world.leaf);
-        storage.returnToNetwork(leaf, BigInteger.valueOf(1000));
+        check(storage.returnToNetwork(leaf, BigInteger.valueOf(1000)).intValue() == 1000,
+                "the storage owns the whole return: stored or kept as leftovers");
         check(leftovers.getLongClamped(leaf) == 990 && world.stock(world.leaf).intValue() == 1010,
                 "a full storage keeps the rest as leftovers");
         world.acceptPerCall = Long.MAX_VALUE;

@@ -501,8 +501,8 @@ public final class Audit262RegressionFixture {
         }
 
         @Override
-        public void consumeEnergy(com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, long executedCount) {
-            // no energy in this world
+        public boolean consumeEnergy(com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, long executedCount) {
+            return true;
         }
     }
 }

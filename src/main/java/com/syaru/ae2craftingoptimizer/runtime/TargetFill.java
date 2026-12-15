@@ -15,20 +15,51 @@ import net.minecraft.core.Direction;
  */
 final class TargetFill {
     private final CopyInputs inputs;
+    private long delivered;
+    private int completedAt;
+    private long stranded;
+    private int reached;
 
     TargetFill(CopyInputs inputs) {
         this.inputs = inputs;
     }
 
-    /** Whole copies inserted into {@code target} of {@code port}, at most {@code ask}. */
-    long full(BulkPort port, PatternProviderTarget target, Direction side, long ask) {
+    /** No insert in flight: {@link #stranded} is 0. */
+    void reset() {
+        delivered = 0L;
+        completedAt = -1;
+        stranded = 0L;
+        reached = 0;
+    }
+
+    long delivered() {
+        return delivered;
+    }
+
+    int completedAt() {
+        return completedAt;
+    }
+
+    /** The copies of an insert a target threw in, 0 when every insert returned. */
+    long stranded() {
+        return stranded;
+    }
+
+    /** How many keys of the {@link #stranded} copies the insert began to hand over, in key order. */
+    int reached() {
+        return reached;
+    }
+
+    /** Whole copies inserted on side {@code index} of {@code port}, at most {@code ask}. */
+    long full(BulkPort port, BulkTargets targets, int index, long ask) {
+        PatternProviderTarget target = targets.target(index);
         long done = 0L;
         while (done < ask && !port.aco$bulkBusy()) {
             long chunk = chunk(target, ask - done);
             if (chunk <= 0L) {
                 return done;
             }
-            insert(port, target, side, chunk);
+            insert(port, targets, index, chunk);
             done += chunk;
         }
         return done;
@@ -38,7 +69,7 @@ final class TargetFill {
      * The copies that fit jointly: each key's fit alone divided by the keys of its type; when that is
      * none but one whole copy of every key fits alone, one copy.
      */
-    private long chunk(PatternProviderTarget target, long ask) {
+    long chunk(PatternProviderTarget target, long ask) {
         long joint = ask;
         long single = ask;
         for (int i = 0; i < inputs.size() && single > 0L; i++) {
@@ -62,14 +93,25 @@ final class TargetFill {
         return true;
     }
 
-    /** Inserts {@code copies} copies; whatever the target does not take joins the send list on {@code side}. */
-    void insert(BulkPort port, PatternProviderTarget target, Direction side, long copies) {
+    /**
+     * Inserts {@code copies} copies on side {@code index}. Any excess joins the send list on that side.
+     * Should the target or the send list throw, the copies and the keys begun stay known ({@link #stranded}).
+     */
+    void insert(BulkPort port, BulkTargets targets, int index, long copies) {
+        PatternProviderTarget target = targets.target(index);
+        Direction side = targets.side(index);
+        stranded = copies;
         for (int i = 0; i < inputs.size(); i++) {
+            reached = i + 1;
             long amount = copies * inputs.amount(i);
             long inserted = target.insert(inputs.key(i), amount, Actionable.MODULATE);
             if (inserted < amount) {
                 port.aco$bulkQueue(inputs.key(i), amount - Math.max(inserted, 0L), side);
             }
         }
+        stranded = 0L;
+        reached = 0;
+        delivered += copies;
+        completedAt = index;
     }
 }

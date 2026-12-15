@@ -68,10 +68,13 @@ public final class UnifiedCommand {
 
     /** Server thread: submits the finished plan, or says why not. */
     private static void submit(CommandSourceStack source, IGrid grid, BigPlan plan) {
-        String problem = problem(plan);
-        UnifiedPlan unified = problem == null ? convert(plan) : null;
+        if (plan == null) {
+            fail(source, "planning failed");
+            return;
+        }
+        UnifiedPlan unified = convert(plan);
         if (unified == null) {
-            fail(source, problem != null ? problem : "rejected: " + AcoSubmitResult.Status.AMOUNT_EXCEEDS_LIMIT);
+            fail(source, "rejected: " + AcoSubmitResult.Status.AMOUNT_EXCEEDS_LIMIT);
             return;
         }
         if (!unified.isComplete()) {
@@ -80,13 +83,6 @@ public final class UnifiedCommand {
             return;
         }
         report(source, plan, UnifiedSubmit.submit(grid, unified, -1, AeUnifiedApi.now()));
-    }
-
-    private static String problem(BigPlan plan) {
-        if (plan == null) {
-            return "planning failed";
-        }
-        return plan.is(BigPlan.TOO_COMPLEX) ? "the plan is too complex" : null;
     }
 
     /** The plan over v3 ids, or null when an amount is beyond {@code 10^1024}. */

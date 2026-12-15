@@ -105,8 +105,8 @@ public final class BatchExecutorFixture {
             }
 
             @Override
-            public void consumeEnergy(final FlatPattern pat, final long executedCount) {
-                // no-op
+            public boolean consumeEnergy(final FlatPattern pat, final long executedCount) {
+                return true;
             }
         };
         final long start = System.nanoTime();
@@ -176,8 +176,8 @@ public final class BatchExecutorFixture {
             }
 
             @Override
-            public void consumeEnergy(final FlatPattern pat, final long executedCount) {
-                // no-op
+            public boolean consumeEnergy(final FlatPattern pat, final long executedCount) {
+                return true;
             }
         };
         final long pushed = new BatchExecutor(singleCatalog(pattern)).executeTick(
@@ -256,8 +256,8 @@ public final class BatchExecutorFixture {
             }
 
             @Override
-            public void consumeEnergy(final FlatPattern pat, final long executedCount) {
-                // no-op
+            public boolean consumeEnergy(final FlatPattern pat, final long executedCount) {
+                return true;
             }
         };
         final BatchExecutor executor = new BatchExecutor(catalog);
@@ -327,8 +327,8 @@ public final class BatchExecutorFixture {
             }
 
             @Override
-            public void consumeEnergy(final FlatPattern pat, final long executedCount) {
-                // no-op in fixture
+            public boolean consumeEnergy(final FlatPattern pat, final long executedCount) {
+                return true;
             }
         };
 
@@ -400,8 +400,8 @@ public final class BatchExecutorFixture {
             }
 
             @Override
-            public void consumeEnergy(final FlatPattern pat, final long executedCount) {
-                // no-op
+            public boolean consumeEnergy(final FlatPattern pat, final long executedCount) {
+                return true;
             }
         };
 

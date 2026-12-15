@@ -4,10 +4,6 @@ import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.api.LedgerHost;
 import com.syaru.ae2craftingoptimizer.api.MountTable;
-import it.unimi.dsi.fastutil.objects.ObjectIterator;
-import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
-import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
-import java.util.List;
 
 /**
  * M3: replaces {@code StorageService.updateCachedStacks} by a per-mount difference update.
@@ -30,7 +26,6 @@ public final class FlatNetworkLedger {
     private static final int GRID_READERS = 32;
 
     private final LedgerTotals totals = new LedgerTotals();
-    private final Reference2ObjectOpenHashMap<MEStorage, MountLedger> mounts = new Reference2ObjectOpenHashMap<>();
     private final LedgerScratch scratch = new LedgerScratch();
     private final LedgerClock clock = new LedgerClock();
     private final LedgerPulse pulse = new LedgerPulse();
@@ -133,18 +128,19 @@ public final class FlatNetworkLedger {
 
     /** Lists the mounts with the network storage marked in use, as AE2's own listing marks it. */
     private void refreshMounts(MountTable table, boolean resync, long pass) {
+        boolean rebuild = scratch.rebuild(table, pulse.mountsMoved(table.aco$mountGeneration()));
         table.aco$ledgerListing(pulse.depth());
         try {
-            for (List<MEStorage> priority : table.aco$mounts().values()) {
-                for (MEStorage mount : priority) {
-                    occurrence(mount, pass).refresh(totals, scratch, pass, resync);
-                }
+            if (rebuild) {
+                scratch.indexMounts(table, totals, pass, resync);
+            } else {
+                scratch.refresh(totals, pass, resync);
             }
         } finally {
             table.aco$ledgerListing(0);
         }
-        if (pulse.mountsMoved(table.aco$mountGeneration())) {
-            withdrawUnmounted(pass);
+        if (rebuild) {
+            scratch.withdrawUnmounted(totals, pass);
         }
     }
 
@@ -200,38 +196,11 @@ public final class FlatNetworkLedger {
 
     /** Diagnostics: the feed of the first occurrence of {@code mount}, or null when it is not a subnet mount. */
     SubnetFeed feedOf(MEStorage mount) {
-        MountLedger ledger = mounts.get(mount);
-        return ledger == null ? null : ledger.feed();
-    }
-
-    /** The ledger of the first occurrence of {@code storage} not yet refreshed in this pass. */
-    private MountLedger occurrence(MEStorage storage, long pass) {
-        MountLedger ledger = mounts.get(storage);
-        if (ledger == null) {
-            ledger = new MountLedger(storage, CellBinding.bind(storage));
-            mounts.put(storage, ledger);
-        }
-        while (ledger.pass() == pass) {
-            ledger = ledger.duplicate();
-        }
-        return ledger;
-    }
-
-    private void withdrawUnmounted(long pass) {
-        ObjectIterator<Reference2ObjectMap.Entry<MEStorage, MountLedger>> iterator =
-                mounts.reference2ObjectEntrySet().fastIterator();
-        while (iterator.hasNext()) {
-            if (iterator.next().getValue().withdrawStale(totals, pass)) {
-                iterator.remove();
-            }
-        }
+        return scratch.feedOf(mount);
     }
 
     private void reset(LedgerHost host) {
-        for (MountLedger ledger : mounts.values()) {
-            ledger.withdraw(totals);
-        }
-        mounts.clear();
+        scratch.forgetMounts(totals);
         totals.reset();
         for (AEKey published : host.aco$cachedAmounts().keySet()) {
             totals.touch(published);

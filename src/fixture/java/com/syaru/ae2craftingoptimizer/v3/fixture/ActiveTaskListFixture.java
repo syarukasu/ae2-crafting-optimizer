@@ -225,8 +225,8 @@ public final class ActiveTaskListFixture {
         }
 
         @Override
-        public void consumeEnergy(final FlatPattern pat, final long executedCount) {
-            // unlimited energy
+        public boolean consumeEnergy(final FlatPattern pat, final long executedCount) {
+            return true;
         }
     }
 }

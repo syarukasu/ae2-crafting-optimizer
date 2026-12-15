@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.MEInventoryHandler;
+import com.syaru.ae2craftingoptimizer.api.CompositeView;
 import com.syaru.ae2craftingoptimizer.api.DelegateView;
 import com.syaru.ae2craftingoptimizer.api.FilterView;
 import com.syaru.ae2craftingoptimizer.api.MountTable;
@@ -12,13 +13,26 @@ final class SubnetPath {
     private final MEStorage mount;
     private FilterView filter;
     private long version;
+    private CompositeRead cached;
+    private boolean found;
+    private boolean readable;
 
     SubnetPath(MEStorage mount) {
         this.mount = mount;
     }
 
     MountTable find(boolean capture) {
-        return find(mount, null, CellBinding.MAX_UNWRAP_DEPTH, capture);
+        found = false;
+        readable = true;
+        MountTable result = find(mount, null, CellBinding.MAX_UNWRAP_DEPTH, capture);
+        if (!found) {
+            cached = null;
+        }
+        return result;
+    }
+
+    CompositeRead cached() {
+        return cached;
     }
 
     private MountTable find(MEStorage current, FilterView seen, int remaining, boolean capture) {
@@ -28,11 +42,34 @@ final class SubnetPath {
         if (current == null || remaining == 0) {
             return null;
         }
+        if (current instanceof CompositeView view) {
+            readExternal(view, seen);
+            return null;
+        }
+        return descend(current, seen, remaining, capture);
+    }
+
+    private MountTable descend(MEStorage current, FilterView seen, int remaining, boolean capture) {
         if (filtered(current)) {
             return throughFilter(current, seen, remaining, capture);
         }
+        if (current instanceof FilterView plain && !plain.aco$canWatchListing()) {
+            readable = false;
+        }
         MEStorage next = CellBinding.step(current);
         return next == current ? null : find(next, seen, remaining - 1, capture);
+    }
+
+    /** A busy handler or an AE2 cache needing a rebuild must run its ordinary listing. */
+    private void readExternal(CompositeView view, FilterView seen) {
+        if (!readable || !view.aco$canReadCache() || !usable(seen)) {
+            return;
+        }
+        CompositeSnapshot snapshot = view.aco$cache();
+        if (snapshot.published() != null) {
+            cached = CompositeRead.bind(cached, snapshot, seen);
+            found = true;
+        }
     }
 
     private MountTable throughFilter(MEStorage current, FilterView seen, int remaining, boolean capture) {
@@ -73,5 +110,6 @@ final class SubnetPath {
     void clear() {
         filter = null;
         version = 0;
+        cached = null;
     }
 }

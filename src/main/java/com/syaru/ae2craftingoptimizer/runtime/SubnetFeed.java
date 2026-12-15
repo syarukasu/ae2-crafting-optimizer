@@ -26,6 +26,7 @@ import it.unimi.dsi.fastutil.objects.ObjectSet;
 final class SubnetFeed {
     /** The mount must be listed. A verdict of 0 or more counts the keys applied from the subnet's ledger. */
     static final int RELIST = -1;
+    static final int COMPOSITE = -2;
 
     private final SubnetPath path;
     private final ExcessRows excess = new ExcessRows();
@@ -45,6 +46,11 @@ final class SubnetFeed {
      */
     int update(Object2LongOpenHashMap<AEKey> rows, LedgerTotals totals, LedgerScratch scratch, boolean resync) {
         if (!admit()) {
+            if (path.cached() != null) {
+                excess.withdraw(totals);
+                path.cached().refresh(rows, totals, resync);
+                return COMPOSITE;
+            }
             forget(totals);
             return RELIST;
         }

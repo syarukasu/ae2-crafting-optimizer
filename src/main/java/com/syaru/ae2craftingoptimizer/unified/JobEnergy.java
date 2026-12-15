@@ -11,8 +11,8 @@ import com.syaru.ae2craftingoptimizer.runtime.Diag;
  * The AE power of pushes, as AE2's {@code CraftingCpuLogic.executeCrafting} spends it: a copy is pushed
  * while the network still has its power less 0.01 ({@code SIMULATE}), and its power is then drawn
  * ({@code MODULATE}). A batch asks and draws for its copies at once. A draw the network does not pay in
- * full is counted ({@link Diag.Counter#BATCH_ENERGY_ERRORS}) and changes nothing else: AE2 does not check
- * its draw either.
+ * full is counted ({@link Diag.Counter#BATCH_ENERGY_ERRORS}), and after a fast push also logged by the
+ * executor; nothing else changes, as AE2 does not check its draw either.
  */
 final class JobEnergy {
     private static final double TOLERANCE = 0.01;
@@ -29,16 +29,18 @@ final class JobEnergy {
         return Math.min(copies, (long) Math.floor((available + TOLERANCE) / power));
     }
 
-    /** Draws the power of {@code copies} pushed copies. */
-    static void draw(IEnergyService energy, double power, long copies) {
+    /** Draws the power of {@code copies} pushed copies; whether the network paid it in full. */
+    static boolean draw(IEnergyService energy, double power, long copies) {
         if (power <= 0 || copies <= 0L) {
-            return;
+            return true;
         }
         double wanted = power * copies;
         double drawn = energy.extractAEPower(wanted, Actionable.MODULATE, PowerMultiplier.CONFIG);
         if (drawn < wanted - TOLERANCE) {
             Diag.count(Diag.Counter.BATCH_ENERGY_ERRORS);
+            return false;
         }
+        return true;
     }
 
     /**

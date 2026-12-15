@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
@@ -10,13 +11,14 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 /**
  * One copy of a slow-lane push's inputs as {@link InputResolver} chose them: what each input slot takes
  * (as AE2's per-slot {@link KeyCounter}s would hold it), the same summed per key for a bulk push
- * ({@link CopyInputs}), and the container items the copy leaves (buckets, tools), awaited back.
+ * ({@link CopyInputs}), and the container items the copy leaves (buckets, tools), awaited back and asked
+ * of AE2 only for a choice that is pushed ({@link ContainerKeys}).
  */
 final class Resolution {
     private final ObjectArrayList<AEKey> keys = new ObjectArrayList<>();
     private final LongArrayList amounts = new LongArrayList();
     private final IntArrayList slots = new IntArrayList();
-    private final KeyCounter containers = new KeyCounter();
+    private final ContainerKeys containers = new ContainerKeys();
     private final CopyInputs merged = new CopyInputs();
     private int current;
 
@@ -35,26 +37,45 @@ final class Resolution {
     }
 
     /** The current slot takes {@code amount} of {@code key}. */
-    void take(AEKey key, long amount) {
+    void take(AEKey key, long amount, int id, int index) {
+        row(key, amount);
+        merged.add(key, amount, id, index);
+    }
+
+    /** AE2 adds a zero row for a present variant below one unit. It affects key order, never stock. */
+    void row(AEKey key, long amount) {
         keys.add(key);
         amounts.add(amount);
         slots.add(current);
-        merged.add(key, amount);
     }
 
     /** Whether a slot takes more than one key: the copies after it may choose otherwise. */
     boolean split() {
-        for (int i = 1; i < slots.size(); i++) {
-            if (slots.getInt(i) == slots.getInt(i - 1)) {
+        // Called on a complete choice. Each covered slot has at least one positive row.
+        if (slots.size() == current + 1) {
+            return false;
+        }
+        int last = -1;
+        for (int i = 0; i < slots.size(); i++) {
+            if (amounts.getLong(i) == 0L) {
+                continue;
+            }
+            if (slots.getInt(i) == last) {
                 return true;
             }
+            last = slots.getInt(i);
         }
         return false;
     }
 
-    /** The copy leaves {@code amount} of container item {@code key}. */
-    void container(AEKey key, long amount) {
-        containers.add(key, amount);
+    /** The copy takes {@code multiples} multiples of {@code template} for {@code input}: its container item, if any. */
+    void container(IPatternDetails.IInput input, AEKey template, long multiples) {
+        containers.taken(input, template, multiples);
+    }
+
+    /** The choice is about to be pushed: its container items are asked of AE2 now, once. */
+    void resolveContainers() {
+        containers.resolve();
     }
 
     CopyInputs merged() {
@@ -62,7 +83,7 @@ final class Resolution {
     }
 
     KeyCounter containers() {
-        return containers;
+        return containers.counter();
     }
 
     /** AE2's pattern power of one copy: each taken amount over its key's amount per operation. */

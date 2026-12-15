@@ -42,9 +42,50 @@ public final class SlowLaneInputsFixture {
 
     public static void main(String[] args) {
         indexReadsOneBucket();
+        reservationReusesOnlyEmptyBuckets();
+        repeatedPromotions();
         substitutesAndToolsTakenOnPush();
         System.out.println("Slow lane inputs fixture passed (primary-key index without table walks, "
                 + "substitutes and variants as AE2, tools awaited back, only taken copies leave the inventory)");
+    }
+
+    private static void reservationReusesOnlyEmptyBuckets() {
+        Object primary = new Object();
+        AEKey a = key("reserved", primary);
+        AEKey b = key("nested", primary);
+        AEKey other = key("other", null);
+        BigCountTable table = new BigCountTable();
+        JobInventory inventory = new JobInventory(table);
+        table.addLong(id(a), 1);
+        table.adjustReservation(id(a), -1);
+        check(fuzzy(inventory, a).isEmpty(), "a provisional debit is visible");
+        table.addLong(id(other), 1);
+        check(fuzzy(inventory, a).isEmpty() && fuzzy(inventory, other).equals(List.of(other)),
+                "a reused bucket cannot cross primary keys");
+        table.addLong(id(b), 2);
+        table.adjustReservation(id(a), 1);
+        check(fuzzy(inventory, a).equals(List.of(b, a)), "reentrant supply precedes the returned key");
+        table.clearAll();
+        check(SlowLaneProbe.heldPrimaryKeys(inventory) == 0, "no retained keys after clear");
+    }
+
+    private static void repeatedPromotions() {
+        Object family = new Object();
+        AEKey a = key("singleA", family);
+        AEKey b = key("singleB", family);
+        BigCountTable table = new BigCountTable();
+        JobInventory inventory = new JobInventory(table);
+        table.setExact(id(a), BigInteger.TEN.pow(1024));
+        for (int i = 0; i < 500; i++) {
+            table.addLong(id(b), 1L);
+            check(fuzzy(inventory, b).equals(List.of(a, b)), "original variant stays first");
+            table.setExact(id(a), BigInteger.ZERO);
+            check(fuzzy(inventory, a).equals(List.of(b)), "surviving key is canonical");
+            table.setExact(id(a), BigInteger.TEN.pow(1024));
+            check(fuzzy(inventory, a).equals(List.of(b, a)), "reinserted variant goes last");
+            table.subtractUpToLong(id(b), 1L);
+            check(fuzzy(inventory, b).equals(List.of(a)), "single candidate after churn");
+        }
     }
 
     private static AEKey key(String name, Object family) {

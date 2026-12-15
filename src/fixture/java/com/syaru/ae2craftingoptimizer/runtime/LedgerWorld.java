@@ -195,6 +195,7 @@ final class LedgerWorld {
 
     /** NetworkStorage with the mount table and ledger binding the NetworkStorage mixin exposes. */
     static final class Network extends NetworkStorage implements MountTable {
+        int mountReads;
         private int generation;
         private LedgerHost ledgerHost;
         private int listingDepth;
@@ -240,6 +241,7 @@ final class LedgerWorld {
         @Override
         @SuppressWarnings("unchecked")
         public NavigableMap<Integer, List<MEStorage>> aco$mounts() {
+            mountReads++;
             return (NavigableMap<Integer, List<MEStorage>>) read("priorityInventory");
         }
 

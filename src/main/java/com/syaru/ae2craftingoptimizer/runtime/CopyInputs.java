@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.stacks.AEKey;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 
@@ -13,21 +14,33 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 public final class CopyInputs {
     private final ObjectArrayList<AEKey> keys = new ObjectArrayList<>();
     private final LongArrayList amounts = new LongArrayList();
+    private final IntArrayList ids = new IntArrayList();
     private long largest;
 
     /** Forgets the keys of the copy before. */
     public void clear() {
         keys.clear();
         amounts.clear();
+        ids.clear();
         largest = 0L;
     }
 
     /** Adds {@code amount} (positive) of {@code key} to the copy. */
     public void add(AEKey key, long amount) {
-        int index = keys.indexOf(key);
+        add(key, amount, -1, keys.indexOf(key));
+    }
+
+    /** Earlier slots' row for this dense id, or -1 on its first appearance. */
+    public int indexOfId(int id) {
+        return ids.indexOf(id);
+    }
+
+    /** Reuse the lookup that checked the remaining stock for this input slot. */
+    public void add(AEKey key, long amount, int id, int index) {
         if (index < 0) {
             keys.add(key);
             amounts.add(amount);
+            ids.add(id);
             largest = Math.max(largest, amount);
             return;
         }
@@ -46,6 +59,10 @@ public final class CopyInputs {
 
     public long amount(int index) {
         return amounts.getLong(index);
+    }
+
+    public int keyId(int index) {
+        return ids.getInt(index);
     }
 
     /** The most copies whose every amount still fits a long: a push never asks for more. */

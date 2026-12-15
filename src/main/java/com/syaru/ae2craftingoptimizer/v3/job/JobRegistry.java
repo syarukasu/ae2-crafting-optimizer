@@ -19,6 +19,10 @@ import java.util.UUID;
 public final class JobRegistry {
 
     private final Map<UUID, UnifiedJob> jobsById;
+    /** Stable insertion order across reentrant deliveries. Only membership changes copy the rows. */
+    private List<UnifiedJob> active = List.of();
+    /** Counts membership changes, so that a walk over an older {@link #activeJobs} can tell. */
+    private int epoch;
 
     /** Creates an empty job registry. */
     public JobRegistry() {
@@ -32,7 +36,34 @@ public final class JobRegistry {
      */
     public void register(final UnifiedJob job) {
         Objects.requireNonNull(job, "job");
-        this.jobsById.put(job.meta().jobId(), job);
+        if (this.jobsById.put(job.meta().jobId(), job) != job) {
+            changed();
+        }
+    }
+
+    /**
+     * Membership changes since the registry was made; equal values mean {@link #activeJobs} is the
+     * same list.
+     *
+     * @return the current membership epoch
+     */
+    public int epoch() {
+        return this.epoch;
+    }
+
+    /**
+     * Whether {@code job} is still registered here (not cancelled, completed, moved or replaced).
+     *
+     * @param job a job from an earlier {@link #activeJobs}
+     * @return {@code true} while it is the registered job of its id
+     */
+    public boolean holds(final UnifiedJob job) {
+        return this.jobsById.get(job.meta().jobId()) == job;
+    }
+
+    private void changed() {
+        this.active = List.copyOf(this.jobsById.values());
+        this.epoch++;
     }
 
     /**
@@ -46,12 +77,13 @@ public final class JobRegistry {
     }
 
     /**
-     * Returns an unmodifiable view of all active jobs.
+     * Returns the active jobs in registration order: one immutable list per membership, which a caller
+     * may keep walking while jobs come and go.
      *
      * @return active jobs list
      */
     public List<UnifiedJob> activeJobs() {
-        return Collections.unmodifiableList(new ArrayList<>(this.jobsById.values()));
+        return this.active;
     }
 
     /**
@@ -66,7 +98,7 @@ public final class JobRegistry {
             final UUID jobId,
             final WaitingBitMask mask,
             final InventoryReturnSink returnSink) {
-        final UnifiedJob removed = this.jobsById.remove(jobId);
+        final UnifiedJob removed = remove(jobId);
         if (removed == null) {
             return false;
         }
@@ -82,7 +114,7 @@ public final class JobRegistry {
      * @param returnSink sink for leftover byproducts
      */
     public void completeAndRemove(final UUID jobId, final WaitingBitMask mask, final InventoryReturnSink returnSink) {
-        final UnifiedJob removed = this.jobsById.remove(jobId);
+        final UnifiedJob removed = remove(jobId);
         if (removed != null) {
             removed.release(mask);
             removed.flushCpuInventory(returnSink);
@@ -96,7 +128,11 @@ public final class JobRegistry {
      * @return the removed job or {@code null}
      */
     public UnifiedJob remove(final UUID jobId) {
-        return this.jobsById.remove(jobId);
+        final UnifiedJob removed = this.jobsById.remove(jobId);
+        if (removed != null) {
+            changed();
+        }
+        return removed;
     }
 
     /**

@@ -19,7 +19,7 @@ final class Distributions {
 
     /** The demand left after the policy's split, or null when no policy controls the node's output. */
     static BigInteger craft(BigSimState inv, BigNode node, List<BigProcess> processes, BigInteger total)
-            throws BranchFailure, TooComplex {
+            throws BranchFailure {
         AEKey what = node.what();
         AcoDistributionPlan plan = node.calc().distribution(what, total, candidates(processes),
                 key -> key instanceof AEKey stock ? inv.extract(stock, null, false) : BigInteger.ZERO);

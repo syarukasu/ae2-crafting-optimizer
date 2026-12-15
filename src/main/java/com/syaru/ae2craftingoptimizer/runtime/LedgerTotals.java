@@ -24,6 +24,8 @@ final class LedgerTotals {
     private final BigCountTable deficit = new BigCountTable();
     private int[] drained = new int[64];
     private int drainedCount;
+    /** Dense local ids and server ids are permanent. Zero is the unassigned sentinel. */
+    private int[] globalIds = new int[0];
 
     /** Adds {@code delta} to the true sum of {@code key}. */
     void add(AEKey key, long delta) {
@@ -149,12 +151,22 @@ final class LedgerTotals {
         surplus.drainDirty(this::collect);
         deficit.drainDirty(id -> { });
         for (int i = 0; i < drainedCount; i++) {
-            AEKey key = index.key(drained[i]);
-            clock.changed(KeyIndex.GLOBAL.id(key));
+            int id = drained[i];
+            AEKey key = index.key(id);
+            clock.changed(globalId(id, key));
             journal.onMutation(key);
         }
-        publishPhase(host, false);
-        publishPhase(host, true);
+        publish(host);
+    }
+
+    private int globalId(int id, AEKey key) {
+        if (id >= globalIds.length) {
+            globalIds = Arrays.copyOf(globalIds, Math.max(64, Math.max(id + 1, globalIds.length * 2)));
+        }
+        if (globalIds[id] == 0) {
+            globalIds[id] = KeyIndex.GLOBAL.id(key) + 1;
+        }
+        return globalIds[id] - 1;
     }
 
     private void collect(int id) {
@@ -164,29 +176,48 @@ final class LedgerTotals {
         drained[drainedCount++] = id;
     }
 
-    private void publishPhase(LedgerHost host, boolean withdrawn) {
+    /** Compact withdrawals into the already consumed prefix, keeping the two notification orders. */
+    private void publish(LedgerHost host) {
+        int withdrawn = 0;
         for (int i = 0; i < drainedCount; i++) {
             int id = drained[i];
             long value = published(id);
-            if (value == 0 == withdrawn) {
+            if (value == 0L) {
+                drained[withdrawn++] = id;
+            } else {
                 publishOne(host, index.key(id), value);
             }
         }
+        for (int i = 0; i < withdrawn; i++) {
+            publishOne(host, index.key(drained[i]), 0L);
+        }
     }
+
     private static void publishOne(LedgerHost host, AEKey key, long value) {
         Object2LongMap<AEKey> previous = host.aco$cachedAmounts();
-        if (previous.getLong(key) == value) {
+        long old = value == 0L ? previous.removeLong(key) : previous.put(key, value);
+        if (old == value) {
             return;
         }
-        KeyCounter stacks = host.aco$cachedStacks();
-        if (value == 0) {
-            stacks.remove(key);
-            previous.removeLong(key);
-        } else {
-            stacks.set(key, value);
-            previous.put(key, value);
+        try {
+            updateStack(host.aco$cachedStacks(), key, value);
+        } catch (RuntimeException | Error failure) {
+            if (old == 0L) {
+                previous.removeLong(key);
+            } else {
+                previous.put(key, old);
+            }
+            throw failure;
         }
         host.aco$post(key, value);
+    }
+
+    private static void updateStack(KeyCounter stacks, AEKey key, long value) {
+        if (value == 0) {
+            stacks.remove(key);
+        } else {
+            stacks.set(key, value);
+        }
     }
 
     private long published(int id) {

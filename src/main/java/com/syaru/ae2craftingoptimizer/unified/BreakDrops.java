@@ -5,6 +5,7 @@ import appeng.api.stacks.AEKey;
 import appeng.util.Platform;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -25,14 +26,20 @@ public interface BreakDrops {
 
     /** Drops at {@code pos} in {@code level} as AE2 does. */
     static BreakDrops at(Level level, BlockPos pos) {
+        return at(level, pos, stacks -> Platform.spawnDrops(level, pos, stacks));
+    }
+
+    /** The spawn operation owns the stacks. Vanilla splits them until they are empty. */
+    static BreakDrops at(Level level, BlockPos pos, Consumer<List<ItemStack>> spawn) {
         return (key, amount) -> {
             if (!(key instanceof AEItemKey)) {
                 return 0;
             }
             List<ItemStack> stacks = new ArrayList<>();
             key.addDrops(amount, stacks, level, pos);
-            Platform.spawnDrops(level, pos, stacks);
-            return dropped(key, amount, stacks);
+            long count = dropped(key, amount, stacks);
+            spawn.accept(stacks);
+            return count;
         };
     }
 

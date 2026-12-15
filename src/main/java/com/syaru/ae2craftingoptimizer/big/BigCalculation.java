@@ -78,25 +78,22 @@ public final class BigCalculation {
 
     /**
      * AE2's strategy: the full amount, else (with {@code craftLess}) the largest amount found by
-     * binary search, else a simulation of the full amount. Each attempt may take {@code budget} steps.
+     * binary search, else a simulation of the full amount.
      */
-    public BigPlan run(BigInteger amount, boolean craftLess, long budget) {
-        try {
-            BigPlan full = attempt(false, amount, budget);
-            BigPlan less = full == null && craftLess ? craftLess(amount, budget) : null;
-            BigPlan found = full != null ? full : less;
-            return found != null ? found : attempt(true, amount, budget);
-        } catch (TooComplex e) {
-            return BigPlan.tooComplex(tree.what(), amount);
+    public BigPlan run(BigInteger amount, boolean craftLess) {
+        BigPlan plan = attempt(false, amount);
+        if (plan == null && craftLess) {
+            plan = craftLess(amount);
         }
+        return plan != null ? plan : attempt(true, amount);
     }
 
-    private BigPlan craftLess(BigInteger amount, long budget) throws TooComplex {
+    private BigPlan craftLess(BigInteger amount) {
         BigInteger success = BigInteger.ZERO;
         BigPlan plan = null;
         for (int bit = amount.bitLength() - 1; bit >= 0; bit--) {
             BigInteger test = success.setBit(bit);
-            BigPlan found = test.compareTo(amount) < 0 ? attempt(false, test, budget) : null;
+            BigPlan found = test.compareTo(amount) < 0 ? attempt(false, test) : null;
             if (found != null) {
                 success = test;
                 plan = found;
@@ -105,8 +102,8 @@ public final class BigCalculation {
         return plan;
     }
 
-    private BigPlan attempt(boolean simulate, BigInteger amount, long budget) throws TooComplex {
-        attempt = new Attempt(new Guard(budget), simulate, new BigCounter());
+    private BigPlan attempt(boolean simulate, BigInteger amount) {
+        attempt = new Attempt(new Guard(), simulate, new BigCounter());
         attempt.guard().note(amount);
         BigSimState inv = network.child();
         inv.ignore(tree.what());

@@ -52,9 +52,8 @@ final class BigNode {
     }
 
     /** {@code request}: stock first, then emission, then patterns; the remainder is missing or fails. */
-    void request(BigSimState inv, BigInteger requested, BigCounter containers) throws BranchFailure, TooComplex {
+    void request(BigSimState inv, BigInteger requested, BigCounter containers) throws BranchFailure {
         Guard guard = calc.guard();
-        guard.step();
         inv.bytes().addStack(template.what(), template.amount(), requested);
         BigInteger remaining = Templates.takeStock(inv, this, requested, containers);
         if (remaining.signum() == 0) {
@@ -71,7 +70,7 @@ final class BigNode {
         }
     }
 
-    private BigInteger craft(BigSimState inv, BigInteger total) throws BranchFailure, TooComplex {
+    private BigInteger craft(BigSimState inv, BigInteger total) throws BranchFailure {
         buildChildren();
         BigInteger distributed = calc.hasPolicies() ? Distributions.craft(inv, this, children, total) : null;
         if (distributed != null) {

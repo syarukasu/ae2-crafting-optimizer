@@ -26,6 +26,8 @@ public final class BatchExecutor {
     private final BatchExecDiag diag;
     /** Task visits of the last {@link #executeTick}, over all its passes. */
     private long lastTaskVisits;
+    /** Only primitive work buffers, never the previous job, sink, or mask. */
+    private ActiveTasks idle;
 
     /**
      * Creates a batch executor.
@@ -79,8 +81,20 @@ public final class BatchExecutor {
             }
             remainingOps -= executed;
         }
-        this.lastTaskVisits = step.visits();
+        this.idle = step.finishedTasks();
+        this.lastTaskVisits = this.idle.visits();
         return opsBudget - remainingOps;
+    }
+
+    /** Nested callbacks take independent buffers. A throwing step never publishes its unfinished work. */
+    ActiveTasks startTasks(int count, AssemblyTurns turns) {
+        ActiveTasks active = this.idle;
+        this.idle = null;
+        if (active == null) {
+            active = new ActiveTasks();
+        }
+        active.start(count, turns);
+        return active;
     }
 
     /**

@@ -31,8 +31,6 @@ import net.minecraftforge.server.ServerLifecycleHooks;
  * that relies on emitted items (level emitters) is not supported and counts as incomplete.
  */
 public final class UnifiedPlanner {
-    /** Planner steps allowed per attempt before a plan counts as too complex. */
-    public static final long STEP_BUDGET = 2_000_000;
     private static final ExecutorService PLANNERS = Executors.newFixedThreadPool(2, runnable -> {
         Thread thread = new Thread(runnable, "ACO v3 planner");
         thread.setDaemon(true);
@@ -58,7 +56,7 @@ public final class UnifiedPlanner {
      */
     public static CompletableFuture<BigPlan> calculate(IGrid grid, AEKey what, BigInteger amount) {
         BigCalculation calculation = calculation(grid, what);
-        return CompletableFuture.supplyAsync(() -> calculation.run(amount, false, STEP_BUDGET), PLANNERS);
+        return CompletableFuture.supplyAsync(() -> calculation.run(amount, false), PLANNERS);
     }
 
     private static BigCalculation calculation(IGrid grid, AEKey what) {
@@ -88,6 +86,6 @@ public final class UnifiedPlanner {
 
     private static boolean complete(BigPlan plan) {
         BigCounter emitted = plan.items().emitted();
-        return !plan.is(BigPlan.SIMULATION) && !plan.is(BigPlan.TOO_COMPLEX) && emitted.isEmpty();
+        return !plan.is(BigPlan.SIMULATION) && emitted.isEmpty();
     }
 }

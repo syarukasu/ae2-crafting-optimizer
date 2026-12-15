@@ -10,6 +10,15 @@ import java.util.List;
  * substitutes and container items, energy, expected outputs) itself.</p>
  */
 public interface BatchSink {
+    /** Only a CPU with competing jobs needs to move the first assembler opportunity. */
+    default AssemblyTurns assemblyTurns() {
+        return null;
+    }
+
+    /** This task's initial share of a common input. Unused stock is free again in the same tick. */
+    default long firstBatch(int index, long available) {
+        return available;
+    }
 
     /**
      * The version of the network storage the job draws from; it changes whenever that storage
@@ -78,7 +87,10 @@ public interface BatchSink {
     long queryFastCapacity(ProviderBinding binding, FlatPattern pattern, long maxBatch);
 
     /**
-     * Pushes {@code batchCount} executions into {@code binding} in one bulk operation.
+     * Pushes {@code batchCount} executions into {@code binding} in one bulk operation. Their inputs left
+     * the job's inventory before the call, as AE2 extracts a copy's inputs before {@code pushPattern};
+     * the executor puts them back when it returns {@code false}. Should it throw, the sink puts back what
+     * it knows never left.
      *
      * @param binding target provider binding
      * @param pattern flattened pattern
@@ -140,8 +152,28 @@ public interface BatchSink {
         return 0L;
     }
 
-    /** A booked push found the job's inventory short of an input: counted, nothing else changes. */
+    /** A fast push found the job's inventory short of an input it took: counted; the push does not go. */
     default void inventoryShort() {
+    }
+
+    /**
+     * Whether the job gave up the fast lane: a target threw on a fast push, so what it holds is not known.
+     * Every push of the job then takes the slow lane. The default never does.
+     *
+     * @return {@code true} once the fast lane was given up
+     */
+    default boolean fastDemoted() {
+        return false;
+    }
+
+    /**
+     * A fast push found the job's stock or the network's energy short of what the step booked, before or
+     * after it went: counted and logged, so a booking error is not hidden. Nothing else changes; the push
+     * took only what was there. The default keeps nothing.
+     *
+     * @param reason what was found, for the log
+     */
+    default void bookingDrift(String reason) {
     }
 
     /**
@@ -168,6 +200,7 @@ public interface BatchSink {
      *
      * @param pattern flattened pattern
      * @param executedCount positive executed batch count
+     * @return {@code true} if the network paid it in full
      */
-    void consumeEnergy(FlatPattern pattern, long executedCount);
+    boolean consumeEnergy(FlatPattern pattern, long executedCount);
 }

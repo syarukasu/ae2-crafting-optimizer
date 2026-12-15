@@ -31,14 +31,19 @@ public final class UnifiedStorage implements InventoryReturnSink {
         this.leftovers = leftovers;
     }
 
+    /**
+     * Stores what the network takes and keeps the rest in the leftovers, which {@code UnifiedJobs.end}
+     * moves to the {@link ReturnStore}: the whole amount is this sink's from now on.
+     */
     @Override
-    public void returnToNetwork(int keyId, BigInteger amount) {
+    public BigInteger returnToNetwork(int keyId, BigInteger amount) {
         AEKey key = KeyIndex.GLOBAL.key(keyId);
         BigInteger rest = key == null || grid == null ? amount
                 : insert(grid.getStorageService().getInventory(), key, amount, src);
         if (rest.signum() > 0) {
             leftovers.addBig(keyId, rest);
         }
+        return amount;
     }
 
     /** Inserts up to {@code amount}; returns what was not stored. */

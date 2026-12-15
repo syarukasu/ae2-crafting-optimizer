@@ -52,7 +52,7 @@ public record PlanSummary(AEKey what, BigInteger requested, BigInteger bytes, bo
 
     /** Whether a unified job can run {@code plan}: complete, computed, and taking no emitted items. */
     public static boolean startable(BigPlan plan) {
-        return !plan.is(BigPlan.SIMULATION) && !plan.is(BigPlan.TOO_COMPLEX) && plan.items().emitted().isEmpty();
+        return !plan.is(BigPlan.SIMULATION) && plan.items().emitted().isEmpty();
     }
 
     private static void tally(Object2ObjectLinkedOpenHashMap<AEKey, BigInteger[]> rows, BigCounter counter, int column) {

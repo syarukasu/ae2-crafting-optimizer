@@ -11,4 +11,9 @@ public interface FilterView {
     long aco$listingVersion();
 
     boolean aco$allowsListedKey(AEKey key);
+
+    /** Other partitions may change in place, even without a setter call. */
+    default boolean aco$fixedPartition() {
+        return false;
+    }
 }

@@ -16,7 +16,7 @@ final class MountLedger {
     private final MEStorage storage;
     private final CellBinding cell;
     private final SubnetFeed feed;
-    private Object2LongOpenHashMap<AEKey> rows = new Object2LongOpenHashMap<>();
+    private final Object2LongOpenHashMap<AEKey> rows = new Object2LongOpenHashMap<>();
     private MountLedger next;
     private long pass;
 
@@ -60,7 +60,7 @@ final class MountLedger {
         } else if (mode == CellBinding.JOURNAL) {
             diag(Diag.Counter.LEDGER_DIRTY_KEYS, cell.drain(this, rows, totals));
         } else {
-            relist(totals, scratch);
+            relist(totals);
             cell.relisted(rows, storage, totals);
             diag(Diag.Counter.LEDGER_FULL_CELL_SCANS, 1);
             cell.afterFullListing(this, rows);
@@ -71,7 +71,9 @@ final class MountLedger {
     private void refreshPolled(LedgerTotals totals, LedgerScratch scratch, boolean forceFull) {
         int applied = feed.update(rows, totals, scratch, forceFull);
         if (applied == SubnetFeed.RELIST) {
-            relist(totals, scratch);
+            relist(totals);
+            diag(Diag.Counter.LEDGER_POLLED_MOUNTS, 1);
+        } else if (applied == SubnetFeed.COMPOSITE) {
             diag(Diag.Counter.LEDGER_POLLED_MOUNTS, 1);
         } else if (applied == 0) {
             diag(Diag.Counter.LEDGER_SUBNET_SKIPS, 1);
@@ -96,7 +98,7 @@ final class MountLedger {
     /** The inventory left the network: the rows of this and every further occurrence leave the totals. */
     void withdraw(LedgerTotals totals) {
         for (Object2LongMap.Entry<AEKey> row : rows.object2LongEntrySet()) {
-            totals.add(row.getKey(), -row.getLongValue());
+            totals.replace(row.getKey(), row.getLongValue(), 0L);
         }
         rows.clear();
         if (cell != null) {
@@ -110,23 +112,15 @@ final class MountLedger {
         }
     }
 
-    private void relist(LedgerTotals totals, LedgerScratch scratch) {
-        KeyCounter listing = scratch.listing();
-        listing.clear();
+    /**
+     * Lists the mount into a new counter: AE2's {@code KeyCounter.clear()} keeps one empty sub-map per primary key
+     * ever listed, and iterating a reused counter walks all of them (a polled bus listed after a full cell scan
+     * would cost the cell's key count). AE2's own update removes them ({@code removeEmptySubmaps}) for the same reason.
+     */
+    private void relist(LedgerTotals totals) {
+        KeyCounter listing = new KeyCounter();
         storage.getAvailableStacks(listing);
-        Object2LongOpenHashMap<AEKey> fresh = scratch.takeSpare();
-        for (Object2LongMap.Entry<AEKey> entry : listing) {
-            long now = entry.getLongValue();
-            if (now != 0) {
-                fresh.put(entry.getKey(), now);
-                totals.add(entry.getKey(), now - rows.removeLong(entry.getKey()));
-            }
-        }
-        for (Object2LongMap.Entry<AEKey> gone : rows.object2LongEntrySet()) {
-            totals.add(gone.getKey(), -gone.getLongValue());
-        }
-        scratch.giveSpare(rows);
-        rows = fresh;
+        ListingDelta.refresh(listing, rows, totals);
     }
 
     private static void diag(Diag.Counter counter, long amount) {

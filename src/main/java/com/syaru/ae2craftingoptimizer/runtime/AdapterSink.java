@@ -17,6 +17,7 @@ final class AdapterSink implements DirectBatchSink {
     private final PatternProviderTarget target;
     private final Direction side;
     private final long targetPos;
+    private int reached;
 
     AdapterSink(ProviderAccess provider, PatternProviderTarget target, Direction side, long targetPos) {
         this.provider = provider;
@@ -76,10 +77,12 @@ final class AdapterSink implements DirectBatchSink {
      */
     @Override
     public InsertOutcome insertBatches(FlatPattern pattern, long copies) {
+        reached = 0;
         if (copies <= 0 || !ready()) {
             return InsertOutcome.REFUSED;
         }
         long first = copies * pattern.amounts()[0];
+        reached = 1;
         long inserted = target.insert(pattern.keys()[0], first, Actionable.MODULATE);
         if (inserted == 0) {
             return InsertOutcome.REFUSED;
@@ -87,10 +90,17 @@ final class AdapterSink implements DirectBatchSink {
         boolean complete = queueRemainder(pattern.keys()[0], first, inserted);
         for (int i = 1; i < pattern.keys().length; i++) {
             long amount = copies * pattern.amounts()[i];
+            reached = i + 1;
             complete &= queueRemainder(pattern.keys()[i], amount, target.insert(pattern.keys()[i], amount,
                     Actionable.MODULATE));
         }
         return complete ? InsertOutcome.COMPLETE : InsertOutcome.PARTIAL_QUEUED;
+    }
+
+    /** Set before each key's insert, so that it still names the key in flight should the target throw. */
+    @Override
+    public int keysReached() {
+        return reached;
     }
 
     /** Queues what the target did not take on this sink's side; returns whether it took everything. */
