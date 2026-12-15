@@ -80,20 +80,37 @@ public final class UnifiedSubmit {
         UnifiedSlot slot = new UnifiedSlot();
         UnifiedJob job = runtime.submitDirect(jobs.slotId(), plan, serverTick);
         if (!jobs.engine().trySubmit(jobs.reservation(job, plan.header().bytesRequired(), false))) {
+            runtime.jobs().remove(job.meta().jobId());
             throw new IllegalStateException("a CPU chosen for its free storage refused the job");
         }
-        BigCountTable owed = slot.tables().owed();
-        BigCountTable held = job.cpuInventory();
-        owed.clearAll();
-        held.forEachNonZero(id -> owed.setExact(id, held.getBig(id)));
-        held.clearAll();
-        JobDraws.drawAll(grid, host.aco$src(), owed, held);
+        take(host, runtime, job, slot.tables().owed());
         slot.bind(job, runtime);
         jobs.add(slot);
         host.aco$capacityChanged();
         host.aco$markDirty();
         UnifiedTicker.register(host);
         return AcoSubmitResult.accepted(job.meta().jobId());
+    }
+
+    /**
+     * The plan's network items, owed and then drawn at once ({@link JobDraws#drawAll}). A draw that throws
+     * is undone whole ({@link SubmitRollback}) before its exception goes on: nothing drawn is lost, nothing
+     * stays owed or reserved, and the job leaves the runtime.
+     */
+    private static void take(UnifiedHost host, GridRuntime<AEKey> runtime, UnifiedJob job, BigCountTable owed) {
+        BigCountTable held = job.cpuInventory();
+        owed.clearAll();
+        held.forEachNonZero(id -> owed.setExact(id, held.getBig(id)));
+        held.clearAll();
+        try {
+            JobDraws.drawAll(host.aco$grid(), host.aco$src(), owed, held);
+        } catch (Throwable failure) {
+            Throwable undo = SubmitRollback.undo(host, runtime, job, owed);
+            if (undo != null) {
+                failure.addSuppressed(undo);
+            }
+            throw failure;
+        }
     }
 
     /** The CPU of slot {@code targetSlotId} (or with the most free storage, for -1) that takes {@code bytes}. */

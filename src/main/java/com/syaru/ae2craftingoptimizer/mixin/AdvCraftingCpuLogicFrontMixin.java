@@ -48,7 +48,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * early at HEAD only while the logic fronts a job, so the logic's own jobs run exactly as compiled. A job
  * the logic runs itself (read from an older save) moves to the v3 engine at the start of its tick
  * ({@link OwnJobs}). The tick then runs the CPU's v3 jobs, once per server tick
- * ({@link UnifiedTicker#tickHost}), where AE2 would run the logic's own job.
+ * ({@link UnifiedTicker#tickHost}), where AE2 would run the logic's own job, and open menus then hear of
+ * that tick's changes.
  */
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic", remap = false)
@@ -90,6 +91,7 @@ public abstract class AdvCraftingCpuLogicFrontMixin implements FrontLogic {
         OwnJobs.adopt(this);
         Fronts.tick(this);
         UnifiedTicker.tickHost(aco$host(), TickHandler.instance().getCurrentTick());
+        Fronts.refresh(this);
     }
 
     @Inject(method = "hasJob", at = @At("HEAD"), cancellable = true, require = 1)

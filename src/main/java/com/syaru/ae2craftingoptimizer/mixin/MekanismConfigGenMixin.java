@@ -24,6 +24,6 @@ public abstract class MekanismConfigGenMixin implements TargetUpdates {
 
     @Inject(method = {"sideChanged", "read"}, at = @At("HEAD"), require = 2)
     private void aco$configChanging(CallbackInfo ci) {
-        TargetStamp.bump(tile.getLevel());
+        TargetStamp.bump(tile.getLevel(), tile.getBlockPos());
     }
 }
