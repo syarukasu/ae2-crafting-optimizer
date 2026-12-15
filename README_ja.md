@@ -11,8 +11,8 @@ Forge 1.20.1 用。設定ファイルを置かなくても起動時に自動判�
 無関係なメソッドやデバッグ行番号が変わっても、対象部分が一致すれば有効です。搬入や在庫の意味を変え得る処理が変わった場合は、その機能だけ元の処理に任せます。
 
 - ExtendedAE 1.4.17 以降では、本体に Matrix 用の入力キャッシュがあるため `MatrixInputsMixin` が自動で切れます。回路スライサーと刻印機は別々に判定します。
-- Mekanism は機械の向きと面設定の現在値から搬出先を求めます。対応種別の集合を再利用し、呼び出し側には毎回別の集合を返します。ApoEx が対応版なら、各機械の処理後に機械への参照を消してスレッド内の空き枠を再利用します。
-- GTCEu のレシピ判定では、標準のアイテム・液体・EU が持つ固定の分離判定を再利用します。キーの入れ替えは毎回確認します。元の参照処理を継承する AE2 パターンバッファにも適用し、独自の判定や能力は元の実装に任せます。
+- Mekanism の搬出面の判定（`MekOutputsMixin`）は既定で無効です。単体の A/B 計測で短縮を確認する場合だけ `MekOutputsMixin=true` で有効にします。有効時も Mekanism 本体の `ConfigInfo` で向きが分かる場合に限り、機械の向きと面設定の現在値から搬出先を求めます。ApoEx が対応版なら、各機械の処理後に機械への参照を消してスレッド内の空き枠を再利用します。
+- GTCEu のレシピ判定では、標準のアイテム・液体・EU が持つ固定の分離判定を再利用します。キーの入れ替えは毎回確認します。元の参照処理を継承する AE2 パターンバッファにも適用します。それ以外の能力が混ざった機械は、最初の確認でその機械を元の実装に戻し、以後は確認を繰り返しません。
 - 搬入先の面設定・カバー・向きの変更を確認できないときは、その機械への直接搬入を使いません。AE2 の通常搬入は利用できます。
 
 任意機能の停止は、インスタンスの `config/ae2_crafting_optimizer-compat.properties` に以下のように記入して再起動します。省略、`auto`、`true` はいずれも自動判定です。`false` で機能を止められます。
@@ -25,7 +25,7 @@ mekanism=auto
 gtceu=auto
 ```
 
-Mod 単位には `expatternprovider`（旧名 `extendedae` も可）、`ae2_overclocked`、`crazyae2addons`、`storagedrawers`、`mbd2`、`mekanism`、`apoex`、`gtceu` を使えます。個別にはログの Mixin 名、機械の直接搬入だけには `mekanism.target`、`gtceu.target` を使えます。数量や並列度の設定はここでは変更しません。
+A/B 比較では、Mod 単位のキーを `false` にした構成と既定構成を同じワールドで計測してください。Mod 単位には `expatternprovider`（旧名 `extendedae` も可）、`ae2_overclocked`、`crazyae2addons`、`storagedrawers`、`mbd2`、`mekanism`、`apoex`、`gtceu` を使えます。個別にはログの Mixin 名、機械の直接搬入だけには `mekanism.target`、`gtceu.target` を使えます。数量や並列度の設定はここでは変更しません。
 
 ## 3.0.0の変更点
 
