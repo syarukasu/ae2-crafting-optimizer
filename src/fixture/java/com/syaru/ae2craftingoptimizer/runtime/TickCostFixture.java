@@ -11,6 +11,7 @@ import appeng.me.storage.DelegatingMEInventory;
 import appeng.me.storage.MEInventoryHandler;
 import com.syaru.ae2craftingoptimizer.mixin.AEItemKeyFuzzyMaxCacheMixin;
 import com.syaru.ae2craftingoptimizer.unified.AcoV5;
+import com.syaru.ae2craftingoptimizer.unified.MatrixRowsFixture;
 import com.syaru.ae2craftingoptimizer.unified.SubmitProbe;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -45,6 +46,7 @@ public final class TickCostFixture {
         check(AcoFlags.ENABLE_DIAG, "run with -Daco.diag=true");
         fuzzyMaxIsComputedOnce();
         inheritedProvider();
+        MatrixRowsFixture.verify(new FixtureSupport.Key("matrix_one"), new FixtureSupport.Key("matrix_two"));
         trackingWrappersUnwrapToTheCell();
         standardSubmitTakesInsaneAndSpiProviders();
         check(Diag.get(Diag.Counter.LEDGER_RECONCILE_ERRORS) == 0, "AE2 listing reconcile errors");

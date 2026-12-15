@@ -80,6 +80,18 @@ public final class ForeignMixins {
         return vetoed(type.getName(), Set.of());
     }
 
+    /** Cold path for add-ons. A foreign injection may make an otherwise constant predicate dynamic. */
+    public static boolean untouched(Class<?> type) {
+        if (SERVICE) {
+            for (IMixinInfo info : Mixins.getMixinsForClass(type.getName())) {
+                if (!info.getClassName().startsWith(OWN) && !accessorOnly(info)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** Whether the extraction helper or the CPU inventory carry a foreign mixin. */
     static boolean gateVetoed() {
         return vetoed("appeng.crafting.execution.CraftingCpuHelper", Set.of())

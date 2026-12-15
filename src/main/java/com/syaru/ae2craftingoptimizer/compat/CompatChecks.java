@@ -115,34 +115,6 @@ final class CompatChecks {
             "net/oktawia/crazyae2addons/tracking/TrackingMEStorage",
             "delegate getAvailableStacks",
             "a32d8e92c0bd31b2a99b8e07778a04f1061963e6af3cdb363fd11da3d9ec18c1");
-    private static final CompatSlice MEK_CONFIG = new CompatSlice(
-            "mekanism/common/tile/component/TileComponentConfig",
-            "tile sideChanged read getTransmissions getConfig",
-            "37f9e3e317a168ace11598bd79c5f111a7eff16413775bd16e7c5cf5aa544320");
-    private static final CompatSlice MEK_INFO = new CompatSlice(
-            "mekanism/common/tile/component/config/ConfigInfo",
-            "getDataType",
-            "ac8206fe8d95530c8f2aee415e20bc362e6101d61329c50f25318d604357cb18");
-    private static final CompatSlice MEK_FACE = new CompatSlice(
-            "mekanism/api/RelativeSide",
-            "fromDirections",
-            "d2f8de4e033ed34da4854db6cc8c923596ba9cf2100e7d5fa5e550df89e25581");
-    private static final CompatSlice MEK_BASIC = new CompatSlice(
-            "mekanism/common/capabilities/holder/BasicHolder",
-            "directionalSlots inventorySlots facingSupplier getSlots addSlotInternal",
-            "c467ecaecf816bf26ac738ac0522ebf1fd73696efc1c7fb387df1e84ec0d491e");
-    private static final CompatSlice MEK_CACHE = new CompatSlice(
-            "mekanism/common/capabilities/holder/ConfigHolder",
-            "cachedSlotInfo getSlotInfo",
-            "4d09bda3fcdf0bcad894884d49a180b8c2e626e6992a68515c920a6c09667738");
-    private static final CompatSlice GT_MACHINE = new CompatSlice(
-            "com/gregtechceu/gtceu/api/machine/MetaMachine",
-            "getLevel getPos setFrontFacing setUpwardsFacing",
-            "dbd6a2ccb8b0b46fffd602966a4513809949f3c906edf4e848c6817adc949123");
-    private static final CompatSlice GT_COVER = new CompatSlice(
-            "com/gregtechceu/gtceu/api/machine/MachineCoverContainer",
-            "getLevel getPos setCoverAtSide",
-            "ba9ee4b8b330db41b595a4f0df580ac26d073a99de45b7c6e26ec42886c4f0ce");
     private static final CompatSlice NETWORK = new CompatSlice(
             "appeng/me/storage/NetworkStorage",
             "mount unmount extract isQueuedForRemoval flushQueuedOperations priorityInventory mountsInUse",
@@ -179,34 +151,18 @@ final class CompatChecks {
             "appeng/hooks/ticking/TickHandler",
             "getGridList",
             "ad0224901851b761bfbe4d9dd09aea1ff4a846f382eced6caa13722ed3451166");
-    private static final CompatSlice APO_LOCAL = new CompatSlice(
-            "com/youtyan/apoex/util/ApoExContext",
-            "<clinit> MEKANISM_TILE",
-            "108462424f5cbd8f12210ca314917366efbf541a8f7c1655e608404c7f780a5c");
-    private static final CompatSlice APO_CALLER = new CompatSlice(
-            "com/youtyan/apoex/mixin/mekanism/tile/MixinTileEntityMekanism",
-            "apoex_tickServer apoex_tickServerTail",
-            "1b5282cb8342ab1f806f3195d28fd2577b57235b0c6001c20642f85daddff3f7");
-    private static final CompatSlice GT_DISTINCT = new CompatSlice(
-            "com/gregtechceu/gtceu/api/machine/trait/RecipeHandlerList",
-            "<init> handlerMap getHandlerMap getCapabilities doesCapabilityBypassDistinct",
-            "6b6542812efc435ebeb9adaff96b49f3b48dedd8c433189b22a453d540913bfd");
-    private static final CompatSlice GT_BASE_RULE = new CompatSlice(
-            "com/gregtechceu/gtceu/api/capability/recipe/RecipeCapability",
-            "shouldBypassDistinct",
-            "69a8530b531239623bf350981e1ba6d2f07a700f6599a59ce7a952f423baea68");
-    private static final CompatSlice GT_ITEM_RULE = new CompatSlice(
-            "com/gregtechceu/gtceu/api/capability/recipe/ItemRecipeCapability",
-            "shouldBypassDistinct",
-            "4456a4f47d6d1ca5dd472ed0fc883368bb1e396140287bfaaef2141144495e7e");
-    private static final CompatSlice GT_FLUID_RULE = new CompatSlice(
-            "com/gregtechceu/gtceu/api/capability/recipe/FluidRecipeCapability",
-            "shouldBypassDistinct",
-            "1c4c19c3fb2af8e7bbe24148688a6fa18e2b2bd61241ae0da7e3c2476708747c");
-    private static final CompatSlice GT_EU_RULE = new CompatSlice(
-            "com/gregtechceu/gtceu/api/capability/recipe/EURecipeCapability",
-            "shouldBypassDistinct",
-            "83a726856dab4ef749791174a976aab6a969e00ae5bc9ed66e0d9b8c766b1f2b");
+    private static final CompatSlice MATRIX_INDEX = new CompatSlice(
+            "appeng/api/stacks/KeyCounter",
+            "lists set add getSubIndex removeZeros lambda$getSubIndex$0 lambda$getSubIndex$1",
+            "f73e3f009b5439051e6017fb22a604bd14f06a66d39aa2ae1c2c067dd7260656");
+    private static final CompatSlice MATRIX_VARIANTS = new CompatSlice(
+            "appeng/api/stacks/VariantCounter",
+            "set add removeZeros isEmpty",
+            "269b9c909333b58428554b04e585a5cb207529366f91926052e4fa94e819e7f3");
+    private static final CompatSlice MATRIX_TABLE = new CompatSlice(
+            "appeng/api/stacks/VariantCounter$UnorderedVariantMap",
+            "<init> records getRecords",
+            "ce5003be74f885f0d57c0aa55ee5c04327c04e9e69b8c1cff34932149fb3ad24");
 
     private CompatChecks() {
     }
@@ -217,24 +173,18 @@ final class CompatChecks {
             case "CutterLookupMixin" -> List.of(LOOKUP_OC, LOOKUP_OWNER, LOOKUP, LOOKUP_BASE);
             case "ExtendedInscriberWorkMixin" -> List.of(INSCRIBER, INSCRIBER_FILTER);
             case "MatrixInputsMixin" ->
-                    List.of(MATRIX_PROVIDER, MATRIX_CLUSTER, MATRIX_CRAFTER, MATRIX_THREAD, MATRIX_BASE);
+                    List.of(MATRIX_PROVIDER, MATRIX_CLUSTER, MATRIX_CRAFTER, MATRIX_THREAD, MATRIX_BASE, MATRIX_INDEX, MATRIX_VARIANTS, MATRIX_TABLE);
             case "OverclockFilterMixin" -> List.of(FILTER);
             case "EnergyCardLookupMixin" -> List.of(ENERGY);
             case "DrawerPeekMixin", "DrawerExtractionMixin" ->
                     List.of(DRAWER, ATTRIBUTES, GROUP, DRAWER_HANDLER, PLATFORM, FACADE);
             case "HandlerSlotsMixin" -> List.of(MBD);
             case "CrazyTrackingStorageViewMixin" -> List.of(TRACKING);
-            case "MekanismConfigGenMixin" -> List.of(MEK_CONFIG, MEK_INFO, MEK_FACE);
-            case "MekSlotsMixin" -> List.of(MEK_BASIC, MEK_FACE);
-            case "MekConfigSlotsMixin" -> List.of(MEK_CACHE);
-            case "GtMachineGenMixin", "GtCoverGenMixin" -> List.of(GT_COVER, GT_MACHINE);
-            case "GtCapabilitiesMixin" -> List.of(GT_DISTINCT, GT_BASE_RULE, GT_ITEM_RULE, GT_FLUID_RULE, GT_EU_RULE);
             case "NetworkExtractionMixin" -> List.of(NETWORK);
             case "GridOrderMixin", "PublicGridListMixin" -> List.of(ORDER, GRID);
             case "CompositeStorageViewMixin", "CompositeCacheMixin" ->
                     List.of(STORAGE, CACHE, HANDLER, DELEGATE, BUS, COUNTER);
-            case "ApoExTileContextMixin" -> List.of(APO_LOCAL, APO_CALLER);
-            default -> List.of();
+            default -> IndustrialChecks.of(mixin);
         };
     }
 }

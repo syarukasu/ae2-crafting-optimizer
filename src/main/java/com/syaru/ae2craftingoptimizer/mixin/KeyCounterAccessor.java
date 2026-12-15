@@ -7,7 +7,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Only ACO's private matrix scratch counters may be cleared. All borrowed buckets are read-only. */
+/** Only ACO's private matrix scratch counters can reattach empty buckets. Borrowed inventories are read-only. */
 @Mixin(value = KeyCounter.class, remap = false)
 public interface KeyCounterAccessor {
     @Accessor("lists")

@@ -4,6 +4,7 @@ import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.util.inv.AppEngInternalInventory;
 import com.syaru.ae2craftingoptimizer.compat.AcoCompatMixinPlugin;
+import com.syaru.ae2craftingoptimizer.compat.CompatSelectionFixture;
 import com.syaru.ae2craftingoptimizer.compat.CutterOwner;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
@@ -22,6 +23,9 @@ public final class MachineWorkFixture {
     public static void main(String[] args) throws Exception {
         SharedConstants.setVersion(DetectedVersion.BUILT_IN);
         FixtureSupport.markBootstrapped();
+        if (ClassLoader.getSystemResource("mekanism/common/tile/component/config/ConfigInfo.class") != null) {
+            CompatSelectionFixture.outputs();
+        }
         slots();
         simulations();
         optional();

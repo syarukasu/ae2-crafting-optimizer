@@ -3,7 +3,6 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
-import com.syaru.ae2craftingoptimizer.mixin.KeyCounterAccessor;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -106,24 +105,12 @@ final class Resolution {
     }
 
     /** Only for the synchronous matrix. A previous push may have refused or used different keys. */
-    KeyCounter[] refill(KeyCounter[] scratch, int slotsNeeded) {
-        if (scratch == null || scratch.length != slotsNeeded) {
-            return counters(slotsNeeded);
+    KeyCounter[] refill(MatrixRows scratch) {
+        scratch.begin();
+        for (int i = 0; i < keys.size(); i++) {
+            scratch.add(slots.getInt(i), keys.get(i), amounts.getLong(i));
         }
-        for (KeyCounter slot : scratch) {
-            if (!resetOwned(slot)) {
-                return counters(slotsNeeded);
-            }
-        }
-        return fill(scratch);
-    }
-
-    private static boolean resetOwned(Object slot) {
-        if (slot instanceof KeyCounterAccessor counter) {
-            counter.aco$lists().clear();
-            return true;
-        }
-        return false;
+        return scratch.counters();
     }
 
     private KeyCounter[] fill(KeyCounter[] counters) {

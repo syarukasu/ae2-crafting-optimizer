@@ -26,7 +26,7 @@ final class SlowPush {
     private long taken;
     private boolean viaBulk;
     private boolean pending;
-    private KeyCounter[] scratch;
+    private final MatrixRows[] scratch = new MatrixRows[AECraftingPattern.CRAFTING_GRID_SLOTS + 1];
 
     SlowPush(SlowInputs slow) {
         this.slow = slow;
@@ -80,28 +80,31 @@ final class SlowPush {
         Resolution resolution = slow.resolution();
         resolution.resolveContainers();
         int slots = details.getInputs().length;
-        boolean reusable = details.getClass() == AECraftingPattern.class && MatrixInputs.reusable(provider);
+        MatrixRows rows = borrow(provider, details, slots);
         boolean took = true;
         while (taken < copies && took) {
             Diag.count(Diag.Counter.PATTERN_PUSHES);
-            KeyCounter[] inputs = inputs(resolution, slots, reusable);
+            KeyCounter[] inputs = rows == null ? resolution.counters(slots) : resolution.refill(rows);
             pending = true;
             took = provider.pushPattern(details, inputs);
             pending = false;
-            if (reusable) {
-                scratch = inputs;
-            }
             taken += took ? 1L : 0L;
+        }
+        if (rows != null) {
+            scratch[slots] = rows;
         }
         return taken;
     }
 
-    private KeyCounter[] inputs(Resolution resolution, int slots, boolean reusable) {
-        if (!reusable) {
-            return resolution.counters(slots);
+    private MatrixRows borrow(ICraftingProvider provider, IPatternDetails details, int slots) {
+        if (details.getClass() != AECraftingPattern.class || !MatrixInputs.reusable(provider) || slots >= scratch.length) {
+            return null;
         }
-        KeyCounter[] owned = scratch;
-        scratch = null;
-        return resolution.refill(owned, slots);
+        MatrixRows owned = scratch[slots];
+        scratch[slots] = null;
+        if (owned == null) {
+            owned = new MatrixRows(slots);
+        }
+        return owned.supported() ? owned : null;
     }
 }

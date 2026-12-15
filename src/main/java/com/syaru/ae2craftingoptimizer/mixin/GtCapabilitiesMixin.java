@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability;
-import com.gregtechceu.gtceu.api.machine.trait.RecipeHandlerList;
 import com.syaru.ae2craftingoptimizer.compat.GtCapabilities;
 import java.util.Map;
 import org.spongepowered.asm.mixin.Final;
@@ -20,17 +19,14 @@ public abstract class GtCapabilitiesMixin {
     @Shadow
     private Map<RecipeCapability<?>, ?> handlerMap;
     @Unique
-    private RecipeCapability<?>[] aco$previous;
+    private GtCapabilities aco$previous;
 
     @Inject(method = "doesCapabilityBypassDistinct", at = @At("HEAD"), cancellable = true, require = 0)
     private void aco$capabilities(CallbackInfoReturnable<Boolean> result) {
-        if (!RecipeHandlerList.class.equals(getClass())) {
-            return;
-        }
-        RecipeCapability<?>[] keys = GtCapabilities.refresh(handlerMap, aco$previous);
-        aco$previous = keys;
-        if (keys.length != 0) {
-            result.setReturnValue(GtCapabilities.bypass(keys));
+        GtCapabilities choice = GtCapabilities.refresh(getClass(), handlerMap, aco$previous);
+        aco$previous = choice;
+        if (choice.supported()) {
+            result.setReturnValue(choice.bypass());
         }
     }
 }

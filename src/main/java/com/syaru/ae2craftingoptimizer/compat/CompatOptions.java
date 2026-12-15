@@ -114,7 +114,7 @@ final class CompatOptions {
             case "HandlerSlotsMixin" -> "mbd2";
             case "CrazyTrackingStorageViewMixin" -> "crazyae2addons";
             case "ApoExTileContextMixin" -> "apoex";
-            case "MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin" -> "mekanism";
+            case "MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin", "MekOutputsMixin" -> "mekanism";
             case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin" -> "gtceu";
             default -> "ae2";
         };
