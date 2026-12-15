@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.storage.StorageHelper;
@@ -14,29 +15,52 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.world.level.Level;
 
 /**
- * A job's network items, drawn as its tasks need them: the plan's whole network use is owed at submit
- * and nothing is taken then; a task short of inputs draws a few ticks of work for each of its input
- * slots, from the keys the job still owes that the slot accepts (substitutes and fuzzy variants
- * included). The CPU so never holds much more than it is about to push.
+ * A job's network items. At submit the plan's whole network use is owed and drawn at once, as AE2's own
+ * submit takes a job's items up front ({@link #drawAll}): up to a long per key, from what the network holds
+ * then. Only what that could not take (a key beyond a long, stock that moved since the plan) stays owed: a
+ * task short of inputs then draws a few ticks of work for each of its input slots, from the keys the job
+ * still owes that the slot accepts (substitutes and fuzzy variants included).
  */
 final class JobDraws {
     private final BigCountTable owed;
     private final BigCountTable held;
     private final Int2ObjectOpenHashMap<DrawKeys> slotKeys = new Int2ObjectOpenHashMap<>();
-    private final InputShare[] shares;
+    private final PassPlanner planner;
 
     JobDraws(BigCountTable owed, UnifiedJob job) {
         this.owed = owed;
         this.held = job.cpuInventory();
-        this.shares = InputShare.index(job.tasks());
+        this.planner = new PassPlanner(job);
     }
 
-    long firstBatch(int index, long available) {
-        long batch = available;
-        for (InputShare slot = shares[index]; slot != null; slot = slot.next()) {
-            batch = Math.min(batch, slot.allow(held, batch));
+    /**
+     * Draws every key {@code owed} lists into {@code held}, as much as the network gives now (up to a long
+     * per key, powered as AE2 extracts); what it does not give stays owed. Cold path: once per submit.
+     */
+    static void drawAll(IGrid grid, IActionSource src, BigCountTable owed, BigCountTable held) {
+        for (int id = 0; id < owed.capacity(); id++) {
+            if (!owed.isZero(id)) {
+                moved(owed, held, id, extract(grid, src, id, owed.getLongClamped(id)));
+            }
         }
-        return batch;
+    }
+
+    private static long extract(IGrid grid, IActionSource src, int id, long amount) {
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
+        return key == null ? 0L : StorageHelper.poweredExtraction(grid.getEnergyService(),
+                grid.getStorageService().getInventory(), key, amount, src);
+    }
+
+    private static void moved(BigCountTable owed, BigCountTable held, int id, long got) {
+        if (got > 0L) {
+            owed.subtractUpToLong(id, got);
+            held.addLong(id, got);
+        }
+    }
+
+    /** The job's pass plan, made with the job. */
+    PassPlanner planner() {
+        return planner;
     }
 
     /** Draws inputs for {@code executions} executions of pattern {@code patternId}; whether any came. */

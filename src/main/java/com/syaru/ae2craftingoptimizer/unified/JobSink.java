@@ -8,7 +8,7 @@ import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
-import com.syaru.ae2craftingoptimizer.v3.exec.AssemblyTurns;
+import com.syaru.ae2craftingoptimizer.v3.exec.PassFold;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchSink;
 import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
@@ -52,17 +52,17 @@ public final class JobSink implements BatchSink {
     }
 
     void prepareTurns(boolean competing) {
-        context.prepareTurns(job, competing);
+        draws.planner().prepare(competing);
     }
 
     @Override
-    public AssemblyTurns assemblyTurns() {
-        return context.turns();
+    public PassFold passFold() {
+        return draws.planner().fold();
     }
 
     @Override
     public long firstBatch(int index, long available) {
-        return draws.firstBatch(index, available);
+        return draws.planner().firstBatch(index, available);
     }
 
     @Override
@@ -108,7 +108,7 @@ public final class JobSink implements BatchSink {
     }
 
     long assembled() {
-        return context.turns() == null ? 0L : context.turns().accepted();
+        return draws.planner().assembled();
     }
 
     @Override

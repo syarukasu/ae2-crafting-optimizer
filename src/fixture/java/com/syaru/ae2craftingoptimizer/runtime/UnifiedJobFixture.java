@@ -57,8 +57,8 @@ import net.minecraft.world.level.Level;
 
 /**
  * The Forge layer of v3 jobs on a simulated grid: an exact plan becomes a {@link UnifiedPlan} in AE2's
- * craft order, is submitted to an idle CPU (nothing taken at submit: inputs are drawn a few ticks of
- * work at a time), and runs to the end through the real sink, whose slow lane is AE2's own input
+ * craft order, is submitted to an idle CPU (its items taken at submit, as AE2 takes them; what the
+ * network withheld then is drawn a few ticks of work at a time), and runs to the end through the real sink, whose slow lane is AE2's own input
  * extraction (substitutes, container items) over the job's table; machine outputs come back through
  * the v3 insert route. A task short of network items waits without touching the network until its
  * storage changes; providers are looked up once per pattern until the grid's providers change. The
@@ -129,6 +129,11 @@ public final class UnifiedJobFixture {
         final long[] counters = new long[5];
         long acceptPerCall = Long.MAX_VALUE;
         boolean refusePushes;
+        /**
+         * The network shows its stock but gives none (a SIMULATE sees it, a MODULATE takes nothing): a job
+         * submitted meanwhile keeps its items owed and draws them as its tasks need them (the fallback).
+         */
+        boolean withholding;
         /** The CPU's blocks are no longer there (chunk unload or re-form): the ticker drops the live job. */
         boolean gone;
         /** The CPU is not active on its grid (powered down): its saved state stays saved. */
@@ -274,6 +279,7 @@ public final class UnifiedJobFixture {
             counters[EXTRACTS]++;
             counters[VERSION] += mode == Actionable.MODULATE ? 1 : 0;
             long taken = stock.getOrDefault(key, BigInteger.ZERO).min(BigInteger.valueOf(amount)).longValue();
+            taken = withholding && mode == Actionable.MODULATE ? 0L : taken;
             if (mode == Actionable.MODULATE) {
                 stock.merge(key, BigInteger.valueOf(-taken), BigInteger::add);
             }
@@ -322,8 +328,10 @@ public final class UnifiedJobFixture {
         check(executions(plan, "mid") == 20 && executions(plan, "top") == 10, "20 mid and 10 top crafts");
         AcoSubmitResult result = UnifiedSubmit.submit(world.grid, plan, -1, 0);
         check(result.isAccepted(), "submitted: " + result.status());
-        check(world.stock(world.leaf).intValue() == 1000 && world.stock(world.subB).intValue() == 100,
-                "nothing is taken at submit");
+        check(world.stock(world.leaf).intValue() == 940 && world.stock(world.subB).intValue() == 90,
+                "the plan's items are taken at submit, as AE2 takes them");
+        check(world.slot.job().cpuInventory().getLongClamped(KeyIndex.GLOBAL.idOf(world.leaf)) == 60,
+                "the CPU holds the plan's 60 leaf from the start");
         world.tickUntilIdle(500);
         check(world.counters[World.LOOKUPS] == 2, "providers looked up once per pattern: "
                 + world.counters[World.LOOKUPS]);
@@ -338,10 +346,16 @@ public final class UnifiedJobFixture {
         }
     }
 
-    /** A big order holds a few ticks of inputs at a time, never the whole order. */
+    /**
+     * The fallback: what the network did not give at submit stays owed, and the job draws it as its tasks
+     * need it, a few ticks of inputs at a time, never the whole order.
+     */
     private static void drawsAsNeeded() {
         World world = new World();
+        world.withholding = true;
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 100), -1, 0).isAccepted(), "submitted");
+        world.withholding = false;
+        check(world.stock(world.leaf).intValue() == 1000, "withheld at submit: all owed");
         int leaf = KeyIndex.GLOBAL.idOf(world.leaf);
         long most = 0;
         for (int tick = 1; tick <= 500 && world.slot.busy(); tick++) {
@@ -367,7 +381,9 @@ public final class UnifiedJobFixture {
      */
     private static void waitsForMaterialsWithoutPolling() {
         World world = new World();
+        world.withholding = true;
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
+        world.withholding = false;
         world.stock.put(world.leaf, BigInteger.ZERO);
         world.counters[World.VERSION]++;
         for (int tick = 1; tick <= 5; tick++) {
@@ -394,7 +410,9 @@ public final class UnifiedJobFixture {
      */
     static void drawMarksTheCpuDirty() {
         World world = new World();
+        world.withholding = true;
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
+        world.withholding = false;
         world.refusePushes = true;
         long dirty = world.counters[World.DIRTY];
         FixtureTicks.serverTick(1);

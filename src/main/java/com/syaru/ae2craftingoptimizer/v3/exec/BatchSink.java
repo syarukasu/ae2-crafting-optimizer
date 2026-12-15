@@ -10,12 +10,18 @@ import java.util.List;
  * substitutes and container items, energy, expected outputs) itself.</p>
  */
 public interface BatchSink {
-    /** Only a CPU with competing jobs needs to move the first assembler opportunity. */
-    default AssemblyTurns assemblyTurns() {
-        return null;
+    /**
+     * How the job's tasks fold for its passes ({@link PassFold}): which share a byproduct, and the assembler
+     * turns of a CPU with competing jobs. A sink without groups folds nothing.
+     */
+    default PassFold passFold() {
+        return PassFold.NONE;
     }
 
-    /** This task's initial share of a common input. Unused stock is free again in the same tick. */
+    /**
+     * This task's initial share of a common input; asked only of a task the fold marks alternating. Unused
+     * stock is free again in the same tick.
+     */
     default long firstBatch(int index, long available) {
         return available;
     }

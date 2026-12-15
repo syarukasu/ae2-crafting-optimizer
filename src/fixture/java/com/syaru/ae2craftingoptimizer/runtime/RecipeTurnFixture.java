@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import com.syaru.ae2craftingoptimizer.v3.exec.AssemblyTurns;
+import com.syaru.ae2craftingoptimizer.v3.exec.PassFold;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchExecutor;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchSink;
 import com.syaru.ae2craftingoptimizer.v3.exec.DispatchLane;
@@ -85,8 +86,8 @@ public final class RecipeTurnFixture implements BatchSink, PatternCatalog {
     }
 
     @Override
-    public AssemblyTurns assemblyTurns() {
-        return turns;
+    public PassFold passFold() {
+        return PassFold.NONE.withTurns(turns);
     }
 
     @Override

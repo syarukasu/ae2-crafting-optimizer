@@ -20,8 +20,9 @@ import java.math.BigInteger;
  * Submits a complete v3 plan to one CPU of a grid, as AE2 submits a job: an AE2 CPU must be idle (no
  * job of AE2 or v3), a quantum computer takes any number of jobs beside its own, and the CPU's free
  * storage must hold the plan's bytes (reserved exactly by its {@link ClusterJobs}), and the network must hold the plan's
- * items now ({@code SIMULATE}, up to a long per key). Nothing is taken at submit: the plan's network
- * items are owed and the job draws them a few ticks of work at a time as its tasks need them.
+ * items now ({@code SIMULATE}, up to a long per key). The plan's network items are then taken at once, as
+ * AE2 takes a job's items at submit ({@link JobDraws#drawAll}); only what the network could not give then
+ * stays owed, and the job draws it as its tasks need it.
  */
 public final class UnifiedSubmit {
     private UnifiedSubmit() {
@@ -86,6 +87,7 @@ public final class UnifiedSubmit {
         owed.clearAll();
         held.forEachNonZero(id -> owed.setExact(id, held.getBig(id)));
         held.clearAll();
+        JobDraws.drawAll(grid, host.aco$src(), owed, held);
         slot.bind(job, runtime);
         jobs.add(slot);
         host.aco$capacityChanged();

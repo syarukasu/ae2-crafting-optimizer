@@ -252,6 +252,12 @@ def fixtureClasses = [
     'RelistScratchFixture': ['aco.diag': 'true'],
     // 3.0.1: a slow-lane choice asks AE2 for its container items only once it is pushed, once per choice.
     'ContainerRemainderFixture': [:],
+    // 3.0.1 item 1: one claim per server tick; two logic heads plus the end-of-tick catch-up run a CPU once.
+    'TickClaimFixture': [:],
+    // 3.0.1 item 3: PushStep / PushReceipt keep the stranded inputs exact when a provider throws.
+    'PushStepFixture': ['aco.diag': 'true'],
+    // 3.0.1 item 4: PassPlanner / PassFold groups and their vanilla (3.0.1 executor) equivalence.
+    'PassFoldFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]
