@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+
 /**
  * One cascade of ledger updates: a top-level update (AE2's {@code updateCachedStacks} of one grid) and every
  * update it pulls on the grids its storage buses read ({@link FlatNetworkLedger#pull}). Within a cascade every

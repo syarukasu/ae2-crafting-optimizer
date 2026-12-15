@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraftforge.fml.loading.LoadingModList;
@@ -19,6 +20,11 @@ import net.minecraftforge.fml.loading.LoadingModList;
 final class CompatOptions {
     private static final String EXTENDED = "expatternprovider";
     private static final String OVERCLOCK = "ae2_overclocked";
+    /**
+     * Features that stay off unless the settings turn them on by name: each must first show, in its own
+     * A/B run, that it shortens the tick without lowering throughput.
+     */
+    private static final Set<String> OPT_IN = Set.of("MekOutputsMixin");
     private static final Pattern EAE_VERSION =
             Pattern.compile("^(?:1\\.20(?:\\.1)?-)?[vV]?(\\d{1,6})\\.(\\d{1,6})\\.(\\d{1,6})(?:[-+.].*)?$");
     private final Map<String, String> versions;
@@ -59,7 +65,7 @@ final class CompatOptions {
     }
 
     boolean enabled(String key) {
-        String value = settings.getProperty(key, "auto").trim();
+        String value = settings.getProperty(key, OPT_IN.contains(key) ? "false" : "auto").trim();
         return readable && ("auto".equalsIgnoreCase(value) || Boolean.parseBoolean(value));
     }
 

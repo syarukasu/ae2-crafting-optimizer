@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-/** A push target that can take whole copies of a {@link FlatPattern} at once. */
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+
+/** A push target that can take whole copies of a {@link FlatPattern#direct} pattern at once. */
 public interface DirectBatchSink {
     /** The largest {@code k <= limit} for which every key of {@code k} copies fits entirely. */
     long probeMaxBatches(FlatPattern pattern, long limit);

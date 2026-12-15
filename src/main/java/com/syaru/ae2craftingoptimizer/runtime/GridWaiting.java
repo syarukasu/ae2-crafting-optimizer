@@ -1,5 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import appeng.api.config.Actionable;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
@@ -96,9 +99,9 @@ public final class GridWaiting {
      * the CPUs before it left; a CPU that does not wait for the key takes nothing and is not called.
      */
     public long deliver(AEKey what, long amount, Actionable type) {
-        int id = KeyIndex.GLOBAL.peek(what);
+        int id = KeyIndex.GLOBAL.lookup(what);
         long inserted = 0;
-        if (id >= 0 && WaitingBitMask.isWaited(id)) {
+        if (id >= 0 && WaitingBitMask.SHARED.isWaited(id)) {
             for (int i = 0, size = tracked.size(); i < size; i++) {
                 CpuWaitingHost host = tracked.get(i);
                 if (host.aco$cpuWaiting().waits(id)) {
@@ -153,7 +156,7 @@ public final class GridWaiting {
         if (specialWaiters != 0 || anyOverloadPending()) {
             return 0;
         }
-        return WaitingBitMask.isWaited(KeyIndex.GLOBAL.peek(what)) ? DIRECT : DIRECT | ELIGIBLE;
+        return WaitingBitMask.SHARED.isWaited(KeyIndex.GLOBAL.lookup(what)) ? DIRECT : DIRECT | ELIGIBLE;
     }
 
     private void recount() {

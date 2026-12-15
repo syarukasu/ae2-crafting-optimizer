@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.ints.IntIterator;
@@ -19,15 +21,15 @@ public final class CpuWaiting {
     /** One row of the CPU changed; {@code waiting} is the live {@code waitingFor} list or null. */
     public void onChange(AEKey key, KeyCounter waiting) {
         if (waiting != null && waiting.get(key) > 0) {
-            int id = KeyIndex.GLOBAL.id(key);
+            int id = KeyIndex.GLOBAL.idOf(key);
             if (ids.add(id)) {
-                WaitingBitMask.retain(id);
+                WaitingBitMask.SHARED.registerWait(id);
             }
             return;
         }
-        int id = KeyIndex.GLOBAL.peek(key);
+        int id = KeyIndex.GLOBAL.lookup(key);
         if (id >= 0 && ids.remove(id)) {
-            WaitingBitMask.release(id);
+            WaitingBitMask.SHARED.unregisterWait(id);
         }
     }
 
@@ -36,9 +38,9 @@ public final class CpuWaiting {
         IntIterator iterator = ids.iterator();
         while (iterator.hasNext()) {
             int id = iterator.nextInt();
-            if (waiting == null || waiting.get(KeyIndex.GLOBAL.key(id)) <= 0) {
+            if (waiting == null || waiting.get(KeyIndex.GLOBAL.keyOf(id)) <= 0) {
                 iterator.remove();
-                WaitingBitMask.release(id);
+                WaitingBitMask.SHARED.unregisterWait(id);
             }
         }
         if (waiting != null) {
@@ -48,9 +50,9 @@ public final class CpuWaiting {
 
     private void addPresent(KeyCounter waiting) {
         for (Object2LongMap.Entry<AEKey> entry : waiting) {
-            int id = entry.getLongValue() > 0 ? KeyIndex.GLOBAL.id(entry.getKey()) : -1;
+            int id = entry.getLongValue() > 0 ? KeyIndex.GLOBAL.idOf(entry.getKey()) : -1;
             if (id >= 0 && ids.add(id)) {
-                WaitingBitMask.retain(id);
+                WaitingBitMask.SHARED.registerWait(id);
             }
         }
     }

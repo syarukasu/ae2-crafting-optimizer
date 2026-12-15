@@ -1,9 +1,9 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import com.syaru.ae2craftingoptimizer.runtime.DirectBatchSink;
-import com.syaru.ae2craftingoptimizer.runtime.FlatPattern;
 import com.syaru.ae2craftingoptimizer.runtime.InsertOutcome;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 

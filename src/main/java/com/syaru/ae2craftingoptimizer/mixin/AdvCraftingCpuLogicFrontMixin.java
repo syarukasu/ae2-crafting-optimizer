@@ -21,6 +21,7 @@ import com.syaru.ae2craftingoptimizer.unified.OwnJobs;
 import com.syaru.ae2craftingoptimizer.unified.StandardFront;
 import com.syaru.ae2craftingoptimizer.unified.StandardSubmit;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -46,7 +47,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * and the crafting service from the v3 job. No call inside the logic is redirected: each hook returns
  * early at HEAD only while the logic fronts a job, so the logic's own jobs run exactly as compiled. A job
  * the logic runs itself (read from an older save) moves to the v3 engine at the start of its tick
- * ({@link OwnJobs}).
+ * ({@link OwnJobs}). The tick then runs the CPU's v3 jobs, once per server tick
+ * ({@link UnifiedTicker#tickHost}), where AE2 would run the logic's own job, and open menus then hear of
+ * that tick's changes.
  */
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic", remap = false)
@@ -87,6 +90,8 @@ public abstract class AdvCraftingCpuLogicFrontMixin implements FrontLogic {
             CallbackInfo ci) {
         OwnJobs.adopt(this);
         Fronts.tick(this);
+        UnifiedTicker.tickHost(aco$host(), TickHandler.instance().getCurrentTick());
+        Fronts.refresh(this);
     }
 
     @Inject(method = "hasJob", at = @At("HEAD"), cancellable = true, require = 1)

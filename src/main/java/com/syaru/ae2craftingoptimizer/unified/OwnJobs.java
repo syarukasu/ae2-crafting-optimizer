@@ -8,7 +8,7 @@ import com.mojang.logging.LogUtils;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import com.syaru.ae2craftingoptimizer.api.TaskProgressAccess;
 import com.syaru.ae2craftingoptimizer.runtime.FrontMixins;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
@@ -135,7 +135,7 @@ public final class OwnJobs {
         }
         for (var waiting : access.aco$waitingFor().list) {
             if (waiting.getLongValue() > 0) {
-                job.expectOutput(KeyIndex.GLOBAL.id(waiting.getKey()), BigInteger.valueOf(waiting.getLongValue()),
+                job.expectOutput(KeyIndex.GLOBAL.idOf(waiting.getKey()), BigInteger.valueOf(waiting.getLongValue()),
                         runtime.waitingMask());
             }
         }
@@ -160,7 +160,7 @@ public final class OwnJobs {
     /** The job as a v3 plan: what is left of its output, the CPU's items held, its tasks in its order. */
     private static UnifiedPlan plan(OwnJob own) {
         JobAccess access = own.job();
-        UnifiedPlanBuilder builder = new UnifiedPlanBuilder(KeyIndex.GLOBAL.id(access.aco$finalOutput().what()),
+        UnifiedPlanBuilder builder = new UnifiedPlanBuilder(KeyIndex.GLOBAL.idOf(access.aco$finalOutput().what()),
                 BigInteger.valueOf(access.aco$remainingAmount()));
         held(own, builder);
         tasks(access, builder);
@@ -171,7 +171,7 @@ public final class OwnJobs {
     private static void held(OwnJob own, UnifiedPlanBuilder builder) {
         for (var held : own.inventory().list) {
             if (held.getLongValue() > 0) {
-                builder.addExtracted(KeyIndex.GLOBAL.id(held.getKey()), BigInteger.valueOf(held.getLongValue()));
+                builder.addExtracted(KeyIndex.GLOBAL.idOf(held.getKey()), BigInteger.valueOf(held.getLongValue()));
             }
         }
     }

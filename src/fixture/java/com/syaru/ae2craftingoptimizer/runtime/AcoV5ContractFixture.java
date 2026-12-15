@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.networking.IGrid;
@@ -100,9 +101,9 @@ public final class AcoV5ContractFixture {
         ToggleBatchTarget adapter = new ToggleBatchTarget(provider, details, 8L);
         AcoV5.registerBatchTarget(adapter);
         UnifiedJob job = new UnifiedJob(UUID.randomUUID(), 1,
-                new UnifiedPlanBuilder(KeyIndex.GLOBAL.id(out), BigInteger.TEN)
+                new UnifiedPlanBuilder(KeyIndex.GLOBAL.idOf(out), BigInteger.TEN)
                         .addTask(patternId, BigInteger.TEN).build(BigInteger.ONE, false), 0L);
-        job.cpuInventory().addLong(KeyIndex.GLOBAL.id(in), 10L);
+        job.cpuInventory().addLong(KeyIndex.GLOBAL.idOf(in), 10L);
         IEnergyService energy = BigWorld.proxy(IEnergyService.class, (method, args) -> args[0]);
         IGrid grid = BigWorld.proxy(IGrid.class, (method, args) -> switch (method.getName()) {
             case "getEnergyService" -> energy;

@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.api.LedgerHost;
@@ -94,9 +95,6 @@ final class SubnetFeed {
         resolve();
         if (host == null) {
             return false;
-        }
-        if (AcoFlags.ENABLE_DIAG) {
-            TickOrderProbe.subnetRead(host.aco$ledger().probedIn());
         }
         return host.aco$ledger().pull(host, PullCascade.tick()) == LedgerPull.FRESH;
     }

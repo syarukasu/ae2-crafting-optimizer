@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.math.BigInteger;
 import net.minecraft.core.BlockPos;
@@ -22,6 +22,11 @@ public final class ReturnStores {
     }
 
     /** Loads the server's store; call when the server has started. */
+    /** The automatic returns due in {@code serverTick} (every {@link ReturnStore#RETRY_PERIOD} ticks). */
+    public static void retry(long serverTick) {
+        active.retry(serverTick);
+    }
+
     public static void attach(MinecraftServer server) {
         active = ReturnStore.of(server);
     }
@@ -33,7 +38,7 @@ public final class ReturnStores {
 
     /** How much of {@code key} waits to be returned, over every entry. */
     public static BigInteger pending(AEKey key) {
-        int id = KeyIndex.GLOBAL.peek(key);
+        int id = KeyIndex.GLOBAL.lookup(key);
         BigInteger total = BigInteger.ZERO;
         for (ReturnEntry entry : active.entries()) {
             total = id < 0 ? total : total.add(entry.items().getBig(id));

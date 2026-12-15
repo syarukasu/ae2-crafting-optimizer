@@ -33,6 +33,11 @@ final class MatrixRows {
         return counter instanceof KeyCounterAccessor access ? new Row<>(access.aco$lists()) : null;
     }
 
+    /** The slots the rows serve. */
+    int size() {
+        return rows.length;
+    }
+
     boolean supported() {
         return rows.length > 0 && rows[0] != null;
     }

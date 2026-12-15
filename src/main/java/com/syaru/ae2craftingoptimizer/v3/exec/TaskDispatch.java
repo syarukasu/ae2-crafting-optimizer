@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.v3.exec;
 
+import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -78,7 +79,7 @@ final class TaskDispatch {
             final long maxBatch) {
         final long pair = binding.pairKey(pattern.patternId());
         if (skipped(binding, pair)) {
-            countDiag(BatchExecDiag.Counter.NEGATIVE_SKIP, 0L);
+            Diag.count(Diag.Counter.BATCH_NEGATIVE_SKIPS);
             return -1L;
         }
         long pushed = 0L;
@@ -137,7 +138,7 @@ final class TaskDispatch {
             return 0L;
         }
         commitFast(pattern, accepted);
-        countDiag(BatchExecDiag.Counter.FAST_BATCH, accepted);
+        Diag.fastBatch(accepted);
         return accepted;
     }
 
@@ -165,7 +166,7 @@ final class TaskDispatch {
     /** A slow push; should the provider throw, what it took first still leaves the task, as the sink booked it. */
     private long pushSlow(final TaskState task, final ProviderBinding binding, final FlatPattern pattern,
             final long maxBatch) {
-        countDiag(BatchExecDiag.Counter.SLOW_PATH, 0L);
+        Diag.count(Diag.Counter.BATCH_SLOW_PASSES);
         boolean returned = false;
         try {
             final long pushed = this.sink.pushSlowBatch(binding, pattern, maxBatch);
@@ -238,9 +239,5 @@ final class TaskDispatch {
 
     private static BigInteger product(final long perExecution, final long batchCount) {
         return BigInteger.valueOf(perExecution).multiply(BigInteger.valueOf(batchCount));
-    }
-
-    private void countDiag(final BatchExecDiag.Counter counter, final long batch) {
-        BatchExecDiag.count(this.owner.diagOrNull(), counter, batch);
     }
 }

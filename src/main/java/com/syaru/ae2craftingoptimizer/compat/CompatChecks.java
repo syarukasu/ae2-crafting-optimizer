@@ -13,8 +13,8 @@ final class CompatChecks {
             "3cef05408c2ee45bb6e063ab5a0a80338f6fcc2ce36af32534255c5caa549b97");
     private static final CompatSlice CUTTER_CONTEXT = new CompatSlice(
             "com/glodblock/github/extendedae/common/tileentities/TileCircuitCutter$CutterRecipeContext",
-            "host testRecipe lambda$testRecipe$3 copyHostInv",
-            "d911b54c51b1917507521f7dd710c1d7e2fcdaff1b8ace6888c8ab34f927392e");
+            "host testRecipe lambda$testRecipe$* copyHostInv",
+            "2a616aadd484bdb54daeab334e971e6fee85ef43dd47bb604a993e1537b0222c");
     private static final CompatSlice CUTTER_RECIPE = new CompatSlice(
             "com/glodblock/github/extendedae/recipe/CircuitCutterRecipe",
             "getInput getFluid m_5818_ m_8043_",
@@ -153,8 +153,8 @@ final class CompatChecks {
             "ad0224901851b761bfbe4d9dd09aea1ff4a846f382eced6caa13722ed3451166");
     private static final CompatSlice MATRIX_INDEX = new CompatSlice(
             "appeng/api/stacks/KeyCounter",
-            "lists set add getSubIndex removeZeros lambda$getSubIndex$0 lambda$getSubIndex$1",
-            "f73e3f009b5439051e6017fb22a604bd14f06a66d39aa2ae1c2c067dd7260656");
+            "lists set add getSubIndex removeZeros lambda$getSubIndex$*",
+            "891849130a2af566ff855ec7621fe159d8880a076dc7b6e27e17af1d6e63a842");
     private static final CompatSlice MATRIX_VARIANTS = new CompatSlice(
             "appeng/api/stacks/VariantCounter",
             "set add removeZeros isEmpty",

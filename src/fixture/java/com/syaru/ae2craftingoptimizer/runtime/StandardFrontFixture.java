@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
@@ -198,7 +199,7 @@ public final class StandardFrontFixture {
         Requester requester = new Requester(3);
         CraftingLink[][] links = new CraftingLink[1][];
         StandardFront first = submit(world, logic, requester, links);
-        UnifiedTicker.tick(1);
+        FixtureTicks.serverTick(1);
         CompoundTag chunk = new CompoundTag();
         world.slot.write(chunk, new UnifiedJobFixture.Codecs(world));
         UnifiedJobs.onChunkUnloaded(world.cpu, true);
@@ -211,11 +212,11 @@ public final class StandardFrontFixture {
         world.fronts = id -> front.jobId().equals(id) ? front : null;
         check(reloaded.read(chunk) && front.job() == null, "the re-formed CPU reads its jobs; the front waits");
         UnifiedTicker.register(reformed);
-        UnifiedTicker.tick(2);
+        FixtureTicks.serverTick(2);
         check(front.job() != null && front.job() == reloaded.job(), "the restored job meets its logic's front");
         for (int tick = 3; tick <= 500 && reloaded.busy(); tick++) {
             world.deliver();
-            UnifiedTicker.tick(tick);
+            FixtureTicks.serverTick(tick);
         }
         world.deliver();
         check(!reloaded.busy() && requester.taken[0] == 3 && world.stock(world.top).intValue() == 7,

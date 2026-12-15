@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
@@ -134,7 +135,7 @@ public final class SharedInputFixture {
     }
 
     private static int id(AEKey key) {
-        return KeyIndex.GLOBAL.id(key);
+        return KeyIndex.GLOBAL.idOf(key);
     }
 
     private static CpuWorld.Pattern nativePattern(CpuWorld cpu, long amount, AEKey product) {

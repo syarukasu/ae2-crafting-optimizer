@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.JobMeta;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskRows;
@@ -32,7 +32,7 @@ public final class JobCodec {
         JobMeta meta = job.meta();
         CompoundTag tag = new CompoundTag();
         tag.putUUID("id", meta.jobId());
-        tag.put("target", codecs.keyTag(KeyIndex.GLOBAL.key(meta.targetKeyId())));
+        tag.put("target", codecs.keyTag(KeyIndex.GLOBAL.keyOf(meta.targetKeyId())));
         putBig(tag, "total", meta.totalTarget());
         putBig(tag, "done", meta.completedTarget());
         tag.putLong("started", meta.startedGameTick());
@@ -49,7 +49,7 @@ public final class JobCodec {
         if (target == null || total.signum() <= 0) {
             return null;
         }
-        PlanHeader header = new PlanHeader(KeyIndex.GLOBAL.id(target), total, BigInteger.ZERO, false);
+        PlanHeader header = new PlanHeader(KeyIndex.GLOBAL.idOf(target), total, BigInteger.ZERO, false);
         JobMeta meta = new JobMeta(tag.getUUID("id"), slotId, header, tag.getLong("started"));
         meta.addCompleted(big(tag, "done"));
         UnifiedJob job = new UnifiedJob(meta, readTasks(tag.getList("tasks", Tag.TAG_COMPOUND), level, codecs));
@@ -89,7 +89,7 @@ public final class JobCodec {
     public static ListTag writeTable(BigCountTable table, JobCodecs codecs) {
         ListTag list = new ListTag();
         table.forEachNonZero(id -> {
-            AEKey key = KeyIndex.GLOBAL.key(id);
+            AEKey key = KeyIndex.GLOBAL.keyOf(id);
             if (key != null) {
                 list.add(entry(codecs.keyTag(key), table.getBig(id)));
             }
@@ -104,7 +104,7 @@ public final class JobCodec {
             AEKey key = codecs.key(entry.getCompound(KEY));
             BigInteger amount = big(entry, AMOUNT);
             if (key != null && amount.signum() > 0) {
-                table.addBig(KeyIndex.GLOBAL.id(key), amount);
+                table.addBig(KeyIndex.GLOBAL.idOf(key), amount);
             }
         }
     }

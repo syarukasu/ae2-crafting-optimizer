@@ -5,7 +5,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -57,7 +57,7 @@ public final class ReturnCommand {
         items.forEachNonZero(id -> {
             if (shown[0]++ < SHOWN_KEYS) {
                 text.append(shown[0] > 1 ? ", " : "").append(items.getBig(id)).append(" x ")
-                        .append(KeyIndex.GLOBAL.key(id));
+                        .append(KeyIndex.GLOBAL.keyOf(id));
             }
         });
         int more = items.nonZeroCount() - SHOWN_KEYS;

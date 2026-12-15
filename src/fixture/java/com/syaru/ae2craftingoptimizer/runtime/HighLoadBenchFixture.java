@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.crafting.IPatternDetails;
@@ -294,12 +296,12 @@ public final class HighLoadBenchFixture {
 
     private static AEKey key(String name, appeng.api.stacks.AEKeyType type, Object family) {
         AEKey key = new BigWorld.Key(name, type, family, 0, 0);
-        KeyIndex.GLOBAL.id(key);
+        KeyIndex.GLOBAL.idOf(key);
         return key;
     }
 
     private static int id(AEKey key) {
-        return KeyIndex.GLOBAL.id(key);
+        return KeyIndex.GLOBAL.idOf(key);
     }
 
     private static IEnergyService energy() {

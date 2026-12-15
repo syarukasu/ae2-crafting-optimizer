@@ -7,7 +7,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import appeng.me.InWorldGridNode;
 import appeng.me.cluster.IAEMultiBlock;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -140,7 +140,7 @@ public final class ReturnStore extends SavedData {
         MEStorage inventory = grid.getStorageService().getInventory();
         BigCountTable items = entry.items();
         items.forEachNonZero(id -> {
-            AEKey key = KeyIndex.GLOBAL.key(id);
+            AEKey key = KeyIndex.GLOBAL.keyOf(id);
             if (key != null) {
                 items.setExact(id, UnifiedStorage.insert(inventory, key, items.getBig(id), src));
             }

@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -18,8 +20,6 @@ final class LedgerClock {
     private long version = next();
     private long epoch = version;
     private long[] keys = new long[64];
-    /** Diagnostics: the server tick of the last update ({@link TickOrderProbe#generation}). */
-    private long probedIn = Long.MIN_VALUE;
 
     private static synchronized long next() {
         counter++;
@@ -67,16 +67,6 @@ final class LedgerClock {
 
     long version() {
         return version;
-    }
-
-    /** Diagnostics: the ledger updates in server tick {@code generation}. */
-    void probed(long generation) {
-        probedIn = generation;
-    }
-
-    /** Diagnostics: the server tick of the last update. */
-    long probedIn() {
-        return probedIn;
     }
 
     /** The version of one key: it moves when the key changes or every key may have. */

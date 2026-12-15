@@ -7,7 +7,6 @@ import com.syaru.ae2craftingoptimizer.v3.exec.BatchSink;
 import com.syaru.ae2craftingoptimizer.v3.job.InventoryReturnSink;
 import com.syaru.ae2craftingoptimizer.v3.job.JobRegistry;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
-import com.syaru.ae2craftingoptimizer.v3.ledger.FlatNetworkLedger;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.plan.PatternCatalog;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
@@ -18,7 +17,8 @@ import java.util.UUID;
 
 /**
  * Single per-grid runtime facade tying M1 ({@link KeyIndex}), M2 ({@link WaitingBitMask}),
- * M3 ({@link FlatNetworkLedger}), M4 ({@link JobRegistry}), and M5 ({@link BatchExecutor}) together.
+ * M4 ({@link JobRegistry}), and M5 ({@link BatchExecutor}) together. The network ledger (M3) is the
+ * storage service's own ({@code runtime.FlatNetworkLedger}).
  *
  * <p>The key index and waiting mask may be shared by every grid of a server (the Forge layer does so),
  * which keeps a job's tables valid when its CPU moves to another grid.</p>
@@ -28,7 +28,6 @@ import java.util.UUID;
 public final class GridRuntime<K> {
     private final KeyIndex<K> keyIndex;
     private final WaitingBitMask waitingMask;
-    private final FlatNetworkLedger ledger;
     private final JobRegistry jobs;
     private final BatchExecutor executor;
     private final JobRouting routing;
@@ -52,7 +51,6 @@ public final class GridRuntime<K> {
     public GridRuntime(final PatternCatalog catalog, final KeyIndex<K> keyIndex, final WaitingBitMask waitingMask) {
         this.keyIndex = Objects.requireNonNull(keyIndex, "keyIndex");
         this.waitingMask = Objects.requireNonNull(waitingMask, "waitingMask");
-        this.ledger = new FlatNetworkLedger();
         this.jobs = new JobRegistry();
         this.executor = new BatchExecutor(catalog);
         this.routing = new JobRouting(this.jobs, this.waitingMask);
@@ -64,10 +62,6 @@ public final class GridRuntime<K> {
 
     public WaitingBitMask waitingMask() {
         return this.waitingMask;
-    }
-
-    public FlatNetworkLedger ledger() {
-        return this.ledger;
     }
 
     public JobRegistry jobs() {

@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.v3.mask;
 
+import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import java.util.Arrays;
 
@@ -14,18 +15,21 @@ public final class WaitingBitMask {
 
     private static final int INITIAL_SLOTS = 64;
     private static final int WORD_SHIFT = 6;
+    /**
+     * The server-wide mask of every tracked CPU and v3 job, over {@code KeyIndex.GLOBAL} ids: a clear bit
+     * proves that no tracked CPU or v3 job of any grid waits for the key.
+     */
+    public static final WaitingBitMask SHARED = new WaitingBitMask();
 
     private long[] waitingBits;
     private int[] refCounts;
     private int specialWaiters;
-    private final WaitingMaskDiag diag;
 
     /** Creates an empty waiting mask. */
     public WaitingBitMask() {
         this.waitingBits = new long[1];
         this.refCounts = new int[INITIAL_SLOTS];
         this.specialWaiters = 0;
-        this.diag = AcoFlags.ENABLE_DIAG ? new WaitingMaskDiag() : null;
     }
 
     /**
@@ -88,8 +92,8 @@ public final class WaitingBitMask {
         }
         final boolean special = this.specialWaiters > 0;
         final boolean dispatch = special || isWaited(keyId);
-        if (this.diag != null) {
-            this.diag.recordQuery(dispatch, special);
+        if (AcoFlags.ENABLE_DIAG) {
+            Diag.maskQuery(dispatch, special);
         }
         return dispatch;
     }
@@ -133,14 +137,6 @@ public final class WaitingBitMask {
         this.specialWaiters = 0;
     }
 
-    /**
-     * Returns diagnostic counters when {@link AcoFlags#ENABLE_DIAG} is enabled, else {@code null}.
-     *
-     * @return diagnostic holder or {@code null}
-     */
-    public WaitingMaskDiag diagOrNull() {
-        return this.diag;
-    }
 
     private void ensureCapacity(final int minSlots) {
         if (minSlots <= this.refCounts.length) {

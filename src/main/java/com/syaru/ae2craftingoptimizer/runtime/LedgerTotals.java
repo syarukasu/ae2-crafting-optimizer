@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.LedgerHost;
@@ -19,7 +20,7 @@ import java.util.function.Consumer;
  * sums of 0 or less are absent from the cached inventory.
  */
 final class LedgerTotals {
-    private final KeyIndex index = new KeyIndex();
+    private final KeyIndex<AEKey> index = new KeyIndex<>();
     private final BigCountTable surplus = new BigCountTable(256);
     private final BigCountTable deficit = new BigCountTable();
     private int[] drained = new int[64];
@@ -32,7 +33,7 @@ final class LedgerTotals {
         if (delta == 0) {
             return;
         }
-        int id = index.id(key);
+        int id = index.idOf(key);
         if (delta > 0) {
             surplus.addLong(id, delta - deficit.subtractUpToLong(id, delta));
         } else if (delta == Long.MIN_VALUE) {
@@ -48,7 +49,7 @@ final class LedgerTotals {
         if (delta.signum() == 0) {
             return;
         }
-        int id = index.id(key);
+        int id = index.idOf(key);
         if (delta.signum() > 0) {
             surplus.addBig(id, delta.subtract(deficit.subtractUpToBig(id, delta)));
         } else {
@@ -74,7 +75,7 @@ final class LedgerTotals {
 
     /** The true sum of {@code key} clamped to {@code [-Long.MAX_VALUE, Long.MAX_VALUE]}, without allocation. */
     long exactClamped(AEKey key) {
-        int id = index.peek(key);
+        int id = index.lookup(key);
         if (id < 0) {
             return 0L;
         }
@@ -83,7 +84,7 @@ final class LedgerTotals {
 
     /** The part of the true sum of {@code key} beyond {@link #exactClamped}, or null when it fits in 64 bits. */
     BigInteger beyondLong(AEKey key) {
-        int id = index.peek(key);
+        int id = index.lookup(key);
         if (id < 0 || !surplus.isOverflow(id) && !deficit.isOverflow(id)) {
             return null;
         }
@@ -92,18 +93,18 @@ final class LedgerTotals {
 
     /** Visits every key whose true sum is not 0. */
     void forEachKey(Consumer<AEKey> visitor) {
-        surplus.forEachNonZero(id -> visitor.accept(index.key(id)));
-        deficit.forEachNonZero(id -> visitor.accept(index.key(id)));
+        surplus.forEachNonZero(id -> visitor.accept(index.keyOf(id)));
+        deficit.forEachNonZero(id -> visitor.accept(index.keyOf(id)));
     }
 
     /** Diagnostics: keys whose exact sum differs from {@code expected} (absent means 0). */
     long mismatches(Map<AEKey, BigInteger> expected) {
         long errors = 0;
         for (int id = 0; id < index.size(); id++) {
-            errors += truth(id).equals(expected.getOrDefault(index.key(id), BigInteger.ZERO)) ? 0 : 1;
+            errors += truth(id).equals(expected.getOrDefault(index.keyOf(id), BigInteger.ZERO)) ? 0 : 1;
         }
         for (Map.Entry<AEKey, BigInteger> row : expected.entrySet()) {
-            errors += index.peek(row.getKey()) < 0 && row.getValue().signum() != 0 ? 1 : 0;
+            errors += index.lookup(row.getKey()) < 0 && row.getValue().signum() != 0 ? 1 : 0;
         }
         return errors;
     }
@@ -114,7 +115,7 @@ final class LedgerTotals {
 
     /** Marks {@code key} for comparison with the published value at the next flush. */
     void touch(AEKey key) {
-        surplus.markDirty(index.id(key));
+        surplus.markDirty(index.idOf(key));
     }
 
     /** Forgets every total; keys that were published stay dirty so the next flush can withdraw them. */
@@ -135,7 +136,7 @@ final class LedgerTotals {
 
     /** The clamped value AE2 consumers see. */
     long published(AEKey key) {
-        int id = index.peek(key);
+        int id = index.lookup(key);
         return id < 0 ? 0 : published(id);
     }
 
@@ -152,7 +153,7 @@ final class LedgerTotals {
         deficit.drainDirty(id -> { });
         for (int i = 0; i < drainedCount; i++) {
             int id = drained[i];
-            AEKey key = index.key(id);
+            AEKey key = index.keyOf(id);
             clock.changed(globalId(id, key));
             journal.onMutation(key);
         }
@@ -164,7 +165,7 @@ final class LedgerTotals {
             globalIds = Arrays.copyOf(globalIds, Math.max(64, Math.max(id + 1, globalIds.length * 2)));
         }
         if (globalIds[id] == 0) {
-            globalIds[id] = KeyIndex.GLOBAL.id(key) + 1;
+            globalIds[id] = KeyIndex.GLOBAL.idOf(key) + 1;
         }
         return globalIds[id] - 1;
     }
@@ -185,11 +186,11 @@ final class LedgerTotals {
             if (value == 0L) {
                 drained[withdrawn++] = id;
             } else {
-                publishOne(host, index.key(id), value);
+                publishOne(host, index.keyOf(id), value);
             }
         }
         for (int i = 0; i < withdrawn; i++) {
-            publishOne(host, index.key(drained[i]), 0L);
+            publishOne(host, index.keyOf(drained[i]), 0L);
         }
     }
 

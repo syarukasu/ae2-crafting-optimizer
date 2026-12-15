@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.stacks.AEKey;
@@ -40,7 +41,7 @@ public final class BulkPushFixture {
         AEKey[] keys = new AEKey[count];
         for (int i = 0; i < count; i++) {
             keys[i] = new BigWorld.Key(name + i, type, null, 0, 0);
-            KeyIndex.GLOBAL.id(keys[i]);
+            KeyIndex.GLOBAL.idOf(keys[i]);
         }
         return keys;
     }

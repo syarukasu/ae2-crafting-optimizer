@@ -4,7 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import net.minecraft.world.level.Level;
 
@@ -60,14 +60,14 @@ final class InputResolver {
     private long variants(GenericStack possible, long remaining) {
         int id = inventory.single(possible.what());
         if (id >= 0) {
-            return remaining - template(KeyIndex.GLOBAL.key(id), id, possible.amount(), remaining);
+            return remaining - template(KeyIndex.GLOBAL.keyOf(id), id, possible.amount(), remaining);
         }
         if (id == JobInventory.ABSENT) {
             return remaining;
         }
         long left = remaining;
         for (AEKey key : inventory.alternatives(possible.what(), id)) {
-            left -= template(key, KeyIndex.GLOBAL.peek(key), possible.amount(), left);
+            left -= template(key, KeyIndex.GLOBAL.lookup(key), possible.amount(), left);
             if (left == 0L) {
                 return 0L;
             }

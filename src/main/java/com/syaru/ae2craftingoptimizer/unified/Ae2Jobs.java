@@ -7,7 +7,7 @@ import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.api.CpuLogicOwner;
 import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoJobSnapshot;
 import com.syaru.ae2craftingoptimizer.v3.job.JobMeta;
 import com.syaru.ae2craftingoptimizer.v3.plan.PlanHeader;
@@ -49,7 +49,7 @@ final class Ae2Jobs {
         if (job == null || output == null || output.amount() <= 0) {
             return null;
         }
-        PlanHeader header = new PlanHeader(KeyIndex.GLOBAL.id(output.what()), BigInteger.valueOf(output.amount()),
+        PlanHeader header = new PlanHeader(KeyIndex.GLOBAL.idOf(output.what()), BigInteger.valueOf(output.amount()),
                 BigInteger.ZERO, false);
         long started = tick - status.elapsedTimeNanos() / NANOS_PER_TICK;
         JobMeta meta = new JobMeta(job.aco$link().getCraftingID(), slotId, header, started);

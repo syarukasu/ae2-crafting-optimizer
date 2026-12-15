@@ -34,18 +34,17 @@ public abstract class MekOutputsMixin {
 
     @Inject(method = "getSupportedDataTypes", at = @At("HEAD"), cancellable = true, require = 0)
     void aco$types(CallbackInfoReturnable<Set<DataType>> result) {
-        MekOutputs cached = aco$outputs;
-        if (cached == null || !cached.current(slotInfo)) {
-            cached = new MekOutputs(slotInfo);
-            aco$outputs = cached;
+        if (ConfigInfo.class.equals(getClass())) {
+            aco$outputs = MekOutputs.refresh(aco$outputs, slotInfo);
+            result.setReturnValue(aco$outputs.copy());
         }
-        result.setReturnValue(cached.copy());
     }
 
     @Inject(method = "getSidesForData", at = @At("HEAD"), cancellable = true, require = 0)
     void aco$sides(DataType type, CallbackInfoReturnable<Set<Direction>> result) {
-        if (type != null && ConfigInfo.class.equals(getClass())) {
-            result.setReturnValue(MekOutputs.sides(sideConfig, facingSupplier.get(), type));
+        Direction facing = facingSupplier.get();
+        if (MekOutputs.answers(getClass(), ConfigInfo.class, type, facing)) {
+            result.setReturnValue(MekOutputs.sides(sideConfig, facing, type));
         }
     }
 }

@@ -6,7 +6,7 @@ import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.api.ClusterOwner;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
@@ -20,8 +20,9 @@ import java.math.BigInteger;
  * Submits a complete v3 plan to one CPU of a grid, as AE2 submits a job: an AE2 CPU must be idle (no
  * job of AE2 or v3), a quantum computer takes any number of jobs beside its own, and the CPU's free
  * storage must hold the plan's bytes (reserved exactly by its {@link ClusterJobs}), and the network must hold the plan's
- * items now ({@code SIMULATE}, up to a long per key). Nothing is taken at submit: the plan's network
- * items are owed and the job draws them a few ticks of work at a time as its tasks need them.
+ * items now ({@code SIMULATE}, up to a long per key). The plan's network items are then taken at once, as
+ * AE2 takes a job's items at submit ({@link JobDraws#drawAll}); only what the network could not give then
+ * stays owed, and the job draws it as its tasks need it.
  */
 public final class UnifiedSubmit {
     private UnifiedSubmit() {
@@ -79,19 +80,37 @@ public final class UnifiedSubmit {
         UnifiedSlot slot = new UnifiedSlot();
         UnifiedJob job = runtime.submitDirect(jobs.slotId(), plan, serverTick);
         if (!jobs.engine().trySubmit(jobs.reservation(job, plan.header().bytesRequired(), false))) {
+            runtime.jobs().remove(job.meta().jobId());
             throw new IllegalStateException("a CPU chosen for its free storage refused the job");
         }
-        BigCountTable owed = slot.tables().owed();
-        BigCountTable held = job.cpuInventory();
-        owed.clearAll();
-        held.forEachNonZero(id -> owed.setExact(id, held.getBig(id)));
-        held.clearAll();
+        take(host, runtime, job, slot.tables().owed());
         slot.bind(job, runtime);
         jobs.add(slot);
         host.aco$capacityChanged();
         host.aco$markDirty();
         UnifiedTicker.register(host);
         return AcoSubmitResult.accepted(job.meta().jobId());
+    }
+
+    /**
+     * The plan's network items, owed and then drawn at once ({@link JobDraws#drawAll}). A draw that throws
+     * is undone whole ({@link SubmitRollback}) before its exception goes on: nothing drawn is lost, nothing
+     * stays owed or reserved, and the job leaves the runtime.
+     */
+    private static void take(UnifiedHost host, GridRuntime<AEKey> runtime, UnifiedJob job, BigCountTable owed) {
+        BigCountTable held = job.cpuInventory();
+        owed.clearAll();
+        held.forEachNonZero(id -> owed.setExact(id, held.getBig(id)));
+        held.clearAll();
+        try {
+            JobDraws.drawAll(host.aco$grid(), host.aco$src(), owed, held);
+        } catch (Throwable failure) {
+            Throwable undo = SubmitRollback.undo(host, runtime, job, owed);
+            if (undo != null) {
+                failure.addSuppressed(undo);
+            }
+            throw failure;
+        }
     }
 
     /** The CPU of slot {@code targetSlotId} (or with the most free storage, for -1) that takes {@code bytes}. */
@@ -132,7 +151,7 @@ public final class UnifiedSubmit {
     private static boolean inStock(UnifiedHost host, BigCountTable wanted) {
         MEStorage inventory = host.aco$grid().getStorageService().getInventory();
         for (int id = 0; id < wanted.capacity(); id++) {
-            AEKey key = wanted.isZero(id) ? null : KeyIndex.GLOBAL.key(id);
+            AEKey key = wanted.isZero(id) ? null : KeyIndex.GLOBAL.keyOf(id);
             long amount = wanted.getLongClamped(id);
             if (key != null && inventory.extract(key, amount, Actionable.SIMULATE, host.aco$src()) < amount) {
                 return false;

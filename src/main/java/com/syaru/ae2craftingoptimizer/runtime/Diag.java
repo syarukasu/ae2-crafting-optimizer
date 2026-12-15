@@ -1,11 +1,13 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 
 /**
- * Opt-in counters ({@code -Daco.diag=true}). Every caller guards with {@link AcoFlags#ENABLE_DIAG}, so
- * the production build folds all of this away. Logged every 500 server ticks.
+ * Opt-in counters ({@code -Daco.diag=true}), the one diagnostics sink of ACO: the gates, ledgers, waiting
+ * mask and batch executor all count here. Every caller guards with {@link AcoFlags#ENABLE_DIAG}, so the
+ * production build folds all of this away. Logged every 500 server ticks.
  */
 public final class Diag {
     private static final Logger LOG = LogUtils.getLogger();
@@ -26,10 +28,8 @@ public final class Diag {
         BATCH_DORMANT_SKIPS,
         BATCH_FALSE_SKIPS, BATCH_REMAINDERS, BATCH_STOCK_ERRORS, BATCH_ENERGY_ERRORS, BATCH_DEMOTIONS,
         BATCH_DRIFTS, BATCH_STRANDED, GUARD_SKIPS,
-        SLOW_RESOLVES, SLOW_TAKES, BULK_PUSHES, PATTERN_PUSHES,
-        ORDER_LEDGER_BEFORE_UNIFIED, ORDER_LEDGER_AFTER_UNIFIED, ORDER_UNIFIED_SEES_LEDGER,
-        ORDER_UNIFIED_BEFORE_LEDGER, ORDER_FRONT_BEFORE_UNIFIED, ORDER_FRONT_AFTER_UNIFIED, ORDER_SUBNET_READY,
-        ORDER_SUBNET_BEHIND
+        SLOW_RESOLVES, SLOW_TAKES, BULK_PUSHES, PATTERN_PUSHES, BATCH_NEGATIVE_SKIPS,
+        MASK_QUERIES, MASK_BLOCKED, MASK_SPECIAL, LEDGER_DELTAS
     }
 
     public static void add(Counter counter, long amount) {
@@ -45,6 +45,24 @@ public final class Diag {
 
     public static long get(Counter counter) {
         return COUNTS[counter.ordinal()];
+    }
+
+    /** A batch the executor pushed on the fast lane, of {@code copies} copies. */
+    public static void fastBatch(long copies) {
+        if (AcoFlags.ENABLE_DIAG) {
+            add(Counter.BATCH_FAST_PASSES, 1);
+            add(Counter.BATCH_COMPRESSED_PUSHES, copies);
+        }
+    }
+
+    /** A waiting-mask dispatch check: whether it dispatched, and whether only a special waiter let it. */
+    public static void maskQuery(boolean dispatched, boolean special) {
+        add(Counter.MASK_QUERIES, 1);
+        if (!dispatched) {
+            add(Counter.MASK_BLOCKED, 1);
+        } else if (special) {
+            add(Counter.MASK_SPECIAL, 1);
+        }
     }
 
     static void waitingCall(boolean eligible) {

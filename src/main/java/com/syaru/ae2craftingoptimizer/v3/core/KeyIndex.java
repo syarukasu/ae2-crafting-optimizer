@@ -1,44 +1,47 @@
 package com.syaru.ae2craftingoptimizer.v3.core;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import appeng.api.stacks.AEKey;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.Objects;
 
 /**
- * Network-scoped bidirectional mapping between external keys ({@code AEKey}) and dense {@code int} IDs.
+ * Bidirectional mapping between external keys and dense {@code int} ids, the one key index of ACO.
+ * {@link #GLOBAL} serves the server-wide waiting mask, the v3 jobs and their tables, which stay valid across
+ * grids; each network ledger owns a private index so that its arrays stay proportional to its own keys.
+ * Lookups neither box nor allocate. Server thread only.
  *
- * <p>Eliminates {@link HashMap} lookups and wrapper allocations inside inner crafting loops.
- *
- * @param <K> key type (bound to {@code appeng.api.stacks.AEKey} in the Forge integration layer)
+ * @param <K> key type ({@code appeng.api.stacks.AEKey} for every live index)
  */
 public final class KeyIndex<K> {
+    /** The server-wide index of AE keys. */
+    public static final KeyIndex<AEKey> GLOBAL = new KeyIndex<>();
 
     /** Sentinel returned by {@link #lookup(Object)} when a key has never been registered. */
     public static final int ABSENT = -1;
 
     private static final int INITIAL_CAPACITY = 64;
 
-    private final Map<K, Integer> keyToId;
-    private final List<K> idToKey;
+    private final Object2IntOpenHashMap<K> keyToId;
+    private final ObjectArrayList<K> idToKey;
 
     /** Creates an empty key index. */
     public KeyIndex() {
-        this.keyToId = new HashMap<>(INITIAL_CAPACITY);
-        this.idToKey = new ArrayList<>(INITIAL_CAPACITY);
+        this.keyToId = new Object2IntOpenHashMap<>(INITIAL_CAPACITY);
+        this.keyToId.defaultReturnValue(ABSENT);
+        this.idToKey = new ObjectArrayList<>(INITIAL_CAPACITY);
     }
 
     /**
-     * Returns the dense integer ID for {@code key}, assigning a new ID if unseen.
+     * Returns the dense integer ID for {@code key}, assigning the next free id on first sight.
      *
      * @param key non-null key
      * @return non-negative dense ID
      */
     public int idOf(final K key) {
         Objects.requireNonNull(key, "key");
-        final Integer existing = this.keyToId.get(key);
-        if (existing != null) {
+        final int existing = this.keyToId.getInt(key);
+        if (existing != ABSENT) {
             return existing;
         }
         final int nextId = this.idToKey.size();
@@ -51,14 +54,10 @@ public final class KeyIndex<K> {
      * Looks up the dense ID for {@code key} without registering it.
      *
      * @param key key to query (may be {@code null})
-     * @return dense ID, or {@link #ABSENT} if not present
+     * @return dense ID, or {@link #ABSENT} if never indexed
      */
     public int lookup(final K key) {
-        if (key == null) {
-            return ABSENT;
-        }
-        final Integer existing = this.keyToId.get(key);
-        return existing == null ? ABSENT : existing;
+        return key == null ? ABSENT : this.keyToId.getInt(key);
     }
 
     /**
@@ -71,11 +70,7 @@ public final class KeyIndex<K> {
         return this.idToKey.get(id);
     }
 
-    /**
-     * Returns the number of registered keys.
-     *
-     * @return key count
-     */
+    /** One past the largest id handed out. */
     public int size() {
         return this.idToKey.size();
     }

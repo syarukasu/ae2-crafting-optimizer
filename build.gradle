@@ -201,8 +201,6 @@ tasks.named('spotbugsMain') {
 def fixtureClasses = [
     'WaitingBitMaskFixture': [:],
     'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
-    // 3.0.1 item 7.0: order of ledger updates, front ticks and v3 pushes within a server tick (diagnostics only).
-    'TickOrderProbeFixture': ['aco.diag': 'true'],
     'NestedSkipFixture': [:],
     'MixinTargetFixture': [:],
     'SingleCraftingProviderExecutionFixture': [:],
@@ -215,6 +213,9 @@ def fixtureClasses = [
     'LiveStorageFixture': [:],
     'StorageCompatFixture': [:],
     'com.syaru.ae2craftingoptimizer.compat.CompatSelectionFixture': [:],
+    // 3.0.1 item 6: GT foreign capabilities fall back at once without a second scan; Mekanism outputs opt-in
+    // and guarded; compat fingerprints free of javac's lambda numbers.
+    'com.syaru.ae2craftingoptimizer.compat.CompatFallbackFixture': [:],
     'com.syaru.ae2craftingoptimizer.unified.CompactTaskFixture': [:],
     // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
     'StandardFrontFixture': [:],
@@ -251,6 +252,16 @@ def fixtureClasses = [
     'RelistScratchFixture': ['aco.diag': 'true'],
     // 3.0.1: a slow-lane choice asks AE2 for its container items only once it is pushed, once per choice.
     'ContainerRemainderFixture': [:],
+    // 3.0.1 item 1: one claim per server tick; two logic heads plus the end-of-tick catch-up run a CPU once.
+    'TickClaimFixture': [:],
+    // 3.0.1 item 3: PushStep / PushReceipt keep the stranded inputs exact when a provider throws.
+    'PushStepFixture': ['aco.diag': 'true'],
+    // 3.0.1 item 4: PassPlanner / PassFold groups and their vanilla (3.0.1 executor) equivalence.
+    'PassFoldFixture': [:],
+    // Live-server regressions on PR #265: a draw that throws at submit is undone whole; a cancelled sub-CPU craft of
+    // a quantum computer gets no push.
+    'SubmitRollbackFixture': [:],
+    'QuantumCancelFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]

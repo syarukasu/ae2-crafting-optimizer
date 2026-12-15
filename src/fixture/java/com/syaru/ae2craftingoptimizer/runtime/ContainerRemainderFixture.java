@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.snapshot;
 
@@ -30,8 +31,8 @@ public final class ContainerRemainderFixture {
         Counted nail = new Counted(key("nail"), null);
         IPatternDetails details = pattern(saw, nail);
         BigCountTable table = new BigCountTable();
-        table.addLong(KeyIndex.GLOBAL.id(wood), 10);
-        table.addLong(KeyIndex.GLOBAL.id(nail.key), 10);
+        table.addLong(KeyIndex.GLOBAL.idOf(wood), 10);
+        table.addLong(KeyIndex.GLOBAL.idOf(nail.key), 10);
         ResolverProbe probe = new ResolverProbe(table);
         check(probe.resolve(details, 64) == 10 && probe.resolve(details, 64) == 10, "two visits choose 10 copies");
         check(saw.asked + nail.asked == 0, "a choice nobody took asked AE2 for no container item");
@@ -49,7 +50,7 @@ public final class ContainerRemainderFixture {
 
     private static AEKey key(String name) {
         AEKey key = new BigWorld.Key(name, BigWorld.ITEMS, null, 0, 0);
-        KeyIndex.GLOBAL.id(key);
+        KeyIndex.GLOBAL.idOf(key);
         return key;
     }
 

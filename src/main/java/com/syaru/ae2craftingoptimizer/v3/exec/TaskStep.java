@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.v3.exec;
 
+import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -19,15 +20,15 @@ final class TaskStep {
     private final BatchSink sink;
     /** The tasks the passes still visit: see {@link ActiveTasks}. */
     private final ActiveTasks active;
-    private final AssemblyTurns turns;
+    private final PassFold fold;
     private final TaskDispatch pushes;
 
     TaskStep(final BatchExecutor owner, final UnifiedJob job, final BatchSink sink, final WaitingBitMask mask) {
         this.owner = owner;
         this.job = job;
         this.sink = sink;
-        this.turns = sink.assemblyTurns();
-        this.active = owner.startTasks(job.tasks().size(), turns);
+        this.fold = sink.passFold();
+        this.active = owner.startTasks(job.tasks().size(), this.fold.turns());
         this.pushes = new TaskDispatch(owner, job, sink, mask);
     }
 
@@ -57,6 +58,7 @@ final class TaskStep {
      */
     private long settle(final int index, final TaskState task, final long pushed) {
         if (pushed > 0L) {
+            final AssemblyTurns turns = this.fold.turns();
             if (turns != null) {
                 turns.pushed(index, pushed);
             }
@@ -79,7 +81,7 @@ final class TaskStep {
     /** Executions the task pushed, 0 when it is full for the tick, or {@link #WAITING}. */
     private long step(final int index, final TaskState task, final long remainingOps) {
         if (stillBlocked(task)) {
-            countDiag(BatchExecDiag.Counter.VERSION_SKIP, 0L);
+            Diag.count(Diag.Counter.BATCH_VERSION_SKIPS);
             return WAITING;
         }
         final FlatPattern pattern = this.owner.catalog().patternById(task.patternId());
@@ -94,8 +96,10 @@ final class TaskStep {
         return pushed;
     }
 
+    /** Only a task of an alternating group shares its first turn; an independent one takes what it may. */
     private long firstBatch(final int index, final long available) {
-        return available > 1L && this.active.firstTurn() ? this.sink.firstBatch(index, available) : available;
+        return available > 1L && this.fold.alternating(index) && this.active.firstTurn()
+                ? this.sink.firstBatch(index, available) : available;
     }
 
     /**
@@ -184,9 +188,5 @@ final class TaskStep {
             bound = BigCounts.boundBatchMultiplier(inventory, pattern.inputKeyId(i), pattern.inputPerExec(i), bound);
         }
         return bound;
-    }
-
-    private void countDiag(final BatchExecDiag.Counter counter, final long batch) {
-        BatchExecDiag.count(this.owner.diagOrNull(), counter, batch);
     }
 }

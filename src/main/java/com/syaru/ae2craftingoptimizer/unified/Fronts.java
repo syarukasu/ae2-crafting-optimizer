@@ -3,8 +3,6 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
-import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
-import com.syaru.ae2craftingoptimizer.runtime.TickOrderProbe;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -20,8 +18,9 @@ public final class Fronts {
 
     /**
      * The logic's {@code tickCraftingLogic}: a link cancelled by its requester cancels the job, as AE2's
-     * tick does; open menus hear of the job's changes. A front whose job its CPU has not restored yet meets
-     * it, and one whose job its active CPU no longer holds (lost with its saved state) ends cancelled.
+     * tick does. A front whose job its CPU has not restored yet meets it, and one whose job its active CPU
+     * no longer holds (lost with its saved state) ends cancelled. Open menus hear of the job's changes after
+     * the CPU's jobs ran ({@link #refresh}).
      */
     public static void tick(FrontLogic logic) {
         StandardFront front = logic.aco$front();
@@ -29,16 +28,56 @@ public final class Fronts {
         if (front == null || host == null) {
             return;
         }
-        if (AcoFlags.ENABLE_DIAG) {
-            TickOrderProbe.frontTick();
-        }
         if (front.job() == null) {
             settle(logic, host, front);
         } else if (front.info().link().isCanceled()) {
             UnifiedJobs.cancel(host, front.jobId());
-        } else {
+        }
+    }
+
+    /** After the CPU's jobs ran in the logic's tick: open menus hear of this tick's changes in this tick. */
+    public static void refresh(FrontLogic logic) {
+        StandardFront front = logic.aco$front();
+        if (front != null && front.job() != null) {
             front.refreshMenus();
         }
+    }
+
+    /**
+     * Before any job of {@code host} pushes in a tick: every standard craft whose link its requester
+     * cancelled is cancelled first, whichever logic of the CPU (a quantum computer's sub-CPUs tick in
+     * Advanced AE's order) or the end-of-tick catch-up runs the jobs, so no cancelled craft is pushed into.
+     * The usual tick, with no cancelled link, allocates nothing.
+     */
+    static void cancelCanceled(UnifiedHost host) {
+        int count = canceledLinks(host);
+        if (count == 0) {
+            return;
+        }
+        UUID[] ids = new UUID[count];
+        int next = 0;
+        for (UnifiedSlot slot : host.aco$jobs().liveSlots()) {
+            if (next < count && linkCanceled(slot)) {
+                ids[next++] = slot.job().meta().jobId();
+            }
+        }
+        for (UUID id : ids) {
+            UnifiedJobs.cancel(host, id);
+        }
+    }
+
+    /** How many of {@code host}'s live standard crafts have a cancelled link; allocates nothing. */
+    private static int canceledLinks(UnifiedHost host) {
+        int count = 0;
+        for (UnifiedSlot slot : host.aco$jobs().liveSlots()) {
+            count += linkCanceled(slot) ? 1 : 0;
+        }
+        return count;
+    }
+
+    private static boolean linkCanceled(UnifiedSlot slot) {
+        StandardFront front = slot.front();
+        return front != null && slot.job() != null && front.info().link().isCanceled();
     }
 
     private static void settle(FrontLogic logic, UnifiedHost host, StandardFront front) {

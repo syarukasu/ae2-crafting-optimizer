@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.api.LedgerHost;
@@ -34,7 +36,6 @@ public final class FlatNetworkLedger {
     /** False when AE2's own update must run (mounts in use, foreign mixins, a cycle, an exception): the ledger
      *  resets and publishes nothing of this update, and its readers read in full. A re-entrant call closes a cycle. */
     public boolean update(LedgerHost host, long tick) {
-        TickOrderProbe.ledgerUpdate(clock);
         if (pulse.updating()) {
             PullCascade.closeCycle(pulse.depth());
             return false;
@@ -76,10 +77,6 @@ public final class FlatNetworkLedger {
             return LedgerPull.TOO_DEEP;
         }
         return update(host, tick) ? LedgerPull.FRESH : LedgerPull.UNUSABLE;
-    }
-
-    long probedIn() {
-        return clock.probedIn();
     }
 
     private boolean updateNow(LedgerHost host, long tick) {
@@ -169,7 +166,7 @@ public final class FlatNetworkLedger {
 
     /** {@code key}'s published amount changed. */
     public void changed(AEKey key) {
-        clock.changed(KeyIndex.GLOBAL.id(key));
+        clock.changed(KeyIndex.GLOBAL.idOf(key));
     }
 
     /** Every key may have changed: AE2's own update runs, and the readers of this ledger read it in full. */

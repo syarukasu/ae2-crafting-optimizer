@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
@@ -148,7 +150,7 @@ public final class AccountingContractFixture {
         FastLaneProbe lane = FastLaneProbe.of(new Setup("spi_lane_job", 1L).job);
         target.answer(AcoBatchReceipt.State.READY);
         check(lane.spiPush(provider, pattern, 8L) && !lane.demoted(), "a commit its receipt shows committed keeps the lane");
-        int in = KeyIndex.GLOBAL.peek(input);
+        int in = KeyIndex.GLOBAL.lookup(input);
         check(in >= 0 && lane.held(in) == 0L, "committed inputs stay out of the inventory");
         target.answer(null);
         boolean threw = false;
@@ -193,8 +195,8 @@ public final class AccountingContractFixture {
         Setup(String name, long copies) {
             input = key(name + "_in");
             AEKey output = key(name + "_out");
-            in = KeyIndex.GLOBAL.id(input);
-            out = KeyIndex.GLOBAL.id(output);
+            in = KeyIndex.GLOBAL.idOf(input);
+            out = KeyIndex.GLOBAL.idOf(output);
             patternId = PatternIds.id(pattern(name, output, input));
             flat = PatternIds.flat(patternId);
             job = new UnifiedJob(UUID.randomUUID(), 1, new UnifiedPlanBuilder(out, BigInteger.valueOf(copies))

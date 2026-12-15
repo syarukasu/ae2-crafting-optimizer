@@ -19,7 +19,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.runtime.FrontMixins;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
@@ -160,10 +160,10 @@ public final class StandardSubmit {
     /** The plan as a v3 plan: the items taken up front are held, the tasks in AE2's order. */
     static UnifiedPlan convert(ICraftingPlan plan, ListCraftingInventory taken) {
         GenericStack output = plan.finalOutput();
-        UnifiedPlanBuilder builder = new UnifiedPlanBuilder(KeyIndex.GLOBAL.id(output.what()),
+        UnifiedPlanBuilder builder = new UnifiedPlanBuilder(KeyIndex.GLOBAL.idOf(output.what()),
                 BigInteger.valueOf(output.amount()));
         for (var held : taken.list) {
-            builder.addExtracted(KeyIndex.GLOBAL.id(held.getKey()), BigInteger.valueOf(held.getLongValue()));
+            builder.addExtracted(KeyIndex.GLOBAL.idOf(held.getKey()), BigInteger.valueOf(held.getLongValue()));
         }
         for (Map.Entry<IPatternDetails, Long> task : plan.patternTimes().entrySet()) {
             builder.addTask(PatternIds.id(task.getKey()), BigInteger.valueOf(task.getValue()));

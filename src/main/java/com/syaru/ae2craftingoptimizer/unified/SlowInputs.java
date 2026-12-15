@@ -51,12 +51,12 @@ final class SlowInputs {
     }
 
     /** Publish only the amounts the push consumed. Keep the remaining choice for the next provider. */
-    void finish(SlowPush push) {
+    void finish(PushReceipt receipt) {
         long copies = reserved;
         reserved = 0L;
         if (copies > 0L) {
-            CpuTakes.finish(table, resolution.merged(), copies, push);
-            covered += copies - push.taken() - push.stranded();
+            CpuTakes.finish(table, resolution.merged(), copies, receipt);
+            covered += copies - receipt.taken() - receipt.stranded();
         }
     }
 

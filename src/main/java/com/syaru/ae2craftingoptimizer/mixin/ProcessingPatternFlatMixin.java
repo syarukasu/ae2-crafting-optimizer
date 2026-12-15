@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.api.FlatPatternHolder;
-import com.syaru.ae2craftingoptimizer.runtime.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 

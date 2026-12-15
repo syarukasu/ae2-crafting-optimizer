@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import com.mojang.logging.LogUtils;
-import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.DirectBatchSink;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.runtime.InsertOutcome;
@@ -13,7 +13,7 @@ import org.slf4j.Logger;
 
 /**
  * A job's fast lane: whole batches handed to an add-on's contract 3 target ({@link SpiBatches}) or
- * inserted through v2's verified direct sinks, never into a provider whose send list still holds items
+ * inserted through verified direct sinks, never into a provider whose send list still holds items
  * and never more than its target takes (the probe). Stock or energy found short of the step's booking is
  * counted and logged ({@link #drift}); the lane stays. It is given up for the rest of the job, in memory,
  * only once a target throws, as what it holds is then not known ({@link #demote}): the job's pushes then
@@ -64,18 +64,18 @@ final class FastLane {
      */
     long capacity(ProviderBinding binding, FlatPattern pattern, Level level, long maxBatch) {
         BindingEntry entry = bindings.entry(binding.providerId());
-        if (entry.spiAdapter() != null) {
+        ProviderPort port = ProviderPort.fast(entry);
+        if (port == ProviderPort.SPI) {
             return spiCapacity(entry, pattern, level, maxBatch);
         }
-        com.syaru.ae2craftingoptimizer.runtime.FlatPattern flat = v2(pattern);
-        if (entry.sink() == null || flat == null || entry.provider().isBusy()) {
+        if (port != ProviderPort.DIRECT || !pattern.direct() || entry.provider().isBusy()) {
             return 0;
         }
         if (!entry.fastStillValid()) {
             bindings.invalidate(pattern.patternId());
             return 0;
         }
-        return entry.sink().probeMaxBatches(flat, maxBatch);
+        return entry.sink().probeMaxBatches(pattern, maxBatch);
     }
 
     private long spiCapacity(BindingEntry entry, FlatPattern pattern, Level level, long maxBatch) {
@@ -94,11 +94,11 @@ final class FastLane {
      */
     boolean push(ProviderBinding binding, FlatPattern pattern, Level level, long batchCount) {
         BindingEntry entry = bindings.entry(binding.providerId());
-        if (entry.spiAdapter() != null) {
+        if (ProviderPort.fast(entry) == ProviderPort.SPI) {
             return spiPush(entry, pattern, level, batchCount);
         }
-        com.syaru.ae2craftingoptimizer.runtime.FlatPattern flat = v2(pattern);
-        InsertOutcome outcome = flat == null ? InsertOutcome.REFUSED : insert(bindings.sink(binding), flat, batchCount);
+        InsertOutcome outcome = pattern.direct() ? insert(bindings.sink(binding), pattern, batchCount)
+                : InsertOutcome.REFUSED;
         if (outcome == InsertOutcome.PARTIAL_QUEUED && AcoFlags.ENABLE_DIAG) {
             Diag.add(Diag.Counter.BATCH_REMAINDERS, 1);
         }
@@ -129,8 +129,7 @@ final class FastLane {
      * it throw, the keys it began to hand over stay out as stranded inputs ({@link CpuTakes}), the keys it
      * never reached come back, the lane is given up, and the exception goes on.
      */
-    InsertOutcome insert(DirectBatchSink sink, com.syaru.ae2craftingoptimizer.runtime.FlatPattern flat,
-            long copies) {
+    InsertOutcome insert(DirectBatchSink sink, FlatPattern flat, long copies) {
         boolean returned = false;
         try {
             InsertOutcome outcome = sink.insertBatches(flat, copies);
@@ -142,10 +141,5 @@ final class FastLane {
                 demote("a direct sink threw");
             }
         }
-    }
-
-    /** v2's flat form of a fast-lane pattern, or null. */
-    static com.syaru.ae2craftingoptimizer.runtime.FlatPattern v2(FlatPattern pattern) {
-        return com.syaru.ae2craftingoptimizer.runtime.FlatPattern.of(PatternIds.details(pattern.patternId()));
     }
 }
