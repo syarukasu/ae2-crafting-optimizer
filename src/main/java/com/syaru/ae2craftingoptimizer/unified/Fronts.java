@@ -3,8 +3,6 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
-import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
-import com.syaru.ae2craftingoptimizer.runtime.TickOrderProbe;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -28,9 +26,6 @@ public final class Fronts {
         UnifiedHost host = logic.aco$host();
         if (front == null || host == null) {
             return;
-        }
-        if (AcoFlags.ENABLE_DIAG) {
-            TickOrderProbe.frontTick();
         }
         if (front.job() == null) {
             settle(logic, host, front);

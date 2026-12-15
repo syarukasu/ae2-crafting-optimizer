@@ -201,8 +201,6 @@ tasks.named('spotbugsMain') {
 def fixtureClasses = [
     'WaitingBitMaskFixture': [:],
     'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
-    // 3.0.1 item 7.0: order of ledger updates, front ticks and v3 pushes within a server tick (diagnostics only).
-    'TickOrderProbeFixture': ['aco.diag': 'true'],
     'NestedSkipFixture': [:],
     'MixinTargetFixture': [:],
     'SingleCraftingProviderExecutionFixture': [:],
@@ -215,6 +213,9 @@ def fixtureClasses = [
     'LiveStorageFixture': [:],
     'StorageCompatFixture': [:],
     'com.syaru.ae2craftingoptimizer.compat.CompatSelectionFixture': [:],
+    // 3.0.1 item 6: GT foreign capabilities fall back at once without a second scan; Mekanism outputs opt-in
+    // and guarded; compat fingerprints free of javac's lambda numbers.
+    'com.syaru.ae2craftingoptimizer.compat.CompatFallbackFixture': [:],
     'com.syaru.ae2craftingoptimizer.unified.CompactTaskFixture': [:],
     // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
     'StandardFrontFixture': [:],

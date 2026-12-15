@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
@@ -35,7 +36,6 @@ import net.minecraft.core.BlockPos;
 import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedStorage;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
@@ -294,7 +294,7 @@ public final class UnifiedJobFixture {
         void tickUntilIdle(int maxTicks) {
             for (int tick = 1; tick <= maxTicks && slot.busy(); tick++) {
                 deliver();
-                UnifiedTicker.tick(tick);
+                FixtureTicks.serverTick(tick);
             }
             deliver();
         }
@@ -344,7 +344,7 @@ public final class UnifiedJobFixture {
         long most = 0;
         for (int tick = 1; tick <= 500 && world.slot.busy(); tick++) {
             world.deliver();
-            UnifiedTicker.tick(tick);
+            FixtureTicks.serverTick(tick);
             most = Math.max(most, world.slot.job() == null ? 0 : world.slot.job().cpuInventory().getLongClamped(leaf));
             check(tick != 3 || world.stock(world.leaf).intValue() > 400, "drawn as used, not at once");
             world.counters[World.GENERATION] += tick == 5 ? 1 : 0;
@@ -370,12 +370,12 @@ public final class UnifiedJobFixture {
         world.counters[World.VERSION]++;
         for (int tick = 1; tick <= 5; tick++) {
             world.deliver();
-            UnifiedTicker.tick(tick);
+            FixtureTicks.serverTick(tick);
         }
         long extracts = world.counters[World.EXTRACTS];
         for (int tick = 6; tick <= 30; tick++) {
             world.deliver();
-            UnifiedTicker.tick(tick);
+            FixtureTicks.serverTick(tick);
         }
         check(world.counters[World.EXTRACTS] == extracts, "no network access while waiting: "
                 + (world.counters[World.EXTRACTS] - extracts));
@@ -395,7 +395,7 @@ public final class UnifiedJobFixture {
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
         world.refusePushes = true;
         long dirty = world.counters[World.DIRTY];
-        UnifiedTicker.tick(1);
+        FixtureTicks.serverTick(1);
         int leaf = KeyIndex.GLOBAL.id(world.leaf);
         check(world.pushes == 0 && world.slot.job().cpuInventory().getLongClamped(leaf) > 0,
                 "inputs drawn, nothing pushed");
@@ -417,7 +417,7 @@ public final class UnifiedJobFixture {
     private static void survivesSave() {
         World world = new World();
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
-        UnifiedTicker.tick(1);
+        FixtureTicks.serverTick(1);
         UnifiedJob job = world.slot.job();
         AEKey extra = World.key("extra", null);
         BigInteger huge = BigInteger.TEN.pow(30);

@@ -22,6 +22,11 @@ public final class ReturnStores {
     }
 
     /** Loads the server's store; call when the server has started. */
+    /** The automatic returns due in {@code serverTick} (every {@link ReturnStore#RETRY_PERIOD} ticks). */
+    public static void retry(long serverTick) {
+        active.retry(serverTick);
+    }
+
     public static void attach(MinecraftServer server) {
         active = ReturnStore.of(server);
     }

@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import org.objectweb.asm.ClassReader;
@@ -17,6 +18,8 @@ import org.objectweb.asm.tree.MethodNode;
  * A dependency of one optimization. Only the named methods and fields matter. A fresh constant pool
  * excludes changes to unrelated code, line numbers, source paths, stack frames and debug locals.
  * Include the parent for lookups through a superclass and the method bodies for behavioral assumptions.
+ * A synthetic lambda body is named by its owner method with a wildcard ({@code lambda$owner$*}), never by
+ * javac's number, see {@link LambdaNames}.
  */
 record CompatSlice(String owner, String members, String fingerprint) {
     boolean matches(Function<String, InputStream> lookup) {
@@ -31,6 +34,7 @@ record CompatSlice(String owner, String members, String fingerprint) {
         ClassNode node = new ClassNode();
         new ClassReader(raw).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         Set<String> selected = Set.of(names.split(" "));
+        List<MethodNode> lambdas = LambdaNames.normalize(node, selected);
         ClassWriter out = new ClassWriter(0);
         out.visit(Opcodes.V17, node.access, node.name, null, node.superName, null);
         for (var field : node.fields) {
@@ -42,6 +46,9 @@ record CompatSlice(String owner, String members, String fingerprint) {
             if (selected.contains(method.name)) {
                 method.accept(out);
             }
+        }
+        for (MethodNode lambda : lambdas) {
+            lambda.accept(out);
         }
         out.visitEnd();
         return digest(out.toByteArray());

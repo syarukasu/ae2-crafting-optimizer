@@ -34,7 +34,6 @@ public final class FlatNetworkLedger {
     /** False when AE2's own update must run (mounts in use, foreign mixins, a cycle, an exception): the ledger
      *  resets and publishes nothing of this update, and its readers read in full. A re-entrant call closes a cycle. */
     public boolean update(LedgerHost host, long tick) {
-        TickOrderProbe.ledgerUpdate(clock);
         if (pulse.updating()) {
             PullCascade.closeCycle(pulse.depth());
             return false;
@@ -76,10 +75,6 @@ public final class FlatNetworkLedger {
             return LedgerPull.TOO_DEEP;
         }
         return update(host, tick) ? LedgerPull.FRESH : LedgerPull.UNUSABLE;
-    }
-
-    long probedIn() {
-        return clock.probedIn();
     }
 
     private boolean updateNow(LedgerHost host, long tick) {

@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
@@ -157,7 +158,7 @@ public final class Audit262RegressionFixture {
     private static BigInteger drawn(UnifiedJobFixture.World world) {
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
         world.refusePushes = true;
-        UnifiedTicker.tick(1);
+        FixtureTicks.serverTick(1);
         BigInteger held = world.slot.job().cpuInventory().getBig(KeyIndex.GLOBAL.id(world.leaf));
         check(held.signum() > 0, "inputs drawn into the CPU");
         return held;
@@ -256,7 +257,7 @@ public final class Audit262RegressionFixture {
     private static void unloadDetachesAndReloadResumes() {
         UnifiedJobFixture.World world = new UnifiedJobFixture.World();
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
-        UnifiedTicker.tick(1);
+        FixtureTicks.serverTick(1);
         UnifiedJob job = world.slot.job();
         int mid = KeyIndex.GLOBAL.id(world.mid);
         int top = KeyIndex.GLOBAL.id(world.top);
@@ -278,7 +279,7 @@ public final class Audit262RegressionFixture {
         check(world.stock(world.mid).intValue() == 4 && world.stock(world.top).intValue() == 2,
                 "awaited keys entering the network while unloaded are not taken");
         int pushes = world.pushes;
-        UnifiedTicker.tick(2);
+        FixtureTicks.serverTick(2);
         Map<AEKey, Long> dropped = new HashMap<>();
         UnifiedJobs.onClusterBroken(world.cpu, all(dropped));
         check(world.pushes == pushes && dropped.isEmpty() && world.stock(world.leaf).equals(leaf)
@@ -290,12 +291,12 @@ public final class Audit262RegressionFixture {
         UnifiedTicker.register(reformed);
         // The load tick ends before the machine delivers: AE2 too lists a re-formed CPU for inserts only at
         // the end of a tick (CraftingService.onServerEndTick -> updateCPUClusters).
-        UnifiedTicker.tick(3);
+        FixtureTicks.serverTick(3);
         check(reloaded.job() != null && world.runtime.jobs().size() == 1 && WaitingBitMask.refCount(mid) > 0,
                 "the re-formed CPU restores the job and its waits");
         for (int tick = 4; tick <= 500 && reloaded.busy(); tick++) {
             world.deliver();
-            UnifiedTicker.tick(tick);
+            FixtureTicks.serverTick(tick);
         }
         world.deliver();
         check(!reloaded.busy() && world.runtime.jobs().size() == 0 && !UnifiedTicker.isRegistered(reformed),
@@ -316,16 +317,16 @@ public final class Audit262RegressionFixture {
     private static void gridlessCpuParksItsJob() {
         UnifiedJobFixture.World world = new UnifiedJobFixture.World();
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
-        UnifiedTicker.tick(1);
+        FixtureTicks.serverTick(1);
         int mid = KeyIndex.GLOBAL.id(world.mid);
         world.gridless = true;
-        UnifiedTicker.tick(2);
+        FixtureTicks.serverTick(2);
         check(world.slot.job() != null && world.runtime.jobs().size() == 0 && WaitingBitMask.refCount(mid) == 0
                 && UnifiedTicker.isRegistered(world.cpu), "the job is parked off the grid");
         world.insert(world.mid, 4, Actionable.MODULATE);
         check(world.stock(world.mid).intValue() == 4, "an awaited key passes a parked job");
         world.gridless = false;
-        UnifiedTicker.tick(3);
+        FixtureTicks.serverTick(3);
         check(world.runtime.jobs().size() == 1 && WaitingBitMask.refCount(mid) > 0, "back on the grid, it waits again");
         world.tickUntilIdle(500);
         check(!world.slot.busy() && world.runtime.jobs().size() == 0 && WaitingBitMask.refCount(mid) == 0,

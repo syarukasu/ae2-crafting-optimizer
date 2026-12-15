@@ -40,11 +40,11 @@ public final class GtCapabilities {
             return builtIn(type) && ForeignMixins.untouched(type) && ForeignMixins.untouched(RecipeCapability.class);
         }
     };
-    private final RecipeCapability<?>[] keys;
+    private final Object[] keys;
     private final boolean supported;
     private final boolean bypass;
 
-    private GtCapabilities(RecipeCapability<?>[] keys, boolean supported, boolean bypass) {
+    private GtCapabilities(Object[] keys, boolean supported, boolean bypass) {
         this.keys = keys;
         this.supported = supported;
         this.bypass = bypass;
@@ -57,18 +57,22 @@ public final class GtCapabilities {
         if (!HANDLERS.get(owner)) {
             return VANILLA;
         }
-        RecipeCapability<?>[] snapshot = live.keySet().toArray(RecipeCapability<?>[]::new);
-        return inspect(snapshot);
+        return inspect(live.keySet().toArray());
     }
 
-    private static GtCapabilities inspect(RecipeCapability<?>[] snapshot) {
-        for (RecipeCapability<?> key : snapshot) {
+    /**
+     * A capability other than GT's item, fluid and EU ones (or one carrying a foreign mixin) makes the
+     * handler list GT's own for good: {@link #VANILLA}, which {@link #refresh} returns at once from then on,
+     * so such a list never pays the key comparison on top of GT's own answer.
+     */
+    static GtCapabilities inspect(Object[] snapshot) {
+        for (Object key : snapshot) {
             if (key == null || !CONSTANT.get(key.getClass())) {
-                return new GtCapabilities(snapshot, false, false);
+                return VANILLA;
             }
         }
-        for (RecipeCapability<?> key : snapshot) {
-            if (key.shouldBypassDistinct()) {
+        for (Object key : snapshot) {
+            if (((RecipeCapability<?>) key).shouldBypassDistinct()) {
                 return new GtCapabilities(snapshot, true, true);
             }
         }
@@ -117,5 +121,10 @@ public final class GtCapabilities {
 
     public boolean bypass() {
         return bypass;
+    }
+
+    /** Whether this answer leaves the handler list to GT for good (fixtures). */
+    public boolean vanilla() {
+        return this == VANILLA;
     }
 }

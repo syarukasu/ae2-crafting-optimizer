@@ -95,9 +95,6 @@ final class SubnetFeed {
         if (host == null) {
             return false;
         }
-        if (AcoFlags.ENABLE_DIAG) {
-            TickOrderProbe.subnetRead(host.aco$ledger().probedIn());
-        }
         return host.aco$ledger().pull(host, PullCascade.tick()) == LedgerPull.FRESH;
     }
 

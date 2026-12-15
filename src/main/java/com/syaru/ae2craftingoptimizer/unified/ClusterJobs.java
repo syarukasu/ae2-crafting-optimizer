@@ -30,6 +30,7 @@ public final class ClusterJobs {
     private final Object2ObjectLinkedOpenHashMap<UUID, UnifiedSlot> live = new Object2ObjectLinkedOpenHashMap<>();
     private final ObjectArrayList<UnifiedSlot> saved = new ObjectArrayList<>();
     private long marked;
+    private long lastTicked = Long.MIN_VALUE;
 
     private ClusterJobs(int maxJobs) {
         this.engine = new QuantumClusterEngine(maxJobs, BigInteger.ZERO);
@@ -52,6 +53,20 @@ public final class ClusterJobs {
 
     public QuantumClusterEngine engine() {
         return engine;
+    }
+
+    /** True the first time tick {@code serverTick} is claimed (the jobs then run), false on a repeat. */
+    public boolean tryClaimTick(long serverTick) {
+        if (lastTicked == serverTick) {
+            return false;
+        }
+        lastTicked = serverTick;
+        return true;
+    }
+
+    /** Whether the CPU's jobs already ran in server tick {@code serverTick}. */
+    public boolean tickedIn(long serverTick) {
+        return lastTicked == serverTick;
     }
 
     /** Whether the CPU has a job, or saved state not yet restored. */

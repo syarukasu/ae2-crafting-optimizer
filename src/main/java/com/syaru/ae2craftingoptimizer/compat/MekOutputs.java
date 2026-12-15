@@ -11,7 +11,9 @@ import mekanism.common.tile.component.config.DataType;
 import net.minecraft.core.Direction;
 
 /**
- * Query the actual Mekanism configuration, including changes made earlier in the same tick.
+ * Query the actual Mekanism configuration, including changes made earlier in the same tick. Off unless
+ * {@code MekOutputsMixin=true} is set in {@code config/ae2_crafting_optimizer-compat.properties}: it is kept
+ * for an A/B run of its own and turned on by default only once that run shows a shorter tick.
  * The six relative sides always exist on ConfigInfo. Only immutable orientation data is shared
  * between tiles. Nonempty results must be fresh, writable enum sets, exactly as in Mekanism.
  */
@@ -31,6 +33,19 @@ public final class MekOutputs {
 
     public boolean current(Map<DataType, ?> slots) {
         return size == slots.size();
+    }
+
+    /** {@code cached} while it is current for {@code slots}, else a fresh view of them. */
+    public static MekOutputs refresh(MekOutputs cached, Map<DataType, ?> slots) {
+        return cached != null && cached.current(slots) ? cached : new MekOutputs(slots);
+    }
+
+    /**
+     * Whether ACO answers {@code getSidesForData} itself: Mekanism's own {@code ConfigInfo} (not a subclass
+     * that may answer otherwise), a data type asked for and a facing known; anything else stays Mekanism's.
+     */
+    public static boolean answers(Class<?> owner, Class<?> exact, DataType type, Direction facing) {
+        return owner == exact && type != null && facing != null;
     }
 
     public EnumSet<DataType> copy() {

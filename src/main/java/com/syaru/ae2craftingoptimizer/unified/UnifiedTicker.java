@@ -1,21 +1,27 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.networking.IGrid;
-import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
-import com.syaru.ae2craftingoptimizer.runtime.TickOrderProbe;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
 
 /**
- * Drives every CPU that has v3 work, once per server tick (END phase), and the automatic returns of
- * the {@link ReturnStore} (every {@link ReturnStore#RETRY_PERIOD} ticks). A CPU is registered when it
- * gets a job or loads saved state and dropped once it has nothing left, is taken apart or its core's
- * chunk unloads. Server
- * thread only.
+ * Knows every CPU that has v3 work and runs each once per server tick, inside AE2's own crafting tick:
+ * <ol>
+ *   <li>a CPU's logic {@code tickCraftingLogic} (HEAD) runs its CPU's jobs ({@link #tickHost}), in AE2's
+ *       own CPU order and at the place AE2 would run the CPU's own job;</li>
+ *   <li>at the end of the crafting service's tick ({@code onServerEndTick} TAIL) the CPUs of that grid
+ *       whose logic was not ticked (a quantum computer with no sub-CPU job, a CPU no logic reached) catch up
+ *       ({@link #catchUp});</li>
+ *   <li>{@link ClusterJobs#tryClaimTick} lets each CPU run at most once per tick, whichever comes first.</li>
+ * </ol>
+ * A CPU on no grid of ACO's, or taken apart, is only parked or dropped ({@link #sweep}); it runs nothing.
+ * A CPU is registered when it gets a job or loads saved state and dropped once it has nothing left, is taken
+ * apart or its core's chunk unloads. Server thread only.
  */
 public final class UnifiedTicker {
     private static final ReferenceLinkedOpenHashSet<UnifiedHost> HOSTS = new ReferenceLinkedOpenHashSet<>();
     private static final ObjectArrayList<UnifiedHost> SCRATCH = new ObjectArrayList<>();
+    private static boolean scanning;
     private static int nextSlotId;
 
     private UnifiedTicker() {
@@ -39,19 +45,95 @@ public final class UnifiedTicker {
         return HOSTS.contains(host);
     }
 
-    public static void tick(long serverTick) {
-        if (AcoFlags.ENABLE_DIAG) {
-            TickOrderProbe.unifiedTick();
+    /**
+     * Runs {@code host}'s jobs for server tick {@code serverTick}, unless they already ran in it. A CPU
+     * with no v3 work costs one set lookup.
+     */
+    public static void tickHost(UnifiedHost host, long serverTick) {
+        if (host != null && HOSTS.contains(host) && host.aco$jobs().tryClaimTick(serverTick)
+                && !UnifiedJobs.tick(host, serverTick)) {
+            HOSTS.remove(host);
         }
-        SCRATCH.clear();
-        SCRATCH.addAll(HOSTS);
-        for (UnifiedHost host : SCRATCH) {
-            if (!UnifiedJobs.tick(host, serverTick)) {
+    }
+
+    /**
+     * The crafting service of {@code grid} ended its tick: the CPUs on it whose jobs did not run yet in
+     * {@code serverTick} run now.
+     */
+    public static void catchUp(IGrid grid, long serverTick) {
+        if (HOSTS.isEmpty() || grid == null) {
+            return;
+        }
+        ObjectArrayList<UnifiedHost> due = borrow();
+        try {
+            for (UnifiedHost host : HOSTS) {
+                if (behind(host, grid, serverTick)) {
+                    due.add(host);
+                }
+            }
+            for (int i = 0; i < due.size(); i++) {
+                tickHost(due.get(i), serverTick);
+            }
+        } finally {
+            giveBack(due);
+        }
+    }
+
+    private static boolean behind(UnifiedHost host, IGrid grid, long serverTick) {
+        return !host.aco$jobs().tickedIn(serverTick) && host.aco$grid() == grid;
+    }
+
+    /**
+     * The end of the server tick: a CPU taken apart is dropped, and one on no grid of ACO's (its cable cut,
+     * its grid gone) is parked, without claiming the tick, so it runs nothing and runs again on its first
+     * crafting tick on a grid.
+     */
+    public static void sweep() {
+        if (HOSTS.isEmpty()) {
+            return;
+        }
+        ObjectArrayList<UnifiedHost> due = borrow();
+        try {
+            for (UnifiedHost host : HOSTS) {
+                if (host.aco$cpuGone() || RuntimeHost.of(host.aco$grid()) == null) {
+                    due.add(host);
+                }
+            }
+            settle(due);
+        } finally {
+            giveBack(due);
+        }
+    }
+
+    /** Parks or drops each CPU of {@code due}; one left with nothing is forgotten. */
+    private static void settle(ObjectArrayList<UnifiedHost> due) {
+        for (int i = 0; i < due.size(); i++) {
+            UnifiedHost host = due.get(i);
+            if (!UnifiedJobs.tick(host, Long.MIN_VALUE)) {
                 HOSTS.remove(host);
             }
         }
-        SCRATCH.clear();
-        ReturnStores.active().retry(serverTick);
+    }
+
+    /** The shared scratch list, or a new one for a nested scan (never in AE2's own tick order). */
+    private static ObjectArrayList<UnifiedHost> borrow() {
+        if (scanning) {
+            return new ObjectArrayList<>();
+        }
+        scanning = true;
+        return SCRATCH;
+    }
+
+    private static void giveBack(ObjectArrayList<UnifiedHost> list) {
+        list.clear();
+        if (list == SCRATCH) {
+            scanning = false;
+        }
+    }
+
+    /** Every registered CPU, in registration order (a copy, for tools and fixtures). */
+    static UnifiedHost[] registered() {
+        return HOSTS.toArray(new UnifiedHost[0]);
     }
 
     /** The registered CPUs on {@code grid} (those with v3 work). */
@@ -68,5 +150,7 @@ public final class UnifiedTicker {
     /** Forgets every CPU when the server stops. */
     public static void clear() {
         HOSTS.clear();
+        SCRATCH.clear();
+        scanning = false;
     }
 }

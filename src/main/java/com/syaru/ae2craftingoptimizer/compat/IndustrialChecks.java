@@ -62,8 +62,8 @@ final class IndustrialChecks {
             "83a726856dab4ef749791174a976aab6a969e00ae5bc9ed66e0d9b8c766b1f2b");
     private static final CompatSlice MEK_OUTPUTS = new CompatSlice(
             "mekanism/common/tile/component/config/ConfigInfo",
-            "<init> slotInfo sideConfig facingSupplier addSlotInfo getSupportedDataTypes getSides getSidesForData lambda$getSidesForData$3",
-            "29516b11905a0daa97dac90ec07534f01ce9ea6dc25b689c372569fa5bf61672");
+            "<init> slotInfo sideConfig facingSupplier addSlotInfo getSupportedDataTypes getSides getSidesForData lambda$getSidesForData$*",
+            "ef6de31e0af4ffa7963315996d2f44c1c68c96d278b77b341fb693ecb1f79bc0");
     private static final CompatSlice MEK_DIRECTION = new CompatSlice(
             "mekanism/api/RelativeSide",
             "getDirection",
