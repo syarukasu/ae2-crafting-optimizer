@@ -164,6 +164,19 @@ final class CompatChecks {
             "<init> records getRecords",
             "ce5003be74f885f0d57c0aa55ee5c04327c04e9e69b8c1cff34932149fb3ad24");
 
+    /** AdvancedAE's pattern provider: its push, the state a push leaves, and the members its port reads. */
+    private static final CompatSlice ADV_PROVIDER = new CompatSlice(
+            "net/pedroksl/advanced_ae/common/logic/AdvPatternProviderLogic",
+            "pushPattern pushInputsDirectionally getActiveSides findAdapter adapterAcceptsAll adapterAcceptsItem"
+                    + " addToSendList sendStacksOut isBusy isBlocking getCraftingLockedReason resetCraftingLock"
+                    + " onPushPatternSuccess rearrangeRoundRobin getAvailablePatterns getConfigManager"
+                    + " lambda$pushPattern$* sendList sendDirection directionMap roundRobinIndex mainNode host patterns",
+            "f8ba3f087e12665b9421899ce4e160ccd3dd67fa54f330cae17a5f85e812fd4e");
+    private static final CompatSlice ADV_TARGETS = new CompatSlice(
+            "net/pedroksl/advanced_ae/common/logic/AdvPatternProviderTargetCache",
+            "<init> find wrapMeStorage",
+            "7f7fade858f6a3f05046ab5ad8c7ccae57800c172dcf0fed4a768931e076e78e");
+
     private CompatChecks() {
     }
 
@@ -182,6 +195,7 @@ final class CompatChecks {
             case "CrazyTrackingStorageViewMixin" -> List.of(TRACKING);
             case "NetworkExtractionMixin" -> List.of(NETWORK);
             case "GridOrderMixin", "PublicGridListMixin" -> List.of(ORDER, GRID);
+            case "AdvPatternProviderPushMixin", "AdvPatternProviderAccessor" -> List.of(ADV_PROVIDER, ADV_TARGETS);
             case "CompositeStorageViewMixin", "CompositeCacheMixin" ->
                     List.of(STORAGE, CACHE, HANDLER, DELEGATE, BUS, COUNTER);
             default -> IndustrialChecks.of(mixin);

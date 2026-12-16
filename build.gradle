@@ -67,6 +67,10 @@ repositories {
 // into libs/ so that the mixin target fixture can inspect them. They are never bundled.
 def packJars = fileTree(dir: 'libs', include: '*.jar')
 
+configurations {
+    advancedAeProduction { transitive = false }
+}
+
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.18'
     implementation fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
@@ -78,6 +82,8 @@ dependencies {
     compileOnly fg.deobf(ldlib)
     compileOnly fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
     testImplementation fg.deobf(advancedAe)
+    // AdvancedAE as the pack loads it (SRG names), whose bytes the compat fingerprints describe.
+    advancedAeProduction 'curse.maven:advancedae-1084104:7939754'
     testImplementation fg.deobf(gtceu)
     testImplementation fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
     compileOnly sourceSets.stubs.output
@@ -216,6 +222,9 @@ def fixtureClasses = [
     // 3.0.1 item 6: GT foreign capabilities fall back at once without a second scan; Mekanism outputs opt-in
     // and guarded; compat fingerprints free of javac's lambda numbers.
     'com.syaru.ae2craftingoptimizer.compat.CompatFallbackFixture': [:],
+    // AdvancedAE's pattern provider, one target: a bulk push equals its own push per copy (round robin,
+    // direction map, send list); fallbacks; fingerprints on the production AdvancedAE jar.
+    'AdvPatternProviderBulkFixture': [:],
     'com.syaru.ae2craftingoptimizer.unified.CompactTaskFixture': [:],
     // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
     'StandardFrontFixture': [:],
@@ -278,6 +287,7 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
         systemProperties properties
         systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
         systemProperty 'aco.mixinClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
+        doFirst { systemProperty 'aco.advancedAeJar', configurations.advancedAeProduction.singleFile.absolutePath }
         systemProperty 'aco.srgMap', "${gradle.gradleUserHomeDir}/caches/forge_gradle/minecraft_user_repo/de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/srg_to_official_1.20.1.tsrg"
     }
 }

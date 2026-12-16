@@ -51,9 +51,25 @@ public final class ProviderBulk {
     private long single(BulkPort port, long want) {
         long first = fill.chunk(targets.target(0), want);
         if (first > 0L) {
-            return reservedPush(port, want, first);
+            return refusedAfter(port, want, reservedPush(port, want, first));
         }
-        return fill.acceptsAny(targets.target(0)) ? reservedPush(port, 1L, 1L) : 0L;
+        if (fill.acceptsAny(targets.target(0))) {
+            return reservedPush(port, 1L, 1L);
+        }
+        port.aco$bulkRefused();
+        return 0L;
+    }
+
+    /**
+     * The batch into one target pushed {@code pushed} of {@code want} copies. Short of them with nothing
+     * queued, the target took no further copy, not even in part: AE2's push per copy would have been called
+     * once more and refused there, which the port is told of ({@link BulkPort#aco$bulkRefused}).
+     */
+    private long refusedAfter(BulkPort port, long want, long pushed) {
+        if (pushed > 0L && pushed < want && !port.aco$bulkBusy()) {
+            port.aco$bulkRefused();
+        }
+        return pushed;
     }
 
     private long reservedPush(BulkPort port, long want, long first) {
@@ -112,7 +128,7 @@ public final class ProviderBulk {
     private void finish(BulkPort port, int start, int side) {
         if (pushed() > 0L) {
             int advance = Math.floorMod(fill.completedAt() - start, targets.count()) + 1;
-            port.aco$bulkPushed(targets.side(side), advance);
+            port.aco$bulkPushed(targets.side(side), advance, pushed());
         }
     }
 

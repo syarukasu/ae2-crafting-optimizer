@@ -40,7 +40,8 @@ public final class PatternProviderPorts {
                 && access.aco$mainNode().isActive() && logic.getAvailablePatterns().contains(details);
     }
 
-    private static boolean plainPattern(IPatternDetails details) {
+    /** AE2's processing pattern, carrying no foreign mixin, whose external push is AE2's plain one. */
+    public static boolean plainPattern(IPatternDetails details) {
         return details.getClass() == AEProcessingPattern.class && !PATTERN_VETOED
                 && details.supportsPushInputsToExternalInventory();
     }

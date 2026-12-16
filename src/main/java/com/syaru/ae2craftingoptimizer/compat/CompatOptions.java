@@ -122,6 +122,7 @@ final class CompatOptions {
             case "ApoExTileContextMixin" -> "apoex";
             case "MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin", "MekOutputsMixin" -> "mekanism";
             case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin" -> "gtceu";
+            case "AdvPatternProviderPushMixin", "AdvPatternProviderAccessor" -> "advanced_ae";
             default -> "ae2";
         };
     }

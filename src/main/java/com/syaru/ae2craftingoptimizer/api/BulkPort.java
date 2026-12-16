@@ -38,4 +38,22 @@ public interface BulkPort {
      * pushed, send list sent out, and the round robin moved {@code advance} targets on.
      */
     void aco$bulkPushed(Direction side, int advance);
+
+    /**
+     * {@link #aco$bulkPushed(Direction, int)} for a batch of {@code copies} copies (at least one), for a port
+     * whose state after a push depends on how many copies went (AdvancedAE's round robin). AE2's port and
+     * the ports of fixtures keep the two-argument form.
+     */
+    default void aco$bulkPushed(Direction side, int advance, long copies) {
+        aco$bulkPushed(side, advance);
+    }
+
+    /**
+     * A bulk push into the provider's one target stopped where its push per copy would have been called once
+     * more and refused at that target (no further copy fits even in part, nothing queued): whatever such a
+     * refused call changes (AdvancedAE's round robin, {@code %=} its targets). AE2's port changes nothing.
+     */
+    default void aco$bulkRefused() {
+        // AE2's refused push leaves nothing the port reads.
+    }
 }
