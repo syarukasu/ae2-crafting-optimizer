@@ -4,6 +4,8 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.BulkPort;
+import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalBatch;
+import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalPort;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
 
@@ -15,6 +17,9 @@ import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
  * <ul>
  *   <li>{@link ProviderPort#BULK}: the whole batch in one call ({@link ProviderBulk}), as {@code copies}
  *       calls of AE2's {@code pushPattern} would leave the provider.</li>
+ *   <li>{@link ProviderPort#ADV_DIRECTIONAL}: the whole copies an AdvancedAE provider surely takes of a
+ *       directional pattern in one call ({@link AdvDirectionalBatch}); the copies after them go on per copy, as
+ *       {@link ProviderPort#AE2}, from the provider's state after the batch.</li>
  *   <li>{@link ProviderPort#AE2} and {@link ProviderPort#MATRIX}: AE2's own {@code pushPattern} once per
  *       copy until it refuses, each copy with fresh per-slot inputs (a provider may keep them); only a
  *       pre-cache ExtendedAE matrix, which never keeps them, gets the step's reused rows.</li>
@@ -28,6 +33,8 @@ final class PushStep {
     private final ProviderBulk bulk;
     private final PushReceipt receipt = new PushReceipt();
     private MatrixRows matrix;
+    /** Made at the first AdvancedAE push, so that no AdvancedAE class loads without it. */
+    private AdvDirectionalBatch directional;
 
     PushStep(SlowInputs slow) {
         this.slow = slow;
@@ -46,7 +53,39 @@ final class PushStep {
         if (port == ProviderPort.BULK && provider instanceof BulkPort bulkPort) {
             return bulk(bulkPort, copies, tick);
         }
+        if (port == ProviderPort.ADV_DIRECTIONAL) {
+            return directionalPush(provider, details, copies, tick);
+        }
         return slow.reserve(copies) ? copies(provider, details, copies, port) : 0L;
+    }
+
+    /** An AdvancedAE directional push: the batch first, then AE2's push per copy from where it ended. */
+    private long directionalPush(ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
+        if (!slow.reserve(copies)) {
+            return 0L;
+        }
+        if (provider instanceof AdvDirectionalPort adv) {
+            directional(adv, details, copies, tick);
+        }
+        return copies(provider, details, copies, ProviderPort.AE2);
+    }
+
+    /** The whole copies that surely fit, booked in the receipt; {@link #copies} pushes on from there. */
+    private void directional(AdvDirectionalPort port, IPatternDetails details, long copies, long tick) {
+        Resolution resolution = slow.resolution();
+        resolution.resolveContainers();
+        if (resolution.split()) {
+            return;
+        }
+        if (directional == null) {
+            directional = new AdvDirectionalBatch(resolution.merged());
+        }
+        Diag.count(Diag.Counter.ADV_DIRECTIONAL_BATCHES);
+        try {
+            directional.push(port, details, copies, tick);
+        } finally {
+            receipt.bulk(directional.delivered(), directional.stranded(), directional.reached());
+        }
     }
 
     /** A read-only bulk probe may reject the offer; every real handover follows its reservation. */

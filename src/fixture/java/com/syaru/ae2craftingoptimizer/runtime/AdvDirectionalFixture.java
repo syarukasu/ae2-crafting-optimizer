@@ -1,0 +1,484 @@
+package com.syaru.ae2craftingoptimizer.runtime;
+
+import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
+
+import appeng.api.config.LockCraftingMode;
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.crafting.pattern.AEProcessingPattern;
+import com.google.gson.internal.UnsafeAllocator;
+import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalBatch;
+import java.lang.reflect.Array;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import net.minecraft.DetectedVersion;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.Items;
+import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
+
+/**
+ * AdvancedAE directional processing patterns by batch ({@link AdvDirectionalBatch}) against the provider's own
+ * {@code pushPattern} per copy ({@link AdvModel}, its bytecode), on identical worlds.
+ * <ul>
+ *   <li>2 and 3 directional inputs (also two sparse slots of one key), 1 to 3 neighbours in round robin, faces on
+ *       separate inventories, one inventory shared by every face, a face missing on one neighbour, partly filled
+ *       inventories, 1, tens and thousands of copies: after the batch and the provider's own push per copy from
+ *       where it stopped, the same copies, amounts per inventory, send list, send side, direction map, round robin
+ *       index and lock as the push per copy alone; the batch's inserts per call do not grow with the copies.</li>
+ *   <li>Faces sharing one budget across key types (no clamp applies): the excess is queued on that side with the
+ *       pattern's direction map, nothing is lost, and the provider sends it out once there is room.</li>
+ *   <li>A face that throws: the copies before are delivered, the copies in flight stranded with the keys begun.</li>
+ *   <li>Not by batch, with no target resolved: a plain processing pattern, a subclass, an input with no face, no
+ *       directions, blocking, a crafting lock, a busy, inactive or unlisted provider; a crafting machine beside it
+ *       leaves the whole push to the provider.</li>
+ * </ul>
+ */
+public final class AdvDirectionalFixture {
+    private static final Direction[] DIRECTIONS = Direction.values();
+    private static AEKeyType items;
+    private static AEKeyType fluids;
+    private static int definitions;
+
+    private AdvDirectionalFixture() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        SharedConstants.setVersion(DetectedVersion.BUILT_IN);
+        FixtureSupport.markBootstrapped();
+        items = FixtureSupport.type("adv_items", 1);
+        fluids = FixtureSupport.type("adv_fluids", 1000);
+        long[] totals = new long[6];
+        for (int seed = 0; seed < 400; seed++) {
+            equivalence(seed, totals);
+        }
+        throughStep();
+        large();
+        shortfall();
+        thrown();
+        fallbacks();
+        com.syaru.ae2craftingoptimizer.compat.AdvCompatProbe.verify();
+        System.out.println("Adv directional fixture passed (400 worlds, " + totals[0] + " copies: " + totals[1]
+                + " by batch in " + totals[2] + " inserts, " + totals[3] + " per copy after it; " + totals[4]
+                + " worlds with faces contending for one inventory kept every unit (" + totals[5] + " more queued exactly as "
+                + "per copy); shared-budget shortfall queued, throw, "
+                + "fallbacks without target lookups, fingerprints)");
+    }
+
+    /** One pattern: its inputs, faces and the copies' inputs as AE2 hands them over (one counter per input). */
+    private record Pattern(AdvProcessingPattern details, List<AEKey> keys, long[] amounts) {
+        KeyCounter[] rows() {
+            KeyCounter[] rows = new KeyCounter[keys.size()];
+            for (int i = 0; i < rows.length; i++) {
+                rows[i] = new KeyCounter();
+                rows[i].add(keys.get(i), amounts[i]);
+            }
+            return rows;
+        }
+
+        CopyInputs copy() {
+            CopyInputs copy = new CopyInputs();
+            for (int i = 0; i < keys.size(); i++) {
+                copy.add(keys.get(i), amounts[i]);
+            }
+            return copy;
+        }
+    }
+
+    private static void equivalence(int seed, long[] totals) throws Exception {
+        Pattern pattern = pattern(new Random(seed));
+        long copies = copies(new Random(seed * 7L + 1));
+        AdvModel.Logic vanilla = world(seed, pattern);
+        long perCopy = perCopy(vanilla, pattern, copies, 0L);
+        AdvModel.Logic batched = world(seed, pattern);
+        AdvDirectionalBatch batch = new AdvDirectionalBatch(pattern.copy());
+        check(AdvDirectionalBatch.ready(batched, pattern.details()), "a directional pattern goes by batch: " + seed);
+        int before = modulates(batched);
+        Map<AEKey, Long> start = held(batched, pattern);
+        long delivered = batch.push(batched, pattern.details(), copies, 1L);
+        int inserts = modulates(batched) - before;
+        if (!batched.sendList.isEmpty()) {
+            contended(batched, pattern, start, delivered, seed);
+            boolean exact = delivered == perCopy && vanilla.state(pattern.details()).equals(batched.state(pattern.details()));
+            totals[exact ? 5 : 4]++;
+            return;
+        }
+        long taken = perCopy(batched, pattern, copies, delivered);
+        check(taken == perCopy, "the same copies: " + seed + " " + taken + " vs " + perCopy);
+        String expected = vanilla.state(pattern.details());
+        String actual = batched.state(pattern.details());
+        check(expected.equals(actual), "seed " + seed + "\n per copy " + expected + "\n batch    " + actual);
+        check(inserts <= 64 * pattern.keys().size(), "inserts do not grow with the copies: " + inserts);
+        totals[0] += taken;
+        totals[1] += delivered;
+        totals[2] += inserts;
+        totals[3] += taken - delivered;
+    }
+
+    /**
+     * Faces sharing one inventory took less than their estimate (a slot a key cannot share): every unit of every
+     * delivered copy is in a face or queued, on that side with the pattern's direction map; the provider is busy.
+     */
+    private static void contended(AdvModel.Logic logic, Pattern pattern, Map<AEKey, Long> start, long delivered,
+            int seed) {
+        Map<AEKey, Long> now = held(logic, pattern);
+        for (int i = 0; i < pattern.keys().size(); i++) {
+            AEKey key = pattern.keys().get(i);
+            check(now.get(key) - start.get(key) == delivered * pattern.amounts()[i], "nothing lost: " + seed);
+        }
+        check(logic.sendDirection != null && logic.directionMap == pattern.details().getDirectionMap()
+                && !logic.pushPattern(pattern.details(), pattern.rows()), "queued as a remainder, busy: " + seed);
+    }
+
+    /** Each key of the pattern in every neighbour's inventories and in the send list. */
+    private static Map<AEKey, Long> held(AdvModel.Logic logic, Pattern pattern) {
+        Map<AEKey, Long> held = new LinkedHashMap<>();
+        for (AEKey key : pattern.keys()) {
+            long total = 0L;
+            for (AdvModel.Machine machine : logic.neighbours.values()) {
+                for (AdvModel.Inventory inventory : new java.util.LinkedHashSet<>(machine.faces.values())) {
+                    total += inventory.totals().getOrDefault(key.toString(), 0L);
+                }
+            }
+            for (GenericStack stack : logic.sendList) {
+                total += stack.what() == key ? stack.amount() : 0L;
+            }
+            held.put(key, total);
+        }
+        return held;
+    }
+
+    /** The provider's own push per copy from copy {@code from} on, until it refuses; the copies taken. */
+    private static long perCopy(AdvModel.Logic logic, Pattern pattern, long copies, long from) {
+        long taken = from;
+        while (taken < copies && logic.pushPattern(pattern.details(), pattern.rows())) {
+            taken++;
+        }
+        return taken;
+    }
+
+    private static long copies(Random random) {
+        return switch (random.nextInt(4)) {
+            case 0 -> 1L;
+            case 1 -> 2L + random.nextInt(60);
+            case 2 -> 500L + random.nextInt(4500);
+            default -> 1L + random.nextInt(20);
+        };
+    }
+
+    /** A directional pattern of 2 or 3 inputs, sometimes one key over two sparse slots, sometimes a fluid. */
+    private static Pattern pattern(Random random) throws Exception {
+        int count = 2 + random.nextInt(2);
+        List<AEKey> keys = new ArrayList<>();
+        long[] amounts = new long[count];
+        Map<AEKey, Direction> faces = new LinkedHashMap<>();
+        for (int i = 0; i < count; i++) {
+            AEKeyType type = i == count - 1 && random.nextInt(3) == 0 ? fluids : items;
+            AEKey key = new FixtureSupport.Key("k" + i + type.getId().getPath(), type);
+            keys.add(key);
+            amounts[i] = 1 + random.nextInt(8);
+            Direction face = DIRECTIONS[random.nextInt(6)];
+            while (type == fluids && faces.containsValue(face)) {
+                face = DIRECTIONS[random.nextInt(6)];
+            }
+            faces.put(key, face);
+        }
+        List<GenericStack> sparse = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            boolean split = i == 0 && amounts[0] > 1 && random.nextBoolean();
+            sparse.add(new GenericStack(keys.get(i), split ? 1 : amounts[i]));
+            if (split) {
+                sparse.add(new GenericStack(keys.get(i), amounts[i] - 1));
+            }
+        }
+        return new Pattern(adv(sparse, keys, amounts, faces), keys, amounts);
+    }
+
+    /**
+     * Neighbours on 1 to 3 sides: each named face on its own inventory, or every face on one, or the default face
+     * on the first one's; sometimes a face missing; partly filled; 1 to 9 slots of 64 or of 10^12.
+     */
+    private static AdvModel.Logic world(int seed, Pattern pattern) {
+        Random random = new Random(seed * 31L + 5);
+        AdvModel.Logic logic = new AdvModel.Logic();
+        logic.patterns.add(pattern.details());
+        logic.roundRobinIndex = random.nextInt(6);
+        int neighbours = 1 + random.nextInt(3);
+        List<Direction> order = new ArrayList<>(List.of(DIRECTIONS));
+        java.util.Collections.shuffle(order, random);
+        for (int n = 0; n < neighbours; n++) {
+            Direction side = order.get(n);
+            logic.sides.add(side);
+            logic.neighbours.put(side, machine(random, side, pattern));
+        }
+        return logic;
+    }
+
+    private static AdvModel.Machine machine(Random random, Direction side, Pattern pattern) {
+        AdvModel.Machine machine = new AdvModel.Machine();
+        int sharing = random.nextInt(3);
+        long limit = random.nextInt(4) == 0 ? 1_000_000_000_000L : 64L;
+        AdvModel.Inventory shared = inventory(random, limit);
+        for (AEKey key : pattern.keys()) {
+            Direction face = pattern.details().getDirectionSideForInputKey(key);
+            if (!machine.faces.containsKey(face)) {
+                boolean share = sharing == 1 && key.getType() == items;
+                machine.faces.put(face, share ? shared : inventory(random, limit));
+            }
+        }
+        machine.faces.putIfAbsent(side.getOpposite(), sharing == 0 ? inventory(random, limit) : shared);
+        if (random.nextInt(8) == 0) {
+            Direction face = pattern.details().getDirectionSideForInputKey(pattern.keys().get(0));
+            if (face != side.getOpposite()) {
+                machine.faces.remove(face);
+            }
+        }
+        return machine;
+    }
+
+    private static AdvModel.Inventory inventory(Random random, long limit) {
+        AdvModel.Inventory inventory = new AdvModel.Inventory(1 + random.nextInt(9), limit);
+        if (random.nextBoolean()) {
+            inventory.insert(new FixtureSupport.Key("junk"), random.nextInt(200), false);
+        }
+        return inventory;
+    }
+
+    private static int modulates(AdvModel.Logic logic) {
+        int modulates = 0;
+        for (AdvModel.Machine machine : logic.neighbours.values()) {
+            modulates += machine.modulates;
+        }
+        return modulates;
+    }
+
+    /**
+     * Through the real slow lane ({@code PushStep}): the batch port is picked, its copies and the per-copy push after
+     * them equal the provider's push per copy, and the job gets back exactly the inputs of the copies not taken.
+     */
+    private static void throughStep() throws Exception {
+        for (int seed = 0; seed < 60; seed++) {
+            Pattern pattern = pattern(new Random(seed));
+            long copies = 1 + new Random(seed * 3L).nextInt(3000);
+            AdvModel.Logic vanilla = world(seed, pattern);
+            long perCopy = perCopy(vanilla, pattern, copies, 0L);
+            AdvModel.Logic batched = world(seed, pattern);
+            check("ADV_DIRECTIONAL".equals(com.syaru.ae2craftingoptimizer.unified.AdvPushProbe.port(batched,
+                    pattern.details())), "the slow lane picks the batch port");
+            long[] result = com.syaru.ae2craftingoptimizer.unified.AdvPushProbe.push(batched, pattern.details(),
+                    pattern.keys(), pattern.amounts(), copies);
+            for (int i = 0; i < pattern.keys().size(); i++) {
+                check(result[i + 1] == (copies - result[0]) * pattern.amounts()[i], "the job keeps the copies not taken");
+            }
+            boolean queued = !batched.sendList.isEmpty() && result[0] != perCopy;
+            check(queued || result[0] == perCopy && vanilla.state(pattern.details()).equals(batched.state(pattern.details())),
+                    "through PushStep as per copy: " + seed);
+        }
+        AdvModel.Logic logic = world(0, pattern(new Random(0)));
+        AEProcessingPattern plain = UnsafeAllocator.INSTANCE.newInstance(AEProcessingPattern.class);
+        check("AE2".equals(com.syaru.ae2craftingoptimizer.unified.AdvPushProbe.port(logic, plain)),
+                "a plain processing pattern keeps the push per copy");
+    }
+
+    /** 10^12 copies over three neighbours of unbounded inventories: exact round robin shares in a few inserts. */
+    private static void large() throws Exception {
+        Pattern pattern = fixed(items, items, items);
+        AdvModel.Logic logic = new AdvModel.Logic();
+        logic.patterns.add(pattern.details());
+        logic.roundRobinIndex = 4;
+        Direction[] sides = {Direction.NORTH, Direction.EAST, Direction.UP};
+        for (Direction side : sides) {
+            AdvModel.Machine machine = new AdvModel.Machine();
+            for (Direction face : DIRECTIONS) {
+                machine.faces.put(face, AdvModel.Inventory.budget(Long.MAX_VALUE / 4));
+            }
+            logic.sides.add(side);
+            logic.neighbours.put(side, machine);
+        }
+        long copies = 1_000_000_000_000L;
+        long delivered = new AdvDirectionalBatch(pattern.copy()).push(logic, pattern.details(), copies, 1L);
+        check(delivered == copies && modulates(logic) <= 3 * 3 * 4, "10^12 copies by batch in a few inserts");
+        check(logic.roundRobinIndex == (int) ((4 % 3 + copies - 1) % 3) + 1, "round robin index as after each copy");
+        check(logic.sendList.isEmpty() && logic.sendDirection == null && logic.directionMap == null, "sent, cleared");
+    }
+
+    /** Faces on one budget across key types: estimated alone, they do not fit together. */
+    private static void shortfall() throws Exception {
+        Pattern pattern = fixed(items, fluids);
+        AdvModel.Logic logic = new AdvModel.Logic();
+        logic.patterns.add(pattern.details());
+        AdvModel.Inventory budget = AdvModel.Inventory.budget(1000);
+        AdvModel.Machine machine = new AdvModel.Machine();
+        for (Direction face : DIRECTIONS) {
+            machine.faces.put(face, budget);
+        }
+        logic.sides.add(Direction.WEST);
+        logic.neighbours.put(Direction.WEST, machine);
+        AdvDirectionalBatch batch = new AdvDirectionalBatch(pattern.copy());
+        long delivered = batch.push(logic, pattern.details(), 10_000L, 1L);
+        long[] held = held(logic, budget, pattern);
+        for (int i = 0; i < pattern.keys().size(); i++) {
+            check(held[i] == delivered * pattern.amounts()[i], "nothing lost: inventory and send list hold every copy");
+        }
+        check(delivered > 0 && !logic.sendList.isEmpty() && logic.sendDirection == Direction.WEST
+                && logic.directionMap == pattern.details().getDirectionMap(), "the excess queued on that side");
+        check(!logic.pushPattern(pattern.details(), pattern.rows()), "busy: the next push is refused, as AE2's");
+        budget.budget = Long.MAX_VALUE / 4;
+        logic.sendStacksOut();
+        check(logic.sendList.isEmpty() && logic.sendDirection == null && logic.directionMap == null,
+                "sent out to its faces once there is room");
+        check(held(logic, budget, pattern)[1] == delivered * pattern.amounts()[1], "all of it in the inventory");
+    }
+
+    private static long[] held(AdvModel.Logic logic, AdvModel.Inventory inventory, Pattern pattern) {
+        long[] held = new long[pattern.keys().size()];
+        for (int i = 0; i < held.length; i++) {
+            String name = pattern.keys().get(i).toString();
+            held[i] = inventory.totals().getOrDefault(name, 0L);
+            for (GenericStack stack : logic.sendList) {
+                held[i] += stack.what() == pattern.keys().get(i) ? stack.amount() : 0L;
+            }
+        }
+        return held;
+    }
+
+    /** The second neighbour throws on its first insert (first pass: one copy each): one delivered, one stranded. */
+    private static void thrown() throws Exception {
+        Pattern pattern = fixed(items, items);
+        AdvModel.Logic logic = new AdvModel.Logic();
+        logic.patterns.add(pattern.details());
+        for (Direction side : new Direction[] {Direction.DOWN, Direction.SOUTH}) {
+            AdvModel.Machine machine = new AdvModel.Machine();
+            for (Direction face : DIRECTIONS) {
+                machine.faces.put(face, AdvModel.Inventory.budget(Long.MAX_VALUE / 4));
+            }
+            machine.throwAt = side == Direction.SOUTH ? 1 : -1;
+            logic.sides.add(side);
+            logic.neighbours.put(side, machine);
+        }
+        AdvDirectionalBatch batch = new AdvDirectionalBatch(pattern.copy());
+        try {
+            batch.push(logic, pattern.details(), 9L, 1L);
+            throw new AssertionError("exception lost");
+        } catch (IllegalStateException expected) {
+            check(batch.delivered() == 1L && batch.stranded() == 1L && batch.reached() == 1,
+                    "the share before is delivered, the share in flight stranded with the key begun");
+            check(logic.sendDirection == null && logic.roundRobinIndex == 1, "the delivered copies booked on the provider");
+        }
+    }
+
+    private static void fallbacks() throws Exception {
+        Pattern pattern = fixed(items, items);
+        AdvModel.Logic logic = new AdvModel.Logic();
+        logic.patterns.add(pattern.details());
+        AdvModel.Machine machine = new AdvModel.Machine();
+        for (Direction face : DIRECTIONS) {
+            machine.faces.put(face, AdvModel.Inventory.budget(1000));
+        }
+        logic.sides.add(Direction.NORTH);
+        logic.neighbours.put(Direction.NORTH, machine);
+        AEProcessingPattern plain = UnsafeAllocator.INSTANCE.newInstance(AEProcessingPattern.class);
+        refused(logic, plain, "a plain processing pattern");
+        refused(logic, UnsafeAllocator.INSTANCE.newInstance(SubPattern.class), "a subclass");
+        Map<AEKey, Direction> partial = new LinkedHashMap<>();
+        partial.put(pattern.keys().get(0), Direction.UP);
+        refused(logic, adv(sparse(pattern), pattern.keys(), pattern.amounts(), partial), "an input with no face");
+        refused(logic, adv(sparse(pattern), pattern.keys(), pattern.amounts(), Map.of()), "no directions");
+        logic.blocking = true;
+        refused(logic, pattern.details(), "blocking");
+        logic.blocking = false;
+        logic.lock = LockCraftingMode.LOCK_UNTIL_PULSE;
+        refused(logic, pattern.details(), "a crafting lock");
+        logic.lock = LockCraftingMode.NONE;
+        logic.sendList.add(new GenericStack(pattern.keys().get(0), 1));
+        refused(logic, pattern.details(), "busy");
+        logic.sendList.clear();
+        logic.active = false;
+        refused(logic, pattern.details(), "inactive");
+        logic.active = true;
+        logic.patterns.remove(pattern.details());
+        refused(logic, pattern.details(), "not listed");
+        logic.patterns.add(pattern.details());
+        logic.craftingMachines.add(Direction.NORTH);
+        check(AdvDirectionalBatch.ready(logic, pattern.details()), "a crafting machine is only seen when resolving");
+        check(new AdvDirectionalBatch(pattern.copy()).push(logic, pattern.details(), 5L, 1L) == 0L
+                && modulates(logic) == 0, "a crafting machine beside it leaves the push to the provider");
+    }
+
+    private static void refused(AdvModel.Logic logic, IPatternDetails details, String why) {
+        int adapters = logic.adapterCalls;
+        int sides = logic.sideCalls;
+        check(!AdvDirectionalBatch.ready(logic, details), why + ": not by batch");
+        check(logic.adapterCalls == adapters && logic.sideCalls == sides, why + ": no target resolved");
+    }
+
+    /** A directional pattern of one key per type given, 2 and 3 units, on faces UP, EAST, DOWN. */
+    private static Pattern fixed(AEKeyType... types) throws Exception {
+        List<AEKey> keys = new ArrayList<>();
+        long[] amounts = new long[types.length];
+        Map<AEKey, Direction> faces = new LinkedHashMap<>();
+        Direction[] named = {Direction.UP, Direction.EAST, Direction.DOWN};
+        for (int i = 0; i < types.length; i++) {
+            AEKey key = new FixtureSupport.Key("f" + i + types[i].getId().getPath(), types[i]);
+            keys.add(key);
+            amounts[i] = 2 + i;
+            faces.put(key, named[i]);
+        }
+        Pattern draft = new Pattern(null, keys, amounts);
+        return new Pattern(adv(sparse(draft), keys, amounts, faces), keys, amounts);
+    }
+
+    private static List<GenericStack> sparse(Pattern pattern) {
+        List<GenericStack> sparse = new ArrayList<>();
+        for (int i = 0; i < pattern.keys().size(); i++) {
+            sparse.add(new GenericStack(pattern.keys().get(i), pattern.amounts()[i]));
+        }
+        return sparse;
+    }
+
+    /** An {@code AdvProcessingPattern} with just the decoded fields its push and AE2's input push read. */
+    private static AdvProcessingPattern adv(List<GenericStack> sparse, List<AEKey> keys, long[] amounts,
+            Map<AEKey, Direction> faces) throws Exception {
+        AdvProcessingPattern pattern = UnsafeAllocator.INSTANCE.newInstance(AdvProcessingPattern.class);
+        Class<?> inputClass = Class.forName(AEProcessingPattern.class.getName() + "$Input");
+        Constructor<?> input = inputClass.getDeclaredConstructor(GenericStack.class);
+        input.setAccessible(true);
+        Object inputs = Array.newInstance(inputClass, keys.size());
+        for (int i = 0; i < keys.size(); i++) {
+            Array.set(inputs, i, input.newInstance(new GenericStack(keys.get(i), amounts[i])));
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("adv fixture pattern", ++definitions);
+        GenericStack[] outputs = {new GenericStack(AEItemKey.of(Items.STONE), 1)};
+        set(AEProcessingPattern.class, pattern, "definition", AEItemKey.of(Items.PAPER, tag));
+        set(AEProcessingPattern.class, pattern, "sparseInputs", sparse.toArray(new GenericStack[0]));
+        set(AEProcessingPattern.class, pattern, "sparseOutputs", outputs);
+        set(AEProcessingPattern.class, pattern, "condensedOutputs", outputs);
+        set(AEProcessingPattern.class, pattern, "inputs", inputs);
+        set(AdvProcessingPattern.class, pattern, "dirMap", new LinkedHashMap<>(faces));
+        return pattern;
+    }
+
+    private static void set(Class<?> owner, Object instance, String name, Object value) throws ReflectiveOperationException {
+        Field field = owner.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(instance, value);
+    }
+
+    /** A subclass of the directional pattern: not the class whose push was audited. */
+    private static final class SubPattern extends AdvProcessingPattern {
+        private SubPattern() {
+            super(null);
+        }
+    }
+}

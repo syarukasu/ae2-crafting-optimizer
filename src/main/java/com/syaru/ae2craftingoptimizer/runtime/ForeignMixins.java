@@ -38,6 +38,12 @@ public final class ForeignMixins {
     /** Compatible with batch replay of a pattern provider: pattern decoding and returned stacks only. */
     private static final Set<String> PROVIDER = Set.of(
             LT + "PatternProviderLogicMixin", LT + "PatternMigrationProviderBatchMixin");
+    /**
+     * Compatible with the directional batch of an AdvancedAE provider: AppFlux's upgrades and energy hook its
+     * constructor, NBT, drops and clearing only, and add their own methods; none touches a push.
+     */
+    private static final Set<String> ADV_PROVIDER = Set.of(
+            "net.pedroksl.advanced_ae.mixins.appflux.MixinAdvPatternProviderLogic");
     private static final Object2BooleanOpenHashMap<String> CACHE = new Object2BooleanOpenHashMap<>();
     /** Without a mixin service (plain JVM fixtures) no class can carry any mixin at all. */
     private static final boolean SERVICE = serviceAvailable();
@@ -78,6 +84,16 @@ public final class ForeignMixins {
     /** Whether a pattern class carries a mixin that could change its inputs or outputs. */
     public static boolean patternVetoed(Class<?> type) {
         return vetoed(type.getName(), Set.of());
+    }
+
+    /** Whether the AdvancedAE provider class named {@code className} carries a mixin that could change a push. */
+    public static boolean advProviderVetoed(String className) {
+        return vetoed(className, ADV_PROVIDER);
+    }
+
+    /** Whether the class named {@code className} (loaded or not) carries a mixin of another mod. */
+    public static boolean classVetoed(String className) {
+        return vetoed(className, Set.of());
     }
 
     /** Cold path for add-ons. A foreign injection may make an otherwise constant predicate dynamic. */

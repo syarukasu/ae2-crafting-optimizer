@@ -1,0 +1,44 @@
+package com.syaru.ae2craftingoptimizer.compat;
+
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.AEKey;
+import appeng.helpers.patternprovider.PatternProviderTarget;
+import java.util.Set;
+import net.minecraft.core.Direction;
+
+/**
+ * An AdvancedAE pattern provider ({@code AdvPatternProviderLogic}) that takes a batch of a directional
+ * processing pattern in one call ({@link AdvDirectionalBatch}): each method is one step of its own
+ * {@code pushPattern} / {@code pushInputsDirectionally}, added by {@code AdvDirectionalBatchMixin}.
+ */
+public interface AdvDirectionalPort {
+    /** The gate of its {@code pushPattern}: nothing queued ({@code !isBusy()}), node active, pattern listed. */
+    boolean aco$open(IPatternDetails details);
+
+    /** No crafting lock ({@code getCraftingLockedReason() == NONE}) and blocking mode off. */
+    boolean aco$plain();
+
+    /** {@code getActiveSides}: the sides it pushes to, in side order. */
+    Set<Direction> aco$activeSides();
+
+    /** Whether side {@code side} faces a crafting machine that accepts plans ({@code ICraftingMachine}). */
+    boolean aco$machineAt(Direction side);
+
+    /** {@code findAdapter(side, face)}: face {@code face} of the block on side {@code side}; null face for its default. */
+    PatternProviderTarget aco$adapter(Direction side, Direction face);
+
+    /** Its round robin index ({@code roundRobinIndex}). */
+    int aco$rotation();
+
+    /** {@code addToSendList}: queues what a face did not take. */
+    void aco$queue(AEKey what, long amount);
+
+    /**
+     * Ends a batch as {@code pushInputsDirectionally} ends its last copy: {@code onPushPatternSuccess},
+     * {@code sendDirection} and {@code directionMap} set, {@code sendStacksOut}, then the round robin index.
+     */
+    void aco$finished(IPatternDetails pattern, Direction side, int rotation);
+
+    /** Its push targets, resolved at most once per server tick. */
+    AdvTargets aco$targets();
+}

@@ -123,6 +123,7 @@ final class CompatOptions {
             case "MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin", "MekOutputsMixin" -> "mekanism";
             case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin" -> "gtceu";
             case "LdlibPayloadMixin", "LdlibTrackingSendMixin" -> "ldlib";
+            case "AdvDirectionalBatchMixin" -> "advanced_ae";
             default -> "ae2";
         };
     }
