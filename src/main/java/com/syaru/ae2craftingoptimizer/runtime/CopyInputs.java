@@ -71,7 +71,7 @@ public final class CopyInputs {
     }
 
     /** How many keys of the copy share {@code index}'s key type (itself included). */
-    int sameType(int index) {
+    public int sameType(int index) {
         int count = 0;
         Object type = keys.get(index).getType();
         for (int i = 0; i < keys.size(); i++) {

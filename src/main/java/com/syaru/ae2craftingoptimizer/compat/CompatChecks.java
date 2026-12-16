@@ -184,6 +184,7 @@ final class CompatChecks {
             case "GridOrderMixin", "PublicGridListMixin" -> List.of(ORDER, GRID);
             case "CompositeStorageViewMixin", "CompositeCacheMixin" ->
                     List.of(STORAGE, CACHE, HANDLER, DELEGATE, BUS, COUNTER);
+            case "AdvDirectionalBatchMixin" -> AdvChecks.DIRECTIONAL;
             default -> IndustrialChecks.of(mixin);
         };
     }

@@ -18,6 +18,7 @@ API v5 provides four optional contracts for cluster capacity, output ledgers, ba
 - [Advanced Quantum Engineering](https://github.com/syarukasu/advanced-quantum-engineering) 3.0.0 integrates API v5 capacity accounting and registers its three single-block quantum cores.
 - InsaneAE 1.1.4 **with the ACO v5 integration patch** can register its processing provider for Contract 3. The stock 1.1.4 version alone does not imply registration.
 - ExtendedAE Plus Infinity cells and compatible tracked storage can contribute inventory changes to the ledger.
+- AdvancedAE providers take the copies of a directional processing pattern that surely fit in one call: each target in its round robin turn, each input into the face its pattern names. The amounts per face, the send list, the send side and direction map, the round robin index and the lock match one `pushPattern` call per copy. Inside an inventory that several faces share, the slot order may differ. The copies after the batch use the provider's own push. If faces sharing one inventory take less than estimated, the rest is queued as the provider queues a remainder. `AdvDirectionalBatchMixin=false` (or `advanced_ae=false`) turns it off.
 
 ## Installation
 

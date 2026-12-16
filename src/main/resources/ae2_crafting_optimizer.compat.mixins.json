@@ -18,6 +18,7 @@
     "LdlibPayloadMixin",
     "LdlibTrackingSendMixin",
     "compat.MatrixInputsMixin",
+    "AdvDirectionalBatchMixin",
     "compat.CutterInputsMixin",
     "compat.CutterLookupMixin",
     "compat.ExtendedInscriberWorkMixin",

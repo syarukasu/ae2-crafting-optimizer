@@ -69,6 +69,8 @@ def packJars = fileTree(dir: 'libs', include: '*.jar')
 
 configurations {
     ldlibProduction { transitive = false }
+    advancedAeProduction { transitive = false }
+    ae2Production { transitive = false }
 }
 
 dependencies {
@@ -87,6 +89,9 @@ dependencies {
     testImplementation fg.deobf(ldlib)
     // LDLib as the pack loads it (SRG names), whose bytes the compat fingerprints describe.
     ldlibProduction 'com.lowdragmc.ldlib:ldlib-forge-1.20.1:1.0.40.b'
+    // AdvancedAE and AE2 as the pack loads them (SRG names), whose bytes the directional batch fingerprints describe.
+    advancedAeProduction 'curse.maven:advancedae-1084104:7939754'
+    ae2Production 'appeng:appliedenergistics2-forge:15.4.10'
     compileOnly sourceSets.stubs.output
     testCompileOnly sourceSets.stubs.output
     stubsCompileOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
@@ -268,6 +273,9 @@ def fixtureClasses = [
     'PushStepFixture': ['aco.diag': 'true'],
     // 3.0.1 item 4: PassPlanner / PassFold groups and their vanilla (3.0.1 executor) equivalence.
     'PassFoldFixture': [:],
+    // AdvancedAE directional processing patterns by batch: equal to the provider's pushPattern per copy, fallbacks
+    // with no target resolved, shared-inventory shortfalls queued, fingerprints on the production jars.
+    'AdvDirectionalFixture': [:],
     // Live-server regressions on PR #265: a draw that throws at submit is undone whole; a cancelled sub-CPU craft of
     // a quantum computer gets no push.
     'SubmitRollbackFixture': [:],
@@ -288,7 +296,12 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
         systemProperties properties
         systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
         systemProperty 'aco.mixinClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
-        doFirst { systemProperty 'aco.ldlibJar', configurations.ldlibProduction.singleFile.absolutePath }
+        doFirst {
+            systemProperty 'aco.ldlibJar', configurations.ldlibProduction.singleFile.absolutePath
+            systemProperty 'aco.advancedAeJar', configurations.advancedAeProduction.singleFile.absolutePath
+            systemProperty 'aco.ae2Jar', configurations.ae2Production.singleFile.absolutePath
+            systemProperty 'aco.advancedAeDeobfJar', configurations.testRuntimeClasspath.files.find { it.name.startsWith('advancedae-1084104') }?.absolutePath ?: ''
+        }
         systemProperty 'aco.srgMap', "${gradle.gradleUserHomeDir}/caches/forge_gradle/minecraft_user_repo/de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/srg_to_official_1.20.1.tsrg"
     }
 }
