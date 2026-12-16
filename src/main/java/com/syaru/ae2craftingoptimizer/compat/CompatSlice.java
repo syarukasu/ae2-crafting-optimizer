@@ -19,12 +19,17 @@ import org.objectweb.asm.tree.MethodNode;
  * excludes changes to unrelated code, line numbers, source paths, stack frames and debug locals.
  * Include the parent for lookups through a superclass and the method bodies for behavioral assumptions.
  * A synthetic lambda body is named by its owner method with a wildcard ({@code lambda$owner$*}), never by
- * javac's number, see {@link LambdaNames}.
+ * javac's number, see {@link LambdaNames}. A slice may accept several audited builds of the same members
+ * (one fingerprint each), for example a pack's own jar beside the public release it was audited against.
  */
-record CompatSlice(String owner, String members, String fingerprint) {
+record CompatSlice(String owner, String members, Set<String> fingerprints) {
+    CompatSlice(String owner, String members, String... fingerprints) {
+        this(owner, members, Set.of(fingerprints));
+    }
+
     boolean matches(Function<String, InputStream> lookup) {
         try (InputStream raw = lookup.apply(owner + ".class")) {
-            return raw != null && fingerprint.equals(signature(raw, members));
+            return raw != null && fingerprints.contains(signature(raw, members));
         } catch (IOException | RuntimeException unreadable) {
             return false;
         }

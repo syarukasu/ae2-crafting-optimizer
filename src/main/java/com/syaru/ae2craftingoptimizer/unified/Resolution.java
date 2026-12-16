@@ -4,6 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -66,6 +67,22 @@ final class Resolution {
             last = slots.getInt(i);
         }
         return false;
+    }
+
+    /**
+     * Whether the copy is, slot by slot and nothing more, {@code grid}'s key times its cells: the per-slot
+     * counters AE2's fill would empty to the last unit through {@code grid}, with no zero row beside them.
+     */
+    boolean exact(CraftingSlots grid) {
+        if (keys.size() != grid.rows()) {
+            return false;
+        }
+        for (int i = 0; i < keys.size(); i++) {
+            if (slots.getInt(i) != i || amounts.getLong(i) != grid.needed(i) || !grid.key(i).equals(keys.get(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The copy takes {@code multiples} multiples of {@code template} for {@code input}: its container item, if any. */

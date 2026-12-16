@@ -8,6 +8,8 @@ import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern.CraftingG
 import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.mixin.KeyCounterAccessor;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import net.minecraft.core.NonNullList;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * An immutable 3x3 layout for the ordinary item-only case. Check once per compressed input before
@@ -25,6 +27,11 @@ public final class CraftingSlots {
         layout = sparse.clone();
         keys = new AEItemKey[size];
         needed = new int[size];
+    }
+
+    /** The layout {@code CraftingGridFillMixin} keeps for {@code pattern}, or AE2's fill when it keeps none. */
+    public static CraftingSlots layout(AECraftingPattern pattern) {
+        return pattern instanceof CraftingLayout known ? known.aco$layout() : VANILLA;
     }
 
     /** Only AECraftingPattern itself has the known slot and substitution rules. */
@@ -95,6 +102,39 @@ public final class CraftingSlots {
             }
         }
         return true;
+    }
+
+    /**
+     * The cells {@link #fill} sets, in its order, written straight into a grid's slots, for a caller that
+     * proved the copy's inputs are exactly {@link #key} times {@link #needed} per row. A new stack per cell.
+     */
+    public void place(NonNullList<ItemStack> grid) {
+        for (int cell = 0; cell < CELLS; cell++) {
+            int row = layout[cell];
+            if (row != -1) {
+                grid.set(cell, keys[row].toStack());
+            }
+        }
+    }
+
+    /** Whether the layout is known; AE2's own fill serves every other pattern. */
+    public boolean plain() {
+        return this != VANILLA;
+    }
+
+    /** The compressed input rows. */
+    public int rows() {
+        return keys.length;
+    }
+
+    /** The only key row {@code row} takes. */
+    public AEItemKey key(int row) {
+        return keys[row];
+    }
+
+    /** How many cells row {@code row} fills, the amount of its key one copy takes. */
+    public int needed(int row) {
+        return needed[row];
     }
 
     private boolean covered(KeyCounter[] inputs) {
