@@ -135,15 +135,19 @@ public final class AdvPatternProviderBulkFixture {
         Adv other = new Adv(pattern).add(room(items[0]));
         check(!other.aco$bulkReady(new BigWorld.Pattern("adv_other", new GenericStack[] {new GenericStack(items[2], 1)},
                 new BigWorld.Input[0]), 1L), "not AE2's processing pattern (AdvancedAE's directional ones): its own push");
+        check(other.resolutions == 0, "a pattern it keeps for its own push resolves no target");
         check(ready(pattern, items[0], adv -> { }), "the plain case takes the bulk push");
         check(!AdvPortProbe.keepsPush(Adv.class) && !AdvPortProbe.keepsPush(Object.class),
                 "a class that is not AdvancedAE's provider keeps its own push");
     }
 
+    /** Whether the provider takes a bulk push after {@code change}; one that does not resolves no target. */
     private static boolean ready(IPatternDetails pattern, AEKey key, java.util.function.Consumer<Adv> change) {
         Adv adv = new Adv(pattern).add(room(key));
         change.accept(adv);
-        return adv.aco$bulkReady(pattern, 1L);
+        boolean ready = adv.aco$bulkReady(pattern, 1L);
+        check(ready || adv.resolutions == 0, "a provider that keeps its own push resolves no target");
+        return ready;
     }
 
     private static void fingerprints() throws IOException {
@@ -272,6 +276,7 @@ public final class AdvPatternProviderBulkFixture {
         LockCraftingMode lockReason = LockCraftingMode.NONE;
         LockCraftingMode lockMode = LockCraftingMode.NONE;
         Set<Direction> machine = EnumSet.noneOf(Direction.class);
+        int resolutions;
 
         Adv(IPatternDetails pattern) {
             this.pattern = pattern;
@@ -374,7 +379,7 @@ public final class AdvPatternProviderBulkFixture {
 
         @Override
         public boolean aco$bulkReady(IPatternDetails details, long tick) {
-            return AdvPortProbe.admits(this, details, aco$bulkTargets(tick));
+            return AdvPortProbe.admits(this, details) && AdvPatternProviderPorts.single(aco$bulkTargets(tick));
         }
 
         @Override
@@ -416,6 +421,7 @@ public final class AdvPatternProviderBulkFixture {
 
         @Override
         public Set<Direction> aco$advActiveSides() {
+            resolutions++;
             EnumSet<Direction> sides = EnumSet.noneOf(Direction.class);
             for (int i = 0; i < targets.size(); i++) {
                 sides.add(SIDES[i]);

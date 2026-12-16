@@ -42,15 +42,19 @@ public final class AdvPatternProviderPorts {
     private AdvPatternProviderPorts() {
     }
 
-    /** Whether a bulk push of {@code details} into {@code targets} may start (see the class comment). */
-    public static boolean ready(Object provider, IPatternDetails details, BulkTargets targets) {
-        return KEEPS_PUSH.get(provider.getClass()) && admits(provider, details, targets);
+    /**
+     * Whether a bulk push of {@code details} may start as far as the provider and the pattern go (see the
+     * class comment); its targets are asked only after this ({@link #single}), so a provider that keeps its
+     * own push resolves none.
+     */
+    public static boolean ready(Object provider, IPatternDetails details) {
+        return KEEPS_PUSH.get(provider.getClass()) && admits(provider, details);
     }
 
     /** {@link #ready} for a provider whose class keeps AdvancedAE's push (fixtures stand in for it). */
-    static boolean admits(Object provider, IPatternDetails details, BulkTargets targets) {
+    static boolean admits(Object provider, IPatternDetails details) {
         return provider instanceof AdvProviderAccess access && PatternProviderPorts.plainPattern(details)
-                && open(provider, access, details) && single(targets);
+                && open(provider, access, details);
     }
 
     /** {@code type} is AdvancedAE's provider, or a subclass declaring none of its push members. */
@@ -92,7 +96,7 @@ public final class AdvPatternProviderPorts {
     }
 
     /** One target and no crafting machine beside: its round robin then picks the same target every copy. */
-    static boolean single(BulkTargets targets) {
+    public static boolean single(BulkTargets targets) {
         return targets.count() == 1 && !targets.hasMachine();
     }
 

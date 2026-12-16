@@ -22,7 +22,8 @@ public abstract class AdvPatternProviderPushMixin implements BulkPort {
 
     @Override
     public boolean aco$bulkReady(IPatternDetails details, long tick) {
-        return AdvPatternProviderPorts.ready(this, details, aco$bulkTargets(tick));
+        return AdvPatternProviderPorts.ready(this, details)
+                && AdvPatternProviderPorts.single(aco$bulkTargets(tick));
     }
 
     @Override
