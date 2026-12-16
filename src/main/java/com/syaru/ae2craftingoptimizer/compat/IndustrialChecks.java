@@ -69,6 +69,35 @@ final class IndustrialChecks {
             "getDirection",
             "78c6dbf9e6d9ddb48bed78e1bdd3b3f8881ec957e9a93be3bd30c95537ff9f52");
 
+    /** The payload LDLib builds for a block entity's dirty sync fields (cleared as it reads them). */
+    private static final CompatSlice LDLIB_PAYLOAD = new CompatSlice(
+            "com/lowdragmc/lowdraglib/networking/s2c/SPacketManagedPayload",
+            "<init> of encode",
+            "12f6e0f1c100fefde681e1bf482a93d9bcdf221b35b3fabe2b0c6d0a7fb561a9");
+    /** Its callers that pass {@code force = false}: each sends the payload to the chunk's trackers at once. */
+    private static final CompatSlice LDLIB_ASYNC = new CompatSlice(
+            "com/lowdragmc/lowdraglib/syncdata/blockentity/IAsyncAutoSyncBlockEntity",
+            "asyncTick lambda$asyncTick$*",
+            "ca53e5ab543f8ed89a8f90353c14f4c5c1f4ef6807ccd2f26e627ff0c51a0e58");
+    private static final CompatSlice LDLIB_SYNC = new CompatSlice(
+            "com/lowdragmc/lowdraglib/syncdata/blockentity/IAutoSyncBlockEntity",
+            "syncNow defaultServerTick writeCustomSyncData",
+            "b413ff2558cc0af589014b064c8b5c7d2f9e950e6c8e43619dcfcea176bf7675");
+    /** A chunk's new tracker gets every sync field in the block entity's update tag. */
+    private static final CompatSlice LDLIB_UPDATE_TAG = new CompatSlice(
+            "com/lowdragmc/lowdraglib/core/mixins/BlockEntityMixin",
+            "injectGetUpdateTag",
+            "0ff2d1f06901890004efdfd632616bc6d64c300ee83e0e035590991e0e239e6b");
+    private static final CompatSlice LDLIB_REF = new CompatSlice(
+            "com/lowdragmc/lowdraglib/syncdata/managed/ManagedRef",
+            "isSyncDirty clearSyncDirty markAsDirty",
+            "c21eff484c5f7d1678effb622ef01b9d3a2f7460bd0b8e82215195f3a2ebd6c0");
+    /** Forge's tracking-chunk target, LDLib's only use of it here. */
+    private static final CompatSlice LDLIB_TRACKING = new CompatSlice(
+            "com/lowdragmc/lowdraglib/networking/forge/Networking",
+            "send sendToTrackingChunk lambda$sendToTrackingChunk$*",
+            "94b0b85658749891aae0d3139712718d9c3b563b13d9d0dd142ad2db4084a3f6");
+
     private IndustrialChecks() {
     }
 
@@ -81,6 +110,8 @@ final class IndustrialChecks {
             case "GtCapabilitiesMixin" -> List.of(GT_DISTINCT, GT_BASE_RULE, GT_ITEM_RULE, GT_FLUID_RULE, GT_EU_RULE);
             case "ApoExTileContextMixin" -> List.of(APO_LOCAL, APO_CALLER);
             case "MekOutputsMixin" -> List.of(MEK_OUTPUTS, MEK_DIRECTION);
+            case "LdlibPayloadMixin" -> List.of(LDLIB_PAYLOAD, LDLIB_ASYNC, LDLIB_SYNC, LDLIB_UPDATE_TAG, LDLIB_REF);
+            case "LdlibTrackingSendMixin" -> List.of(LDLIB_TRACKING);
             default -> List.of();
         };
     }
