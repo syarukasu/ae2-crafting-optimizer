@@ -45,6 +45,8 @@ final class AdvModel {
         boolean active = true;
         boolean blocking;
         LockCraftingMode lock = LockCraftingMode.NONE;
+        /** Its {@code LOCK_CRAFTING_MODE} setting; {@link #lock} is what {@code getCraftingLockedReason} returns. */
+        LockCraftingMode lockMode = LockCraftingMode.NONE;
         int adapterCalls;
         int sideCalls;
         int successes;
@@ -184,8 +186,12 @@ final class AdvModel {
             return true;
         }
 
+        /** {@code onPushPatternSuccess}: a lock until a pulse or the result engages after each push. */
         void onPushPatternSuccess(IPatternDetails details) {
             successes++;
+            if (lockMode == LockCraftingMode.LOCK_UNTIL_PULSE || lockMode == LockCraftingMode.LOCK_UNTIL_RESULT) {
+                lock = lockMode;
+            }
         }
 
         void addToSendList(AEKey what, long amount) {
@@ -247,7 +253,7 @@ final class AdvModel {
 
         @Override
         public boolean aco$plain() {
-            return lock == LockCraftingMode.NONE && !blocking;
+            return lock == LockCraftingMode.NONE && !blocking && lockMode == LockCraftingMode.NONE;
         }
 
         @Override

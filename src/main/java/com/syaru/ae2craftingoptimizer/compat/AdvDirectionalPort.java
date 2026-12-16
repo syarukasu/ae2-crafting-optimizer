@@ -15,13 +15,19 @@ public interface AdvDirectionalPort {
     /** The gate of its {@code pushPattern}: nothing queued ({@code !isBusy()}), node active, pattern listed. */
     boolean aco$open(IPatternDetails details);
 
-    /** No crafting lock ({@code getCraftingLockedReason() == NONE}) and blocking mode off. */
+    /**
+     * No crafting lock ({@code getCraftingLockedReason() == NONE}), blocking mode off and no lock configured
+     * ({@code LOCK_CRAFTING_MODE == NONE}): a configured lock engages after its first copy, so its batch is one copy.
+     */
     boolean aco$plain();
 
     /** {@code getActiveSides}: the sides it pushes to, in side order. */
     Set<Direction> aco$activeSides();
 
-    /** Whether side {@code side} faces a crafting machine that accepts plans ({@code ICraftingMachine}). */
+    /**
+     * Whether side {@code side} faces a crafting machine that accepts plans ({@code ICraftingMachine}); also true
+     * (the provider's own push) while its host, block entity or level is missing.
+     */
     boolean aco$machineAt(Direction side);
 
     /** {@code findAdapter(side, face)}: face {@code face} of the block on side {@code side}; null face for its default. */

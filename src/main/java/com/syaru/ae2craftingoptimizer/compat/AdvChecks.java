@@ -17,6 +17,8 @@ final class AdvChecks {
                             + "lambda$pushPattern$* lambda$addToSendList$* host mainNode sendList sendDirection directionMap "
                             + "roundRobinIndex targetCaches patterns",
                     "cc1aae9c50d23511e67674099512b6ee198131998d86db789278c7b7df1ce013"),
+            // Its configured lock (LOCK_CRAFTING_MODE), read for the batch gate; a slice of its own keeps the one above.
+            new CompatSlice(LOGIC + "AdvPatternProviderLogic", "getConfigManager", "2141d06ab1991b3d6bc6413356e992be7c7ef94cc11a6206dbfafc69a8dabbe1"),
             new CompatSlice(LOGIC + "AdvPatternProviderTargetCache", "<init> find wrapMeStorage", "7f7fade858f6a3f05046ab5ad8c7ccae57800c172dcf0fed4a768931e076e78e"),
             new CompatSlice(LOGIC + "AdvPatternProviderTargetCache$1", "<init> insert containsPatternInput", "c3ef2106d899cfc6a54f985feba8ca2d60e641de72481a7be64e1305547a5205"),
             new CompatSlice("net/pedroksl/advanced_ae/common/patterns/AdvProcessingPattern",

@@ -1,10 +1,12 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.LockCraftingMode;
+import appeng.api.config.Settings;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.stacks.AEKey;
+import appeng.api.util.IConfigManager;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalPort;
 import com.syaru.ae2craftingoptimizer.compat.AdvTargets;
@@ -58,6 +60,9 @@ public abstract class AdvDirectionalBatchMixin implements AdvDirectionalPort {
     public abstract boolean isBlocking();
 
     @Shadow
+    public abstract IConfigManager getConfigManager();
+
+    @Shadow
     private Set<Direction> getActiveSides() {
         throw new AssertionError();
     }
@@ -89,7 +94,8 @@ public abstract class AdvDirectionalBatchMixin implements AdvDirectionalPort {
 
     @Override
     public boolean aco$plain() {
-        return getCraftingLockedReason() == LockCraftingMode.NONE && !isBlocking();
+        return getCraftingLockedReason() == LockCraftingMode.NONE && !isBlocking()
+                && getConfigManager().getSetting(Settings.LOCK_CRAFTING_MODE) == LockCraftingMode.NONE;
     }
 
     @Override
@@ -99,8 +105,17 @@ public abstract class AdvDirectionalBatchMixin implements AdvDirectionalPort {
 
     @Override
     public boolean aco$machineAt(Direction side) {
-        BlockEntity self = host.getBlockEntity();
+        BlockEntity self = host == null ? null : host.getBlockEntity();
+        return self == null || aco$machineBeside(self, side);
+    }
+
+    /** A crafting machine that accepts plans on side {@code side} of {@code self}; true (fall back) with no level. */
+    @Unique
+    private static boolean aco$machineBeside(BlockEntity self, Direction side) {
         Level level = self.getLevel();
+        if (level == null) {
+            return true;
+        }
         BlockPos pos = self.getBlockPos().relative(side);
         ICraftingMachine machine = ICraftingMachine.of(level, pos, side.getOpposite(), level.getBlockEntity(pos));
         return machine != null && machine.acceptsPlans();

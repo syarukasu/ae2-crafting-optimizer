@@ -67,12 +67,13 @@ public final class AdvDirectionalFixture {
         shortfall();
         thrown();
         fallbacks();
+        lockConfigured();
         com.syaru.ae2craftingoptimizer.compat.AdvCompatProbe.verify();
         System.out.println("Adv directional fixture passed (400 worlds, " + totals[0] + " copies: " + totals[1]
                 + " by batch in " + totals[2] + " inserts, " + totals[3] + " per copy after it; " + totals[4]
                 + " worlds with faces contending for one inventory kept every unit (" + totals[5] + " more queued exactly as "
                 + "per copy); shared-budget shortfall queued, throw, "
-                + "fallbacks without target lookups, fingerprints)");
+                + "fallbacks without target lookups, a configured lock left to the provider, fingerprints)");
     }
 
     /** One pattern: its inputs, faces and the copies' inputs as AE2 hands them over (one counter per input). */
@@ -413,6 +414,37 @@ public final class AdvDirectionalFixture {
         check(AdvDirectionalBatch.ready(logic, pattern.details()), "a crafting machine is only seen when resolving");
         check(new AdvDirectionalBatch(pattern.copy()).push(logic, pattern.details(), 5L, 1L) == 0L
                 && modulates(logic) == 0, "a crafting machine beside it leaves the push to the provider");
+    }
+
+    /**
+     * Regression (PR #269 review): a provider with a lock configured ({@code LOCK_CRAFTING_MODE != NONE}) but none
+     * engaged yet goes per copy with no target resolved, so a lock until a pulse or the result stops it after one copy.
+     */
+    private static void lockConfigured() throws Exception {
+        for (LockCraftingMode mode : LockCraftingMode.values()) {
+            if (mode == LockCraftingMode.NONE) {
+                continue;
+            }
+            Pattern pattern = fixed(items, items);
+            AdvModel.Logic logic = new AdvModel.Logic();
+            logic.patterns.add(pattern.details());
+            AdvModel.Machine machine = new AdvModel.Machine();
+            for (Direction face : DIRECTIONS) {
+                machine.faces.put(face, AdvModel.Inventory.budget(1000));
+            }
+            logic.sides.add(Direction.NORTH);
+            logic.neighbours.put(Direction.NORTH, machine);
+            logic.lockMode = mode;
+            refused(logic, pattern.details(), "LOCK_CRAFTING_MODE " + mode + " with no lock engaged");
+            check("AE2".equals(com.syaru.ae2craftingoptimizer.unified.AdvPushProbe.port(logic, pattern.details()))
+                    && logic.adapterCalls == 0 && logic.sideCalls == 0, "the slow lane keeps the push per copy: " + mode);
+            long[] result = com.syaru.ae2craftingoptimizer.unified.AdvPushProbe.push(logic, pattern.details(),
+                    pattern.keys(), pattern.amounts(), 5L);
+            boolean once = mode == LockCraftingMode.LOCK_UNTIL_PULSE || mode == LockCraftingMode.LOCK_UNTIL_RESULT;
+            check(result[0] == (once ? 1L : 5L) && logic.successes == result[0] && modulates(logic) > 0,
+                    "the provider's own push: " + mode + " took " + result[0]);
+            check(!once || logic.lock == mode, "locked after its one copy: " + mode);
+        }
     }
 
     private static void refused(AdvModel.Logic logic, IPatternDetails details, String why) {
