@@ -305,6 +305,9 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
             systemProperty 'aco.ae2Jar', configurations.ae2Production.singleFile.absolutePath
             systemProperty 'aco.advancedAeDeobfJar', configurations.testRuntimeClasspath.files.find { it.name.startsWith('advancedae-1084104') }?.absolutePath ?: ''
             systemProperty 'aco.eaeJars', fileTree(dir: 'libs', include: 'ExtendedAE*.jar').files*.absolutePath.join(File.pathSeparator)
+            // AE2 release jars as packs load them (SRG names): libs/ and -PacoLocalModsDir (CI's upstream / UELM jar).
+            def releaseDirs = ['libs'] + (project.findProperty('acoLocalModsDir') ? [project.findProperty('acoLocalModsDir')] : [])
+            systemProperty 'aco.releaseAe2Jars', releaseDirs.collectMany { fileTree(dir: it, include: 'appliedenergistics2-*.jar').files*.absolutePath }.join(File.pathSeparator)
         }
         systemProperty 'aco.srgMap', "${gradle.gradleUserHomeDir}/caches/forge_gradle/minecraft_user_repo/de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/srg_to_official_1.20.1.tsrg"
     }

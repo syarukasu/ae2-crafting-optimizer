@@ -7,9 +7,11 @@ import java.util.List;
  * implementation: the mixins of one implementation share one list, so they apply together or not at all.
  * <ul>
  *   <li>Pre-cache ({@code MatrixBatchMixin} and its views): ExtendedAE 1.4.12, whose matrix slices equal the
- *       pack's 1.4.15 ({@code MatrixInputsMixin}'s fingerprints match both), and AE2 15.4.10 (production jar):
- *       the push path, the grid's change event ({@code recalculatePlan} only sets {@code reboot} while
- *       {@code forcePlan} holds) and the idempotent save.</li>
+ *       pack's 1.4.15 ({@code MatrixInputsMixin}'s fingerprints match both), and AE2 15.4.10: the push path,
+ *       the grid's change event ({@code recalculatePlan} only sets {@code reboot} while {@code forcePlan}
+ *       holds) and the idempotent save. {@code AEBaseBlockEntity.saveChanges} names Minecraft members, so it
+ *       has two audited fingerprints: the build Gradle resolves (Mojang names) and the release jar packs load
+ *       (SRG names, GitHub and CurseForge 15.4.10; AE2 UELM 15.5.0 to 15.5.10 leave this class unchanged).</li>
  *   <li>Native cache ({@code MatrixNativeBatchMixin}): ExtendedAE 1.4.18, whose cached grid fill never reads
  *       the inputs and whose uncached fill consumes them whole.</li>
  * </ul>
@@ -43,7 +45,8 @@ final class MatrixChecks {
                             + "notifyingChanges host",
                     "0a9fbb242939e263c91f7000d97eca19a286da2030c6deff3c9ade0d813374c7"),
             new CompatSlice("appeng/blockentity/AEBaseBlockEntity", "saveChanges setChangedQueued",
-                    "14e0cc6c055629a5540e117192c13761c398e222d49231dc5ba6f066192561c7"));
+                    "14e0cc6c055629a5540e117192c13761c398e222d49231dc5ba6f066192561c7",
+                    "2cfdc27848e173474bffb29de1d15cbcf94bb2c9223bafc65333c5b3295682ba"));
     private static final List<CompatSlice> NATIVE = List.of(
             new CompatSlice(MATRIX + "TileAssemblerMatrixPattern", "pushPattern",
                     "70efe8109f925a50a41dd94317f42153c99108c15d2e7a7c1fad86f8bff42b2a"),

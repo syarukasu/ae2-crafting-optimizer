@@ -20,8 +20,10 @@ import java.util.zip.ZipFile;
  *       name turns off all four; the cached batch applies from 1.4.17 only; each is off by its own name, the
  *       {@code extendedae} alias or the mod id.</li>
  *   <li>Every slice fails closed on a missing class or other bytes. The AE2 slices match AE2's production
- *       jar ({@code aco.ae2Jar}); ExtendedAE jars put in {@code libs/} ({@code aco.eaeJars}) select exactly
- *       their implementation: 1.4.12 (= the pack's 1.4.15 matrix) the pre-cache group, 1.4.18 the cached one.</li>
+ *       jar ({@code aco.ae2Jar}) and every AE2 release jar given ({@code aco.releaseAe2Jars}: {@code libs/}
+ *       and {@code -PacoLocalModsDir}, as packs load them); each AE2 fingerprint is printed. ExtendedAE jars
+ *       put in {@code libs/} ({@code aco.eaeJars}) select exactly their implementation: 1.4.12 (= the pack's
+ *       1.4.15 matrix) the pre-cache group, 1.4.18 the cached one.</li>
  * </ul>
  */
 public final class MatrixCompatProbe {
@@ -45,17 +47,38 @@ public final class MatrixCompatProbe {
             check(CompatChecks.of(member).equals(CompatChecks.of(GROUP.get(0))), "one slice list for the group");
         }
         String jars = System.getProperty("aco.eaeJars", "");
-        Function<String, InputStream> ae2 = jar(System.getProperty("aco.ae2Jar", ""));
+        String production = System.getProperty("aco.ae2Jar", "");
+        Function<String, InputStream> ae2 = jar(production);
+        check(ae2Slices(production) == 2, "both AE2 slices checked against the production jar");
+        String releases = System.getProperty("aco.releaseAe2Jars", "");
+        for (String path : releases.isBlank() ? new String[0] : releases.split(java.io.File.pathSeparator)) {
+            ae2Slices(path);
+        }
+        for (String path : jars.isBlank() ? new String[0] : jars.split(java.io.File.pathSeparator)) {
+            release(path, ae2);
+        }
+    }
+
+    /** Every AE2 slice of the pre-cache group matches AE2 jar {@code path}; returns how many were checked. */
+    private static int ae2Slices(String path) {
+        Function<String, InputStream> ae2 = jar(path);
         int audited = 0;
         for (CompatSlice slice : CompatChecks.of(GROUP.get(0))) {
             if (slice.owner().startsWith("appeng/")) {
-                check(slice.matches(ae2), "AE2 production slice " + slice.owner() + " [" + slice.members() + "]");
+                System.out.println("AE2 slice " + slice.owner() + " on " + Path.of(path).getFileName() + ": "
+                        + signature(ae2, slice));
+                check(slice.matches(ae2), "AE2 slice " + slice.owner() + " [" + slice.members() + "] on " + path);
                 audited++;
             }
         }
-        check(audited == 2, "both AE2 slices checked against the production jar");
-        for (String path : jars.isBlank() ? new String[0] : jars.split(java.io.File.pathSeparator)) {
-            release(path, ae2);
+        return audited;
+    }
+
+    private static String signature(Function<String, InputStream> lookup, CompatSlice slice) {
+        try (InputStream raw = lookup.apply(slice.owner() + ".class")) {
+            return raw == null ? "missing" : CompatSlice.signature(raw, slice.members());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
