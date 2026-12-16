@@ -19,9 +19,14 @@ import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
  *       leave it.</li>
  *   <li>From 1.4.17 ({@link #reuse}): the matrix's own {@code pushPattern} per copy. A thread that fills
  *       its grid from ExtendedAE's recipe cache never reads the inputs, so one set of input counters serves
- *       copy after copy until a thread consumes it (a cache miss), instead of new counters per copy.</li>
+ *       copy after copy until a thread consumes it (a cache miss), instead of new counters per copy. A
+ *       pattern that allows substitutes never takes the cache: its threads fill from the inputs every time,
+ *       which empties them, so each copy gets new counters, as per copy.</li>
  * </ul>
- * Substitutes, container items and inputs other than the pattern's own keys keep the push per copy.
+ * Either takes only a copy that is, slot by slot, the pattern's own key times its cells and leaves no container
+ * items ({@link MatrixFeed#exactGrid}). The pattern's substitution flags alone change nothing on that path: the
+ * grid holds the same stacks and the matrix does the rest. A copy with substituted or other inputs, or with
+ * container items, keeps the push per copy.
  */
 public final class MatrixBatch {
     private static final String ROOT = "com.glodblock.github.extendedae.common.";
@@ -48,7 +53,7 @@ public final class MatrixBatch {
 
     /** A batch into a pre-cache matrix; see {@link MatrixBatchPort#aco$pushCopies}. */
     public static long push(MatrixViews.Host host, AECraftingPattern pattern, long copies, MatrixFeed feed) {
-        CraftingSlots grid = plain(pattern, feed) ? feed.exactGrid() : null;
+        CraftingSlots grid = exactGrid(feed);
         if (grid == null) {
             return MatrixBatchPort.UNSUPPORTED;
         }
@@ -61,7 +66,7 @@ public final class MatrixBatch {
 
     /** A batch into a cached matrix ({@code provider}); see {@link MatrixBatchPort#aco$pushCopies}. */
     public static long reuse(ICraftingProvider provider, AECraftingPattern pattern, long copies, MatrixFeed feed) {
-        if (!plain(pattern, feed)) {
+        if (exactGrid(feed) == null) {
             return MatrixBatchPort.UNSUPPORTED;
         }
         KeyCounter[] rows = feed.rows();
@@ -79,9 +84,9 @@ public final class MatrixBatch {
         return taken;
     }
 
-    /** No substitutes and no container items: the matrix's plain recipe path. */
-    private static boolean plain(AECraftingPattern pattern, MatrixFeed feed) {
-        return !pattern.canSubstitute && !pattern.canSubstituteFluids && !feed.leavesContainers();
+    /** The copy's grid when it is exactly the pattern's own keys and leaves no container items; else null. */
+    private static CraftingSlots exactGrid(MatrixFeed feed) {
+        return feed.leavesContainers() ? null : feed.exactGrid();
     }
 
     /** A thread filled its grid from the inputs: AE2's fill empties every row or throws. */

@@ -20,8 +20,8 @@ public interface MatrixBatchPort {
     /**
      * Hands up to {@code copies} copies of {@code pattern} to the matrix as successive {@code pushPattern}
      * calls would, stopping at the first one refused; reports each copy to {@code feed} as it goes. Returns
-     * the copies taken, or {@link #UNSUPPORTED} before any copy when the batch does not apply (substitutes,
-     * container items, inputs other than the pattern's own keys).
+     * the copies taken, or {@link #UNSUPPORTED} before any copy when the batch does not apply (container
+     * items, substituted or other inputs than the pattern's own keys).
      */
     long aco$pushCopies(AECraftingPattern pattern, long copies, MatrixFeed feed);
 }

@@ -24,7 +24,7 @@ import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
  *       {@link ProviderPort#AE2}, from the provider's state after the batch.</li>
  *   <li>{@link ProviderPort#MATRIX_BATCH}: the whole batch in one call of the ExtendedAE matrix
  *       ({@link MatrixBatchPort}), which reports every copy to the receipt as AE2's push per copy does; a
- *       choice the batch does not take (substitutes, container items, other keys) goes on per copy.</li>
+ *       choice the batch does not take (container items, substituted or other keys) goes on per copy.</li>
  *   <li>{@link ProviderPort#AE2} and {@link ProviderPort#MATRIX}: AE2's own {@code pushPattern} once per
  *       copy until it refuses, each copy with fresh per-slot inputs (a provider may keep them); only a
  *       pre-cache ExtendedAE matrix, which never keeps them, gets the step's reused rows.</li>
@@ -107,17 +107,27 @@ final class PushStep {
     }
 
     private long copies(ICraftingProvider provider, IPatternDetails details, long copies, ProviderPort port) {
-        Resolution resolution = slow.resolution();
-        resolution.resolveContainers();
-        if (port == ProviderPort.MATRIX_BATCH && provider instanceof MatrixBatchPort batch
-                && details instanceof AECraftingPattern pattern) {
-            Diag.count(Diag.Counter.MATRIX_BATCHES);
-            long taken = batch.aco$pushCopies(pattern, copies, feed.bind(pattern));
-            if (taken != MatrixBatchPort.UNSUPPORTED) {
-                return taken;
-            }
+        slow.resolution().resolveContainers();
+        long taken = port == ProviderPort.MATRIX_BATCH ? matrixBatch(provider, details, copies) : MatrixBatchPort.UNSUPPORTED;
+        if (taken != MatrixBatchPort.UNSUPPORTED) {
+            return taken;
         }
         return perCopy(provider, details, copies, port == ProviderPort.MATRIX_BATCH ? ProviderPort.unbatched(provider) : port);
+    }
+
+    /**
+     * The matrix's batch, counted only when it took at least one copy; {@link MatrixBatchPort#UNSUPPORTED}
+     * when it does not apply and the copies go on one by one.
+     */
+    private long matrixBatch(ICraftingProvider provider, IPatternDetails details, long copies) {
+        if (!(provider instanceof MatrixBatchPort batch && details instanceof AECraftingPattern pattern)) {
+            return MatrixBatchPort.UNSUPPORTED;
+        }
+        long taken = batch.aco$pushCopies(pattern, copies, feed.bind(pattern));
+        if (taken > 0L) {
+            Diag.count(Diag.Counter.MATRIX_BATCHES);
+        }
+        return taken;
     }
 
     private long perCopy(ICraftingProvider provider, IPatternDetails details, long copies, ProviderPort port) {

@@ -5,6 +5,8 @@ import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.compat.MatrixBatch;
@@ -13,6 +15,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Random;
+import java.util.function.Supplier;
 import net.minecraft.DetectedVersion;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
@@ -27,11 +30,17 @@ import net.minecraft.world.item.Items;
  *       item, count and tag, one stack per cell), crafter state bits and grid alerts, the cluster's available
  *       and busy sets in iteration order and its status cache; against AE2's original grid fill and ACO's
  *       {@code CraftingSlots} fill. The batch fires no grid change event and saves each crafter once.</li>
+ *   <li>Patterns that allow item and fluid substitutes ({@code canSubstitute}, {@code canSubstituteFluids}),
+ *       with substitutes listed for every input: a copy of exactly the pattern's own keys takes the batch and
+ *       leaves the matrix as the push per copy through AE2's real fill.</li>
  *   <li>Gates and fallbacks: matrix not formed, node inactive, pattern not listed take nothing, as the first
- *       {@code pushPattern} would; substitutes, container items, inputs other than the pattern's keys and a
- *       cluster without its view push nothing and hand the copies back to the push per copy.</li>
+ *       {@code pushPattern} would; container items, inputs other than the pattern's keys (a substitute taken)
+ *       and a cluster without its view push nothing and hand the copies back to the push per copy, which then
+ *       leaves the matrix as if no batch had been tried.</li>
  *   <li>Cached matrix (1.4.17+): the same copies, the same cache path per copy and the same inputs consumed on
- *       a miss; new input counters only on a miss instead of per copy; a throw strands the copy in flight.</li>
+ *       a miss; new input counters only on a miss instead of per copy; a throw strands the copy in flight. A
+ *       pattern that allows substitutes never takes the cache (1.4.18 {@code fillGrid}): new counters per copy,
+ *       as per copy.</li>
  * </ul>
  */
 public final class MatrixBatchFixture {
@@ -40,6 +49,7 @@ public final class MatrixBatchFixture {
     private static AEItemKey stone;
     private static AEItemKey iron;
     private static AEItemKey tagged;
+    private static AEItemKey gold;
     private static int definitions;
 
     private MatrixBatchFixture() {
@@ -53,32 +63,44 @@ public final class MatrixBatchFixture {
         CompoundTag tag = new CompoundTag();
         tag.putString("fixture", "tagged");
         tagged = AEItemKey.of(Items.STONE, tag);
+        gold = AEItemKey.of(Items.GOLD_INGOT);
         long[] totals = new long[4];
         for (int seed = 0; seed < SEEDS; seed++) {
             for (boolean slotsFill : new boolean[] {false, true}) {
-                equivalence(seed, slotsFill, totals);
+                equivalence(seed, slotsFill, false, totals);
+                equivalence(seed, slotsFill, true, totals);
             }
         }
         gatesAndFallbacks();
-        cached();
+        substitutedFallback();
+        cached(false);
+        cached(true);
         com.syaru.ae2craftingoptimizer.unified.MatrixFeedProbe.verify(stone, iron, tagged);
         com.syaru.ae2craftingoptimizer.compat.MatrixCompatProbe.verify();
-        System.out.println("Matrix batch fixture passed (" + SEEDS * 2 + " worlds x " + ROUNDS + " rounds, "
-                + totals[0] + " copies placed as by pushPattern per copy; grid change events " + totals[1] + " -> 0, "
-                + "crafter saves " + totals[2] + " -> " + totals[3] + "; gates, fallbacks, cached reuse, fingerprints)");
+        System.out.println("Matrix batch fixture passed (" + SEEDS * 4 + " worlds x " + ROUNDS + " rounds, half with "
+                + "substitutes allowed, " + totals[0] + " copies placed as by pushPattern per copy; grid change events "
+                + totals[1] + " -> 0, crafter saves " + totals[2] + " -> " + totals[3] + "; gates, fallbacks, a substitute "
+                + "taken, cached reuse, fingerprints)");
     }
 
-    /** The three crafting patterns of a world: a full 3x3 of two keys, a sparse tagged one, a single cell. */
-    private static List<Pattern> patterns() throws Exception {
+    /**
+     * The three crafting patterns of a world: a full 3x3 of two keys, a sparse tagged one, a single cell; with
+     * {@code substitutes}, each allows item and fluid substitutes and lists one for every input.
+     */
+    private static List<Pattern> patterns(boolean substitutes) throws Exception {
         List<Pattern> patterns = new ArrayList<>();
-        patterns.add(new Pattern(new int[] {0, 0, 0, 1, 1, 1, 0, 0, 0}, stone, iron));
-        patterns.add(new Pattern(new int[] {-1, 0, -1, 1, -1, 1, -1, 0, -1}, tagged, iron));
-        patterns.add(new Pattern(new int[] {-1, -1, -1, -1, 0, -1, -1, -1, -1}, iron));
+        patterns.add(new Pattern(new int[] {0, 0, 0, 1, 1, 1, 0, 0, 0}, substitutes, stone, iron));
+        patterns.add(new Pattern(new int[] {-1, 0, -1, 1, -1, 1, -1, 0, -1}, substitutes, tagged, iron));
+        patterns.add(new Pattern(new int[] {-1, -1, -1, -1, 0, -1, -1, -1, -1}, substitutes, iron));
         return patterns;
     }
 
-    private static void equivalence(int seed, boolean slotsFill, long[] totals) throws Exception {
-        List<Pattern> patterns = patterns();
+    private static List<Pattern> patterns() throws Exception {
+        return patterns(false);
+    }
+
+    private static void equivalence(int seed, boolean slotsFill, boolean substitutes, long[] totals) throws Exception {
+        List<Pattern> patterns = patterns(substitutes);
         MatrixModel.Host host = world(1 + seed % 5, patterns);
         long[] perCopy = new long[3];
         List<String> vanilla = run(host, patterns, seed, slotsFill, false, perCopy);
@@ -152,9 +174,15 @@ public final class MatrixBatchFixture {
 
     /** The matrix's own {@code pushPattern} per copy, each copy with fresh exact inputs, until it refuses. */
     private static long perCopy(MatrixModel.Host host, Pattern pattern, long copies, boolean slotsFill) {
+        return perCopy(host, pattern, copies, slotsFill, pattern::rows);
+    }
+
+    /** The matrix's own {@code pushPattern} per copy, each copy with fresh {@code inputs}, until it refuses. */
+    private static long perCopy(MatrixModel.Host host, Pattern pattern, long copies, boolean slotsFill,
+            Supplier<KeyCounter[]> inputs) {
         long taken = 0;
         host.slotsFill = slotsFill;
-        while (taken < copies && host.pushPattern(pattern.details, pattern.rows())) {
+        while (taken < copies && host.pushPattern(pattern.details, inputs.get())) {
             taken++;
         }
         return taken;
@@ -237,10 +265,6 @@ public final class MatrixBatchFixture {
         check(snapshot(host).equals(before), "a closed gate changes nothing");
         unsupported(host, pattern.details, new MatrixModel.Feed(pattern.grid, true, pattern::rows), "container items");
         unsupported(host, pattern.details, new MatrixModel.Feed(null, false, pattern::rows), "inexact inputs");
-        AECraftingPattern substitute = pattern(pattern.layout, stone, iron);
-        CraftingSlotsFixture.set(substitute, "canSubstitute", true);
-        host.patterns.add(substitute);
-        unsupported(host, substitute, new MatrixModel.Feed(pattern.grid, false, pattern::rows), "substitutes");
         MatrixModel.Host viewless = new MatrixModel.Host() {
             @Override
             public com.syaru.ae2craftingoptimizer.compat.MatrixViews.Cluster aco$cluster() {
@@ -250,6 +274,34 @@ public final class MatrixBatchFixture {
         viewless.patterns.add(pattern.details);
         unsupported(viewless, pattern.details, new MatrixModel.Feed(pattern.grid, false, pattern::rows), "no cluster view");
         check(snapshot(host).equals(before), "a fallback changes nothing");
+    }
+
+    /**
+     * A pattern that allows substitutes, with a substitute taken for one input (tagged stone for stone, which
+     * {@code Resolution.exact} refuses, so the feed has no exact grid; {@code MatrixFeedProbe}): the batch pushes
+     * nothing, and the push per copy that follows leaves the matrix exactly as in a world that never tried it.
+     */
+    private static void substitutedFallback() throws Exception {
+        Pattern pattern = patterns(true).get(0);
+        KeyCounter[] substituted = pattern.rows(tagged, iron);
+        for (boolean slotsFill : new boolean[] {false, true}) {
+            MatrixModel.Host tried = world(2, List.of(pattern));
+            MatrixModel.Host plain = world(2, List.of(pattern));
+            tried.cluster.form();
+            plain.cluster.form();
+            MatrixModel.Feed feed = new MatrixModel.Feed(null, false, () -> pattern.rows(tagged, iron));
+            unsupported(tried, pattern.details, feed, "a substitute taken");
+            check(feed.rowsAsked == 0, "a substitute taken: no rows asked");
+            CachedMatrix cache = new CachedMatrix(5, CachedMatrix.Path.HIT, -1);
+            check(MatrixBatch.reuse(cache, pattern.details, 5, feed) == MatrixBatchPort.UNSUPPORTED && cache.calls == 0
+                    && feed.rowsAsked == 0, "a substitute taken: no cached reuse either");
+            long fromTried = perCopy(tried, pattern, 12, slotsFill, () -> pattern.rows(tagged, iron));
+            long fromPlain = perCopy(plain, pattern, 12, slotsFill, () -> pattern.rows(tagged, iron));
+            check(fromTried == fromPlain && fromTried > 0 && snapshot(tried).equals(snapshot(plain)),
+                    "per copy after the refused batch, as without it");
+            check(snapshot(tried).contains(tagged.toStack().getTag().toString()), "the substitute is in the grid");
+        }
+        check(substituted[0].get(tagged) == pattern.grid.needed(0), "substituted rows as AE2 would hand them");
     }
 
     private static void gate(MatrixModel.Host host, Pattern pattern, String why) {
@@ -263,9 +315,12 @@ public final class MatrixBatchFixture {
                 && feed.stranded == 0L, why + ": back to the push per copy, nothing handed over");
     }
 
-    /** The cached matrix: its own push per copy, input counters reused while a cache hit leaves them unread. */
-    private static void cached() throws Exception {
-        Pattern pattern = patterns().get(0);
+    /**
+     * The cached matrix: its own push per copy, input counters reused while a cache hit leaves them unread; with
+     * {@code substitutes}, a pattern whose threads never take the cache: every copy fills from new counters.
+     */
+    private static void cached(boolean substitutes) throws Exception {
+        Pattern pattern = patterns(substitutes).get(0);
         for (int seed = 0; seed < 200; seed++) {
             Random random = new Random(seed);
             int capacity = random.nextInt(30);
@@ -283,6 +338,8 @@ public final class MatrixBatchFixture {
             check(vanilla.trace.equals(batched.trace), "the same cache path and inputs per copy: " + seed);
             check(feed.rowsAsked == 1 + batched.refills, "new counters only after a consuming fill: " + seed);
             check(batched.refills <= batched.consumed && feed.rowsAsked <= vanilla.calls, "never more counters than per copy");
+            check(!substitutes || batched.consumed == taken && vanilla.consumed == perCopy,
+                    "substitutes allowed: no cache, every copy filled from its inputs: " + seed);
         }
         CachedMatrix throwing = new CachedMatrix(10, CachedMatrix.Path.HIT, 4);
         MatrixModel.Feed feed = new MatrixModel.Feed(pattern.grid, false, pattern::rows);
@@ -314,10 +371,13 @@ public final class MatrixBatchFixture {
         final AEItemKey[] keys;
         final int cells;
 
-        Pattern(int[] layout, AEItemKey... keys) throws Exception {
+        Pattern(int[] layout, boolean substitutes, AEItemKey... keys) throws Exception {
             this.layout = layout;
             this.keys = keys;
             this.details = pattern(layout, keys);
+            if (substitutes) {
+                substitutable(details);
+            }
             this.grid = CraftingSlots.of(details, layout);
             check(grid.plain(), "a plain layout");
             int count = 0;
@@ -328,13 +388,33 @@ public final class MatrixBatchFixture {
         }
 
         KeyCounter[] rows() {
-            KeyCounter[] rows = new KeyCounter[keys.length];
-            for (int i = 0; i < keys.length; i++) {
+            return rows(keys);
+        }
+
+        /** One copy's per-slot inputs of {@code taken}, one key per slot, as many as the slot's cells. */
+        KeyCounter[] rows(AEItemKey... taken) {
+            KeyCounter[] rows = new KeyCounter[taken.length];
+            for (int i = 0; i < taken.length; i++) {
                 rows[i] = new KeyCounter();
-                rows[i].add(keys[i], grid.needed(i));
+                rows[i].add(taken[i], grid.needed(i));
             }
             return rows;
         }
+    }
+
+    /**
+     * Sets {@code canSubstitute} and {@code canSubstituteFluids} and lists a substitute after each input's own
+     * key (gold ingot for iron, tagged stone for anything else), as an encoded pattern with substitutes would.
+     */
+    public static void substitutable(AECraftingPattern pattern) throws Exception {
+        CraftingSlotsFixture.set(pattern, "canSubstitute", true);
+        CraftingSlotsFixture.set(pattern, "canSubstituteFluids", true);
+        for (IPatternDetails.IInput input : pattern.getInputs()) {
+            GenericStack own = input.getPossibleInputs()[0];
+            AEKey other = iron.equals(own.what()) ? gold : tagged.equals(own.what()) ? stone : tagged;
+            CraftingSlotsFixture.set(input, "possibleInputs", new GenericStack[] {own, new GenericStack(other, 1)});
+        }
+        check(pattern.canSubstitute && pattern.canSubstituteFluids, "substitutes allowed");
     }
 
     /**
@@ -371,15 +451,18 @@ public final class MatrixBatchFixture {
                 return false;
             }
             capacity--;
-            trace.add(path + " " + (path == Path.HIT ? "" : FixtureSupport.snapshot(inputs[0]) + " "
+            // 1.4.18 fillGrid: a pattern with canSubstitute goes to CraftingThread.fillGrid, past the cache.
+            boolean uncached = details instanceof AECraftingPattern crafting && crafting.canSubstitute;
+            Path step = uncached ? Path.INVALID : path;
+            trace.add(step + " " + (step == Path.HIT ? "" : FixtureSupport.snapshot(inputs[0]) + " "
                     + FixtureSupport.snapshot(inputs[1])));
-            if (path != Path.HIT) {
+            if (step != Path.HIT) {
                 for (KeyCounter row : inputs) {
                     row.clear();
                 }
                 consumed++;
                 drained = true;
-                path = path == Path.MISS ? Path.HIT : path;
+                path = path == Path.MISS && !uncached ? Path.HIT : path;
             }
             return true;
         }
