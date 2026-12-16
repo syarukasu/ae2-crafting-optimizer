@@ -4,6 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.api.BulkPort;
+import com.syaru.ae2craftingoptimizer.api.CopyBatchPort;
 import com.syaru.ae2craftingoptimizer.compat.MatrixInputs;
 
 /**
@@ -18,6 +19,8 @@ enum ProviderPort {
     DIRECT,
     /** AE2's pattern provider ({@link BulkPort}) ready for the pattern: the whole batch in one call. */
     BULK,
+    /** A provider that keeps its inputs itself ({@link CopyBatchPort}) ready for the pattern: one call per batch. */
+    BATCH,
     /** A pre-cache ExtendedAE assembler matrix: AE2's push per copy, from rows it never keeps. */
     MATRIX,
     /** Any other {@code ICraftingProvider}: AE2's own {@code pushPattern}, once per copy. */
@@ -36,6 +39,13 @@ enum ProviderPort {
         if (provider instanceof BulkPort port && port.aco$bulkReady(details, tick)) {
             return BULK;
         }
+        if (provider instanceof CopyBatchPort port && port.aco$batchReady(details)) {
+            return BATCH;
+        }
+        return matrix(provider, details);
+    }
+
+    private static ProviderPort matrix(ICraftingProvider provider, IPatternDetails details) {
         return details.getClass() == AECraftingPattern.class && MatrixInputs.reusable(provider) ? MATRIX : AE2;
     }
 }

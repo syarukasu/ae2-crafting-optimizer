@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import com.syaru.ae2craftingoptimizer.api.CopyBatchPort;
+
 /**
  * What the last push of a {@link PushStep} handed to its provider, kept for the booking that follows it
  * (step 2): the copies taken, and the copies handed over when it threw (stranded), with how many of their
@@ -9,9 +11,11 @@ package com.syaru.ae2craftingoptimizer.unified;
  *       provider threw is stranded with every key, as AE2 puts none back.</li>
  *   <li>A bulk push ({@code ProviderBulk}): what it delivered is taken; a throwing insert strands its
  *       copies with the keys it began to hand over, in key order.</li>
+ *   <li>A batch ({@code CopyBatchPort}): what it took is taken; a throw strands the copies it was handing over
+ *       with the keys it had begun, in key order. AE2's push per copy may follow it in the same push.</li>
  * </ul>
  */
-final class PushReceipt {
+final class PushReceipt implements CopyBatchPort.Progress {
     private long taken;
     private long stranded;
     private int strandedKeys;
@@ -33,6 +37,19 @@ final class PushReceipt {
     void handed(boolean took) {
         stranded = 0L;
         taken += took ? 1L : 0L;
+    }
+
+    @Override
+    public void handing(long copies, int keys) {
+        stranded = copies;
+        strandedKeys = keys;
+    }
+
+    /** A batch returned having taken {@code copies} copies: none is stranded. */
+    void batched(long copies) {
+        stranded = 0L;
+        strandedKeys = 0;
+        taken += copies;
     }
 
     /** A bulk push ended (or threw) having delivered {@code pushed} copies and stranded {@code copies}. */

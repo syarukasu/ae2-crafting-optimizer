@@ -4,6 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.BulkPort;
+import com.syaru.ae2craftingoptimizer.api.CopyBatchPort;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
 
@@ -15,6 +16,8 @@ import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
  * <ul>
  *   <li>{@link ProviderPort#BULK}: the whole batch in one call ({@link ProviderBulk}), as {@code copies}
  *       calls of AE2's {@code pushPattern} would leave the provider.</li>
+ *   <li>{@link ProviderPort#BATCH}: the copies the provider takes at once ({@link CopyBatchPort}), then its own
+ *       {@code pushPattern} once per copy for the rest, as for {@link ProviderPort#AE2}.</li>
  *   <li>{@link ProviderPort#AE2} and {@link ProviderPort#MATRIX}: AE2's own {@code pushPattern} once per
  *       copy until it refuses, each copy with fresh per-slot inputs (a provider may keep them); only a
  *       pre-cache ExtendedAE matrix, which never keeps them, gets the step's reused rows.</li>
@@ -46,7 +49,21 @@ final class PushStep {
         if (port == ProviderPort.BULK && provider instanceof BulkPort bulkPort) {
             return bulk(bulkPort, copies, tick);
         }
-        return slow.reserve(copies) ? copies(provider, details, copies, port) : 0L;
+        if (!slow.reserve(copies)) {
+            return 0L;
+        }
+        if (port == ProviderPort.BATCH && provider instanceof CopyBatchPort batchPort) {
+            batch(batchPort, details, copies);
+        }
+        return copies(provider, details, copies, port);
+    }
+
+    /** One call for the copies the provider takes at once; a throw leaves the receipt where the batch stood. */
+    private void batch(CopyBatchPort port, IPatternDetails details, long copies) {
+        Resolution resolution = slow.resolution();
+        resolution.resolveContainers();
+        Diag.count(Diag.Counter.BULK_PUSHES);
+        receipt.batched(port.aco$batchPush(details, resolution.merged(), copies, receipt));
     }
 
     /** A read-only bulk probe may reject the offer; every real handover follows its reservation. */

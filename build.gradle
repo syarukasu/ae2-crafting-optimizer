@@ -67,6 +67,10 @@ repositories {
 // into libs/ so that the mixin target fixture can inspect them. They are never bundled.
 def packJars = fileTree(dir: 'libs', include: '*.jar')
 
+configurations {
+    gtceuProduction { transitive = false }
+}
+
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.18'
     implementation fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
@@ -79,7 +83,10 @@ dependencies {
     compileOnly fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
     testImplementation fg.deobf(advancedAe)
     testImplementation fg.deobf(gtceu)
+    // GTCEu as the pack loads it (SRG names), whose bytes the ME pattern buffer fingerprints describe.
+    gtceuProduction 'com.gregtechceu.gtceu:gtceu-1.20.1:7.5.3'
     testImplementation fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
+    testImplementation fg.deobf(ldlib)
     compileOnly sourceSets.stubs.output
     testCompileOnly sourceSets.stubs.output
     stubsCompileOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
@@ -216,6 +223,9 @@ def fixtureClasses = [
     // 3.0.1 item 6: GT foreign capabilities fall back at once without a second scan; Mekanism outputs opt-in
     // and guarded; compat fingerprints free of javac's lambda numbers.
     'com.syaru.ae2craftingoptimizer.compat.CompatFallbackFixture': [:],
+    // GTCEu's ME pattern buffer: a batch equals its own push per copy (maps, order, views, near Long.MAX_VALUE,
+    // no entry left at 0); fallbacks; PushStep's batch receipt; fingerprints on the production GTCEu jar.
+    'GtBufferBatchFixture': [:],
     'com.syaru.ae2craftingoptimizer.unified.CompactTaskFixture': [:],
     // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
     'StandardFrontFixture': [:],
@@ -278,6 +288,7 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
         systemProperties properties
         systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
         systemProperty 'aco.mixinClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
+        doFirst { systemProperty 'aco.gtceuJar', configurations.gtceuProduction.singleFile.absolutePath }
         systemProperty 'aco.srgMap', "${gradle.gradleUserHomeDir}/caches/forge_gradle/minecraft_user_repo/de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/srg_to_official_1.20.1.tsrg"
     }
 }

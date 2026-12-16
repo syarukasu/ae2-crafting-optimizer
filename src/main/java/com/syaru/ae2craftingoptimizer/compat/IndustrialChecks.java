@@ -69,6 +69,53 @@ final class IndustrialChecks {
             "getDirection",
             "78c6dbf9e6d9ddb48bed78e1bdd3b3f8881ec957e9a93be3bd30c95537ff9f52");
 
+    private static final String GT_AE = "com/gregtechceu/gtceu/integration/ae2/machine/";
+    private static final CompatSlice GT_BUFFER = new CompatSlice(
+            GT_AE + "MEPatternBufferPartMachine",
+            "detailsSlotMap pushPattern isBusy checkInput lambda$checkInput$* isFormed getMainNode",
+            "6feb50f9206905dbddcc5340164e6161d7da068ff52085e9fc7855ccd2722902");
+    /** The slot's own push, its maps and views, and the recipe side that empties entries it reads to 0. */
+    private static final CompatSlice GT_SLOT = new CompatSlice(
+            GT_AE + "MEPatternBufferPartMachine$InternalSlot",
+            "<init> onContentsChanged itemInventory fluidInventory itemStacks fluidStacks add pushPattern getItems "
+                    + "getFluids lambda$getItems$* lambda$getFluids$* lambda$new$* handleItemInternal handleFluidInternal",
+            "8ac32990662530f909bfc9431e333c8029e672c6364b60d61f9563b206cc0fc4");
+    private static final CompatSlice GT_PART = new CompatSlice(
+            "com/gregtechceu/gtceu/api/machine/multiblock/part/MultiblockPartMachine",
+            "isFormed controllerPositions",
+            "f358197899149e72432fd735cadea414ba9715ef5fccf965c85352742bf87926");
+    private static final CompatSlice GT_BUS = new CompatSlice(
+            GT_AE + "MEBusPartMachine",
+            "getMainNode nodeHolder",
+            "6138fd48b6695a3246c9379a8f57c31a32574955d349f779f719a02eb83de7b7");
+    /** Who the slot's onContentsChanged tells, and what they do: reschedule, as often as told. */
+    private static final CompatSlice GT_SLOT_ITEMS = new CompatSlice(
+            GT_AE + "trait/InternalSlotRecipeHandler$SlotItemRecipeHandler",
+            "<init>",
+            "83c8f9a4ee11b28d435576b14b87f8dbd8000c87b0c0cb9b04f658a64f5185e6");
+    private static final CompatSlice GT_SLOT_FLUIDS = new CompatSlice(
+            GT_AE + "trait/InternalSlotRecipeHandler$SlotFluidRecipeHandler",
+            "<init>",
+            "93fa2841b413b2fde299cc442cca3225fd2aab0969543ef391df3b9cbd12adf0");
+    private static final CompatSlice GT_NOTIFY = new CompatSlice(
+            "com/gregtechceu/gtceu/api/machine/trait/NotifiableRecipeHandlerTrait",
+            "listeners notifyListeners addChangedListener lambda$addChangedListener$* lambda$notifyListeners$*",
+            "3306b6eaaf48e49829e627cd26d73af4cd43550714f7fda923526e248fc5b42f");
+    private static final CompatSlice GT_LOGIC = new CompatSlice(
+            "com/gregtechceu/gtceu/api/machine/trait/RecipeLogic",
+            "updateTickSubscription",
+            "b844da8ef44bdcf0c89556123487694a02014f7009951fa02ae02b37e8e369ab");
+    private static final CompatSlice GT_PROXY_ITEMS = new CompatSlice(
+            GT_AE + "trait/ProxySlotRecipeHandler$ProxyItemRecipeHandler",
+            "setProxy",
+            "29156cbaf8663c8abd5f54f20c01cfde9421791549f6d2bcf4f8c4668c7fd29a");
+    private static final CompatSlice GT_PROXY_FLUIDS = new CompatSlice(
+            GT_AE + "trait/ProxySlotRecipeHandler$ProxyFluidRecipeHandler",
+            "setProxy",
+            "5fdf090aba7369013546c399556b5ddb9257af80c857d49f420b118fab822a5c");
+    private static final List<CompatSlice> GT_BUFFER_BATCH = List.of(GT_BUFFER, GT_SLOT, GT_PART, GT_BUS,
+            GT_SLOT_ITEMS, GT_SLOT_FLUIDS, GT_NOTIFY, GT_LOGIC, GT_PROXY_ITEMS, GT_PROXY_FLUIDS);
+
     private IndustrialChecks() {
     }
 
@@ -81,6 +128,7 @@ final class IndustrialChecks {
             case "GtCapabilitiesMixin" -> List.of(GT_DISTINCT, GT_BASE_RULE, GT_ITEM_RULE, GT_FLUID_RULE, GT_EU_RULE);
             case "ApoExTileContextMixin" -> List.of(APO_LOCAL, APO_CALLER);
             case "MekOutputsMixin" -> List.of(MEK_OUTPUTS, MEK_DIRECTION);
+            case "GtBufferBatchMixin", "GtBufferAccessor", "GtBufferSlotAccessor" -> GT_BUFFER_BATCH;
             default -> List.of();
         };
     }

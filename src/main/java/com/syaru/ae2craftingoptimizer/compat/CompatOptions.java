@@ -121,7 +121,8 @@ final class CompatOptions {
             case "CrazyTrackingStorageViewMixin" -> "crazyae2addons";
             case "ApoExTileContextMixin" -> "apoex";
             case "MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin", "MekOutputsMixin" -> "mekanism";
-            case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin" -> "gtceu";
+            case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin", "GtBufferBatchMixin", "GtBufferAccessor",
+                    "GtBufferSlotAccessor" -> "gtceu";
             default -> "ae2";
         };
     }
@@ -134,6 +135,7 @@ final class CompatOptions {
             case "GridOrderMixin", "PublicGridListMixin" -> "gridOrder";
             case "CompositeStorageViewMixin", "CompositeCacheMixin" -> "compositeLedger";
             case "GtMachineGenMixin", "GtCoverGenMixin" -> "gtceu.target";
+            case "GtBufferBatchMixin", "GtBufferAccessor", "GtBufferSlotAccessor" -> "gtceu.buffer";
             case "MekanismConfigGenMixin" -> "mekanism.target";
             default -> modId(name);
         };
