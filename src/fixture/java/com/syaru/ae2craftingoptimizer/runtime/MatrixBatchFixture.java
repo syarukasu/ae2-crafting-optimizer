@@ -285,23 +285,37 @@ public final class MatrixBatchFixture {
         Pattern pattern = patterns(true).get(0);
         KeyCounter[] substituted = pattern.rows(tagged, iron);
         for (boolean slotsFill : new boolean[] {false, true}) {
-            MatrixModel.Host tried = world(2, List.of(pattern));
-            MatrixModel.Host plain = world(2, List.of(pattern));
-            tried.cluster.form();
-            plain.cluster.form();
+            // One world, reset between the two runs: which crafter takes a job follows its identity hash.
+            MatrixModel.Host host = world(2, List.of(pattern));
+            String tried = afterSubstitute(host, pattern, slotsFill, true);
+            String plain = afterSubstitute(host, pattern, slotsFill, false);
+            check(tried.equals(plain), "per copy after the refused batch, as without it\n tried " + tried
+                    + "\n plain " + plain);
+            check(tried.contains(tagged.toStack().getTag().toString()), "the substitute is in the grid");
+        }
+        check(substituted[0].get(tagged) == pattern.grid.needed(0), "substituted rows as AE2 would hand them");
+    }
+
+    /** A fresh matrix, optionally the refused batch first, then 12 copies per copy with the substitute taken. */
+    private static String afterSubstitute(MatrixModel.Host host, Pattern pattern, boolean slotsFill, boolean batch)
+            throws Exception {
+        for (MatrixModel.Crafter crafter : host.cluster.crafters) {
+            crafter.reset();
+        }
+        host.cluster.form();
+        if (batch) {
+            String before = snapshot(host);
             MatrixModel.Feed feed = new MatrixModel.Feed(null, false, () -> pattern.rows(tagged, iron));
-            unsupported(tried, pattern.details, feed, "a substitute taken");
+            unsupported(host, pattern.details, feed, "a substitute taken");
             check(feed.rowsAsked == 0, "a substitute taken: no rows asked");
             CachedMatrix cache = new CachedMatrix(5, CachedMatrix.Path.HIT, -1);
             check(MatrixBatch.reuse(cache, pattern.details, 5, feed) == MatrixBatchPort.UNSUPPORTED && cache.calls == 0
                     && feed.rowsAsked == 0, "a substitute taken: no cached reuse either");
-            long fromTried = perCopy(tried, pattern, 12, slotsFill, () -> pattern.rows(tagged, iron));
-            long fromPlain = perCopy(plain, pattern, 12, slotsFill, () -> pattern.rows(tagged, iron));
-            check(fromTried == fromPlain && fromTried > 0 && snapshot(tried).equals(snapshot(plain)),
-                    "per copy after the refused batch, as without it");
-            check(snapshot(tried).contains(tagged.toStack().getTag().toString()), "the substitute is in the grid");
+            check(snapshot(host).equals(before), "a substitute taken: the refused batch changes nothing");
         }
-        check(substituted[0].get(tagged) == pattern.grid.needed(0), "substituted rows as AE2 would hand them");
+        long taken = perCopy(host, pattern, 12, slotsFill, () -> pattern.rows(tagged, iron));
+        check(taken > 0, "a substitute taken: the push per copy places copies");
+        return taken + " " + snapshot(host);
     }
 
     private static void gate(MatrixModel.Host host, Pattern pattern, String why) {
