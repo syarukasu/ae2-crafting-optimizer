@@ -82,7 +82,7 @@ final class SyncShapes {
                     List.of(LDLIB_PAYLOAD, LDLIB_ASYNC, LDLIB_SYNC, LDLIB_UPDATE_TAG, LDLIB_FLAGS, LDLIB_REF);
             case "LdlibTrackingSendMixin" -> List.of(LDLIB_TRACKING);
             case "ApoExTileContextMixin" -> List.of(APO_LOCAL, APO_CALLER);
-            default -> List.of();
+            default -> MatrixShapes.of(mixin);
         };
     }
 }

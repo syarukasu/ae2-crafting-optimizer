@@ -5,6 +5,7 @@ import java.util.function.Predicate;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -68,6 +69,32 @@ record Need(String what, Predicate<AbstractInsnNode> insn, Predicate<MethodNode>
                 && constant.equals(ldc.cst));
     }
 
+    /** The int constant {@code value} (an ICONST, BIPUSH or SIPUSH instruction). */
+    static Need number(int value) {
+        return contains("uses the constant " + value, insn -> constant(insn) == value);
+    }
+
+    /** The body opens with exactly these opcodes, in order ({@code if (slot == 1) return true}, say). */
+    static Need prefix(String what, int... opcodes) {
+        return whole(what, method -> {
+            AbstractInsnNode[] code = code(method);
+            for (int i = 0; i < opcodes.length; i++) {
+                if (i >= code.length || code[i].getOpcode() != opcodes[i]) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
+
+    private static int constant(AbstractInsnNode insn) {
+        int opcode = insn.getOpcode();
+        if (opcode >= Opcodes.ICONST_M1 && opcode <= Opcodes.ICONST_5) {
+            return opcode - Opcodes.ICONST_0;
+        }
+        return insn instanceof IntInsnNode push && opcode != Opcodes.NEWARRAY ? push.operand : Integer.MIN_VALUE;
+    }
+
     static Need opcode(int opcode) {
         return contains("uses opcode " + opcode, insn -> insn.getOpcode() == opcode);
     }
@@ -117,9 +144,9 @@ record Need(String what, Predicate<AbstractInsnNode> insn, Predicate<MethodNode>
         return new Need(need.what() + " once", need.insn(), method -> Bytecode.count(method, need.insn()) == 1);
     }
 
-    /** {@code first} somewhere before the first {@code then}. */
+    /** {@code first} somewhere before the first {@code then} (whose instruction this need names). */
     static Need before(Need first, Need then) {
-        return whole(first.what() + " before it " + then.what(), method -> {
+        return new Need(first.what() + " before it " + then.what(), then.insn(), method -> {
             int earlier = Bytecode.first(method, first.insn());
             return earlier >= 0 && earlier < Bytecode.first(method, then.insn());
         });
@@ -159,6 +186,14 @@ record Need(String what, Predicate<AbstractInsnNode> insn, Predicate<MethodNode>
         Set<String> names = Set.of(allowed);
         return whole("calls only " + names + " on " + owner, method -> !Bytecode.contains(method,
                 insn -> insn instanceof MethodInsnNode call && owner.equals(call.owner) && !names.contains(call.name)));
+    }
+
+    /** Reads no field of {@code owner} but {@code allowed}. */
+    static Need readsOnly(String owner, String... allowed) {
+        Set<String> names = Set.of(allowed);
+        return whole("reads only " + names + " of " + owner, method -> !Bytecode.contains(method,
+                insn -> insn instanceof FieldInsnNode read && read.getOpcode() == Opcodes.GETFIELD
+                        && owner.equals(read.owner) && !names.contains(read.name)));
     }
 
     /** Catches an exception somewhere in the body. */

@@ -89,10 +89,10 @@ final class CompatOptions {
 
     /** The pre-cache matrix batch mixins apply together: turning one off turns off all of them. */
     private boolean groupEnabled(String mixin) {
-        if (!MatrixChecks.PRE_CACHE_MIXINS.contains(mixin)) {
+        if (!MatrixShapes.PRE_CACHE_MIXINS.contains(mixin)) {
             return true;
         }
-        for (String member : MatrixChecks.PRE_CACHE_MIXINS) {
+        for (String member : MatrixShapes.PRE_CACHE_MIXINS) {
             if (!enabled(member)) {
                 return false;
             }

@@ -4,9 +4,9 @@ import java.util.List;
 import org.objectweb.asm.Opcodes;
 
 /**
- * The mixins checked by structure ({@link ClassShape}): AE2's own and the lighter add-on hooks here, the industrial
- * ones in {@link IndustrialShapes} and {@link SyncShapes}. A mixin with no shape is still checked by fingerprint
- * ({@link CompatChecks}). AE2's classes were audited against 15.4.10, 15.4.12 and AE2-UELM 15.5.0; AE2 Overclocked
+ * Every optional mixin's check, by class structure ({@link ClassShape}): AE2's own and the lighter add-on hooks here,
+ * the others in {@link IndustrialShapes}, {@link SyncShapes}, {@link MatrixShapes}, {@link MachineShapes} and
+ * {@link AdvShapes}. A mixin with no shape is unknown and stays off. AE2's classes were audited against 15.4.10, 15.4.12 and AE2-UELM 15.5.0; AE2 Overclocked
  * 1.2.2-fix1 to 1.2.3-fix3, Multiblocked2 1.0.39.a and 1.0.40, Crazy AE2 Addons 3.2.4 and 3.2.5.
  */
 final class ShapeChecks {
@@ -129,7 +129,7 @@ final class ShapeChecks {
     private ShapeChecks() {
     }
 
-    /** The shapes {@code mixin} needs, or an empty list when it is checked by fingerprint (or unknown). */
+    /** The shapes {@code mixin} needs, or an empty list for an unknown mixin. */
     static List<ClassShape> of(String mixin) {
         return switch (mixin) {
             case "NetworkExtractionMixin" -> List.of(EXTRACTION);

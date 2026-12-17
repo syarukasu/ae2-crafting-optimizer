@@ -17,14 +17,12 @@ import org.spongepowered.asm.service.MixinService;
 /** Only optional mixins use this plugin. No optional mod classes are loaded during discovery. */
 public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
     private static final Logger LOG = LogUtils.getLogger();
-    private final Map<CompatSlice, Boolean> checked = new HashMap<>();
     private final Map<ClassShape, String> shaped = new HashMap<>();
     private CompatOptions options = CompatOptions.unavailable();
 
     @Override
     public void onLoad(String mixinPackage) {
         options = CompatOptions.discover(Path.of("config", "ae2_crafting_optimizer-compat.properties"));
-        checked.clear();
         shaped.clear();
     }
 
@@ -48,16 +46,7 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
             return SortOnceShape.problem(AcoCompatMixinPlugin::resource);
         }
         List<ClassShape> shapes = ShapeChecks.of(simple);
-        if (!shapes.isEmpty()) {
-            return shapeProblem(shapes);
-        }
-        List<CompatSlice> checks = CompatChecks.of(simple);
-        for (CompatSlice check : checks) {
-            if (!checked.computeIfAbsent(check, key -> key.matches(AcoCompatMixinPlugin::resource))) {
-                return "unavailable or changed: " + check.owner() + " [" + check.members() + "]";
-            }
-        }
-        return checks.isEmpty() ? "unknown feature" : "";
+        return shapes.isEmpty() ? "unknown feature" : shapeProblem(shapes);
     }
 
     /** The first problem of {@code shapes}, each class checked once per load whichever mixin asks. */
@@ -85,16 +74,7 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
             return SortOnceShape.problem(lookup).isEmpty();
         }
         List<ClassShape> shapes = ShapeChecks.of(simpleName(mixin));
-        if (!shapes.isEmpty()) {
-            return ClassShape.problem(shapes, lookup).isEmpty();
-        }
-        List<CompatSlice> checks = CompatChecks.of(simpleName(mixin));
-        for (CompatSlice check : checks) {
-            if (!check.matches(lookup)) {
-                return false;
-            }
-        }
-        return !checks.isEmpty();
+        return !shapes.isEmpty() && ClassShape.problem(shapes, lookup).isEmpty();
     }
 
     @Override

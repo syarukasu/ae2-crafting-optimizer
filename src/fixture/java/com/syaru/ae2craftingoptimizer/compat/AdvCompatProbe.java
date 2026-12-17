@@ -18,9 +18,10 @@ import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 /**
- * Selection and fingerprint lock of {@code AdvDirectionalBatchMixin}: on with AdvancedAE installed and every
- * slice equal to the production (SRG) jars of AdvancedAE 1.3.5 and AE2 15.4.10; off for the deobfuscated jar, a
- * class missing, one {@code NOP} added to {@code pushInputsDirectionally}, by its own name or the mod id.
+ * Selection and structural lock of {@code AdvDirectionalBatchMixin}: on with AdvancedAE installed and the classes of
+ * AdvancedAE 1.3.5 and AE2 15.4.10, production (SRG) and deobfuscated alike, and still on with one {@code NOP} added to
+ * {@code pushInputsDirectionally}; off with a class missing, or a {@code pushInputsDirectionally} that no longer
+ * advances the round robin index; off by its own name or the mod id.
  */
 public final class AdvCompatProbe {
     private static final String MIXIN = "AdvDirectionalBatchMixin";
@@ -34,13 +35,18 @@ public final class AdvCompatProbe {
         check(AcoCompatMixinPlugin.compatible(MIXIN, production), "on with the production jars");
         String deobf = System.getProperty("aco.advancedAeDeobfJar", "");
         check(!deobf.isBlank(), "the deobfuscated AdvancedAE jar is on the fixture classpath");
-        check(!AcoCompatMixinPlugin.compatible(MIXIN, either(open(deobf), jar("aco.ae2Jar"))), "off for the deobf jar");
+        check(AcoCompatMixinPlugin.compatible(MIXIN, either(open(deobf), jar("aco.ae2Jar"))),
+                "on for the deobf jar: the same structure");
         check(!AcoCompatMixinPlugin.compatible(MIXIN, name -> null), "off with the classes missing");
         Function<String, InputStream> missing = name -> name.endsWith("AdvProcessingPattern.class") ? null : production.apply(name);
         check(!AcoCompatMixinPlugin.compatible(MIXIN, missing), "off with one class missing");
-        byte[] tampered = nop(production.apply(LOGIC).readAllBytes());
-        Function<String, InputStream> changed = name -> LOGIC.equals(name) ? new ByteArrayInputStream(tampered) : production.apply(name);
-        check(!AcoCompatMixinPlugin.compatible(MIXIN, changed), "off for one NOP in pushInputsDirectionally");
+        byte[] original = production.apply(LOGIC).readAllBytes();
+        byte[] padded = edit(original, false);
+        Function<String, InputStream> unrelated = name -> LOGIC.equals(name) ? new ByteArrayInputStream(padded) : production.apply(name);
+        check(AcoCompatMixinPlugin.compatible(MIXIN, unrelated), "still on with one NOP in pushInputsDirectionally");
+        byte[] stuck = edit(original, true);
+        Function<String, InputStream> changed = name -> LOGIC.equals(name) ? new ByteArrayInputStream(stuck) : production.apply(name);
+        check(!AcoCompatMixinPlugin.compatible(MIXIN, changed), "off when pushInputsDirectionally keeps the rotation");
         options();
     }
 
@@ -61,13 +67,23 @@ public final class AdvCompatProbe {
         }
     }
 
-    /** The class with one NOP at the start of {@code pushInputsDirectionally}: still valid, other bytes. */
-    private static byte[] nop(byte[] original) {
+    /**
+     * The class with one NOP at the start of {@code pushInputsDirectionally} ({@code stuck} false), or with its write of
+     * {@code roundRobinIndex} dropped ({@code stuck} true).
+     */
+    private static byte[] edit(byte[] original, boolean stuck) {
         ClassNode node = new ClassNode();
         new ClassReader(original).accept(node, 0);
         for (MethodNode method : node.methods) {
-            if ("pushInputsDirectionally".equals(method.name)) {
+            if ("pushInputsDirectionally".equals(method.name) && !stuck) {
                 method.instructions.insert(new InsnNode(Opcodes.NOP));
+            } else if ("pushInputsDirectionally".equals(method.name)) {
+                for (var insn : method.instructions.toArray()) {
+                    if (insn instanceof org.objectweb.asm.tree.FieldInsnNode field && "roundRobinIndex".equals(field.name)
+                            && field.getOpcode() == Opcodes.PUTFIELD) {
+                        method.instructions.set(insn, new InsnNode(Opcodes.POP2));
+                    }
+                }
             }
         }
         ClassWriter writer = new ClassWriter(0);

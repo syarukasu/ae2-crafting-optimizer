@@ -28,8 +28,8 @@ import org.objectweb.asm.Type;
  *       key comparison on top of GT's own answer).</li>
  *   <li>Mekanism's side-output view is opt-in ({@code MekOutputsMixin=true}), answers only Mekanism's own
  *       {@code ConfigInfo} with a known facing, and refreshes its type view only when the slots change.</li>
- *   <li>A compat fingerprint does not depend on javac's lambda numbering, and still sees a lambda body
- *       change.</li>
+ *   <li>A structural compat check names a lambda by its owner method ({@code lambda$run$*}): it does not depend
+ *       on javac's lambda numbering or order, and still sees a lambda body change.</li>
  * </ul>
  */
 public final class CompatFallbackFixture {
@@ -46,7 +46,7 @@ public final class CompatFallbackFixture {
         mekanismGuards();
         lambdaNumbering();
         System.out.println("Compat fallback fixture passed (GT foreign capability: one look, then vanilla with 0 map"
-                + " reads over 100000 calls; Mekanism outputs opt-in and guarded; fingerprints free of lambda numbers)");
+                + " reads over 100000 calls; Mekanism outputs opt-in and guarded; structure checks free of lambda numbers)");
     }
 
     private static void gtForeignCapability() {
@@ -94,15 +94,18 @@ public final class CompatFallbackFixture {
         check(MekOutputs.refresh(view, slots) != view, "a new data type refreshes the view");
     }
 
-    private static void lambdaNumbering() throws Exception {
-        String members = "run lambda$run$*";
-        String javacA = signature(host(new int[] {0, 1}, new int[] {7, 9}, false), members);
-        String javacB = signature(host(new int[] {5, 2}, new int[] {7, 9}, true), members);
-        check(javacA.equals(javacB), "renumbered and moved lambdas keep the fingerprint");
-        check(!javacA.equals(signature(host(new int[] {0, 1}, new int[] {7, 8}, false), members)),
-                "a changed lambda body changes it");
-        check(!signature(host(new int[] {0, 1}, new int[] {7, 9}, false), "run lambda$run$1")
-                .equals(signature(host(new int[] {5, 2}, new int[] {7, 9}, true), "run lambda$run$1")),
+    private static void lambdaNumbering() {
+        ClassShape shape = new ClassShape(HOST).method("run", "()V")
+                .any("answers 9", Need.number(9))
+                .method("lambda$run$*", "()I", Need.opcode(Opcodes.IRETURN));
+        check(shape.problem(lookup(host(new int[] {0, 1}, new int[] {7, 9}, false))).isEmpty(), "javac numbering A");
+        check(shape.problem(lookup(host(new int[] {5, 2}, new int[] {7, 9}, true))).isEmpty(),
+                "renumbered and moved lambdas still match");
+        check(!shape.problem(lookup(host(new int[] {0, 1}, new int[] {7, 8}, false))).isEmpty(),
+                "a changed lambda body is seen");
+        ClassShape numbered = new ClassShape(HOST).method("lambda$run$1", "()I");
+        check(numbered.problem(lookup(host(new int[] {0, 1}, new int[] {7, 9}, false))).isEmpty()
+                != numbered.problem(lookup(host(new int[] {5, 2}, new int[] {7, 9}, true))).isEmpty(),
                 "an explicit lambda number would have depended on javac");
     }
 
@@ -114,8 +117,8 @@ public final class CompatFallbackFixture {
         Class.forName("net.minecraft.core.registries.BuiltInRegistries");
     }
 
-    private static String signature(byte[] code, String members) throws Exception {
-        return CompatSlice.signature(new ByteArrayInputStream(code), members);
+    private static java.util.function.Function<String, java.io.InputStream> lookup(byte[] code) {
+        return name -> (HOST + ".class").equals(name) ? new ByteArrayInputStream(code) : null;
     }
 
     /** {@code run} makes two lambdas, numbered {@code numbers}, returning {@code values}; bodies first or last. */

@@ -88,7 +88,7 @@ public final class MatrixBatchFixture {
                 + "substitutes allowed, " + totals[0] + " copies placed as by pushPattern per copy; grid change events "
                 + totals[1] + " -> 0, crafter saves " + totals[2] + " -> " + totals[3] + ", usedThread calls " + totals[4]
                 + " -> " + totals[5] + ", refiles " + totals[6] + "; " + stale + "; gates, fallbacks, a substitute "
-                + "taken, cached reuse, fingerprints)");
+                + "taken, cached reuse, structure)");
     }
 
     /**

@@ -73,14 +73,16 @@ public final class CompatSelectionFixture {
     }
 
     private static void members() throws Exception {
-        byte[] original = bytes("read", 1, "tooltip", 0);
-        String hash = CompatSlice.signature(new ByteArrayInputStream(original), "read");
-        CompatSlice contract = new CompatSlice("demo/Host", "read", hash);
-        check(contract.matches(k -> new ByteArrayInputStream(bytes("read", 1, "renamed", 4))), "unrelated change");
-        check(!contract.matches(k -> new ByteArrayInputStream(bytes("read", 2, "tooltip", 0))), "changed result");
-        check(!contract.matches(k -> new ByteArrayInputStream(bytes("other", 1, "tooltip", 0))), "removed method");
-        check(!contract.matches(k -> null), "no resource");
-        check(!contract.matches(k -> new ByteArrayInputStream(new byte[]{1, 2, 3})), "unreadable");
+        ClassShape contract = new ClassShape("demo/Host").method("read", "()I", Need.number(1));
+        check(contract.problem(k -> new ByteArrayInputStream(bytes("read", 1, "renamed", 4))).isEmpty(),
+                "unrelated change");
+        check(!contract.problem(k -> new ByteArrayInputStream(bytes("read", 2, "tooltip", 0))).isEmpty(),
+                "changed result");
+        check(!contract.problem(k -> new ByteArrayInputStream(bytes("other", 1, "tooltip", 0))).isEmpty(),
+                "removed method");
+        check(contract.problem(k -> null).startsWith("unavailable"), "no resource");
+        check(contract.problem(k -> new ByteArrayInputStream(new byte[]{1, 2, 3})).startsWith("unavailable"),
+                "unreadable");
         check(!AcoCompatMixinPlugin.compatible("Unknown", k -> null), "unrecognized feature");
     }
 

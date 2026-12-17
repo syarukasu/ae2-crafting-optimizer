@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,49 +23,48 @@ import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 /**
- * The compat mixins checked by class structure ({@link ClassShape}, 3.0.2 PR 1) instead of SHA-256 fingerprints:
+ * Every compat mixin checked by class structure ({@link ClassShape}, 3.0.2): no SHA-256 fingerprint is left.
  * <ul>
- *   <li>each of them has a structural check and no fingerprint left; the bypass mixins of PR 2 keep theirs;</li>
- *   <li>on with every audited jar at hand: the production jars of Mekanism, GTCEu, LDLib, AE2 Overclocked,
- *       Multiblocked2 and Crazy AE2 Addons ({@code aco.compatJars}), the development (official-named) jars on the
- *       classpath, AE2's production jar and release jars ({@code NetworkExtractionMixin} only from AE2 15.4.10, as
- *       the fingerprint was: 15.4.5 and older extract through a dive list), and a model of ApoEx's two classes;</li>
+ *   <li>every entry of the compat mixin config but {@code CraftingSortOnceMixin} (see {@code SortOnceShape}) has a
+ *       structural check;</li>
+ *   <li>on with every audited build at hand: the development (official-named) classpath; the production jars of the
+ *       optional mods ({@code aco.compatJars}, AdvancedAE's {@code aco.advancedAeJar}) with each ExtendedAE build and
+ *       each AE2 build (its production jar {@code aco.ae2Jar} and the release jars {@code aco.releaseAe2Jars}); a
+ *       model of ApoEx's two classes. The pre-cache matrix mixins (and {@code MatrixInputsMixin}) only before
+ *       ExtendedAE 1.4.17, the cached one only from 1.4.17, each off on the other's build;
+ *       {@code NetworkExtractionMixin} only from AE2 15.4.10, as before;</li>
  *   <li>still on after edits the checks do not care about (an added method, one more instruction elsewhere);</li>
  *   <li>off for each single break of a requirement ({@link ShapeMutations}): the class gone, a field retyped, a
  *       method's descriptor changed, one required call, field access or constant removed (or doubled where it must
  *       occur once), a body property broken (a constant answer, an empty body, no field writes, no foreign calls,
- *       a caught exception), an inherited member declared, a change made by a method not allowed to; and the
- *       one order requirement ({@code ConfigHolder.getSlotInfo} clears its cache before it consults it) by hand.</li>
+ *       a caught exception, an opening instruction sequence), an inherited member declared, a superclass changed, a
+ *       change made by a method not allowed to; and the order requirements (a cache cleared before it is consulted,
+ *       a flag tested before a save is queued, a slot read before its match, ...) by hand.</li>
  * </ul>
  */
 public final class ShapeCompatFixture {
-    static final List<String> STRUCTURAL = List.of("MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin",
-            "MekOutputsMixin", "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin", "LdlibPayloadMixin",
-            "LdlibTrackingSendMixin", "ApoExTileContextMixin", "OverclockFilterMixin", "EnergyCardLookupMixin",
-            "HandlerSlotsMixin", "CrazyTrackingStorageViewMixin", "NetworkExtractionMixin", "GridOrderMixin",
-            "PublicGridListMixin", "CompositeStorageViewMixin", "CompositeCacheMixin");
-    private static final List<String> FINGERPRINTED = List.of("AdvDirectionalBatchMixin", "MatrixBatchMixin",
-            "MatrixClusterMixin", "MatrixCrafterMixin", "MatrixThreadMixin", "MatrixNativeBatchMixin",
-            "MatrixInputsMixin", "DrawerPeekMixin", "DrawerExtractionMixin", "CutterInputsMixin", "CutterLookupMixin",
-            "ExtendedInscriberWorkMixin");
-    private static final Set<String> HAND_TESTED = Set.of("calls java/util/Map.clear before it calls java/util/Map.containsKey");
-    private static final Pattern AE2_VERSION = Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)");
+    private static final Pattern VERSION = Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)");
 
-    private record Source(String name, Function<String, InputStream> lookup) {
+    /** A set of classes to check: its ExtendedAE and AE2 versions where known (null otherwise). */
+    private record Source(String name, Function<String, InputStream> lookup, String eae, String ae2) {
     }
 
     private ShapeCompatFixture() {
     }
 
     public static void main(String[] args) {
-        coverage();
+        List<String> mixins = coverage();
         List<Source> sources = sources();
         int checks = 0;
         int broken = 0;
         Set<String> seen = new TreeSet<>();
-        for (String mixin : STRUCTURAL) {
+        Set<String> mutated = new HashSet<>();
+        for (String mixin : mixins) {
             for (Source source : sources) {
                 if (!present(mixin, source)) {
+                    continue;
+                }
+                if (!supported(source) && !"NetworkExtractionMixin".equals(mixin)) {
                     continue;
                 }
                 boolean expected = expected(mixin, source);
@@ -72,31 +73,50 @@ public final class ShapeCompatFixture {
                                 + ClassShape.problem(ShapeChecks.of(mixin), source.lookup()));
                 checks++;
                 seen.add(mixin);
-                if (expected) {
+                String kind = mixin + (source.ae2() == null ? " dev" : " production") + source.eae();
+                if (expected && mutated.add(kind)) {
                     broken += mutations(mixin, source);
                 }
             }
         }
-        check(seen.containsAll(STRUCTURAL), "every structural mixin checked on a real or model build: " + seen);
+        check(seen.containsAll(mixins), "every mixin checked on a real or model build: " + seen);
         handTested(sources);
-        System.out.println("Shape compat fixture passed (" + STRUCTURAL.size() + " mixins by structure, "
+        System.out.println("Shape compat fixture passed (" + mixins.size() + " mixins by structure, no fingerprints; "
                 + checks + " build checks on " + sources.size() + " sources, " + broken
-                + " single breaks all off, unrelated edits on; fingerprints left for " + FINGERPRINTED.size() + ")");
+                + " single breaks all off, unrelated edits on)");
     }
 
-    private static void coverage() {
-        for (String mixin : STRUCTURAL) {
+    /** The compat config's mixins: each has a structural check; none is left to a fingerprint. */
+    private static List<String> coverage() {
+        List<String> mixins = new ArrayList<>();
+        Matcher entry = Pattern.compile("\"(?:compat\\.)?([A-Za-z]+Mixin)\"").matcher(config());
+        while (entry.find()) {
+            if (!SortOnceShape.MIXIN.equals(entry.group(1))) {
+                mixins.add(entry.group(1));
+            }
+        }
+        check(mixins.size() == 31, "the compat mixins: " + mixins);
+        for (String mixin : mixins) {
             check(!ShapeChecks.of(mixin).isEmpty(), mixin + " has a structural check");
-            check(CompatChecks.of(mixin).isEmpty(), mixin + " has no fingerprint left");
             check(!AcoCompatMixinPlugin.compatible(mixin, name -> null), mixin + " off with its classes missing");
             check(!AcoCompatMixinPlugin.compatible(mixin, name -> new ByteArrayInputStream(new byte[] {1})),
                     mixin + " off for unreadable classes");
         }
-        for (String mixin : FINGERPRINTED) {
-            check(ShapeChecks.of(mixin).isEmpty() && !CompatChecks.of(mixin).isEmpty(), mixin + " keeps its fingerprint");
-        }
         check(ShapeChecks.of("Unknown").isEmpty() && !AcoCompatMixinPlugin.compatible("Unknown", name -> null),
                 "an unknown mixin stays off");
+        check(ClassLoader.getSystemResource("com/syaru/ae2craftingoptimizer/compat/CompatSlice.class") == null
+                && ClassLoader.getSystemResource("com/syaru/ae2craftingoptimizer/compat/LambdaNames.class") == null,
+                "the fingerprint classes are gone");
+        return mixins;
+    }
+
+    private static String config() {
+        try (InputStream raw = ClassLoader.getSystemResourceAsStream("ae2_crafting_optimizer.compat.mixins.json")) {
+            check(raw != null, "the compat mixin config on the classpath");
+            return new String(raw.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException unreadable) {
+            throw new UncheckedIOException(unreadable);
+        }
     }
 
     /** Every single break of the shapes of {@code mixin} turns it off; unrelated edits keep it on. */
@@ -119,7 +139,7 @@ public final class ShapeCompatFixture {
         return count;
     }
 
-    /** The body properties no generic breaker reaches are exactly the hand-tested ones. */
+    /** Every body property of a shape has a generic break (none is left untested). */
     private static void unbreakable(ClassShape shape, ClassNode original) {
         for (ClassShape.Member member : shape.members()) {
             if (member.kind() != ClassShape.Kind.METHOD) {
@@ -127,8 +147,8 @@ public final class ShapeCompatFixture {
             }
             for (Need need : member.needs()) {
                 if (need.insn() == null && ShapeMutations.breaker(member, need, original) == null) {
-                    check(HAND_TESTED.contains(need.what()), "no generic break for " + shape.owner() + "."
-                            + member.name() + ": " + need.what());
+                    throw new AssertionError("no generic break for " + shape.owner() + "." + member.name() + ": "
+                            + need.what());
                 }
             }
         }
@@ -169,38 +189,93 @@ public final class ShapeCompatFixture {
         return Bytecode.read(source.lookup(), ShapeChecks.of(mixin).get(0).owner()) != null;
     }
 
-    /** On everywhere, except {@code NetworkExtractionMixin} on an AE2 release before 15.4.10. */
-    private static boolean expected(String mixin, Source source) {
-        if (!"NetworkExtractionMixin".equals(mixin) || !source.name().startsWith("appliedenergistics2-")) {
-            return true;
-        }
-        Matcher version = AE2_VERSION.matcher(source.name());
-        check(version.find(), "AE2 version in " + source.name());
+    /** A build ACO supports: AE2 15.4.10 or later (older release jars only show the extraction stays off). */
+    private static boolean supported(Source source) {
+        return source.ae2() == null || from15410(source.ae2());
+    }
+
+    private static boolean from15410(String ae2) {
+        Matcher version = VERSION.matcher(ae2);
+        check(version.find(), "AE2 version in " + ae2);
         int major = Integer.parseInt(version.group(1));
         int minor = Integer.parseInt(version.group(2));
         int patch = Integer.parseInt(version.group(3));
         return major > 15 || major == 15 && (minor > 4 || minor == 4 && patch >= 10);
     }
 
+    /** The pre-cache matrix before ExtendedAE 1.4.17, the cached one from it; extraction from AE2 15.4.10. */
+    private static boolean expected(String mixin, Source source) {
+        if (MatrixShapes.PRE_CACHE_MIXINS.contains(mixin) || "MatrixInputsMixin".equals(mixin)) {
+            return !CompatOptions.nativeMatrix(source.eae());
+        }
+        if ("MatrixNativeBatchMixin".equals(mixin)) {
+            return CompatOptions.nativeMatrix(source.eae());
+        }
+        return supported(source);
+    }
+
+    /**
+     * The development classpath, the ApoEx model, and each AE2 production or release jar with each ExtendedAE jar
+     * and every other optional mod's production jar.
+     */
     private static List<Source> sources() {
         List<Source> sources = new ArrayList<>();
-        sources.add(new Source("development classpath", ClassLoader::getSystemResourceAsStream));
-        sources.add(new Source("ApoEx model", apoEx()));
-        sources.add(jar(System.getProperty("aco.ae2Jar", "")));
-        for (String property : List.of("aco.compatJars", "aco.releaseAe2Jars")) {
-            for (String path : System.getProperty(property, "").split(java.io.File.pathSeparator)) {
-                if (!path.isBlank()) {
-                    sources.add(jar(path));
-                }
+        sources.add(new Source("development classpath", ClassLoader::getSystemResourceAsStream, null, null));
+        sources.add(new Source("ApoEx model", apoEx(), null, null));
+        List<Map<String, byte[]>> mods = new ArrayList<>();
+        List<String> extended = new ArrayList<>();
+        for (String path : paths("aco.compatJars")) {
+            if (name(path).toLowerCase(java.util.Locale.ROOT).startsWith("extended")) {
+                extended.add(path);
+            } else {
+                mods.add(classes(path));
             }
         }
-        check(sources.size() >= 9, "production jars given: " + sources.size());
+        mods.add(classes(System.getProperty("aco.advancedAeJar", "")));
+        check(!extended.isEmpty(), "ExtendedAE production jars given");
+        List<String> ae2 = new ArrayList<>(List.of(System.getProperty("aco.ae2Jar", "")));
+        ae2.addAll(paths("aco.releaseAe2Jars"));
+        for (String base : ae2) {
+            Map<String, byte[]> core = classes(base);
+            for (String eae : extended) {
+                List<Map<String, byte[]>> chain = new ArrayList<>(List.of(classes(eae)));
+                chain.addAll(mods);
+                chain.add(core);
+                sources.add(new Source(name(base) + " + " + name(eae), chained(chain), version(eae), name(base)));
+            }
+        }
         return sources;
     }
 
-    private static Source jar(String path) {
+    private static List<String> paths(String property) {
+        List<String> paths = new ArrayList<>();
+        for (String path : System.getProperty(property, "").split(java.io.File.pathSeparator)) {
+            if (!path.isBlank()) {
+                paths.add(path);
+            }
+        }
+        return paths;
+    }
+
+    private static String name(String path) {
+        return path.substring(path.lastIndexOf(java.io.File.separatorChar) + 1);
+    }
+
+    /** The version in an ExtendedAE jar's mods.toml. */
+    private static String version(String path) {
+        try (ZipFile zip = new ZipFile(path)) {
+            String toml = new String(zip.getInputStream(zip.getEntry("META-INF/mods.toml")).readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            int at = toml.indexOf("version=\"");
+            return toml.substring(at + 9, toml.indexOf('"', at + 9));
+        } catch (IOException unreadable) {
+            throw new UncheckedIOException(unreadable);
+        }
+    }
+
+    private static Map<String, byte[]> classes(String path) {
         check(!path.isBlank(), "a production jar path");
-        Map<String, byte[]> classes = new java.util.HashMap<>();
+        Map<String, byte[]> classes = new HashMap<>();
         try (ZipFile zip = new ZipFile(path)) {
             for (var entries = zip.entries(); entries.hasMoreElements();) {
                 var entry = entries.nextElement();
@@ -211,8 +286,20 @@ public final class ShapeCompatFixture {
         } catch (IOException unreadable) {
             throw new UncheckedIOException(unreadable);
         }
-        String name = path.substring(path.lastIndexOf(java.io.File.separatorChar) + 1);
-        return new Source(name, entry -> classes.containsKey(entry) ? new ByteArrayInputStream(classes.get(entry)) : null);
+        return classes;
+    }
+
+    /** A class from the first of {@code jars} that has it. */
+    private static Function<String, InputStream> chained(List<Map<String, byte[]>> jars) {
+        return entry -> {
+            for (Map<String, byte[]> jar : jars) {
+                byte[] bytes = jar.get(entry);
+                if (bytes != null) {
+                    return new ByteArrayInputStream(bytes);
+                }
+            }
+            return null;
+        };
     }
 
     private static Function<String, InputStream> replaced(Source source, String owner, byte[] bytes) {

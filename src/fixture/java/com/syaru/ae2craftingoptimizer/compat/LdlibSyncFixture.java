@@ -40,7 +40,7 @@ public final class LdlibSyncFixture {
     public static void main(String[] args) throws IOException {
         trackerTransitions();
         staysLdlibs();
-        fingerprints();
+        structure();
         options();
         System.out.println("LDLib sync fixture passed (0 -> 1 -> 0 trackers: skipped, built by LDLib, skipped; only dirty"
                 + " flags cleared, no field read; force and custom sync data untouched; structure on the production"
@@ -75,7 +75,7 @@ public final class LdlibSyncFixture {
                 "a block entity writing custom sync data is LDLib's");
     }
 
-    private static void fingerprints() throws IOException {
+    private static void structure() throws IOException {
         String jar = System.getProperty("aco.ldlibJar");
         check(jar != null && Files.isRegularFile(Path.of(jar)), "production LDLib jar given: " + jar);
         try (ZipFile zip = new ZipFile(jar)) {

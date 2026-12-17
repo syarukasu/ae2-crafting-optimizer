@@ -102,18 +102,55 @@ final class ShapeMutations {
 
     private static void needs(List<Mutation> out, ClassShape.Member member, ClassNode original) {
         for (Need need : member.needs()) {
-            if (need.insn() != null) {
-                out.add(edit(member.name() + " without " + need.what(), original,
-                        node -> matching(node, member).forEach(method -> strip(method, need))));
-                if (need.body() != null) {
-                    out.add(edit(member.name() + " with " + need.what() + " twice", original,
-                            node -> matching(node, member).forEach(method -> duplicate(method, need))));
-                }
-            } else {
+            if (need.insn() == null) {
                 Mutation broken = breaker(member, need, original);
                 if (broken != null) {
                     out.add(broken);
                 }
+                continue;
+            }
+            out.add(edit(member.name() + " without " + need.what(), original,
+                    node -> matching(node, member).forEach(method -> strip(method, need))));
+            if (need.body() != null) {
+                ordered(out, member, need, original);
+            }
+        }
+    }
+
+    /**
+     * A need on an instruction and the body around it (once; after another): its instruction doubled, or moved to
+     * the front of the body. The ones that break it are kept; one of them must.
+     */
+    private static void ordered(List<Mutation> out, ClassShape.Member member, Need need, ClassNode original) {
+        List<Mutation> tries = List.of(
+                edit(member.name() + " with " + need.what() + " twice", original,
+                        node -> matching(node, member).forEach(method -> duplicate(method, need))),
+                edit(member.name() + " out of order: " + need.what(), original,
+                        node -> matching(node, member).forEach(method -> first(method, need))));
+        int kept = 0;
+        for (Mutation mutation : tries) {
+            if (breaks(member, need, mutation, original)) {
+                out.add(mutation);
+                kept++;
+            }
+        }
+        if (kept == 0) {
+            throw new AssertionError("no generic break for " + original.name + "." + member.name() + ": " + need.what());
+        }
+    }
+
+    private static boolean breaks(ClassShape.Member member, Need need, Mutation mutation, ClassNode original) {
+        ClassNode changed = Bytecode.read(name -> new java.io.ByteArrayInputStream(mutation.bytes()), original.name);
+        return changed != null && !need.test(Bytecode.method(changed, member.name(), member.desc()));
+    }
+
+    /** The first instruction {@code need} names, moved to the start of the body. */
+    private static void first(MethodNode method, Need need) {
+        for (AbstractInsnNode insn : method.instructions.toArray()) {
+            if (need.insn().test(insn)) {
+                method.instructions.remove(insn);
+                method.instructions.insert(insn);
+                return;
             }
         }
     }
@@ -124,12 +161,13 @@ final class ShapeMutations {
                 method -> method.instructions.insert(new InsnNode(Opcodes.NOP)),
                 method -> method.instructions.insert(writeStatic(original.name)),
                 method -> method.instructions.insert(calls(original.name, method.desc)),
+                method -> method.instructions.insert(readField(original.name)),
+                method -> method.instructions.insert(calls(named(need), "()V")),
                 method -> method.tryCatchBlocks.clear());
         for (Consumer<MethodNode> breaker : breakers) {
             Mutation mutation = edit(member.name() + " breaking " + need.what(), original,
                     node -> matching(node, member).forEach(breaker));
-            ClassNode changed = Bytecode.read(name -> new java.io.ByteArrayInputStream(mutation.bytes()), original.name);
-            if (changed != null && !need.test(Bytecode.method(changed, member.name(), member.desc()))) {
+            if (breaks(member, need, mutation, original)) {
                 return mutation;
             }
         }
@@ -182,13 +220,29 @@ final class ShapeMutations {
         return list;
     }
 
-    /** A call to {@code owner} and to every object type among the parameters of {@code desc}. */
+    /** The class a "calls nothing / only ... on X" need names (its last word), or java/lang/Object. */
+    private static String named(Need need) {
+        int on = need.what().lastIndexOf(" on ");
+        return on < 0 ? "java/lang/Object" : need.what().substring(on + 4);
+    }
+
+    /** A read of another field of {@code owner} (an output buffer, say). */
+    private static InsnList readField(String owner) {
+        InsnList list = new InsnList();
+        list.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 0));
+        list.add(new FieldInsnNode(Opcodes.GETFIELD, owner, "acoProbe", "J"));
+        list.add(new InsnNode(Opcodes.POP2));
+        return list;
+    }
+
+    /** A call to {@code owner} and to every object type (or array element type) among the parameters of {@code desc}. */
     private static InsnList calls(String owner, String desc) {
         InsnList list = new InsnList();
         list.add(new MethodInsnNode(Opcodes.INVOKESTATIC, owner, "acoProbe", "()V", false));
         for (Type type : Type.getArgumentTypes(desc)) {
-            if (type.getSort() == Type.OBJECT) {
-                list.add(new MethodInsnNode(Opcodes.INVOKESTATIC, type.getInternalName(), "acoProbe", "()V", false));
+            Type element = type.getSort() == Type.ARRAY ? type.getElementType() : type;
+            if (element.getSort() == Type.OBJECT) {
+                list.add(new MethodInsnNode(Opcodes.INVOKESTATIC, element.getInternalName(), "acoProbe", "()V", false));
             }
         }
         return list;

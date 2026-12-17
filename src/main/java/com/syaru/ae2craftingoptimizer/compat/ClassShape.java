@@ -16,7 +16,7 @@ import org.objectweb.asm.tree.MethodNode;
  */
 final class ClassShape {
     /** How a member is required. */
-    enum Kind { FIELD, METHOD, OPTIONAL, ABSENT, ANY }
+    enum Kind { FIELD, METHOD, OPTIONAL, ABSENT, ANY, PARENT }
 
     /** A required member: for {@link Kind#ANY}, some method meeting {@code needs}, described by {@code name}. */
     record Member(Kind kind, String name, String desc, List<Need> needs) {
@@ -63,7 +63,7 @@ final class ClassShape {
         return this;
     }
 
-    /** A method this class must not declare: the inherited one is the one relied on. */
+    /** A method (or field) this class must not declare: the inherited one is the one relied on. */
     ClassShape absent(String name, String desc) {
         members.add(new Member(Kind.ABSENT, name, desc, List.of()));
         return this;
@@ -72,6 +72,12 @@ final class ClassShape {
     /** Some method (a synthetic lambda, say) whose body meets every one of {@code needs}. */
     ClassShape any(String what, Need... needs) {
         members.add(new Member(Kind.ANY, what, null, List.of(needs)));
+        return this;
+    }
+
+    /** The class extends {@code superName} directly (internal name). */
+    ClassShape parent(String superName) {
+        members.add(new Member(Kind.PARENT, superName, null, List.of()));
         return this;
     }
 
@@ -120,6 +126,7 @@ final class ClassShape {
             case OPTIONAL -> declared(node, member, "");
             case ABSENT -> absent(node, member);
             case ANY -> anyMeets(node, member.needs()) ? "" : ": no method " + member.name();
+            case PARENT -> member.name().equals(node.superName) ? "" : " no longer extends " + member.name();
         };
     }
 
@@ -130,8 +137,9 @@ final class ClassShape {
     }
 
     private static String absent(ClassNode node, Member member) {
-        return Bytecode.method(node, member.name(), member.desc()) == null ? ""
-                : signature(member) + " is declared, not inherited";
+        boolean declared = Bytecode.method(node, member.name(), member.desc()) != null
+                || Bytecode.field(node, member.name(), member.desc()) != null;
+        return declared ? signature(member) + " is declared, not inherited" : "";
     }
 
     private static String signature(Member member) {
