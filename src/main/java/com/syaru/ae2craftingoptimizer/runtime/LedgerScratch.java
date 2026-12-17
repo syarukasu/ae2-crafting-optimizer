@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.api.MountTable;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -9,10 +10,11 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.List;
 
 /**
- * Mount traversal order and temporary keys for seeding a subnet feed. The listing goes to a new {@code KeyCounter}
- * every time ({@link MountLedger}): a reused one keeps an empty sub-map per primary key it ever held.
+ * Mount traversal order, temporary keys for seeding a subnet feed, and the one listing counter every relist of the
+ * ledger reuses ({@link #listing}), so a steady-state update allocates no counter.
  */
 final class LedgerScratch {
+    private final KeyCounter listing = new KeyCounter();
     private Object2LongOpenHashMap<AEKey> spare = new Object2LongOpenHashMap<>();
     private final Reference2ObjectOpenHashMap<MEStorage, MountLedger> mounts = new Reference2ObjectOpenHashMap<>();
     private final ObjectArrayList<MountLedger> order = new ObjectArrayList<>();
@@ -79,6 +81,18 @@ final class LedgerScratch {
             ledger.withdraw(totals);
         }
         mounts.clear();
+    }
+
+    /**
+     * The listing counter, empty down to its sub-maps: AE2's {@code KeyCounter.clear()} empties each primary key's
+     * sub-map but keeps it, so a reused counter would walk one empty sub-map per key it ever held (a polled bus
+     * listed after a full cell scan would cost the cell's key count); {@code removeEmptySubmaps} drops them, as
+     * AE2's own update does.
+     */
+    KeyCounter listing() {
+        listing.clear();
+        listing.removeEmptySubmaps();
+        return listing;
     }
 
     Object2LongOpenHashMap<AEKey> takeSpare() {

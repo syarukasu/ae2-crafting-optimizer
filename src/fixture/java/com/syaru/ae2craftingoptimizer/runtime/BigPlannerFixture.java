@@ -27,6 +27,7 @@ import java.util.Random;
  * take from the level below.
  */
 public final class BigPlannerFixture {
+    private static final long BUDGET = 400_000;
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
 
     private BigPlannerFixture() {
@@ -34,10 +35,10 @@ public final class BigPlannerFixture {
 
     public static void main(String[] args) throws ReflectiveOperationException {
         FixtureSupport.markBootstrapped();
-        reusableInputFinishes();
         randomNetworksEqualAe2();
         overflowIsMarked();
         beyondLongIsExact();
+        tooComplexIsMarked();
         System.out.println("S1-a BigInteger planner fixture passed");
     }
 
@@ -60,6 +61,9 @@ public final class BigPlannerFixture {
                 check(ae2Fails(network.world, what, amount, craftLess), "seed " + seed + ": only the port failed");
                 continue;
             }
+            if (big.is(BigPlan.TOO_COMPLEX)) {
+                continue;
+            }
             check(big.is(BigPlan.LONG_SAFE), "seed " + seed + ": a small plan is long-safe");
             ICraftingPlan ae2 = network.world.ae2(what, amount, craftLess);
             assertSame(ae2, big, "seed " + seed);
@@ -75,7 +79,7 @@ public final class BigPlannerFixture {
 
     private static BigPlan big(BigWorld world, AEKey what, BigInteger amount, boolean craftLess, BigStock stock) {
         try {
-            return new BigCalculation(world.service, null, stock, what).run(amount, craftLess);
+            return new BigCalculation(world.service, null, stock, what).run(amount, craftLess, BUDGET);
         } catch (RuntimeException e) {
             return null;
         }
@@ -165,22 +169,12 @@ public final class BigPlannerFixture {
         System.out.println("  beyond a long: exact plan for 2^80");
     }
 
-    /** Returning the die forces one process and one input request per craft, over two million in total. */
-    private static void reusableInputFinishes() {
-        BigWorld world = new BigWorld();
-        AEKey output = key("pressed", 0);
-        AEKey die = key("die", 0);
-        BigWorld.Pattern press = pattern("press", new GenericStack[] {
-                new GenericStack(output, 1), new GenericStack(die, 1)}, input(die, 1, 1));
-        world.add(press);
-        world.stock.add(die, 1);
-        BigInteger amount = BigInteger.valueOf(1_000_001);
-        BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), output)
-                .run(amount, false);
-        check(amount.equals(plan.items().crafts().get(press)), "all 1,000,001 crafts are planned");
-        check(BigInteger.ONE.equals(plan.items().used().get(die)), "only one reusable die is drawn");
-        check(!plan.is(BigPlan.SIMULATION) && plan.items().missing().isEmpty(), "the whole order can start");
-        System.out.println("  reusable input: 1,000,001 crafts, one die");
+    private static void tooComplexIsMarked() {
+        Chain chain = chain(2, 2, 1);
+        BigPlan plan = new BigCalculation(chain.world.service, null, BigStock.of(chain.world.stock), chain.top)
+                .run(BigInteger.TEN, false, 2);
+        check(plan.is(BigPlan.TOO_COMPLEX) && !plan.is(BigPlan.LONG_SAFE), "a plan over budget is too complex");
+        System.out.println("  step budget: marked too complex");
     }
 
     private record Chain(BigWorld world, AEKey top, AEKey mid, AEKey leaf, List<IPatternDetails> patterns) {

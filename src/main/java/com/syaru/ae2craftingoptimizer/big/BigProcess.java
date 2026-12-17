@@ -72,8 +72,9 @@ final class BigProcess {
     }
 
     /** {@code request}: inputs, container items back, outputs in, crafts and bytes counted. */
-    void request(BigSimState inv, BigInteger times) throws BranchFailure {
+    void request(BigSimState inv, BigInteger times) throws BranchFailure, TooComplex {
         Guard guard = calc().guard();
+        guard.step();
         BigCounter containers = (flags & CONTAINERS) != 0 ? new BigCounter() : null;
         for (int x = 0; x < inputs.length; x++) {
             BigInteger amount = guard.mul(multipliers[x], times);

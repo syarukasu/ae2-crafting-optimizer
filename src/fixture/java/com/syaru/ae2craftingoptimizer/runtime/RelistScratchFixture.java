@@ -19,9 +19,10 @@ import java.util.Set;
 import net.minecraft.network.chat.Component;
 
 /**
- * 3.0.1: a polled mount (an external storage bus) is listed into a counter with no sub-map left over from
- * earlier listings of the same ledger. AE2's {@code KeyCounter.clear()} keeps one empty sub-map per primary
- * key, so a reused counter made every bus listing walk every key a full cell scan had listed. The ledger is
+ * 3.0.1: a polled mount (an external storage bus) is listed into the ledger's one reused counter, holding no
+ * sub-map left over from earlier listings. AE2's {@code KeyCounter.clear()} keeps one empty sub-map per primary
+ * key, so a counter only cleared made every bus listing walk every key a full cell scan had listed; the ledger
+ * empties it with {@code removeEmptySubmaps} and drops zero rows with {@code removeZeros}. The ledger is
  * compared with AE2's own update after every step (values and notifications, reconciliation with
  * {@code -Daco.diag=true}).
  */
@@ -48,11 +49,11 @@ public final class RelistScratchFixture {
         check(Diag.get(Diag.Counter.LEDGER_FULL_CELL_SCANS) > 0, "the cell was listed in full first");
         run(world, cell, bus, cellKeys);
         check(bus.listings > STEPS, "the bus is listed by the ledger every update: " + bus.listings);
-        check(bus.seen.size() == bus.listings, "every bus listing gets its own counter");
+        check(bus.seen.size() == 1, "every bus listing reuses the ledger's one counter: " + bus.seen.size());
         check(Diag.get(Diag.Counter.LEDGER_RECONCILE_ERRORS) == 0, "AE2 listing reconcile errors");
         check(Diag.get(Diag.Counter.LEDGER_BIGINT_ERRORS) == 0, "BigInteger truth errors");
-        System.out.println("3.0.1 relist scratch fixture passed (" + bus.listings + " bus listings, each into a"
-                + " counter without left-over sub-maps after a " + CELL_KEYS + "-key cell scan)");
+        System.out.println("3.0.1 relist scratch fixture passed (" + bus.listings + " bus listings into one reused"
+                + " counter, emptied to no sub-map each time after a " + CELL_KEYS + "-key cell scan)");
     }
 
     /** Random changes to the cell (journalled) and to the bus (behind the ledger's back), compared every step. */

@@ -19,7 +19,10 @@ import org.slf4j.Logger;
  * charged, outputs are awaited as they come back through the network), and the receipt is acknowledged
  * at once, since that booking cannot fail; a receipt's ready outputs are informational, never inserted
  * a second time. A commit that throws is asked for its receipt: a batch the receipt shows committed is
- * booked and the exception logged; with no such receipt nothing is booked and the exception goes on.
+ * booked and the exception logged; with no such receipt nothing is booked and the exception goes on. Should
+ * the receipt itself throw, whether the batch committed is not known: {@link UnknownCommit} goes on, and the
+ * caller hands nothing back (a committed batch given back would exist twice). An acknowledgement that throws
+ * after a committed receipt leaves the batch committed: it is booked and the exception logged.
  */
 final class SpiBatches {
     private static final Logger LOG = LogUtils.getLogger();
@@ -59,16 +62,25 @@ final class SpiBatches {
         if (!committed(receipt)) {
             return false;
         }
-        adapter.acknowledgeReceipt(entry.spiTarget(), prepared.transactionId(), prepared.payloadDigest());
+        acknowledge(entry, prepared);
         return true;
+    }
+
+    /** The batch committed: an acknowledgement that throws changes nothing of that, it is logged. */
+    private static void acknowledge(BindingEntry entry, AcoBatchPreparation prepared) {
+        try {
+            entry.spiAdapter().acknowledgeReceipt(entry.spiTarget(), prepared.transactionId(), prepared.payloadDigest());
+        } catch (RuntimeException failure) {
+            LOG.error("ACO: batch target {} threw acknowledging a committed receipt; the batch stays booked",
+                    entry.spiAdapter().id(), failure);
+        }
     }
 
     private static AcoBatchReceipt commit(BindingEntry entry, AcoBatchRequest request, AcoBatchPreparation prepared) {
         try {
             return entry.spiAdapter().commit(request, prepared);
         } catch (RuntimeException failure) {
-            AcoBatchReceipt receipt = entry.spiAdapter()
-                    .queryReceipt(entry.spiTarget(), prepared.transactionId(), prepared.payloadDigest()).orElse(null);
+            AcoBatchReceipt receipt = receipt(entry, prepared, failure);
             if (!committed(receipt)) {
                 throw failure;
             }
@@ -78,9 +90,29 @@ final class SpiBatches {
         }
     }
 
+    /** The receipt of a commit that threw; {@link UnknownCommit} when asking for it throws too. */
+    private static AcoBatchReceipt receipt(BindingEntry entry, AcoBatchPreparation prepared, RuntimeException failure) {
+        try {
+            return entry.spiAdapter().queryReceipt(entry.spiTarget(), prepared.transactionId(), prepared.payloadDigest())
+                    .orElse(null);
+        } catch (RuntimeException unreadable) {
+            failure.addSuppressed(unreadable);
+            throw new UnknownCommit(entry.spiAdapter().id(), failure);
+        }
+    }
+
     private static boolean committed(AcoBatchReceipt receipt) {
         return receipt != null && receipt.state() != AcoBatchReceipt.State.CANCELLED
                 && receipt.state() != AcoBatchReceipt.State.QUARANTINED;
+    }
+
+    /** A commit threw and its receipt could not be read: the batch may or may not have committed. */
+    static final class UnknownCommit extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        UnknownCommit(String adapter, RuntimeException failure) {
+            super("batch target " + adapter + " threw committing and its receipt could not be read", failure);
+        }
     }
 
     private static AcoBatchRequest request(BindingEntry entry, IPatternDetails details, Level level, long count) {

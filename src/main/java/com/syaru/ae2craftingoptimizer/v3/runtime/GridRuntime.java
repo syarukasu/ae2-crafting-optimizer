@@ -91,8 +91,8 @@ public final class GridRuntime<K> {
     }
 
     /**
-     * Entry point for {@code CraftingService.insertIntoCpus}: an O(1) bitset test, then the jobs, each
-     * key from its own turn ({@link JobRouting}).
+     * Entry point for {@code CraftingService.insertIntoCpus}: an O(1) bitset test, then the jobs in AE2's
+     * order, from the first ({@link JobRouting}).
      *
      * @param key inserted key
      * @param amount positive inserted amount

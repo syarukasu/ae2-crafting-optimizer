@@ -108,19 +108,21 @@ final class FastLane {
     /**
      * Contract 3's push ({@link SpiBatches#push}). Should the target throw with no receipt showing its batch
      * committed, nothing was handed over: the inputs the executor took out come back, and the lane is given
-     * up, as the target's state is not known.
+     * up, as the target's state is not known. Should its receipt be unreadable ({@link SpiBatches.UnknownCommit}),
+     * the batch may have committed: the inputs stay out as stranded (never handed back twice), and the lane is
+     * given up. A batch whose receipt shows it committed is never handed back.
      */
     boolean spiPush(BindingEntry entry, FlatPattern pattern, Level level, long batchCount) {
-        boolean returned = false;
         try {
-            boolean pushed = SpiBatches.push(entry, PatternIds.details(pattern.patternId()), level, batchCount);
-            returned = true;
-            return pushed;
-        } finally {
-            if (!returned) {
-                CpuTakes.giveBack(job.cpuInventory(), pattern, batchCount);
-                demote("a batch target threw");
-            }
+            return SpiBatches.push(entry, PatternIds.details(pattern.patternId()), level, batchCount);
+        } catch (SpiBatches.UnknownCommit unknown) {
+            CpuTakes.stranded(job.cpuInventory(), pattern, pattern.inputCount(), batchCount);
+            demote("a batch target threw and its receipt could not be read");
+            throw unknown;
+        } catch (RuntimeException | Error failure) {
+            CpuTakes.giveBack(job.cpuInventory(), pattern, batchCount);
+            demote("a batch target threw");
+            throw failure;
         }
     }
 
