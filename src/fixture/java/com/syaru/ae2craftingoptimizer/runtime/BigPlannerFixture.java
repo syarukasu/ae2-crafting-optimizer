@@ -171,8 +171,9 @@ public final class BigPlannerFixture {
 
     private static void tooComplexIsMarked() {
         Chain chain = chain(2, 2, 1);
+        // The tree planner's own budget (the DAG VM, which takes no steps, is switched off here).
         BigPlan plan = new BigCalculation(chain.world.service, null, BigStock.of(chain.world.stock), chain.top)
-                .run(BigInteger.TEN, false, 2);
+                .engines(0).run(BigInteger.TEN, false, 2);
         check(plan.is(BigPlan.TOO_COMPLEX) && !plan.is(BigPlan.LONG_SAFE), "a plan over budget is too complex");
         System.out.println("  step budget: marked too complex");
     }

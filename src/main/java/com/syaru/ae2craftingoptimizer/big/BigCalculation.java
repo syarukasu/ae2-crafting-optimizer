@@ -16,27 +16,53 @@ import net.minecraft.world.level.Level;
  * may split the demand of the outputs they control between that output's patterns.
  */
 public final class BigCalculation {
+    /** Plans that qualify run on the compiled DAG VM (whole plans and subtrees). */
+    public static final int DAG_VM = 1;
+    /** Branches of keys with several patterns that qualify craft by galloping batches. */
+    public static final int GALLOP = 2;
+    /** Every engine (the default). */
+    public static final int ALL_ENGINES = DAG_VM | GALLOP;
     private static final BigInteger EIGHT = BigInteger.valueOf(8);
-    private final ICraftingService service;
-    private final Level level;
+    private final DagSource dags;
     private final BigStock network;
     private final BigNode tree;
     private List<AcoPlannerSession> sessions = List.of();
     private Attempt attempt;
+    private int engines = ALL_ENGINES;
 
     public BigCalculation(ICraftingService service, Level level, BigStock network, AEKey output) {
-        this.service = service;
-        this.level = level;
+        this.dags = new DagSource(service, level);
         this.network = network;
         this.tree = new BigNode(this, new GenericStack(output, 1), null, null);
     }
 
+    /**
+     * Chooses the engines ({@link #DAG_VM}, {@link #GALLOP}); 0 plans with the tree planner alone, AE2's
+     * own algorithm step for step (the reference the engines are checked against).
+     */
+    public BigCalculation engines(int mask) {
+        this.engines = mask;
+        return this;
+    }
+
+    boolean uses(int engine) {
+        return (engines & engine) != 0;
+    }
+
     ICraftingService service() {
-        return service;
+        return dags.service();
     }
 
     Level level() {
-        return level;
+        return dags.level();
+    }
+
+    DagSource dags() {
+        return dags;
+    }
+
+    AEKey what() {
+        return tree.what();
     }
 
     /** Attaches the planner sessions the registered policies opened for this calculation's grid and key. */
@@ -46,6 +72,40 @@ public final class BigCalculation {
 
     boolean hasPolicies() {
         return !sessions.isEmpty();
+    }
+
+    /** Whether a planner session controls the output of a crafted node of {@code dag}. */
+    boolean controlsAny(CompiledDag dag) {
+        for (int node = 0; hasPolicies() && node < dag.size(); node++) {
+            if (dag.nodes().is(node, DagNodes.CRAFT) && controls(dag.nodes().keys()[node])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean controls(AEKey key) {
+        for (AcoPlannerSession session : sessions) {
+            if (session.isControlledOutput(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Records what goes missing in {@code into} from now on and returns the counter recorded in so far
+     * (a galloping batch that may be dropped keeps its missing items apart until it is committed).
+     */
+    BigCounter recordMissing(BigCounter into) {
+        BigCounter before = attempt.missing();
+        attempt = new Attempt(attempt.guard(), attempt.simulate(), into);
+        return before;
+    }
+
+    /** Whether the current attempt is a simulation (missing items are recorded, not failing). */
+    boolean simulating() {
+        return attempt.simulate();
     }
 
     /**
@@ -81,6 +141,19 @@ public final class BigCalculation {
      * binary search, else a simulation of the full amount. Each attempt may take {@code budget} steps.
      */
     public BigPlan run(BigInteger amount, boolean craftLess, long budget) {
+        BigPlan compiled = compiled(amount, craftLess);
+        return compiled != null ? compiled : tree(amount, craftLess, budget);
+    }
+
+    /** A stale subset snapshot's mark, or the plan of the DAG VM, or null for the tree planner. */
+    private BigPlan compiled(BigInteger amount, boolean craftLess) {
+        if (network.stale(service())) {
+            return BigPlan.stale(tree.what(), amount);
+        }
+        return uses(DAG_VM) ? RootVm.plan(this, network, amount, craftLess) : null;
+    }
+
+    private BigPlan tree(BigInteger amount, boolean craftLess, long budget) {
         try {
             BigPlan full = attempt(false, amount, budget);
             BigPlan less = full == null && craftLess ? craftLess(amount, budget) : null;
@@ -115,7 +188,7 @@ public final class BigCalculation {
         } catch (BranchFailure failure) {
             return null;
         }
-        inv.bytes().addPlain(attempt.guard().mul(BigInteger.valueOf(tree.nodeCount()), EIGHT));
+        inv.bytes().addPlain(attempt.guard().mul(tree.nodeCount(), EIGHT));
         return plan(inv, amount, simulate);
     }
 

@@ -4,7 +4,10 @@ import appeng.api.stacks.AEKey;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
 
-/** The pattern step of a node request: one branch all at once, several branches one craft at a time. */
+/**
+ * The pattern step of a node request: one branch all at once, several branches one craft at a time (or by
+ * galloping batches equal to single crafts, {@link Gallop}).
+ */
 final class Branches {
     private Branches() {
     }
@@ -43,6 +46,7 @@ final class Branches {
             throws TooComplex {
         BigInteger total = requested;
         try {
+            total = gallop(new Gallop.Branch(inv, process, what), total);
             while (process.possible && total.signum() > 0) {
                 total = craftOne(inv, process, what, total);
             }
@@ -50,6 +54,14 @@ final class Branches {
             process.possible = true;
         }
         return total;
+    }
+
+    /** The first craft one by one, as AE2; then galloping batches when the branch is linear. */
+    private static BigInteger gallop(Gallop.Branch branch, BigInteger total) throws BranchFailure, TooComplex {
+        if (!branch.process().possible || total.signum() == 0 || !Gallop.safe(branch)) {
+            return total;
+        }
+        return Gallop.run(branch, craftOne(branch.inv(), branch.process(), branch.what(), total));
     }
 
     private static BigInteger craftOne(BigSimState inv, BigProcess process, AEKey what, BigInteger total)

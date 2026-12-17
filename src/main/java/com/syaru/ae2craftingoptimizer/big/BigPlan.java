@@ -17,6 +17,8 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
     public static final int LONG_SAFE = 4;
     /** The plan needed more steps than allowed; no amounts are known. */
     public static final int TOO_COMPLEX = 8;
+    /** The subset stock snapshot was taken under an older provider generation: plan again on a new one. */
+    public static final int STALE = 16;
 
     /**
      * Used, emitted and missing amounts, pattern crafts, and what the requested item's own crafts take
@@ -29,6 +31,11 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
     static BigPlan tooComplex(AEKey what, BigInteger amount) {
         BigCounter none = new BigCounter();
         return new BigPlan(what, amount, BigInteger.ZERO, 0, TOO_COMPLEX, new Items(none, none, none, Map.of(), none));
+    }
+
+    static BigPlan stale(AEKey what, BigInteger amount) {
+        BigCounter none = new BigCounter();
+        return new BigPlan(what, amount, BigInteger.ZERO, 0, STALE, new Items(none, none, none, Map.of(), none));
     }
 
     public boolean is(int flag) {

@@ -15,6 +15,7 @@ final class BigNode {
     private final IPatternDetails.IInput parentInput;
     private final Template template;
     private ObjectArrayList<BigProcess> children;
+    private VmTrace trace;
 
     BigNode(BigCalculation calc, GenericStack stack, BigProcess parent, IPatternDetails.IInput parentInput) {
         this.calc = calc;
@@ -55,6 +56,9 @@ final class BigNode {
     void request(BigSimState inv, BigInteger requested, BigCounter containers) throws BranchFailure, TooComplex {
         Guard guard = calc.guard();
         guard.step();
+        if (containers == null && SubtreeVm.request(this, inv, requested)) {
+            return;
+        }
         inv.bytes().addStack(template.what(), template.amount(), requested);
         BigInteger remaining = Templates.takeStock(inv, this, requested, containers);
         if (remaining.signum() == 0) {
@@ -96,6 +100,27 @@ final class BigNode {
         return parentInput;
     }
 
+    /** The node above this one, or null at the root. */
+    BigNode parentNode() {
+        return parent == null ? null : parent.parentNode();
+    }
+
+    /** How the DAG VM plans this node ({@link VmTrace#NONE} when it does not). */
+    VmTrace trace() {
+        if (parentInput == null || template.emit() || children != null) {
+            return VmTrace.NONE;
+        }
+        if (trace == null) {
+            trace = SubtreeVm.resolve(this, template.what());
+        }
+        return trace;
+    }
+
+    /** Takes the VM history of the node's place in its parent's DAG (the parent was planned by the VM). */
+    void inherit(VmTrace inherited) {
+        this.trace = inherited;
+    }
+
     BigCalculation calc() {
         return calc;
     }
@@ -109,6 +134,14 @@ final class BigNode {
             for (IPatternDetails details : calc.service().getCraftingFor(template.what())) {
                 addChild(details);
             }
+            passTrace();
+        }
+    }
+
+    /** The children of a node the VM planned before stand for what its requests built below them. */
+    private void passTrace() {
+        if (trace != null && trace.dag() != null && children.size() == 1) {
+            children.get(0).inherit(trace);
         }
     }
 
@@ -147,11 +180,14 @@ final class BigNode {
         return needs;
     }
 
-    long nodeCount() {
-        long total = 1;
+    BigInteger nodeCount() {
+        if (children == null && trace != null && trace.dag() != null) {
+            return trace.count();
+        }
+        BigInteger total = BigInteger.ONE;
         if (children != null) {
             for (BigProcess process : children) {
-                total += process.nodeCount();
+                total = total.add(process.nodeCount());
             }
         }
         return total;
