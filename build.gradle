@@ -267,6 +267,9 @@ def fixtureClasses = [
     'SharedInputFixture': ['aco.diag': 'true'],
     // Bulk pushes into a pattern provider equal AE2's push per copy; even shares; per-tick target cache.
     'BulkPushFixture': [:],
+    // A bulk push into slotted inventories never queues more than AE2's push per copy: one slot or tank shared by two
+    // keys of one type takes one copy; real item stack sizes; random slotted targets equal to AE2's push per copy.
+    'SharedSlotFillFixture': [:],
     // Slow-lane inputs chosen in ACO equal AE2's extractPatternInputs copy for copy, batched.
     'InputResolverFixture': [:],
     // One tick of 3.62M pending executions over mixed providers at 528,384 and Integer.MAX_VALUE ops.
