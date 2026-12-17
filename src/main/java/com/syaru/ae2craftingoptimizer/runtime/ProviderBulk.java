@@ -49,7 +49,7 @@ public final class ProviderBulk {
 
     /** The usual first SIMULATE. A partial copy ends this push even if the target opens during MODULATE. */
     private long single(BulkPort port, long want) {
-        long first = fill.chunk(targets.target(0), want, false);
+        long first = fill.chunk(targets.target(0), 0, want, false);
         if (first > 0L) {
             return reservedPush(port, want, first);
         }

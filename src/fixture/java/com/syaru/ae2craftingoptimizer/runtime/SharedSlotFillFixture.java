@@ -68,7 +68,7 @@ public final class SharedSlotFillFixture {
     private static void oneSlotTwoItems() {
         CopyInputs copy = copy(stone, 1, iron, 1);
         Slots target = new Slots(1, 64, 0, 0);
-        check(new TargetFill(copy).chunk(target, 64, false) == 1L, "one empty slot, two items: a chunk of one copy");
+        check(new TargetFill(copy).chunk(target, 0, 64, false) == 1L, "one empty slot, two items: a chunk of one copy");
         Push push = Push.of(copy, new Slots(1, 64, 0, 0), 64);
         check(push.pushed == 1L, "one empty slot, two items: one copy pushed, not " + push.pushed);
         check(push.port.queued() == 1L && push.port.sendList.getLong(iron) == 1L,
@@ -79,7 +79,7 @@ public final class SharedSlotFillFixture {
     /** 4 empty slots of 64, two items: 128 copies, every key whole in its own slots, nothing queued. */
     private static void fourSlotsTwoItems() {
         CopyInputs copy = copy(stone, 1, iron, 1);
-        check(new TargetFill(copy).chunk(new Slots(4, 64, 0, 0), 500, false) == 128L, "four slots, two items: 128 at once");
+        check(new TargetFill(copy).chunk(new Slots(4, 64, 0, 0), 0, 500, false) == 128L, "four slots, two items: 128 at once");
         Push push = Push.of(copy, new Slots(4, 64, 0, 0), 500);
         check(push.pushed == 128L && push.port.sendList.isEmpty(), "four slots take 128 copies, nothing queued: "
                 + push.pushed + " " + push.port.sendList);
@@ -94,13 +94,13 @@ public final class SharedSlotFillFixture {
     /** Ender pearls (16 a stack) and diamond swords (1 a stack) beside stone. */
     private static void smallStacks() {
         CopyInputs pearls = copy(pearl, 4, stone, 1);
-        check(new TargetFill(pearls).chunk(new Slots(4, 64, 0, 0), 500, false) == 8L,
+        check(new TargetFill(pearls).chunk(new Slots(4, 64, 0, 0), 0, 500, false) == 8L,
                 "four slots, pearls by 4 and stone: two slots of 16 pearls each, 8 copies");
         Push push = Push.of(pearls, new Slots(4, 64, 0, 0), 500);
         check(push.port.queued() <= 4L, "pearls: at most one copy's key queued: " + push.port.sendList);
         push.equalsAe2("pearls and stone");
         CopyInputs swords = copy(sword, 1, stone, 1);
-        check(new TargetFill(swords).chunk(new Slots(6, 64, 0, 0), 500, false) == 3L, "six slots, swords: three swords");
+        check(new TargetFill(swords).chunk(new Slots(6, 64, 0, 0), 0, 500, false) == 3L, "six slots, swords: three swords");
         Push swordPush = Push.of(swords, new Slots(6, 64, 0, 0), 500);
         check(swordPush.port.queued() <= 1L, "swords: at most one copy's key queued: " + swordPush.port.sendList);
         swordPush.equalsAe2("swords and stone");
@@ -112,7 +112,7 @@ public final class SharedSlotFillFixture {
     /** 1 empty tank, two fluids: one copy, the second fluid queued, as AE2's push per copy. */
     private static void oneTankTwoFluids() {
         CopyInputs copy = copy(water, 1_000, lava, 1_000);
-        check(new TargetFill(copy).chunk(new Slots(0, 0, 1, 16_000), 64, false) == 1L, "one tank, two fluids: one copy");
+        check(new TargetFill(copy).chunk(new Slots(0, 0, 1, 16_000), 0, 64, false) == 1L, "one tank, two fluids: one copy");
         Push push = Push.of(copy, new Slots(0, 0, 1, 16_000), 64);
         check(push.pushed == 1L && push.port.sendList.getLong(lava) == 1_000L && push.port.queued() == 1_000L,
                 "one tank, two fluids: one copy, its lava queued: " + push.pushed + " " + push.port.sendList);
@@ -123,10 +123,18 @@ public final class SharedSlotFillFixture {
         check(two.target.modulates < 2 * 16, "two tanks: one copy first, then batches, fewer inserts than per copy: "
                 + two.target.modulates);
         two.equalsAe2("two tanks, two fluids");
+        for (int tanks = 3; tanks <= 6; tanks++) {
+            Push many = Push.of(copy, new Slots(0, 0, tanks, 16_000), 500);
+            check(many.port.queued() <= 1_000L, tanks + " tanks, two fluids: at most one copy's fluid queued: "
+                    + many.pushed + " " + many.port.sendList);
+            check(many.target.modulates < 2 * many.pushed, tanks + " tanks: batches after the first copy: "
+                    + many.target.modulates + " inserts for " + many.pushed);
+            many.equalsAe2(tanks + " tanks, two fluids");
+        }
         Slots probed = new Slots(0, 0, 2, 16_000);
         probed.insert(water, 1_000, Actionable.MODULATE);
         probed.insert(lava, 1_000, Actionable.MODULATE);
-        check(new TargetFill(copy).chunk(probed, 64, false) == 1L && new TargetFill(copy).chunk(probed, 64, true) == 7L,
+        check(new TargetFill(copy).chunk(probed, 0, 64, false) == 1L && new TargetFill(copy).chunk(probed, 0, 64, true) == 7L,
                 "before a copy went in, one copy; once seated, the fit divided between the fluids (15,000 / 2 / 1,000)");
     }
 
@@ -154,7 +162,7 @@ public final class SharedSlotFillFixture {
                 copy.add(key, fluid ? 250L * (1 + random.nextInt(8)) : 1 + random.nextInt(random.nextBoolean() ? 4 : 70));
             }
             int[] limits = {64, 64, 16, 1};
-            Slots target = new Slots(random.nextInt(7), limits[random.nextInt(limits.length)], random.nextInt(3),
+            Slots target = new Slots(random.nextInt(7), limits[random.nextInt(limits.length)], random.nextInt(6),
                     1_000L * (1 + random.nextInt(32)));
             target.prefill(random, copy);
             Push push = Push.of(copy, target, 1 + random.nextInt(400));

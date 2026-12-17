@@ -33,6 +33,7 @@ final class TargetFill {
         stranded = 0L;
         reached = 0;
         seated = 0;
+        inputs.resetTanks();
     }
 
     /** Whether target {@code index} took one whole copy in this push ({@link CopyInputs#jointCopies}). */
@@ -63,7 +64,7 @@ final class TargetFill {
         PatternProviderTarget target = targets.target(index);
         long done = 0L;
         while (done < ask && !port.aco$bulkBusy()) {
-            long chunk = chunk(target, ask - done, seated(index));
+            long chunk = chunk(target, index, ask - done, seated(index));
             if (chunk <= 0L) {
                 return done;
             }
@@ -78,13 +79,13 @@ final class TargetFill {
      * ({@link CopyInputs#jointCopies}, {@code keysSeated} once the target took one whole copy in this push);
      * when that is none but one whole copy of every key fits alone, one copy, as AE2's push per copy.
      */
-    long chunk(PatternProviderTarget target, long ask, boolean keysSeated) {
+    long chunk(PatternProviderTarget target, int index, long ask, boolean keysSeated) {
         long joint = ask;
         long single = ask;
         for (int i = 0; i < inputs.size() && single > 0L; i++) {
             long fit = target.insert(inputs.key(i), inputs.request(i, ask), Actionable.SIMULATE);
             single = Math.min(single, Math.max(fit, 0L) / inputs.amount(i));
-            joint = Math.min(joint, inputs.jointCopies(i, fit, keysSeated));
+            joint = Math.min(joint, inputs.jointCopies(index, i, fit, keysSeated));
         }
         return joint > 0L || single <= 0L ? Math.max(joint, 0L) : 1L;
     }
@@ -100,7 +101,8 @@ final class TargetFill {
     }
 
     /**
-     * Inserts {@code copies} copies on side {@code index}. Any excess joins the send list on that side.
+     * Inserts {@code copies} copies on side {@code index}. Any excess joins the send list on that side. The first
+     * copy into a target measures its tank size for keys sharing it ({@link CopyInputs#measured}).
      * Should the target or the send list throw, the copies and the keys begun stay known ({@link #stranded}).
      */
     void insert(BulkPort port, BulkTargets targets, int index, long copies) {
@@ -108,10 +110,13 @@ final class TargetFill {
         Direction side = targets.side(index);
         stranded = copies;
         boolean whole = true;
+        PatternProviderTarget probe = copies == 1L && !seated(index) ? target : null;
         for (int i = 0; i < inputs.size(); i++) {
             reached = i + 1;
             long amount = copies * inputs.amount(i);
+            long before = inputs.partnerFit(i, probe);
             long inserted = target.insert(inputs.key(i), amount, Actionable.MODULATE);
+            inputs.measured(index, i, before, probe);
             if (inserted < amount) {
                 port.aco$bulkQueue(inputs.key(i), amount - Math.max(inserted, 0L), side);
                 whole = false;
