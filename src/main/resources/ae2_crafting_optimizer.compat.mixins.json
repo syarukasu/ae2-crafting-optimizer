@@ -30,6 +30,7 @@
     "OverclockFilterMixin",
     "EnergyCardLookupMixin",
     "NetworkExtractionMixin",
+    "CraftingSortOnceMixin",
     "GridOrderMixin",
     "PublicGridListMixin",
     "CompositeStorageViewMixin",

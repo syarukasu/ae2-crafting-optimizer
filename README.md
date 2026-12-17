@@ -10,6 +10,7 @@ ACO improves autocrafting and storage updates for Applied Energistics 2 on Minec
 - **Large orders.** The crafting amount and confirmation screens support expressions such as `10^21` and `1e21`. Orders up to `10^1024` retain the exact quantity over the wire. Orders above the standard AE2 input range require ACO on both client and server.
 - **Storage.** The network ledger applies changed-key entries from compatible cells and tracked subnets. Mounts without a supported journal use their existing listing path. The fuzzy bound for an immutable `AEItemKey` is reused.
 - **Return to crafting CPUs.** The waiting-key index can skip empty CPU searches and dispatch directly to tracked CPUs when their waiting state is known. The standard path remains available for untracked CPUs, incompatible mixins, and pending overload claims.
+- **Pattern lookup.** AE2's `getCraftingFor` sorts the patterns of an output by priority only after a provider is added, removed or updated, as upstream AE2 #9000 does. The returned order, elements, unmodifiable list and empty-key result are unchanged. It switches off on AE2 builds whose class shape differs. `CraftingSortOnceMixin=false` (or `craftingSortOnce=false`) turns it off.
 
 ## Add-on integration
 

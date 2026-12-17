@@ -279,6 +279,8 @@ def fixtureClasses = [
     // ExtendedAE matrix batch push: equal to its pushPattern per copy (pre-cache and cached), gates, fallbacks,
     // fingerprints (AE2 production jar; ExtendedAE jars dropped into libs/).
     'MatrixBatchFixture': [:],
+    // AE2 PR #9000 on 1.20.1: each key's crafting patterns sorted once per change, equal to AE2's lookups; shape check.
+    'CraftingSortOnceFixture': [:],
     // Live-server regressions on PR #265: a draw that throws at submit is undone whole; a cancelled sub-CPU craft of
     // a quantum computer gets no push.
     'SubmitRollbackFixture': [:],
