@@ -9,6 +9,7 @@
     "AdvCraftingBlockEntityBreakMixin",
     "AdvCraftingCpuClusterAccessor",
     "AdvCraftingCpuClusterUnifiedMixin",
+    "AdvCraftingCpuLogicCancelMixin",
     "AdvCraftingCpuLogicFrontMixin",
     "AdvCraftingCpuLogicOwnerMixin",
     "AdvCraftingCpuLogicWaitingMixin",

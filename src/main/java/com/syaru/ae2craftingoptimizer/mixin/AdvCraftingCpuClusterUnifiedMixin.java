@@ -26,7 +26,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * An Advanced AE (and AQE) quantum computer runs any number of v3 jobs beside its own sub-CPU jobs, each
  * with the cluster's co-processors as each sub-CPU has them; the v3 jobs reserve its storage exactly, so
- * its remaining storage (and what AE2 sees free) leaves them out. Its cancels cancel the v3 jobs too;
+ * its remaining storage (and what AE2 sees free) leaves them out. Its cancels cancel the v3 jobs too and
+ * then run on, so Advanced AE's own sub-CPU cleanup is never skipped;
  * the jobs are saved with the cluster. A standard craft keeps Advanced AE's sub-CPU as its face (its
  * logic fronts the v3 job), so the sub-CPU counts its storage and shows it in Advanced AE's menus.
  */
@@ -86,11 +87,14 @@ public abstract class AdvCraftingCpuClusterUnifiedMixin implements UnifiedHost {
         UnifiedJobs.cancel(this);
     }
 
-    @Inject(method = "cancelJob", at = @At("HEAD"), cancellable = true, require = 1)
+    /**
+     * The v3 job of {@code id} is cancelled, and Advanced AE's own {@code cancelJob} always runs on: its
+     * sub-CPU of that id, if any, is killed, marked for deletion and its storage recounted. The sub-CPU's
+     * {@code cancel} finds the job already gone ({@link UnifiedJobs#cancel(UnifiedHost, UUID)} is idempotent).
+     */
+    @Inject(method = "cancelJob", at = @At("HEAD"), require = 1)
     private void aco$cancelV3(UUID id, CallbackInfo ci) {
-        if (UnifiedJobs.cancel(this, id)) {
-            ci.cancel();
-        }
+        UnifiedJobs.cancel(this, id);
     }
 
     @Inject(method = "writeToNBT", at = @At("TAIL"), require = 1)

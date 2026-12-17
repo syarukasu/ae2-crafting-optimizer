@@ -302,6 +302,9 @@ def fixtureClasses = [
     // a quantum computer gets no push.
     'SubmitRollbackFixture': [:],
     'QuantumCancelFixture': [:],
+    // An Advanced AE sub-CPU's cancel (status screen, cluster cancel by job id, cancel all) ends its fronted v3 job
+    // once: items back once, link cancelled, logic freed, storage freed, the other craft unharmed.
+    'CancelPropagationFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]
