@@ -38,14 +38,14 @@ public final class JobRoutingFixture {
         final BigCountTable stock = new BigCountTable();
         stock.addBig(RAW, BigInteger.TEN.pow(6));
         final UnifiedPlan plan = new BigIntegerPlanner(catalog).plan(stock, FINAL, BigInteger.TEN);
-        oneDeliveryOneCredit(catalog, plan);
+        finalFlowsOnAsInAe2(catalog, plan);
         sharedInputAcrossElevenOrders(catalog, plan);
-        turnsRotate(catalog, plan);
-        keysKeepTheirOwnTurn(catalog, plan);
+        firstJobFirst(catalog, plan);
+        everyKeyFromTheFirstJob(catalog, plan);
         simulationMovesNothing(catalog, plan);
         beyondLongMixes(catalog, plan);
         leaversAreSkipped(catalog, plan);
-        shrinkingRegistryWraps(catalog, plan);
+        laterJobsComeAfter(catalog, plan);
     }
 
     private static GridRuntime<Integer> runtime(final PatternCatalog catalog) {
@@ -64,7 +64,7 @@ public final class JobRoutingFixture {
         return jobs;
     }
 
-    /** Eleven orders from the snapshot. Replay 2,800 shared units as 35 equal returns with no target limits. */
+    /** Eleven orders from the snapshot, 2,800 shared units as 35 returns: AE2's first CPU takes what it awaits. */
     private static void sharedInputAcrossElevenOrders(final PatternCatalog catalog, final UnifiedPlan plan) {
         final GridRuntime<Integer> runtime = runtime(catalog);
         final UnifiedJob[] group = jobs(runtime, plan, 11);
@@ -79,72 +79,72 @@ public final class JobRoutingFixture {
             FixtureAssert.checkEquals(80L, runtime.routeInsertLong(3, 80L, false), "whole return");
         }
         for (int i = 0; i < group.length; i++) {
-            final long expected = demand[i] == 0L ? 0L : 560L;
+            final long expected = i == 0 ? 2800L : 0L;
             FixtureAssert.checkEquals(expected, group[i].cpuInventory().getLongClamped(3), "share " + i);
             FixtureAssert.checkEquals(demand[i] - expected, group[i].waitingFor().getLongClamped(3), "balance " + i);
         }
     }
 
-    /** A final without a requester goes on to storage. It cannot complete a second order on its way. */
-    private static void oneDeliveryOneCredit(final PatternCatalog catalog, final UnifiedPlan plan) {
+    /**
+     * AE2's {@code CraftingCpuLogic.insert} on an awaited final output: the job counts the whole amount as delivered
+     * and returns what its requester took; the rest is offered to the next job, then goes on to storage.
+     */
+    private static void finalFlowsOnAsInAe2(final PatternCatalog catalog, final UnifiedPlan plan) {
         final GridRuntime<Integer> runtime = runtime(catalog);
         final UnifiedJob[] group = jobs(runtime, plan, 3);
         for (final UnifiedJob job : group) {
             job.expectOutputLong(FINAL, 4L, runtime.waitingMask());
         }
         group[1].deliverTargetTo((key, amount, simulate) -> amount.min(BigInteger.ONE));
-        FixtureAssert.checkEquals(0L, runtime.routeInsertLong(FINAL, 2L, true), "storage receives both in simulation");
-        FixtureAssert.checkEquals(0L, runtime.routeInsertLong(FINAL, 2L, false), "storage receives both");
-        FixtureAssert.checkEquals(BigInteger.TWO, group[0].meta().completedTarget(), "one order credited");
-        FixtureAssert.checkEquals(BigInteger.ZERO, group[1].meta().completedTarget(), "no duplicate credit");
-        FixtureAssert.checkEquals(BigInteger.ONE, runtime.routeInsertIntoJobs(FINAL, BigInteger.valueOf(5), true),
-                "partial requester simulation");
+        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(FINAL, 2L, true), "the second requester's one, simulated");
+        FixtureAssert.checkEquals(BigInteger.ZERO, group[0].meta().completedTarget(), "a simulation credits nothing");
+        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(FINAL, 2L, false), "the second requester took one");
+        FixtureAssert.checkEquals(BigInteger.TWO, group[0].meta().completedTarget(), "the first job counts both");
+        FixtureAssert.checkEquals(BigInteger.TWO, group[1].meta().completedTarget(), "the two it did not keep go on");
+        FixtureAssert.checkEquals(BigInteger.ONE, group[2].meta().completedTarget(), "the one its requester left");
         FixtureAssert.checkEquals(BigInteger.ONE, runtime.routeInsertIntoJobs(FINAL, BigInteger.valueOf(5), false),
-                "requester took one, four flow to the network");
-        FixtureAssert.checkEquals(BigInteger.valueOf(4), group[1].meta().completedTarget(), "four for the second order");
-        FixtureAssert.checkEquals(BigInteger.ONE, group[2].meta().completedTarget(), "only the fifth is new");
-        FixtureAssert.checkEquals(BigInteger.TWO, group[0].meta().completedTarget(), "no second pass");
+                "five more: the second requester takes one again");
+        FixtureAssert.checkEquals(BigInteger.valueOf(4), group[0].meta().completedTarget(), "first job: its last two");
+        FixtureAssert.checkEquals(BigInteger.valueOf(4), group[1].meta().completedTarget(), "second job: its last two");
+        FixtureAssert.checkEquals(BigInteger.valueOf(4), group[2].meta().completedTarget(), "third job: its last three");
     }
 
-    private static void turnsRotate(final PatternCatalog catalog, final UnifiedPlan plan) {
+    /** Every insertion starts at the first job; the next job gets only what the first does not await. */
+    private static void firstJobFirst(final PatternCatalog catalog, final UnifiedPlan plan) {
         final GridRuntime<Integer> runtime = runtime(catalog);
         final UnifiedJob[] jobs = jobs(runtime, plan, 3);
-        jobs[0].expectOutput(3, HUGE, runtime.waitingMask());
-        jobs[1].expectOutputLong(3, 5L, runtime.waitingMask());
+        jobs[0].expectOutputLong(3, 5L, runtime.waitingMask());
+        jobs[1].expectOutput(3, HUGE, runtime.waitingMask());
         jobs[2].expectOutputLong(3, 5L, runtime.waitingMask());
         FixtureAssert.checkEquals(3L, runtime.routeInsertLong(3, 3L, false), "first insertion");
-        FixtureAssert.checkEquals(HUGE.subtract(BigInteger.valueOf(3L)), jobs[0].waitingFor().getBig(3),
-                "first job took the whole first insertion");
-        FixtureAssert.checkEquals(3L, runtime.routeInsertLong(3, 3L, false), "second insertion");
-        FixtureAssert.checkEquals(2L, jobs[1].waitingFor().getLongClamped(3), "turn passed to the second job");
-        FixtureAssert.checkEquals(HUGE.subtract(BigInteger.valueOf(3L)), jobs[0].waitingFor().getBig(3),
-                "first job waits for its turn");
-        FixtureAssert.checkEquals(7L, runtime.routeInsertLong(3, 7L, false), "third insertion wraps");
-        FixtureAssert.check(jobs[2].waitingFor().isZero(3), "third job took all it awaits");
-        FixtureAssert.checkEquals(HUGE.subtract(BigInteger.valueOf(5L)), jobs[0].waitingFor().getBig(3),
-                "the rest flowed on to the first job in the same call");
-        FixtureAssert.checkEquals(10L, runtime.routeInsertLong(3, 10L, false), "fourth insertion");
-        FixtureAssert.check(jobs[1].waitingFor().isZero(3), "turn after the first job: the second");
-        FixtureAssert.checkEquals(HUGE.subtract(BigInteger.valueOf(13L)), jobs[0].waitingFor().getBig(3),
-                "a job done with the key is passed over, nothing is withheld");
-        FixtureAssert.checkEquals(BigInteger.valueOf(23L), jobs[0].cpuInventory().getBig(3)
+        FixtureAssert.checkEquals(2L, jobs[0].waitingFor().getLongClamped(3), "the first job took it");
+        FixtureAssert.checkEquals(3L, runtime.routeInsertLong(3, 3L, false), "second insertion, from the first job again");
+        FixtureAssert.check(jobs[0].waitingFor().isZero(3), "the first job took the two it still awaited");
+        FixtureAssert.checkEquals(HUGE.subtract(BigInteger.ONE), jobs[1].waitingFor().getBig(3), "the rest: the second");
+        FixtureAssert.checkEquals(7L, runtime.routeInsertLong(3, 7L, false), "third insertion");
+        FixtureAssert.checkEquals(HUGE.subtract(BigInteger.valueOf(8L)), jobs[1].waitingFor().getBig(3),
+                "the second job awaits more than comes: the third gets nothing, as AE2's third CPU");
+        FixtureAssert.checkEquals(5L, jobs[2].waitingFor().getLongClamped(3), "third job untouched");
+        FixtureAssert.checkEquals(BigInteger.valueOf(13L), jobs[0].cpuInventory().getBig(3)
                 .add(jobs[1].cpuInventory().getBig(3)).add(jobs[2].cpuInventory().getBig(3)),
                 "every unit inserted is held by exactly one job");
     }
 
-    private static void keysKeepTheirOwnTurn(final PatternCatalog catalog, final UnifiedPlan plan) {
+    /** Each key starts at the first job too: no key keeps a turn of its own. */
+    private static void everyKeyFromTheFirstJob(final PatternCatalog catalog, final UnifiedPlan plan) {
         final GridRuntime<Integer> runtime = runtime(catalog);
         final UnifiedJob[] jobs = jobs(runtime, plan, 2);
-        jobs[0].expectOutputLong(3, 4L, runtime.waitingMask());
-        jobs[1].expectOutputLong(3, 4L, runtime.waitingMask());
-        jobs[0].expectOutputLong(4, 4L, runtime.waitingMask());
-        jobs[1].expectOutputLong(4, 4L, runtime.waitingMask());
-        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(3, 1L, false), "key 3 moves its turn");
-        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(4, 1L, false), "key 4 starts at its own turn");
-        FixtureAssert.checkEquals(3L, jobs[0].waitingFor().getLongClamped(4), "key 4 went to the first job");
-        FixtureAssert.checkEquals(4L, jobs[1].waitingFor().getLongClamped(4), "unrelated key untouched");
-        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(3, 1L, false), "key 3 continues");
-        FixtureAssert.checkEquals(3L, jobs[1].waitingFor().getLongClamped(3), "key 3 at the second job");
+        for (final UnifiedJob job : jobs) {
+            job.expectOutputLong(3, 4L, runtime.waitingMask());
+            job.expectOutputLong(4, 4L, runtime.waitingMask());
+        }
+        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(3, 1L, false), "key 3");
+        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(4, 1L, false), "key 4");
+        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(3, 1L, false), "key 3 again");
+        FixtureAssert.checkEquals(2L, jobs[0].waitingFor().getLongClamped(3), "key 3 twice to the first job");
+        FixtureAssert.checkEquals(3L, jobs[0].waitingFor().getLongClamped(4), "key 4 to the first job");
+        FixtureAssert.checkEquals(4L, jobs[1].waitingFor().getLongClamped(3), "second job untouched");
+        FixtureAssert.checkEquals(4L, jobs[1].waitingFor().getLongClamped(4), "second job untouched");
     }
 
     private static void simulationMovesNothing(final PatternCatalog catalog, final UnifiedPlan plan) {
@@ -159,7 +159,7 @@ public final class JobRoutingFixture {
         }
         FixtureAssert.checkEquals(4L, jobs[0].waitingFor().getLongClamped(3), "simulation took nothing");
         FixtureAssert.checkEquals(2L, runtime.routeInsertLong(3, 2L, false), "first real insertion");
-        FixtureAssert.checkEquals(2L, jobs[0].waitingFor().getLongClamped(3), "turn still at the first job");
+        FixtureAssert.checkEquals(2L, jobs[0].waitingFor().getLongClamped(3), "the first job first");
         FixtureAssert.checkEquals(4L, jobs[1].waitingFor().getLongClamped(3), "second job untouched");
     }
 
@@ -201,19 +201,22 @@ public final class JobRoutingFixture {
         FixtureAssert.checkEquals(3L, jobs[2].waitingFor().getLongClamped(FINAL), "the third job took the rest");
     }
 
-    private static void shrinkingRegistryWraps(final PatternCatalog catalog, final UnifiedPlan plan) {
+    /** A job registered later comes after the earlier ones, as a CPU added to AE2's grid. */
+    private static void laterJobsComeAfter(final PatternCatalog catalog, final UnifiedPlan plan) {
         final GridRuntime<Integer> runtime = runtime(catalog);
-        final UnifiedJob[] jobs = jobs(runtime, plan, 3);
+        final UnifiedJob[] jobs = jobs(runtime, plan, 2);
         for (final UnifiedJob job : jobs) {
             job.expectOutputLong(3, 2L, runtime.waitingMask());
         }
-        FixtureAssert.checkEquals(4L, runtime.routeInsertLong(3, 4L, false), "turn moves to the third job");
-        runtime.jobs().remove(jobs[2].meta().jobId());
-        runtime.jobs().remove(jobs[1].meta().jobId());
-        FixtureAssert.checkEquals(0L, runtime.routeInsertLong(3, 1L, false), "only a satisfied job remains");
         final UnifiedJob late = runtime.submitDirect(9, plan, 1L);
-        late.expectOutputLong(3, 1L, runtime.waitingMask());
-        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(3, 5L, false), "a turn past the end wraps");
+        late.expectOutputLong(3, 2L, runtime.waitingMask());
+        FixtureAssert.checkEquals(3L, runtime.routeInsertLong(3, 3L, false), "three units");
+        FixtureAssert.check(jobs[0].waitingFor().isZero(3), "the first job filled");
+        FixtureAssert.checkEquals(1L, jobs[1].waitingFor().getLongClamped(3), "the second job took the one left");
+        FixtureAssert.checkEquals(2L, late.waitingFor().getLongClamped(3), "the later job waits its place");
+        runtime.jobs().remove(jobs[0].meta().jobId());
+        runtime.jobs().remove(jobs[1].meta().jobId());
+        FixtureAssert.checkEquals(2L, runtime.routeInsertLong(3, 5L, false), "the earlier jobs gone: the later one");
         FixtureAssert.check(late.waitingFor().isZero(3), "the job registered later got its share");
     }
 

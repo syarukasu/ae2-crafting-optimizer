@@ -157,7 +157,8 @@ public final class CraftAmountOrderFixture {
                         false)}));
         world.stock.add(leaf, 5);
         BigInteger amount = parse("10^21");
-        BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), top).run(amount, false);
+        BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), top).run(amount, false,
+                400_000);
         check(plan.amount().equals(E21) && !plan.is(BigPlan.LONG_SAFE), "the order is planned whole: " + plan.amount());
         PlanSummary summary = PlanSummary.of(plan);
         check(summary.requested().equals(E21) && summary.what() == top, "the summary keeps the exact request");
@@ -175,7 +176,7 @@ public final class CraftAmountOrderFixture {
                 && ae2.getEntries().get(0).getMissingAmount() == Long.MAX_VALUE
                 && ae2.getEntries().get(1).getCraftAmount() == Long.MAX_VALUE, "AE2's summary saturates");
         BigPlan small = new BigCalculation(world.service, null, BigStock.of(world.stock), top).run(BigInteger.TWO,
-                false);
+                false, 400_000);
         check(PlanSummary.startable(small) && !PlanSummary.of(small).simulation(), "a complete plan can start");
         System.out.println("  plans: 10^21 -> exact BigInteger plan, bytes " + summary.bytes() + ", "
                 + summary.entries().size() + " rows");

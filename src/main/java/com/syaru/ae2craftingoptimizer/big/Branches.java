@@ -11,7 +11,7 @@ final class Branches {
 
     /** One pattern: as many crafts as needed at once (one at a time if it limits quantity). */
     static BigInteger single(BigSimState inv, BigProcess process, AEKey what, BigInteger requested)
-            throws BranchFailure {
+            throws BranchFailure, TooComplex {
         Guard guard = process.calc().guard();
         BigInteger perPattern = process.outputCount(what);
         BigInteger total = requested;
@@ -31,7 +31,7 @@ final class Branches {
 
     /** Several patterns: each is tried one craft at a time in a child state until it stops producing. */
     static BigInteger multi(BigSimState inv, ObjectArrayList<BigProcess> processes, AEKey what,
-            BigInteger requested) {
+            BigInteger requested) throws TooComplex {
         BigInteger total = requested;
         for (int i = 0; i < processes.size() && total.signum() > 0; i++) {
             total = tryBranch(inv, processes.get(i), what, total);
@@ -39,7 +39,8 @@ final class Branches {
         return total;
     }
 
-    private static BigInteger tryBranch(BigSimState inv, BigProcess process, AEKey what, BigInteger requested) {
+    private static BigInteger tryBranch(BigSimState inv, BigProcess process, AEKey what, BigInteger requested)
+            throws TooComplex {
         BigInteger total = requested;
         try {
             while (process.possible && total.signum() > 0) {
@@ -52,7 +53,7 @@ final class Branches {
     }
 
     private static BigInteger craftOne(BigSimState inv, BigProcess process, AEKey what, BigInteger total)
-            throws BranchFailure {
+            throws BranchFailure, TooComplex {
         BigSimState child = inv.child();
         process.request(child, BigInteger.ONE);
         BigInteger available = child.extract(what, total, true);

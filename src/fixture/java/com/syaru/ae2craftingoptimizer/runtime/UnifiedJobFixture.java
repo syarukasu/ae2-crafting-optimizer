@@ -304,7 +304,7 @@ public final class UnifiedJobFixture {
             planner.stock.clear();
             stock.forEach((key, value) -> planner.stock.add(key, value.min(LONG_MAX).longValue()));
             BigPlan plan = new BigCalculation(planner.service, null, BigStock.of(planner.stock), what)
-                    .run(BigInteger.valueOf(amount), false);
+                    .run(BigInteger.valueOf(amount), false, 1_000_000);
             lastPlan = plan;
             return UnifiedPlanner.convert(plan);
         }

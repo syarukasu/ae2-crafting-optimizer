@@ -61,7 +61,7 @@ final class MountLedger {
         } else if (mode == CellBinding.JOURNAL) {
             diag(Diag.Counter.LEDGER_DIRTY_KEYS, cell.drain(this, rows, totals));
         } else {
-            relist(totals);
+            relist(totals, scratch);
             cell.relisted(rows, storage, totals);
             diag(Diag.Counter.LEDGER_FULL_CELL_SCANS, 1);
             cell.afterFullListing(this, rows);
@@ -72,7 +72,7 @@ final class MountLedger {
     private void refreshPolled(LedgerTotals totals, LedgerScratch scratch, boolean forceFull) {
         int applied = feed.update(rows, totals, scratch, forceFull);
         if (applied == SubnetFeed.RELIST) {
-            relist(totals);
+            relist(totals, scratch);
             diag(Diag.Counter.LEDGER_POLLED_MOUNTS, 1);
         } else if (applied == SubnetFeed.COMPOSITE) {
             diag(Diag.Counter.LEDGER_POLLED_MOUNTS, 1);
@@ -114,13 +114,14 @@ final class MountLedger {
     }
 
     /**
-     * Lists the mount into a new counter: AE2's {@code KeyCounter.clear()} keeps one empty sub-map per primary key
-     * ever listed, and iterating a reused counter walks all of them (a polled bus listed after a full cell scan
-     * would cost the cell's key count). AE2's own update removes them ({@code removeEmptySubmaps}) for the same reason.
+     * Lists the mount into the ledger's reused counter, emptied down to its sub-maps ({@link LedgerScratch#listing});
+     * {@code removeZeros} then drops zero rows and the sub-maps they leave empty, so the merge walks this listing's
+     * keys only. Zero rows are no stock to the merge either way.
      */
-    private void relist(LedgerTotals totals) {
-        KeyCounter listing = new KeyCounter();
+    private void relist(LedgerTotals totals, LedgerScratch scratch) {
+        KeyCounter listing = scratch.listing();
         storage.getAvailableStacks(listing);
+        listing.removeZeros();
         ListingDelta.refresh(listing, rows, totals);
     }
 

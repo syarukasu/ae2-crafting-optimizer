@@ -98,11 +98,12 @@ public final class AcoV5 {
 
     /**
      * The exact bytes, simulation flag and pattern crafts of an AE2 crafting plan or an ACO plan; empty
-     * for anything else.
+     * for anything else. An ACO plan over the step budget (too complex) reads as a simulation: it cannot run.
      */
     public static Optional<AcoPlanView<?>> inspectPlan(Object craftingPlan) {
         if (craftingPlan instanceof BigPlan big) {
-            return Optional.of(new AcoPlanView<>(big.bytes(), big.is(BigPlan.SIMULATION), big.items().crafts()));
+            boolean runnable = !big.is(BigPlan.SIMULATION) && !big.is(BigPlan.TOO_COMPLEX);
+            return Optional.of(new AcoPlanView<>(big.bytes(), !runnable, big.items().crafts()));
         }
         if (craftingPlan instanceof ICraftingPlan plan) {
             Object2ObjectLinkedOpenHashMap<IPatternDetails, BigInteger> times = new Object2ObjectLinkedOpenHashMap<>();

@@ -14,6 +14,19 @@ import java.util.UUID;
 final class ThrowingBatchTarget implements AcoBatchTargetSpi {
     private AcoBatchReceipt.State receipt;
     private int acks;
+    private boolean commits;
+    private boolean ackThrows;
+    private boolean queryThrows;
+
+    /**
+     * How the next pushes go: {@code commits} commits without throwing; {@code ackThrows} throws acknowledging;
+     * {@code queryThrows} throws asking for the receipt of a commit that threw.
+     */
+    void behave(boolean commits, boolean ackThrows, boolean queryThrows) {
+        this.commits = commits;
+        this.ackThrows = ackThrows;
+        this.queryThrows = queryThrows;
+    }
 
     /** What the receipt of a commit that threw shows, or null for no receipt. */
     void answer(AcoBatchReceipt.State state) {
@@ -58,11 +71,18 @@ final class ThrowingBatchTarget implements AcoBatchTargetSpi {
 
     @Override
     public AcoBatchReceipt commit(AcoBatchRequest request, AcoBatchPreparation preparation) {
+        if (commits) {
+            return new AcoBatchReceipt(preparation.transactionId(), preparation.payloadDigest(),
+                    AcoBatchReceipt.State.READY, Map.of(), null);
+        }
         throw new IllegalStateException("commit failed");
     }
 
     @Override
     public Optional<AcoBatchReceipt> queryReceipt(Object target, UUID transactionId, String payloadDigest) {
+        if (queryThrows) {
+            throw new IllegalStateException("receipt unreadable");
+        }
         return receipt == null ? Optional.empty()
                 : Optional.of(new AcoBatchReceipt(transactionId, payloadDigest, receipt, Map.of(), null));
     }
@@ -70,6 +90,9 @@ final class ThrowingBatchTarget implements AcoBatchTargetSpi {
     @Override
     public boolean acknowledgeReceipt(Object target, UUID transactionId, String payloadDigest) {
         acks++;
+        if (ackThrows) {
+            throw new IllegalStateException("acknowledgement failed");
+        }
         return true;
     }
 }

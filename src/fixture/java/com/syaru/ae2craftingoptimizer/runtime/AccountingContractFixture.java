@@ -51,9 +51,10 @@ public final class AccountingContractFixture {
         AcoV5.registerBatchTarget(target);
         throwingCommitIsBookedOnlyByItsReceipt(target);
         throwingCommitGivesUpTheFastLane(target);
+        committedBatchIsNeverGivenBack(target);
         System.out.println("Accounting contract fixture passed (a throwing push books what was taken, "
                 + "short energy and stock counted, per-slot power, receipts after a throwing commit, "
-                + "the fast lane given up when a commit throws on)");
+                + "the fast lane given up when a commit throws on, a committed or unknown batch never given back)");
     }
 
     private static void throwingProviderKeepsWhatItTook() {
@@ -161,6 +162,37 @@ public final class AccountingContractFixture {
         }
         check(threw && lane.demoted(), "a commit that throws on, its state unknown, gives up the fast lane");
         check(lane.held(in) == 8L, "nothing was handed over: the inputs taken out for it come back");
+    }
+
+    /**
+     * Review fix: a committed batch is never handed back. An acknowledgement that throws after the commit leaves
+     * it booked with its inputs out; a commit that throws with an unreadable receipt may have committed, so its
+     * inputs stay out as stranded and the lane is given up, the exception going on.
+     */
+    private static void committedBatchIsNeverGivenBack(ThrowingBatchTarget target) {
+        ICraftingProvider provider = BigWorld.proxy(ICraftingProvider.class, (m, a) -> null);
+        AEKey input = key("spi_ack_in");
+        IPatternDetails pattern = pattern("spi_ack", key("spi_ack_out"), input);
+        FastLaneProbe lane = FastLaneProbe.of(new Setup("spi_ack_job", 1L).job);
+        int in = KeyIndex.GLOBAL.idOf(input);
+        target.behave(true, true, false);
+        int acks = target.acks();
+        check(lane.spiPush(provider, pattern, 8L) && target.acks() == acks + 1 && !lane.demoted(),
+                "an acknowledgement that throws after the commit: booked, the lane kept");
+        check(lane.held(in) == 0L, "the committed batch's inputs stay out: nothing handed back twice");
+        target.behave(false, false, true);
+        long stranded = Diag.get(Diag.Counter.BATCH_STRANDED);
+        boolean threw = false;
+        try {
+            lane.spiPush(provider, pattern, 8L);
+        } catch (RuntimeException expected) {
+            threw = expected.getCause() instanceof IllegalStateException
+                    && expected.getCause().getSuppressed().length == 1;
+        }
+        check(threw && lane.demoted(), "an unreadable receipt: the exception goes on, the lane is given up");
+        check(lane.held(in) == 0L && Diag.get(Diag.Counter.BATCH_STRANDED) == stranded + 1,
+                "the batch may have committed: its inputs stay out as stranded, never handed back");
+        target.behave(false, false, false);
     }
 
     private static IEnergyService energy(double[] drawn, double paid) {

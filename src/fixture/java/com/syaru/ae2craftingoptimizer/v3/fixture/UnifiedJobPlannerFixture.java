@@ -191,11 +191,11 @@ public final class UnifiedJobPlannerFixture {
         second.deliverTargetTo((key, amount, simulate) -> amount);
         FixtureAssert.checkEquals(1L, runtime.routeInsertLong(2, 1L, true), "simulate single");
         FixtureAssert.checkEquals(1L, runtime.routeInsertLong(2, 1L, false), "deliver single");
-        FixtureAssert.check(second.waitingFor().isZero(2), "the next delivery starts at the second job");
-        FixtureAssert.checkEquals(BigInteger.ONE, first.waitingFor().getBig(2), "first keeps its turn");
-        FixtureAssert.check(runtime.waitingMask().isWaited(2), "first wait still registered");
-        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(2, 3L, false), "turn back at the first job");
-        FixtureAssert.check(first.waitingFor().isZero(2), "first wait cleared");
+        FixtureAssert.check(first.waitingFor().isZero(2), "AE2's order: the next delivery starts at the first job");
+        FixtureAssert.checkEquals(BigInteger.ONE, second.waitingFor().getBig(2), "second still waits");
+        FixtureAssert.check(runtime.waitingMask().isWaited(2), "second wait still registered");
+        FixtureAssert.checkEquals(1L, runtime.routeInsertLong(2, 3L, false), "the first is done: the second takes one");
+        FixtureAssert.check(second.waitingFor().isZero(2), "second wait cleared");
         FixtureAssert.check(!runtime.waitingMask().isWaited(2), "every final wait cleared");
     }
 
