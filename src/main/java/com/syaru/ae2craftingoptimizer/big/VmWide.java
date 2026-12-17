@@ -28,7 +28,8 @@ final class VmWide {
     static int plan(VmPass pass, VmRootStock stock, BigInteger amount, boolean simulate) {
         VmWide scan = new VmWide(true);
         scan.note(amount, true);
-        scan.note(VmTotals.nodeCount(pass).shiftLeft(3), true);
+        scan.note(VmTotals.nodes(pass).shiftLeft(3), true);
+        scan.note(VmTotals.treeNodes(pass).shiftLeft(3), false);
         Object2ObjectOpenHashMap<AEKey, BigInteger> made = new Object2ObjectOpenHashMap<>();
         for (int node = 0; node < pass.dag().size(); node++) {
             if (pass.table().requested(node)) {

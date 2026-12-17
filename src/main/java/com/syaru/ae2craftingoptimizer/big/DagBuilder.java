@@ -27,7 +27,7 @@ final class DagBuilder {
             patterns[position] = found.pattern(id);
             out[position] = patterns[position] == null ? 0 : DagChecks.pattern(patterns[position], keys[position]);
             perByte[position] = keys[position].getAmountPerByte();
-            flags[position] = found.kind(id) | DagNodes.INTEGRAL;
+            flags[position] = found.kind(id);
         }
         long[] template = new long[count];
         return new DagNodes(keys, patterns, out, template, perByte, flags);
@@ -60,17 +60,11 @@ final class DagBuilder {
         }
     }
 
-    /** Each node's template amount (the root's is 1), and the MIXED and INTEGRAL flags from its in-edges. */
+    /** Each node's template amount (the root's is 1), and the MIXED flag from its in-edges. */
     static void templates(DagNodes nodes, DagEdges edges) {
         nodes.template()[0] = 1;
         for (int edge = 0; edge < edges.size(); edge++) {
-            int node = edges.target()[edge];
-            long amount = edges.template()[edge];
-            template(nodes, node, amount);
-            long bytes = Exact.mul(Exact.mul(amount, edges.mult()[edge]), 8);
-            if (bytes < 0 || bytes % nodes.perByte()[node] != 0) {
-                nodes.flags()[node] &= ~DagNodes.INTEGRAL;
-            }
+            template(nodes, edges.target()[edge], edges.template()[edge]);
         }
     }
 

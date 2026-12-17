@@ -8,13 +8,10 @@ import java.util.BitSet;
  * A request of a tree node planned on the DAG VM against the live simulation state: inside mixed trees
  * (a root with several patterns, policies above, ...) a deterministic subtree is planned in one pass
  * instead of node by node. The pass first decides on its own, changing no amount; only an exact pass is
- * then applied, with the state's own operations (extract, insert, emit, crafts, bytes), so siblings see
- * the exact surplus. Otherwise the tree planner takes the request, as before.
+ * then applied, with the state's own operations (extract, insert, emit, crafts, exact bytes), so siblings
+ * see the exact surplus. Otherwise the tree planner takes the request, as before.
  */
 final class SubtreeVm {
-    private static final BigInteger EXACT_LIMIT = BigInteger.TWO.pow(53);
-    private static final double SATURATED = 0x1p63;
-
     private SubtreeVm() {
     }
 
@@ -28,10 +25,10 @@ final class SubtreeVm {
         VmStateStock stock = new VmStateStock(inv, trace.dag().nodes(), calc.level());
         VmPass pass = trace.pass().using(stock);
         long template = node.parentInput().getPossibleInputs()[0].amount();
-        if (!pass.run(trace.index(), requested, template, node.parentInput()) || !fits(pass, stock, calc, inv)
-                || !settled(pass, trace, calc)) {
+        if (!pass.run(trace.index(), requested, template, node.parentInput()) || !fits(pass, stock, calc)) {
             return false;
         }
+        settle(pass, trace, calc);
         apply(pass, inv, calc);
         PlannerStats.SUBTREES.increment();
         return true;
@@ -45,44 +42,20 @@ final class SubtreeVm {
     }
 
     /**
-     * Whether the pass may be applied: a failing request (missing items, no simulation) fails here only
-     * when the tree it would build is already counted, and the pass's crafted keys must chain with the
-     * node's union.
+     * A request that leaves items missing outside a simulation fails as the tree's would (the state is
+     * dropped by whoever catches the failure); otherwise the requested keys join the node's trace.
      */
-    private static boolean settled(VmPass pass, VmTrace trace, BigCalculation calc) throws BranchFailure {
-        if (!VmTotals.missing(pass) || calc.simulating()) {
-            return trace.absorb(pass.expanded());
-        }
-        if (trace.covers(pass.expanded())) {
+    private static void settle(VmPass pass, VmTrace trace, BigCalculation calc) throws BranchFailure {
+        if (VmTotals.missing(pass) && !calc.simulating()) {
+            PlannerStats.SUBTREES.increment();
             throw BranchFailure.INSTANCE;
         }
-        return false;
+        trace.absorb(pass);
     }
 
-    /**
-     * Long-safety and bytes as the tree would leave them: every per-request amount fits a long (or the
-     * attempt is already wide), and AE2's double byte sum stays exact (whole terms below 2^53) or has
-     * already passed 2^63 (where AE2's count saturates whatever is added).
-     */
-    private static boolean fits(VmPass pass, VmStock stock, BigCalculation calc, BigSimState inv) {
-        if (!calc.guard().wide() && !VmWide.narrow(pass, stock)) {
-            return false;
-        }
-        double ae = inv.bytes().ae();
-        if (ae >= SATURATED) {
-            return true;
-        }
-        if (!VmBytes.integral(pass) || !Gallop.whole(ae)) {
-            return false;
-        }
-        BigInteger total = whole(pass);
-        return total.add(BigInteger.valueOf((long) ae)).compareTo(EXACT_LIMIT) <= 0;
-    }
-
-    /** The pass's byte terms summed (a whole number when the pass is integral). */
-    private static BigInteger whole(VmPass pass) {
-        BigInteger[] value = VmBytes.exact(pass, BigInteger.ZERO).rational();
-        return value[0].divide(value[1]);
+    /** Long-safety as the tree would leave it: every per-request amount fits a long, or the attempt is wide. */
+    private static boolean fits(VmPass pass, VmStock stock, BigCalculation calc) {
+        return calc.guard().wide() || VmWide.narrow(pass, stock);
     }
 
     private static void apply(VmPass pass, BigSimState inv, BigCalculation calc) throws BranchFailure {

@@ -4,24 +4,28 @@ import appeng.api.crafting.IPatternDetails;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import java.math.BigInteger;
 
-/** A whole plan's exact pass as a {@link BigPlan}, field by field what AE2's tree planner would report. */
+/**
+ * A whole plan's exact pass as a {@link BigPlan}: AE2's amounts, crafts, flags and root needs, with the VM's
+ * exact byte count ({@link VmBytes}) and the crafts in dependency order (every key after the keys its
+ * crafts take).
+ */
 final class VmPlan {
     private VmPlan() {
     }
 
-    /** The plan of the last pass, or null when AE2's byte count or long-safety would need the tree order. */
+    /**
+     * The plan of the last pass, or null when its long-safety is not decided: an amount AE2 might note beyond
+     * a long only in some request order, or a byte count AE2's tree might take beyond a long.
+     */
     static BigPlan build(VmPass pass, VmRootStock stock, BigInteger amount, boolean simulate) {
         int wide = VmWide.plan(pass, stock, amount, simulate);
-        BigInteger nodes = VmTotals.nodeCount(pass);
-        BigBytes bytes = VmBytes.exact(pass, nodes.shiftLeft(3));
-        long ae2 = VmBytes.ae2(bytes, VmTotals.terms(pass).add(BigInteger.ONE), VmBytes.integral(pass));
-        if (wide == VmWide.UNDECIDED || ae2 == VmBytes.UNDECIDED) {
+        BigInteger exact = VmBytes.exact(pass, VmTotals.nodes(pass).shiftLeft(3)).exact();
+        BigInteger tree = VmBytes.exact(pass, VmTotals.treeNodes(pass).shiftLeft(3)).exact();
+        if (wide == VmWide.UNDECIDED || Guard.outside(exact) != Guard.outside(tree)) {
             return null;
         }
-        BigInteger exact = bytes.exact();
         boolean safe = wide == VmWide.NARROW && !Guard.outside(exact);
-        BigInteger reported = safe ? BigInteger.valueOf(ae2) : exact;
-        return new BigPlan(pass.dag().nodes().keys()[0], amount, reported, ae2, flags(simulate, safe),
+        return new BigPlan(pass.dag().nodes().keys()[0], amount, exact, VmBytes.saturated(exact), flags(simulate, safe),
                 items(pass, simulate));
     }
 

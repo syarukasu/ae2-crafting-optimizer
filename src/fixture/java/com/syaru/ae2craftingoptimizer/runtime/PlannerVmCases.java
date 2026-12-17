@@ -43,11 +43,11 @@ final class PlannerVmCases {
         VmCaseSupport.Diamond deep = diamond("d", 30);
         BigPlan plan = plan(deep.world(), deep.top(), BigInteger.valueOf(3), false, BigCalculation.ALL_ENGINES);
         BigInteger n = BigInteger.valueOf(3);
-        BigInteger nodes = TWO.pow(31).subtract(BigInteger.ONE);
+        BigInteger nodes = BigInteger.valueOf(61);
         BigInteger bytes = n.multiply(TWO.pow(31).subtract(BigInteger.ONE)).add(n.multiply(TWO.pow(30)
                 .subtract(BigInteger.ONE))).add(nodes.shiftLeft(3));
         check(plan.is(BigPlan.LONG_SAFE) && plan.is(BigPlan.SIMULATION) && plan.bytes().equals(bytes),
-                "depth 30: AE2's bytes over 2^31 - 1 tree nodes, " + plan.bytes() + " vs " + bytes);
+                "depth 30: exact bytes over the 61 keys of the plan, " + plan.bytes() + " vs " + bytes);
         check(plan.items().missing().get(deep.a()[30]).equals(n.shiftLeft(29)), "depth 30: leaf demand 3 * 2^29");
         double millis = fastest(20, () -> plan(deep.world(), deep.top(), n, false, BigCalculation.ALL_ENGINES));
         check(millis < 5, "depth 30 is planned in under 5 ms: " + millis);
@@ -55,7 +55,49 @@ final class PlannerVmCases {
         BigPlan wide = plan(deep.world(), deep.top(), huge, false, BigCalculation.ALL_ENGINES);
         check(!wide.is(BigPlan.LONG_SAFE) && wide.items().missing().get(deep.b()[30]).equals(huge.shiftLeft(29)),
                 "depth 30 at 10^300: exact leaf demand");
-        System.out.println("  1. diamond: depth 30 (2^31 - 1 tree nodes) in " + millis + " ms, exact at 10^300");
+        System.out.println("  1. diamond: depth 30 (2^30 tree paths) in " + millis + " ms, exact at 10^300");
+        sharedStockAndSurplus();
+    }
+
+    /**
+     * 1b: a depth-30 diamond whose shared intermediates hold partial stock and whose multi-output patterns
+     * (3 and 2 per craft) feed consumers asking for less than one craft: AE2's request order decides which
+     * tree node takes the stock or the surplus, not how much is crafted. The DAG VM plans it whole, equal
+     * in every amount to the tree planner (full stock at level 18 keeps the tree's run finite), in under 5 ms.
+     */
+    private static void sharedStockAndSurplus() {
+        VmCaseSupport.Diamond capped = diamond("c", 30, 1);
+        stockLevels(capped, true);
+        BigInteger order = BigInteger.valueOf(500);
+        long[] uses = new long[2];
+        uses[0] = wholePlans(() -> uses[1] = VmCaseSupport.subtrees(() -> same(capped.world(), capped.top(), order,
+                false, "depth 30, partial stock and surplus")));
+        check(uses[0] == 1 && uses[1] == 0, "partial stock and surplus are planned whole on the VM");
+        VmCaseSupport.Diamond open = diamond("o", 30, 1);
+        stockLevels(open, false);
+        BigPlan[] plan = new BigPlan[1];
+        BigInteger large = BigInteger.valueOf(100_000);
+        long whole = wholePlans(() -> plan[0] = plan(open.world(), open.top(), large, false,
+                BigCalculation.ALL_ENGINES));
+        check(whole == 1 && plan[0].is(BigPlan.SIMULATION) && plan[0].items().missing().get(open.a()[30]).signum() > 0,
+                "the open depth-30 diamond is planned whole on the VM, down to its leaves: " + whole + " "
+                        + plan[0].items().crafts().size() + " " + VmNetworks.map(plan[0].items().missing()));
+        double millis = fastest(20, () -> plan(open.world(), open.top(), large, false, BigCalculation.ALL_ENGINES));
+        check(millis < 5, "depth 30 with partial stock and surplus in under 5 ms: " + millis);
+        System.out.println("  1b. shared partial stock and multi-output surplus: whole plan on the VM, equal to the tree"
+                + " (capped), depth 30 in " + millis + " ms");
+    }
+
+    /** Partial stock on shared levels 4, 9 and 13; with {@code cap}, enough at level 18 for every request. */
+    private static void stockLevels(VmCaseSupport.Diamond diamond, boolean cap) {
+        for (int level : new int[] {4, 9, 13}) {
+            diamond.world().stock.add(diamond.a()[level], 700L * level);
+            diamond.world().stock.add(diamond.b()[level], 300L * level);
+        }
+        if (cap) {
+            diamond.world().stock.add(diamond.a()[18], 1L << 40);
+            diamond.world().stock.add(diamond.b()[18], 1L << 40);
+        }
     }
 
     /**
@@ -116,8 +158,8 @@ final class PlannerVmCases {
         world.stock.add(item("plank"), 30);
         long two = wholePlans(() -> uncheck(() -> sameAsAe2(world, top, 2, false, "surplus, every request crafts")));
         long one = wholePlans(() -> uncheck(() -> sameAsAe2(world, top, 1, false, "surplus, order decides")));
-        check(two == 1 && one == 0, "surplus: exact on the VM when every request crafts, else on the tree");
-        System.out.println("  4. surplus reuse across consumers: equal to AE2 (VM and tree)");
+        check(two == 1 && one == 1, "surplus: planned on the VM whatever the requests' order");
+        System.out.println("  4. surplus reuse across consumers: equal to AE2 on the VM");
     }
 
     /** 5: a level emitter is terminal: its patterns (here a cycle back to the root) are never expanded. */

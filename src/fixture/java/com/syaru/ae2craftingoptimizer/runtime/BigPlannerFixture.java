@@ -66,7 +66,10 @@ public final class BigPlannerFixture {
             }
             check(big.is(BigPlan.LONG_SAFE), "seed " + seed + ": a small plan is long-safe");
             ICraftingPlan ae2 = network.world.ae2(what, amount, craftLess);
-            assertSame(ae2, big, "seed " + seed);
+            BigPlan tree = new BigCalculation(network.world.service, null, BigStock.of(network.world.stock), what)
+                    .engines(0).run(BigInteger.valueOf(amount), craftLess, BUDGET);
+            assertSame(ae2, tree, "seed " + seed + " (tree planner)");
+            assertAmounts(ae2, big, "seed " + seed);
             compared++;
             simulated += ae2.simulation() ? 1 : 0;
             multi += ae2.multiplePaths() ? 1 : 0;
@@ -95,11 +98,20 @@ public final class BigPlannerFixture {
         }
     }
 
+    /** The tree planner against AE2: every field, the byte count included. */
     private static void assertSame(ICraftingPlan ae2, BigPlan big, String label) {
-        check(ae2.finalOutput().what() == big.what()
-                && BigInteger.valueOf(ae2.finalOutput().amount()).equals(big.amount()), label + ": amount");
         check(ae2.bytes() == big.ae2Bytes() && BigInteger.valueOf(ae2.bytes()).equals(big.bytes()),
                 label + ": bytes " + ae2.bytes() + " / " + big.ae2Bytes() + " / " + big.bytes());
+        assertAmounts(ae2, big, label);
+    }
+
+    /**
+     * The planner with its engines against AE2: every planned amount and flag (the DAG VM counts the plan's
+     * bytes over its keys, not over AE2's tree paths).
+     */
+    private static void assertAmounts(ICraftingPlan ae2, BigPlan big, String label) {
+        check(ae2.finalOutput().what() == big.what()
+                && BigInteger.valueOf(ae2.finalOutput().amount()).equals(big.amount()), label + ": amount");
         check(ae2.simulation() == big.is(BigPlan.SIMULATION), label + ": simulation");
         check(ae2.multiplePaths() == big.is(BigPlan.MULTIPLE_PATHS), label + ": multiple paths");
         sameCounter(ae2.usedItems(), big.items().used(), label + ": used");
@@ -132,7 +144,10 @@ public final class BigPlannerFixture {
         BigInteger window = BigInteger.valueOf(9_000_000);
         BigPlan fits = big(chain.world, chain.top, window, false, BigStock.of(chain.world.stock));
         check(fits.is(BigPlan.LONG_SAFE), "9e18 leaf items fit");
-        assertSame(chain.world.ae2(chain.top, window.longValueExact(), false), fits, "the window below the limit");
+        ICraftingPlan window9 = chain.world.ae2(chain.top, window.longValueExact(), false);
+        assertAmounts(window9, fits, "the window below the limit");
+        assertSame(window9, new BigCalculation(chain.world.service, null, BigStock.of(chain.world.stock), chain.top)
+                .engines(0).run(window, false, BUDGET), "the window below the limit (tree planner)");
 
         BigWorld world = new BigWorld();
         AEKey top = key("top", 0);

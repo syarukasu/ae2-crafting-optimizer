@@ -5,14 +5,14 @@ import java.util.Arrays;
 
 /**
  * The per-node results of a VM pass, exact: total demand in items, items taken from stock, items left
- * after the stock step (crafted, emitted or missing), crafts, the number of tree requests of the node,
- * and a lower bound of one request in template units.
+ * after the stock step (crafted, emitted or missing), crafts, and an upper bound of the node's requests
+ * in AE2's tree.
  */
 record VmTable(BigInteger[] demand, BigInteger[] taken, BigInteger[] rest, BigInteger[] crafts,
-        BigInteger[] requests, BigInteger[] minimum) {
+        BigInteger[] requests) {
     static VmTable of(int size) {
         return new VmTable(new BigInteger[size], new BigInteger[size], new BigInteger[size], new BigInteger[size],
-                new BigInteger[size], new BigInteger[size]);
+                new BigInteger[size]);
     }
 
     void clear() {
@@ -21,7 +21,6 @@ record VmTable(BigInteger[] demand, BigInteger[] taken, BigInteger[] rest, BigIn
         Arrays.fill(rest, null);
         Arrays.fill(crafts, null);
         Arrays.fill(requests, null);
-        Arrays.fill(minimum, null);
     }
 
     boolean requested(int node) {
@@ -30,10 +29,6 @@ record VmTable(BigInteger[] demand, BigInteger[] taken, BigInteger[] rest, BigIn
 
     static BigInteger plus(BigInteger sum, BigInteger value) {
         return sum == null ? value : sum.add(value);
-    }
-
-    static BigInteger lower(BigInteger current, BigInteger value) {
-        return current == null ? value : current.min(value);
     }
 
     /** {@code ceil(a / b)} for positive {@code b}. */

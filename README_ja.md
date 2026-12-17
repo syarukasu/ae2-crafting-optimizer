@@ -47,7 +47,7 @@ API v5は、クラスタ容量、出力台帳、一括搬入、計画方針の4�
 
 ## 導入
 
-Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge 15.4.10以上の1.20.1向けビルド**が必要です。ビルド検証はAE2 15.4.10で行いました。リリースから `aco3.0.2_1.20.1.jar` を取得し、`mods/` に入れてください。大口注文画面を使う場合は、サーバーとクライアントに同じ版を入れてください。
+Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge 15.4.10以上の1.20.1向けビルド**が必要です。ビルド検証はAE2 15.4.10で行いました。リリースから `aco3.0.2fix_1.20.1.jar` を取得し、`mods/` に入れてください。大口注文画面を使う場合は、サーバーとクライアントに同じ版を入れてください。
 
 ## 実測と既知の制限
 
@@ -61,6 +61,6 @@ Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge
 .\gradlew.bat clean check build
 ```
 
-`check` でCheckstyle、PMD、SpotBugs、Mixinターゲットと非起動fixtureを検証します。実パック向けのターゲット検査には、該当するExtendedAE PlusのJARを `libs/` に配置してください。ExtendedAE本体のJAR（`ExtendedAE*.jar`）を置くと、組立マトリックスのバッチ投入の指紋も照合します。配布用JARは `build/distributions/3.0.0/aco3.0.2_1.20.1.jar` です。
+`check` でCheckstyle、PMD、SpotBugs、Mixinターゲットと非起動fixtureを検証します。実パック向けのターゲット検査には、該当するExtendedAE PlusのJARを `libs/` に配置してください。ExtendedAE本体のJAR（`ExtendedAE*.jar`）を置くと、組立マトリックスのバッチ投入の指紋も照合します。配布用JARは `build/distributions/3.0.2fix/aco3.0.2fix_1.20.1.jar` です。
 
 ライセンスは [LGPL-3.0-only](LICENSE) です。第三者への帰属表示は [NOTICE.md](NOTICE.md) に記載しています。

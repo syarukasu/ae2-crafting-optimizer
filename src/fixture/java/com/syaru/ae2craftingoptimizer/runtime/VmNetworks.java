@@ -95,14 +95,15 @@ final class VmNetworks {
         }
     }
 
-    /** Field-by-field equality, crafts in order; the first difference, or null. */
+    /**
+     * Equality of every planned amount, field by field: what and amount, the flags (simulation, several
+     * paths, long-safe, too complex), used, emitted, missing and root needs, and crafts pattern by pattern.
+     * The byte count and the order of the crafts are the plan's storage estimate and listing order, not
+     * amounts ({@link #bytesDifference} compares them where the tree planner planned).
+     */
     static String difference(BigPlan expected, BigPlan actual) {
         if (expected.what() != actual.what() || !expected.amount().equals(actual.amount())) {
             return "what/amount";
-        }
-        if (!expected.bytes().equals(actual.bytes()) || expected.ae2Bytes() != actual.ae2Bytes()) {
-            return "bytes " + expected.bytes() + "/" + expected.ae2Bytes() + " vs " + actual.bytes() + "/"
-                    + actual.ae2Bytes();
         }
         if (expected.flags() != actual.flags()) {
             return "flags " + expected.flags() + " vs " + actual.flags();
@@ -111,9 +112,20 @@ final class VmNetworks {
         if (counters != null) {
             return counters;
         }
+        Map<IPatternDetails, BigInteger> a = new HashMap<>(expected.items().crafts());
+        Map<IPatternDetails, BigInteger> b = new HashMap<>(actual.items().crafts());
+        return a.equals(b) ? null : "crafts " + a + " vs " + b;
+    }
+
+    /** The byte counts and the crafts' order (equal wherever both plans come from the tree planner). */
+    static String bytesDifference(BigPlan expected, BigPlan actual) {
+        if (!expected.bytes().equals(actual.bytes()) || expected.ae2Bytes() != actual.ae2Bytes()) {
+            return "bytes " + expected.bytes() + "/" + expected.ae2Bytes() + " vs " + actual.bytes() + "/"
+                    + actual.ae2Bytes();
+        }
         List<Map.Entry<IPatternDetails, BigInteger>> a = new ArrayList<>(expected.items().crafts().entrySet());
         List<Map.Entry<IPatternDetails, BigInteger>> b = new ArrayList<>(actual.items().crafts().entrySet());
-        return a.equals(b) ? null : "crafts " + a + " vs " + b;
+        return a.equals(b) ? null : "crafts order " + a + " vs " + b;
     }
 
     private static String counters(BigPlan.Items a, BigPlan.Items b) {

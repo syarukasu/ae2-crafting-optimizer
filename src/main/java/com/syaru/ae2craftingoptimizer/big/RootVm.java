@@ -1,14 +1,12 @@
 package com.syaru.ae2craftingoptimizer.big;
 
 import java.math.BigInteger;
-import java.util.BitSet;
 
 /**
  * A whole calculation on the DAG VM, attempt for attempt as {@link BigCalculation#run}: the full amount,
  * else (with {@code craftLess}) AE2's binary search, else a simulation of the full amount. Each attempt is
- * one pass, in longs while every amount fits, else exact. AE2's tree keeps the nodes of every earlier
- * attempt, failed ones included; a plan found after failed attempts is the VM's only when those attempts
- * crafted the same keys (and so built the same tree). Any doubt gives null: the tree planner runs instead.
+ * one pass, in longs while every amount fits, else exact. Where a pass cannot plan exactly (a substitute
+ * in stock, ...) the result is null and the tree planner runs instead.
  */
 final class RootVm {
     private static final int FALLBACK = 0;
@@ -19,8 +17,6 @@ final class RootVm {
     private final VmRootStock stock;
     private final VmPass exact;
     private final VmLongPass fast;
-    private final BitSet union = new BitSet();
-    private boolean sameTree;
 
     private RootVm(CompiledDag dag, VmRootStock stock) {
         this.stock = stock;
@@ -50,9 +46,9 @@ final class RootVm {
         return less == null ? build(amount, true) : less(less);
     }
 
-    /** The binary search's plan, when it was found exactly on the tree every earlier attempt built. */
+    /** The binary search's plan, or null when one of its attempts could not be planned on the VM. */
     private BigPlan less(BigInteger found) {
-        return found != NO_PLAN && sameTree ? build(found, false) : null;
+        return found != NO_PLAN ? build(found, false) : null;
     }
 
     private BigInteger search(BigInteger amount) {
@@ -76,22 +72,15 @@ final class RootVm {
     private int probe(BigInteger amount) {
         int result = amount.bitLength() < Long.SIZE ? fast.run(amount.longValue()) : VmLongPass.OVERFLOW;
         if (result == VmLongPass.EXACT) {
-            return record(fast.expanded(), fast.missing());
+            return outcome(fast.missing());
         }
         if (result == VmLongPass.OVERFLOW && exact.run(0, amount, 1, null)) {
-            return record(exact.expanded(), VmTotals.missing(exact));
+            return outcome(VmTotals.missing(exact));
         }
         return FALLBACK;
     }
 
-    /** Adds an attempt's crafted keys to the tree so far; a success checks it built nothing more. */
-    private int record(BitSet crafted, boolean missing) {
-        if (!missing) {
-            BitSet before = (BitSet) union.clone();
-            before.andNot(crafted);
-            sameTree = before.isEmpty();
-        }
-        union.or(crafted);
+    private static int outcome(boolean missing) {
         return missing ? FAILED : SUCCESS;
     }
 

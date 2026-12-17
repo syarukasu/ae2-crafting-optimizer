@@ -16,8 +16,6 @@ record DagNodes(AEKey[] keys, IPatternDetails[] patterns, long[] out, long[] tem
     static final int CRAFT = 2;
     /** Consumers request the key in different template amounts. */
     static final int MIXED = 4;
-    /** Every request of the key through an edge adds a whole number of bytes. */
-    static final int INTEGRAL = 8;
 
     int size() {
         return keys.length;

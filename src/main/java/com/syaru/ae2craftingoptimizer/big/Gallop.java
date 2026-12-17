@@ -6,24 +6,22 @@ import java.math.BigInteger;
 
 /**
  * Galloping batches for one branch of a key with several patterns. AE2 tries such a branch one craft at a
- * time; when the branch's sub-DAG makes that exactly linear, a batch of {@code k} crafts leaves the state,
- * the tree, the crafts and the bytes exactly as {@code k} single crafts would, and a failing batch of
- * {@code k} means some {@code m < k} single crafts succeed. The branch first crafts once as AE2 does; then
- * batches double while they succeed and halve down to 1 after a failure, finding the same number of
- * crafts in logarithmically many requests.
+ * time; when the branch's sub-DAG is deterministic, a batch of {@code k} crafts takes, makes, emits and
+ * lacks exactly what {@code k} single crafts would (per key, stock and surplus form one pool and AE2 crafts
+ * only what it lacks, however the demand is split), and a failing batch of {@code k} means some
+ * {@code m < k} single crafts succeed. The branch first crafts once as AE2 does; then batches double while
+ * they succeed and halve down to 1 after a failure, finding the same number of crafts in logarithmically
+ * many requests.
  *
- * <p>Linear means: every crafted key below crafts on every request (no stock of it, one craft makes one
- * request unit, so no surplus), so the first craft builds every tree node a later craft would; every key
- * is requested in one template amount and no substitute is in stock, so stock is taken the same way
- * however the crafts are split; byte terms are whole, so AE2's double sum does not depend on the split. A
- * batch that would note an amount beyond a long, or carry the byte sum past 2^53, is dropped and the
- * branch goes on one craft at a time.</p>
+ * <p>Deterministic means: one pattern per key below, every key requested in one template amount, no
+ * substitute in stock, and no family shared by two keys the branch makes. A batch that would note an
+ * amount beyond a long where single crafts would not is dropped and the branch goes on one craft at a
+ * time. Only AE2's cosmetic counts may differ from single crafts: the tree nodes and the order of the
+ * double byte sum.</p>
  */
 final class Gallop {
     private static final BigInteger FAILED = BigInteger.valueOf(-1);
     private static final BigInteger STOPPED = BigInteger.valueOf(-2);
-    private static final double EXACT_LIMIT = 0x1p53;
-    private static final double SATURATED = 0x1p63;
 
     private Gallop() {
     }
@@ -39,15 +37,14 @@ final class Gallop {
         if (dag == null || touchesAbove(dag, branch.process().parentNode())) {
             return false;
         }
-        VmStateStock stock = new VmStateStock(branch.inv(), dag.nodes(), calc.level());
-        return noSurplus(dag, stock) && noAlternate(dag, stock);
+        return noAlternate(dag, new VmStateStock(branch.inv(), dag.nodes(), calc.level()));
     }
 
-    /** The branch's DAG when galloping is on and it is linear, else null. */
+    /** The branch's DAG when galloping is on and it is deterministic, else null. */
     private static CompiledDag dag(Branch branch, BigCalculation calc) {
         boolean allowed = calc.uses(BigCalculation.GALLOP) && !calc.hasPolicies() && !branch.process().limitsQuantity();
         CompiledDag dag = allowed ? calc.dags().process(branch.what(), branch.process().details) : null;
-        int linear = CompiledDag.DISTINCT | CompiledDag.UNIFORM | CompiledDag.INTEGRAL;
+        int linear = CompiledDag.DISTINCT | CompiledDag.UNIFORM;
         return dag != null && dag.is(linear) ? dag : null;
     }
 
@@ -59,18 +56,6 @@ final class Gallop {
             }
         }
         return false;
-    }
-
-    private static boolean noSurplus(CompiledDag dag, VmStock stock) {
-        DagNodes nodes = dag.nodes();
-        for (int node = 1; node < dag.size(); node++) {
-            boolean surplus = nodes.out()[node] != nodes.template()[node]
-                    || stock.available(node).compareTo(BigInteger.valueOf(nodes.template()[node])) >= 0;
-            if (nodes.is(node, DagNodes.CRAFT) && surplus) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static boolean noAlternate(CompiledDag dag, VmStock stock) {
@@ -136,7 +121,7 @@ final class Gallop {
         } finally {
             calc.recordMissing(before);
         }
-        if (!wide && guard.wide() || !exactBytes(branch.inv(), child)) {
+        if (!wide && guard.wide()) {
             guard.restoreWide(wide);
             return STOPPED;
         }
@@ -155,19 +140,5 @@ final class Gallop {
         child.applyDiff(branch.inv());
         PlannerStats.BATCHES.increment();
         return total.subtract(available);
-    }
-
-    /** AE2's double byte sum stays exact (or already saturated) whatever the split of the crafts. */
-    private static boolean exactBytes(BigSimState inv, BigSimState child) {
-        double before = inv.bytes().ae();
-        double added = child.bytes().ae();
-        if (before >= SATURATED) {
-            return true;
-        }
-        return whole(before) && whole(added) && before + added <= EXACT_LIMIT;
-    }
-
-    static boolean whole(double value) {
-        return Double.compare(value, Math.rint(value)) == 0;
     }
 }
