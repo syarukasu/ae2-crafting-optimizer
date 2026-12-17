@@ -6,7 +6,6 @@ import appeng.api.stacks.GenericStack;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
 import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
-import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import net.minecraft.core.Direction;
 import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
 
@@ -15,10 +14,10 @@ import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
  * provider ({@link AdvDirectionalPort}), as successive calls of its {@code pushPattern} would go while each copy
  * fits whole: copy {@code j} goes to target {@code (rotation + j) mod count} of its round robin list, each key
  * into the face its pattern names. Per pass the batch takes the copies every target in turn can take whole
- * (each key's fit alone, divided by the keys of its type, which may share one inventory; one copy per target in
- * the first pass), inserts each target's share of each key in one call, and passes again on what is left; it stops
- * when no whole copy is sure to fit,
- * and the step pushes on per copy, as the provider's own push. The provider then holds what its push per copy
+ * (each key's share of what fits beside the keys of its type, which may share one inventory: whole free stacks for
+ * items, none for other types; one copy per target in the first pass), inserts each target's share of each key in
+ * one call, and passes again on what is left; it stops when no whole copy is sure to fit, and the step pushes on per
+ * copy, as the provider's own push. The provider then holds what its push per copy
  * leaves: the same amounts per face, its round robin index, its send side and direction map after
  * {@code sendStacksOut}. Should a face take less than its estimate (faces sharing one inventory), the rest is
  * queued on that target's side, as the provider's push queues a remainder, and the batch stops: nothing is lost.
@@ -143,7 +142,10 @@ public final class AdvDirectionalBatch {
         return copies > offset ? (copies - offset - 1L) / count + 1L : 0L;
     }
 
-    /** The whole copies target {@code index} takes into its faces: each key's fit over the keys of its type. */
+    /**
+     * The whole copies target {@code index} is sure to take into its faces: each key's share of what fits beside
+     * the other keys of its type ({@link CopyInputs#jointCopies}).
+     */
     private long joint(AdvDirectionalPort port, AdvTargets targets, int index, long ask) {
         long joint = ask;
         for (int i = 0; i < faces.length && joint > 0L; i++) {
@@ -151,10 +153,8 @@ public final class AdvDirectionalBatch {
             if (face == null) {
                 return 0L;
             }
-            int same = inputs.sameType(i);
-            long amount = inputs.amount(i);
-            long request = AmountMath.saturatingMultiply(AmountMath.saturatingMultiply(ask, same), amount);
-            joint = Math.min(joint, face.insert(inputs.key(i), request, Actionable.SIMULATE) / amount / same);
+            long fit = face.insert(inputs.key(i), inputs.request(i, ask), Actionable.SIMULATE);
+            joint = Math.min(joint, inputs.jointCopies(i, fit));
         }
         return Math.max(joint, 0L);
     }

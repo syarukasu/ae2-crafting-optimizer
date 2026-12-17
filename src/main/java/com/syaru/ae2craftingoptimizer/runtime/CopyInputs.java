@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -68,6 +70,45 @@ public final class CopyInputs {
     /** The most copies whose every amount still fits a long: a push never asks for more. */
     public long maxCopies() {
         return largest <= 0L ? 0L : Long.MAX_VALUE / largest;
+    }
+
+    /**
+     * What to ask a target to take of key {@code index} (SIMULATE) to learn whether {@code ask} copies fit
+     * beside the other keys of its type: {@code ask} copies for each of them, and for items in whole stacks,
+     * as {@link #jointCopies} counts whole free stacks.
+     */
+    public long request(int index, long ask) {
+        int same = sameType(index);
+        long need = AmountMath.saturatingMultiply(ask, amount(index));
+        if (same > 1 && key(index) instanceof AEItemKey item) {
+            long stack = stackSize(item);
+            need = AmountMath.saturatingMultiply(need / stack + (need % stack == 0L ? 0L : 1L), stack);
+        }
+        return AmountMath.saturatingMultiply(need, same);
+    }
+
+    /**
+     * The whole copies of key {@code index} sure to fit beside the other keys of its type, of {@code fit},
+     * what the target takes of it alone (SIMULATE, which does not fill the target). A key alone of its type
+     * has the target to itself. Items of one type share the target's free slots: each key is sure of an
+     * equal share of the whole free stacks, none when there are fewer such stacks than keys (one empty
+     * slot, two items). Other types share tanks or buffers whose bounds a simulation does not show: none.
+     */
+    public long jointCopies(int index, long fit) {
+        int same = sameType(index);
+        long amount = amount(index);
+        if (same == 1 || fit <= 0L) {
+            return Math.max(fit, 0L) / amount;
+        }
+        if (!(key(index) instanceof AEItemKey item)) {
+            return 0L;
+        }
+        long stack = stackSize(item);
+        return fit / stack / same * stack / amount;
+    }
+
+    private static long stackSize(AEItemKey item) {
+        return Math.max(1, item.getMaxStackSize());
     }
 
     /** How many keys of the copy share {@code index}'s key type (itself included). */
