@@ -9,7 +9,7 @@ import net.minecraft.core.Direction;
  * Fills the targets of a bulk push ({@link ProviderBulk}) with whole copies of its inputs. A chunk is
  * what every key is sure to fit beside the keys of its type, which may share the target's space (two
  * items in one inventory): an equal share of the whole free stacks for items, the whole fit for a key alone
- * of its type, else one copy at a time. So a chunk fits jointly, and the next chunk is probed against what
+ * of its type; for other types one copy first, then the fit divided among them. So a chunk fits jointly, and the next chunk is probed against what
  * is left, until not one more copy fits. A key the target does not take in full is queued on its side, as AE2's
  * push queues a remainder; the provider is then busy and takes nothing more.
  */
@@ -19,6 +19,8 @@ final class TargetFill {
     private int completedAt;
     private long stranded;
     private int reached;
+    /** The targets (bit per index) that took one whole copy in this push: their keys are seated. */
+    private int seated;
 
     TargetFill(CopyInputs inputs) {
         this.inputs = inputs;
@@ -30,6 +32,12 @@ final class TargetFill {
         completedAt = -1;
         stranded = 0L;
         reached = 0;
+        seated = 0;
+    }
+
+    /** Whether target {@code index} took one whole copy in this push ({@link CopyInputs#jointCopies}). */
+    boolean seated(int index) {
+        return (seated & (1 << index)) != 0;
     }
 
     long delivered() {
@@ -55,7 +63,7 @@ final class TargetFill {
         PatternProviderTarget target = targets.target(index);
         long done = 0L;
         while (done < ask && !port.aco$bulkBusy()) {
-            long chunk = chunk(target, ask - done);
+            long chunk = chunk(target, ask - done, seated(index));
             if (chunk <= 0L) {
                 return done;
             }
@@ -67,16 +75,16 @@ final class TargetFill {
 
     /**
      * The copies that fit jointly: each key's share of what fits beside the other keys of its type
-     * ({@link CopyInputs#jointCopies}); when that is none but one whole copy of every key fits alone, one
-     * copy, as AE2's push per copy.
+     * ({@link CopyInputs#jointCopies}, {@code keysSeated} once the target took one whole copy in this push);
+     * when that is none but one whole copy of every key fits alone, one copy, as AE2's push per copy.
      */
-    long chunk(PatternProviderTarget target, long ask) {
+    long chunk(PatternProviderTarget target, long ask, boolean keysSeated) {
         long joint = ask;
         long single = ask;
         for (int i = 0; i < inputs.size() && single > 0L; i++) {
             long fit = target.insert(inputs.key(i), inputs.request(i, ask), Actionable.SIMULATE);
             single = Math.min(single, Math.max(fit, 0L) / inputs.amount(i));
-            joint = Math.min(joint, inputs.jointCopies(i, fit));
+            joint = Math.min(joint, inputs.jointCopies(i, fit, keysSeated));
         }
         return joint > 0L || single <= 0L ? Math.max(joint, 0L) : 1L;
     }
@@ -99,14 +107,17 @@ final class TargetFill {
         PatternProviderTarget target = targets.target(index);
         Direction side = targets.side(index);
         stranded = copies;
+        boolean whole = true;
         for (int i = 0; i < inputs.size(); i++) {
             reached = i + 1;
             long amount = copies * inputs.amount(i);
             long inserted = target.insert(inputs.key(i), amount, Actionable.MODULATE);
             if (inserted < amount) {
                 port.aco$bulkQueue(inputs.key(i), amount - Math.max(inserted, 0L), side);
+                whole = false;
             }
         }
+        seated |= whole ? 1 << index : 0;
         stranded = 0L;
         reached = 0;
         delivered += copies;

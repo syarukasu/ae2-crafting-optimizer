@@ -92,19 +92,22 @@ public final class CopyInputs {
      * what the target takes of it alone (SIMULATE, which does not fill the target). A key alone of its type
      * has the target to itself. Items of one type share the target's free slots: each key is sure of an
      * equal share of the whole free stacks, none when there are fewer such stacks than keys (one empty
-     * slot, two items). Other types share tanks or buffers whose bounds a simulation does not show: none.
+     * slot, two items). Other types share tanks or buffers whose bounds a simulation does not show: until
+     * one whole copy went into this target ({@code seated}: each key then sits in a tank or storage of its
+     * own) at most one copy, which a machine with one tank queues in part as AE2's push does; after it, the
+     * fit divided among the keys of the type.
      */
-    public long jointCopies(int index, long fit) {
+    public long jointCopies(int index, long fit, boolean seated) {
         int same = sameType(index);
         long amount = amount(index);
         if (same == 1 || fit <= 0L) {
             return Math.max(fit, 0L) / amount;
         }
-        if (!(key(index) instanceof AEItemKey item)) {
-            return 0L;
+        if (key(index) instanceof AEItemKey item) {
+            long stack = stackSize(item);
+            return fit / stack / same * stack / amount;
         }
-        long stack = stackSize(item);
-        return fit / stack / same * stack / amount;
+        return seated ? fit / same / amount : Math.min(1L, fit / amount);
     }
 
     private static long stackSize(AEItemKey item) {

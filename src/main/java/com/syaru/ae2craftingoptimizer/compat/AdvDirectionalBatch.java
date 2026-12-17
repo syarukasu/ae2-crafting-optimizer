@@ -15,7 +15,7 @@ import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
  * fits whole: copy {@code j} goes to target {@code (rotation + j) mod count} of its round robin list, each key
  * into the face its pattern names. Per pass the batch takes the copies every target in turn can take whole
  * (each key's share of what fits beside the keys of its type, which may share one inventory: whole free stacks for
- * items, none for other types; one copy per target in the first pass), inserts each target's share of each key in
+ * items, for other types one copy until the target took one; one copy per target in the first pass), inserts each target's share of each key in
  * one call, and passes again on what is left; it stops when no whole copy is sure to fit, and the step pushes on per
  * copy, as the provider's own push. The provider then holds what its push per copy
  * leaves: the same amounts per face, its round robin index, its send side and direction map after
@@ -144,7 +144,7 @@ public final class AdvDirectionalBatch {
 
     /**
      * The whole copies target {@code index} is sure to take into its faces: each key's share of what fits beside
-     * the other keys of its type ({@link CopyInputs#jointCopies}).
+     * the other keys of its type ({@link CopyInputs#jointCopies}), its keys seated once it took a copy.
      */
     private long joint(AdvDirectionalPort port, AdvTargets targets, int index, long ask) {
         long joint = ask;
@@ -154,9 +154,14 @@ public final class AdvDirectionalBatch {
                 return 0L;
             }
             long fit = face.insert(inputs.key(i), inputs.request(i, ask), Actionable.SIMULATE);
-            joint = Math.min(joint, inputs.jointCopies(i, fit));
+            joint = Math.min(joint, inputs.jointCopies(i, fit, seated(port, targets.count(), index)));
         }
         return Math.max(joint, 0L);
+    }
+
+    /** Whether target {@code index} took a whole copy: copy j goes to (rotation + j) mod count; a shortfall stops. */
+    private boolean seated(AdvDirectionalPort port, int count, int index) {
+        return delivered > Math.floorMod(index - Math.floorMod(port.aco$rotation(), count), count);
     }
 
     private void insertAll(AdvDirectionalPort port, AdvTargets targets, int start, long pass) {

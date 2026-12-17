@@ -81,7 +81,7 @@ public final class AdvDirectionalFixture {
         System.out.println("Adv directional fixture passed (400 worlds, " + totals[0] + " copies: " + totals[1]
                 + " by batch in " + totals[2] + " inserts, " + totals[3] + " per copy after it; " + totals[4]
                 + " worlds with faces contending for one inventory kept every unit (" + totals[5] + " more queued exactly as "
-                + "per copy); shared slots and tanks never queued by the batch; shared-budget shortfall queued, throw, "
+                + "per copy); shared slots never queued by the batch, shared tanks at most the probe copy; shared-budget shortfall queued, throw, "
                 + "fallbacks without target lookups, a configured lock left to the provider, structure)");
     }
 
@@ -331,8 +331,9 @@ public final class AdvDirectionalFixture {
     /**
      * Two items (or two fluids) into the faces of one slotted inventory, each slot (tank) holding one key: a
      * simulation sees each key alone, so both may see the same free slot. The batch takes only an equal share of
-     * whole free stacks per item key (none for fluids), so it never queues a remainder; the provider's push per
-     * copy from there ends exactly as the push per copy alone.
+     * whole free stacks per item key, so it never queues a remainder; fluids go one copy first (one tank queues
+     * part of it, as AE2's push does) and by batch once it went in whole. The provider's push per copy from
+     * there ends exactly as the push per copy alone.
      */
     private static void sharedSlots() throws Exception {
         for (int slots = 1; slots <= 6; slots++) {
@@ -348,7 +349,13 @@ public final class AdvDirectionalFixture {
         AdvModel.Logic batched = sharedWorld(pattern, slots, limit);
         long delivered = new AdvDirectionalBatch(pattern.copy()).push(batched, pattern.details(), 500L, 1L);
         String where = what + " into " + slots + " shared slots";
-        check(batched.sendList.isEmpty(), where + ": the batch queues nothing, " + delivered + " copies");
+        long queued = 0L;
+        for (GenericStack stack : batched.sendList) {
+            queued += stack.amount();
+        }
+        boolean items = pattern.keys().get(0) instanceof AEItemKey;
+        check(items ? queued == 0L : queued <= pattern.amounts()[1], where + ": the batch queues "
+                + (items ? "nothing" : "at most the probe copy's second fluid") + ", " + delivered + " copies");
         long taken = perCopy(batched, pattern, 500L, delivered);
         check(taken == perCopy, where + ": the same copies " + taken + " vs " + perCopy);
         check(vanilla.state(pattern.details()).equals(batched.state(pattern.details())), where + ": the same state");
