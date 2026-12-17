@@ -65,6 +65,10 @@ final class MatrixModel {
     static final class Cluster implements MatrixViews.Cluster {
         final List<Crafter> crafters = new ArrayList<>();
         final Host host;
+        /** The batch's refiles ({@code aco$refile}); the cluster's own {@code updateCrafter} counts none. */
+        int refiles;
+        /** Of those, the ones that filed the crafter as busy. */
+        int fullRefiles;
         ReferenceOpenHashSet<Crafter> available = new ReferenceOpenHashSet<>();
         ReferenceOpenHashSet<Crafter> busy = new ReferenceOpenHashSet<>();
         Reference2IntOpenHashMap<Crafter> cache = new Reference2IntOpenHashMap<>();
@@ -116,8 +120,19 @@ final class MatrixModel {
         }
 
         @Override
-        public void aco$update(Object crafter) {
-            updateCrafter((Crafter) crafter);
+        public boolean aco$filed(Object crafter, int used) {
+            return cache.containsKey((Crafter) crafter) && cache.getInt((Crafter) crafter) == used;
+        }
+
+        @Override
+        public void aco$refile(Object crafter, int used, boolean free) {
+            Crafter core = (Crafter) crafter;
+            cache.put(core, used);
+            available.remove(core);
+            busy.remove(core);
+            (free ? available : busy).add(core);
+            refiles++;
+            fullRefiles += free ? 0 : 1;
         }
 
         String snapshot() {
@@ -141,6 +156,7 @@ final class MatrixModel {
         int saves;
         int events;
         int wakes;
+        int usedCalls;
         short states;
 
         Crafter(Cluster cluster, int index) {
@@ -155,16 +171,23 @@ final class MatrixModel {
             saves = 0;
             events = 0;
             wakes = 0;
+            usedCalls = 0;
             states = 0;
             for (Core thread : threads) {
                 thread.reset();
             }
         }
 
+        /** {@code usedThread}: a thread counts with a current pattern or any stack in its internal inventory. */
         int usedThread() {
             int used = 0;
+            usedCalls++;
             for (Core thread : threads) {
-                used += thread.isAwake ? 1 : 0;
+                if (thread.getCurrentPattern() != null) {
+                    used++;
+                } else if (!thread.getInternalInventory().isEmpty()) {
+                    used++;
+                }
             }
             return used;
         }
@@ -210,14 +233,23 @@ final class MatrixModel {
         }
 
         @Override
-        public MatrixViews.Worker aco$freeThread() {
-            for (Core thread : threads) {
-                MatrixViews.Worker worker = MatrixViews.free(thread);
-                if (worker != null) {
-                    return worker;
+        public int aco$used() {
+            return usedThread();
+        }
+
+        @Override
+        public int aco$freeFrom(int from) {
+            for (int index = from; index < threads.length; index++) {
+                if (MatrixViews.free(threads[index]) != null) {
+                    return index;
                 }
             }
-            return null;
+            return -1;
+        }
+
+        @Override
+        public MatrixViews.Worker aco$thread(int index) {
+            return threads[index];
         }
 
         @Override
@@ -257,6 +289,27 @@ final class MatrixModel {
 
         AppEngInternalInventory gridInv() {
             return (AppEngInternalInventory) get("gridInv");
+        }
+
+        @Override
+        public IMolecularAssemblerSupportedPattern getCurrentPattern() {
+            return host.isClientSide() ? null : (IMolecularAssemblerSupportedPattern) get("myPlan");
+        }
+
+        @Override
+        public InternalInventory getInternalInventory() {
+            return gridInv();
+        }
+
+        /** A state packs can reach: a plan kept with an empty grid, free to take a job, counted as used. */
+        void stalePlan(IMolecularAssemblerSupportedPattern plan) {
+            set("myPlan", plan);
+            set("forcePlan", true);
+        }
+
+        /** A pattern item read from NBT and not yet decoded: not free, not counted as used. */
+        void pendingPattern(ItemStack pattern) {
+            set("myPattern", pattern);
         }
 
         boolean acceptJob(IPatternDetails details, KeyCounter[] inputs, Direction side) {

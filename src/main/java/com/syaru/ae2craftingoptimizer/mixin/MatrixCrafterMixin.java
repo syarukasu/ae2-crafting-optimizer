@@ -17,15 +17,27 @@ public abstract class MatrixCrafterMixin implements MatrixViews.Crafter {
     @Final
     private CraftingThread[] threads;
 
+    @Shadow
+    public abstract int usedThread();
+
     @Override
-    public MatrixViews.Worker aco$freeThread() {
-        for (CraftingThread thread : threads) {
-            MatrixViews.Worker worker = MatrixViews.free(thread);
-            if (worker != null) {
-                return worker;
+    public int aco$used() {
+        return usedThread();
+    }
+
+    @Override
+    public int aco$freeFrom(int from) {
+        for (int index = from; index < threads.length; index++) {
+            if (MatrixViews.free(threads[index]) != null) {
+                return index;
             }
         }
-        return null;
+        return -1;
+    }
+
+    @Override
+    public MatrixViews.Worker aco$thread(int index) {
+        return (MatrixViews.Worker) (Object) threads[index];
     }
 
     @Override

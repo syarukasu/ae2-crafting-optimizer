@@ -10,6 +10,12 @@ import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
  * {@code pushPattern} path, see {@link MatrixBatch}.
  */
 public final class MatrixViews {
+    /**
+     * A crafter core's threads, ExtendedAE's {@code TileAssemblerMatrixCrafter.MAX_THREAD}: {@code addCrafter}
+     * files a crafter as available below it (the constant is inlined there).
+     */
+    public static final int THREADS = 8;
+
     private MatrixViews() {
     }
 
@@ -32,14 +38,33 @@ public final class MatrixViews {
         /** {@code getAvailableCrafter}: the crafter core its {@code pushCraftingJob} would ask, or null. */
         Object aco$crafter();
 
-        /** {@code updateCrafter}: refiles {@code crafter} by its used threads after it took a copy. */
-        void aco$update(Object crafter);
+        /**
+         * The first test of {@code updateCrafter}: the status cache already holds {@code used} for {@code crafter},
+         * and that call returns without refiling it.
+         */
+        boolean aco$filed(Object crafter, int used);
+
+        /**
+         * The rest of {@code updateCrafter} with {@code used} for each of its {@code usedThread} calls: the
+         * status cache set, {@code crafter} removed from the available and busy sets and added back by
+         * {@code addCrafter}, to the available set when {@code free} ({@code used} below {@link MatrixViews#THREADS}).
+         */
+        void aco$refile(Object crafter, int used, boolean free);
     }
 
     /** A crafter core: {@code TileAssemblerMatrixCrafter}. */
     public interface Crafter {
-        /** The first of its threads whose {@code acceptJob} would take a crafting pattern, or null. */
-        Worker aco$freeThread();
+        /** {@code usedThread}: its threads holding a plan or any grid stack ({@link Worker#aco$counted}). */
+        int aco$used();
+
+        /**
+         * The index of the first of its threads, at {@code from} or after, whose {@code acceptJob} would take a
+         * crafting pattern ({@link #free}); -1 when none does.
+         */
+        int aco$freeFrom(int from);
+
+        /** Its thread at {@code index}. */
+        Worker aco$thread(int index);
 
         /** Its {@code saveChanges}: the chunk marked dirty and a save queued, once per tick. */
         void aco$changed();
@@ -49,6 +74,12 @@ public final class MatrixViews {
     public interface Worker {
         /** The first test of its {@code acceptJob}: no pattern item held and an empty grid. */
         boolean aco$free();
+
+        /**
+         * Whether its crafter's {@code usedThread} counts it, by that method's own test: a current pattern, or
+         * a stack in its internal inventory.
+         */
+        boolean aco$counted();
 
         /**
          * The state its {@code acceptJob} leaves after the grid fill, the grid's change events included

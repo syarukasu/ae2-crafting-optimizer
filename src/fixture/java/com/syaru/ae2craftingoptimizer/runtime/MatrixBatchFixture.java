@@ -46,6 +46,10 @@ import net.minecraft.world.item.Items;
 public final class MatrixBatchFixture {
     private static final int ROUNDS = 12;
     private static final int SEEDS = 120;
+    /** Copies, grid events per copy, saves per copy, saves by batch, usedThread per copy, by batch, refiles, full. */
+    private static final int TOTALS = 10;
+    /** Per run: copies, grid events, saves, usedThread calls, refiles, refiles to busy, stopped, ended by count. */
+    private static final int STATS = 8;
     private static AEItemKey stone;
     private static AEItemKey iron;
     private static AEItemKey tagged;
@@ -64,13 +68,16 @@ public final class MatrixBatchFixture {
         tag.putString("fixture", "tagged");
         tagged = AEItemKey.of(Items.STONE, tag);
         gold = AEItemKey.of(Items.GOLD_INGOT);
-        long[] totals = new long[4];
+        long[] totals = new long[TOTALS];
         for (int seed = 0; seed < SEEDS; seed++) {
             for (boolean slotsFill : new boolean[] {false, true}) {
                 equivalence(seed, slotsFill, false, totals);
                 equivalence(seed, slotsFill, true, totals);
             }
         }
+        check(totals[7] > 0 && totals[8] > 0 && totals[9] > 0, "crafters filled to busy, batches stopped by the matrix "
+                + "and batches ended by their count, all covered");
+        String stale = staleStates();
         gatesAndFallbacks();
         substitutedFallback();
         cached(false);
@@ -79,7 +86,8 @@ public final class MatrixBatchFixture {
         com.syaru.ae2craftingoptimizer.compat.MatrixCompatProbe.verify();
         System.out.println("Matrix batch fixture passed (" + SEEDS * 4 + " worlds x " + ROUNDS + " rounds, half with "
                 + "substitutes allowed, " + totals[0] + " copies placed as by pushPattern per copy; grid change events "
-                + totals[1] + " -> 0, crafter saves " + totals[2] + " -> " + totals[3] + "; gates, fallbacks, a substitute "
+                + totals[1] + " -> 0, crafter saves " + totals[2] + " -> " + totals[3] + ", usedThread calls " + totals[4]
+                + " -> " + totals[5] + ", refiles " + totals[6] + "; " + stale + "; gates, fallbacks, a substitute "
                 + "taken, cached reuse, fingerprints)");
     }
 
@@ -102,9 +110,9 @@ public final class MatrixBatchFixture {
     private static void equivalence(int seed, boolean slotsFill, boolean substitutes, long[] totals) throws Exception {
         List<Pattern> patterns = patterns(substitutes);
         MatrixModel.Host host = world(1 + seed % 5, patterns);
-        long[] perCopy = new long[3];
+        long[] perCopy = new long[STATS];
         List<String> vanilla = run(host, patterns, seed, slotsFill, false, perCopy);
-        long[] batch = new long[3];
+        long[] batch = new long[STATS];
         List<String> batched = run(host, patterns, seed, slotsFill, true, batch);
         check(vanilla.size() == batched.size(), "same rounds");
         for (int i = 0; i < vanilla.size(); i++) {
@@ -116,6 +124,10 @@ public final class MatrixBatchFixture {
         totals[1] += perCopy[1];
         totals[2] += perCopy[2];
         totals[3] += batch[2];
+        totals[4] += perCopy[3];
+        for (int i = 3; i < batch.length; i++) {
+            totals[i + 2] += batch[i];
+        }
     }
 
     private static MatrixModel.Host world(int crafters, List<Pattern> patterns) {
@@ -150,26 +162,45 @@ public final class MatrixBatchFixture {
             long copies = 1 + random.nextInt(48);
             int events = eventsOf(host);
             int saves = savesOf(host);
-            int[] loaded = loaded(host);
-            long taken;
-            if (batch) {
-                MatrixModel.Feed feed = new MatrixModel.Feed(pattern.grid, false, pattern::rows);
-                taken = MatrixBatch.push(host, pattern.details, copies, feed);
-                check(feed.taken == taken && feed.stranded == 0 && feed.rowsAsked == 0, "receipt per copy, no rows");
-                check(savesOf(host) - saves == touched(host, loaded), "each crafter that took a copy saves once");
-            } else {
-                taken = perCopy(host, pattern, copies, slotsFill);
+            int used = usedCallsOf(host);
+            int refiles = host.cluster.refiles;
+            long taken = batch ? batchRound(host, pattern, copies, stats) : perCopy(host, pattern, copies, slotsFill);
+            if (!batch) {
                 check(eventsOf(host) - events == taken * pattern.cells && savesOf(host) - saves
                         == taken * (pattern.cells + 1L), "per copy: an event and a save per cell, a save per copy");
             }
             stats[0] += taken;
             stats[1] += eventsOf(host) - events;
             stats[2] += savesOf(host) - saves;
+            stats[3] += usedCallsOf(host) - used;
+            stats[4] += host.cluster.refiles - refiles;
+            stats[taken < copies ? 6 : 7]++;
             trace.add("round " + round + " took " + taken + " of " + copies + " " + snapshot(host));
             finishSome(host, random);
             trace.add("finished " + snapshot(host));
         }
         return trace;
+    }
+
+    /**
+     * One batch: a receipt per copy and no rows asked; each crafter that took a copy saves once per visit (a visit
+     * ends when the cluster offers another crafter, so saves are at least the crafters touched); one usedThread
+     * call per visit, a visit that stalls on its first thread included.
+     */
+    private static long batchRound(MatrixModel.Host host, Pattern pattern, long copies, long[] stats) {
+        int saves = savesOf(host);
+        int used = usedCallsOf(host);
+        int full = host.cluster.fullRefiles;
+        int[] loaded = loaded(host);
+        MatrixModel.Feed feed = new MatrixModel.Feed(pattern.grid, false, pattern::rows);
+        long taken = MatrixBatch.push(host, pattern.details, copies, feed);
+        check(feed.taken == taken && feed.stranded == 0 && feed.rowsAsked == 0, "receipt per copy, no rows");
+        int visits = savesOf(host) - saves;
+        check(visits >= touched(host, loaded) && visits <= taken, "a save per visit, every crafter touched saved");
+        int calls = usedCallsOf(host) - used;
+        check(calls >= visits && calls <= visits + 1, "one usedThread per visit, at most one visit stalled");
+        stats[5] += host.cluster.fullRefiles - full;
+        return taken;
     }
 
     /** The matrix's own {@code pushPattern} per copy, each copy with fresh exact inputs, until it refuses. */
@@ -231,6 +262,14 @@ public final class MatrixBatchFixture {
         return touched;
     }
 
+    private static int usedCallsOf(MatrixModel.Host host) {
+        int calls = 0;
+        for (MatrixModel.Crafter crafter : host.cluster.crafters) {
+            calls += crafter.usedCalls;
+        }
+        return calls;
+    }
+
     private static int eventsOf(MatrixModel.Host host) {
         int events = 0;
         for (MatrixModel.Crafter crafter : host.cluster.crafters) {
@@ -245,6 +284,68 @@ public final class MatrixBatchFixture {
             saves += crafter.saves;
         }
         return saves;
+    }
+
+    /**
+     * States a pack can reach beside fresh ones, per copy against batch on one world reset between the two: a
+     * thread keeping a plan with an empty grid (free, yet counted as used, so taking a copy leaves its crafter's
+     * count and {@code updateCrafter} returns early), a pattern item not yet decoded (neither free nor counted, so
+     * an available crafter may have no free thread and its {@code pushJob} refuses), and status cache entries
+     * that no longer match the threads.
+     */
+    private static String staleStates() throws Exception {
+        List<Pattern> patterns = patterns();
+        int early = 0;
+        int stalls = 0;
+        for (int seed = 0; seed < 400; seed++) {
+            MatrixModel.Host host = world(1 + seed % 4, patterns);
+            Pattern pattern = patterns.get(seed % patterns.size());
+            long wanted = 1 + seed % 37;
+            String vanilla = staleRun(host, pattern, seed, wanted, false);
+            boolean stalled = host.cluster.getAvailableCrafter() != null && !vanilla.startsWith(wanted + " ");
+            int refiles = host.cluster.refiles;
+            String batched = staleRun(host, pattern, seed, wanted, true);
+            check(vanilla.equals(batched), "stale states, seed " + seed + "\n vanilla " + vanilla + "\n batch   " + batched);
+            long taken = Long.parseLong(batched.substring(0, batched.indexOf(' ')));
+            early += taken > host.cluster.refiles - refiles ? 1 : 0;
+            stalls += stalled ? 1 : 0;
+        }
+        check(early > 0 && stalls > 0, "an unchanged count (no refile) and an available crafter with no free thread");
+        return "stale states: 400 worlds, " + early + " with a copy that left its crafter's count, " + stalls
+                + " stopped at an available crafter with no free thread";
+    }
+
+    /** A fresh matrix with stale threads and cache entries from {@code seed}, then {@code wanted} copies. */
+    private static String staleRun(MatrixModel.Host host, Pattern pattern, int seed, long wanted, boolean batch) {
+        Random random = new Random(seed);
+        for (MatrixModel.Crafter crafter : host.cluster.crafters) {
+            crafter.reset();
+            stale(crafter, random, pattern);
+        }
+        host.formed = true;
+        host.active = true;
+        host.cluster.form();
+        perCopy(host, pattern, random.nextInt(6 * host.cluster.crafters.size()), false);
+        for (MatrixModel.Crafter crafter : host.cluster.crafters) {
+            if (random.nextBoolean()) {
+                host.cluster.updateCrafter(crafter);
+                stale(crafter, random, pattern);
+            }
+        }
+        long taken = batch ? MatrixBatch.push(host, pattern.details, wanted,
+                new MatrixModel.Feed(pattern.grid, false, pattern::rows)) : perCopy(host, pattern, wanted, seed % 2 == 0);
+        return taken + " " + snapshot(host);
+    }
+
+    private static void stale(MatrixModel.Crafter crafter, Random random, Pattern pattern) {
+        for (MatrixModel.Core thread : crafter.threads) {
+            int kind = random.nextInt(5);
+            if (kind == 0 && thread.getInternalInventory().isEmpty()) {
+                thread.stalePlan(pattern.details);
+            } else if (kind == 1 && thread.getCurrentPattern() == null) {
+                thread.pendingPattern(new net.minecraft.world.item.ItemStack(Items.PAPER));
+            }
+        }
     }
 
     private static void gatesAndFallbacks() throws Exception {

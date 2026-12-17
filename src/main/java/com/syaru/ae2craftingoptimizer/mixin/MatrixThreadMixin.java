@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.inventories.InternalInventory;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.util.inv.AppEngInternalInventory;
@@ -17,7 +18,8 @@ import org.spongepowered.asm.mixin.Shadow;
  * the plan, its push side and {@code forcePlan}, then fills the grid through {@code setItemDirect}, whose
  * change event reaches {@code recalculatePlan}: with {@code forcePlan} set and a plan held, it only sets
  * {@code reboot}. Here the cells go straight into the slots and {@code reboot} is set as that event would
- * (events enabled, none in progress). No behaviour change to the thread's own methods.
+ * (events enabled, none in progress). {@code aco$counted} is its crafter's {@code usedThread} test for this thread,
+ * through the same two calls. No behaviour change to the thread's own methods.
  */
 @Pseudo
 @Mixin(targets = "com.glodblock.github.extendedae.common.me.CraftingThread", remap = false)
@@ -39,9 +41,20 @@ public abstract class MatrixThreadMixin implements MatrixViews.Worker {
     @Shadow
     public abstract void updateSleepiness();
 
+    @Shadow
+    public abstract IMolecularAssemblerSupportedPattern getCurrentPattern();
+
+    @Shadow
+    public abstract InternalInventory getInternalInventory();
+
     @Override
     public boolean aco$free() {
         return myPattern.isEmpty() && gridInv.isEmpty();
+    }
+
+    @Override
+    public boolean aco$counted() {
+        return getCurrentPattern() != null || !getInternalInventory().isEmpty();
     }
 
     @Override

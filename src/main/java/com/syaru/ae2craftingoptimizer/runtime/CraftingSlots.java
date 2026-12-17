@@ -22,11 +22,32 @@ public final class CraftingSlots {
     private final int[] layout;
     private final AEItemKey[] keys;
     private final int[] needed;
+    /** The cells {@link #place} sets, ascending, with {@link #cellKeys} the key of each: filled cells only. */
+    private final int[] cells;
+    private final AEItemKey[] cellKeys;
 
     private CraftingSlots(int[] sparse, int size) {
         layout = sparse.clone();
         keys = new AEItemKey[size];
         needed = new int[size];
+        cells = filled(layout);
+        cellKeys = new AEItemKey[cells.length];
+    }
+
+    private static int[] filled(int[] layout) {
+        int count = 0;
+        for (int row : layout) {
+            count += row == -1 ? 0 : 1;
+        }
+        int[] cells = new int[count];
+        int next = 0;
+        for (int cell = 0; cell < layout.length; cell++) {
+            if (layout[cell] != -1) {
+                cells[next] = cell;
+                next++;
+            }
+        }
+        return cells;
     }
 
     /** The layout {@code CraftingGridFillMixin} keeps for {@code pattern}, or AE2's fill when it keeps none. */
@@ -40,7 +61,15 @@ public final class CraftingSlots {
             return VANILLA;
         }
         CraftingSlots slots = new CraftingSlots(sparse, pattern.getInputs().length);
-        return slots.index(pattern) ? slots : VANILLA;
+        return slots.index(pattern) ? slots.compact() : VANILLA;
+    }
+
+    /** Each filled cell's key, read once from its row, for {@link #place}. */
+    private CraftingSlots compact() {
+        for (int i = 0; i < cells.length; i++) {
+            cellKeys[i] = keys[layout[cells[i]]];
+        }
+        return this;
     }
 
     private boolean index(AECraftingPattern pattern) {
@@ -106,14 +135,13 @@ public final class CraftingSlots {
 
     /**
      * The cells {@link #fill} sets, in its order, written straight into a grid's slots, for a caller that
-     * proved the copy's inputs are exactly {@link #key} times {@link #needed} per row. A new stack per cell.
+     * proved the copy's inputs are exactly {@link #key} times {@link #needed} per row. A new stack per cell
+     * ({@code AEItemKey.toStack}: a new {@code ItemStack} with its own copy of the tag), over the filled cells
+     * only.
      */
     public void place(NonNullList<ItemStack> grid) {
-        for (int cell = 0; cell < CELLS; cell++) {
-            int row = layout[cell];
-            if (row != -1) {
-                grid.set(cell, keys[row].toStack());
-            }
+        for (int i = 0; i < cells.length; i++) {
+            grid.set(cells[i], cellKeys[i].toStack());
         }
     }
 
