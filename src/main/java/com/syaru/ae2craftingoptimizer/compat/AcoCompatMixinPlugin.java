@@ -42,6 +42,9 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
     }
 
     private String mismatch(String simple) {
+        if (SortOnceShape.MIXIN.equals(simple)) {
+            return SortOnceShape.problem(AcoCompatMixinPlugin::resource);
+        }
         List<CompatSlice> checks = CompatChecks.of(simple);
         for (CompatSlice check : checks) {
             if (!checked.computeIfAbsent(check, key -> key.matches(AcoCompatMixinPlugin::resource))) {
@@ -61,6 +64,9 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
 
     /** The same checks on fixture or distribution resources, without a running Mixin service. */
     public static boolean compatible(String mixin, Function<String, InputStream> lookup) {
+        if (SortOnceShape.MIXIN.equals(simpleName(mixin))) {
+            return SortOnceShape.problem(lookup).isEmpty();
+        }
         List<CompatSlice> checks = CompatChecks.of(simpleName(mixin));
         for (CompatSlice check : checks) {
             if (!check.matches(lookup)) {
