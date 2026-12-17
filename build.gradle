@@ -232,6 +232,8 @@ def fixtureClasses = [
     'SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
+    // ACO v3 planner engines: compiled DAG VM, subtree VM and galloping branches equal to the tree planner.
+    'PlannerVmFixture': [:],
     'UnifiedJobFixture': [:],
     'QuantumUnifiedFixture': [:],
     'QuantumTurnFixture': [:],
@@ -315,6 +317,8 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
         // Extra JVM flags for a fixture run, e.g. -Daco.fixtureJvmArgs='-XX:+UnlockExperimentalVMOptions -XX:hashCode=2'.
         if (System.getProperty('aco.fixtureJvmArgs')) { jvmArgs System.getProperty('aco.fixtureJvmArgs').split(' ') }
         if (System.getProperty('aco.bigSeed')) { systemProperty 'aco.bigSeed', System.getProperty('aco.bigSeed') }
+        if (System.getProperty('aco.vmSeed')) { systemProperty 'aco.vmSeed', System.getProperty('aco.vmSeed') }
+        if (System.getProperty('aco.vmTimes')) { systemProperty 'aco.vmTimes', System.getProperty('aco.vmTimes') }
         systemProperties properties
         systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
         systemProperty 'aco.mixinClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath

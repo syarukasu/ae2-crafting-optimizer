@@ -46,4 +46,9 @@ final class Guard {
     boolean wide() {
         return wide;
     }
+
+    /** Puts back the long check as it was before a galloping batch that is discarded. */
+    void restoreWide(boolean before) {
+        wide = before;
+    }
 }

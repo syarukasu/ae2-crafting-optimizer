@@ -3,17 +3,20 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigCounter;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlannerSession;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.math.BigInteger;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -47,9 +50,12 @@ public final class UnifiedPlanner {
      * back on the server thread (the calling thread when no server runs). Never blocks the caller.
      */
     public static CompletableFuture<UnifiedPlan> plan(IGrid grid, AEKey what, BigInteger amount) {
+        return calculate(grid, what, amount).thenApplyAsync(UnifiedPlanner::convert, serverThread());
+    }
+
+    private static Executor serverThread() {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-        Executor serverThread = server != null ? server : Runnable::run;
-        return calculate(grid, what, amount).thenApplyAsync(UnifiedPlanner::convert, serverThread);
+        return server != null ? server : Runnable::run;
     }
 
     /**
@@ -57,17 +63,30 @@ public final class UnifiedPlanner {
      * calculates on the planner threads.
      */
     public static CompletableFuture<BigPlan> calculate(IGrid grid, AEKey what, BigInteger amount) {
-        BigCalculation calculation = calculation(grid, what);
+        return run(calculation(grid, what, true), amount).thenCompose(plan -> plan.is(BigPlan.STALE)
+                ? CompletableFuture.supplyAsync(() -> calculation(grid, what, false), serverThread())
+                        .thenCompose(calculation -> run(calculation, amount))
+                : CompletableFuture.completedFuture(plan));
+    }
+
+    private static CompletableFuture<BigPlan> run(BigCalculation calculation, BigInteger amount) {
         return CompletableFuture.supplyAsync(() -> calculation.run(amount, false, STEP_BUDGET), PLANNERS);
     }
 
-    private static BigCalculation calculation(IGrid grid, AEKey what) {
-        KeyCounter stock = new KeyCounter();
-        stock.addAll(grid.getStorageService().getCachedInventory());
+    /**
+     * The calculation on a snapshot of the grid's stock (server thread): AE2's cached inventory read
+     * directly (no intermediate copy), and only the families a cached compiled DAG of {@code what} reads
+     * when {@code subset} allows it and no planner policy takes part.
+     */
+    private static BigCalculation calculation(IGrid grid, AEKey what, boolean subset) {
+        List<AcoPlannerSession> sessions = AcoV5.registry().openPlannerSessions(grid, what);
+        KeyCounter cached = grid.getStorageService().getCachedInventory();
+        ICraftingService service = grid.getCraftingService();
+        BigStock stock = subset ? BigStock.snapshot(service, cached, what, !sessions.isEmpty()) : BigStock.of(cached);
         IGridNode pivot = grid.getPivot();
         Level level = pivot == null ? null : pivot.getLevel();
-        BigCalculation calculation = new BigCalculation(grid.getCraftingService(), level, BigStock.of(stock), what);
-        calculation.attachPolicySessions(AcoV5.registry().openPlannerSessions(grid, what));
+        BigCalculation calculation = new BigCalculation(service, level, stock, what);
+        calculation.attachPolicySessions(sessions);
         return calculation;
     }
 

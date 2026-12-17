@@ -63,6 +63,17 @@ final class BigProcess {
         return parent.calc();
     }
 
+    BigNode parentNode() {
+        return parent;
+    }
+
+    /** Hands each input node its place in the DAG of the node this process belongs to. */
+    void inherit(VmTrace trace) {
+        for (int x = 0; x < inputs.length; x++) {
+            inputs[x].inherit(trace.child(x));
+        }
+    }
+
     boolean notRecursive(IPatternDetails other) {
         return parent.notRecursive(other);
     }
@@ -107,10 +118,10 @@ final class BigProcess {
         return total;
     }
 
-    long nodeCount() {
-        long total = 0;
+    BigInteger nodeCount() {
+        BigInteger total = BigInteger.ZERO;
         for (BigNode node : inputs) {
-            total += node.nodeCount();
+            total = total.add(node.nodeCount());
         }
         return total;
     }
