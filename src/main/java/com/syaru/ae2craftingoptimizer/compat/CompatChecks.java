@@ -3,8 +3,9 @@ package com.syaru.ae2craftingoptimizer.compat;
 import java.util.List;
 
 /**
- * Audited members, by feature. A listed but absent member guards against a new override
- * (for example, the matrix thread in ExtendedAE 1.4.17). See CompatSlice for the fingerprint.
+ * Audited members, by feature, for the mixins not yet checked by structure ({@link ShapeChecks}). A listed but
+ * absent member guards against a new override (for example, the matrix thread in ExtendedAE 1.4.17). See
+ * CompatSlice for the fingerprint.
  */
 final class CompatChecks {
     private static final CompatSlice CUTTER_HOST = new CompatSlice(
@@ -47,14 +48,6 @@ final class CompatChecks {
             "moakiee/mixin/MixinCircuitCutterOverclock",
             "ae2oc_getField ae2oc_getMethod",
             "fe3c5ad9ed7fab8881ce07d46ad26fcc3bc2b81328586d2955433151c622d040");
-    private static final CompatSlice FILTER = new CompatSlice(
-            "moakiee/Ae2OcConfig",
-            "SPEC DISABLED_MACHINE_IDS isBlockIdDisabled",
-            "29e069f93f8bf5fb187e2bfeacd457213af8c3fb164be9e84df094a3aec8f32c");
-    private static final CompatSlice ENERGY = new CompatSlice(
-            "moakiee/support/EnergyCardRuntime",
-            "tryGetInstalledFromGetUpgrades tryInvokeNoArg tryGetField",
-            "f9fb46d2dc45b4e263c78aa3f403c489b66bc428b891405a9c796f4a6fe36c22");
     private static final CompatSlice INSCRIBER = new CompatSlice(
             "com/glodblock/github/extendedae/common/me/InscriberThread",
             "cachedTask sideItemHandler hasCraftWork getTask",
@@ -107,50 +100,6 @@ final class CompatChecks {
             "appeng/me/storage/ExternalStorageFacade$ItemHandlerFacade",
             "extractFromHandler",
             "cb323ad1526808223c5d35d94524d84b03da4d65c11d5560ecab385b1336fdc9");
-    private static final CompatSlice MBD = new CompatSlice(
-            "com/lowdragmc/mbd2/common/trait/item/ItemHandlerList",
-            "handlers getSlots",
-            "4b82c4d0c3c4aa74f48a84e4bb91da8f30306fe8cb30f666395b469c50791af6");
-    private static final CompatSlice TRACKING = new CompatSlice(
-            "net/oktawia/crazyae2addons/tracking/TrackingMEStorage",
-            "delegate getAvailableStacks",
-            "a32d8e92c0bd31b2a99b8e07778a04f1061963e6af3cdb363fd11da3d9ec18c1");
-    private static final CompatSlice NETWORK = new CompatSlice(
-            "appeng/me/storage/NetworkStorage",
-            "mount unmount extract isQueuedForRemoval flushQueuedOperations priorityInventory mountsInUse",
-            "68333efe4873ce4ac85327865b3a9f17b882ab944f07b96519320ec395d425fd");
-    private static final CompatSlice STORAGE = new CompatSlice(
-            "appeng/me/storage/CompositeStorage",
-            "setStorages forceCacheRebuild onTick getAvailableStacks",
-            "7141fa978eddd7a60ee90e5a401cca122980bef78295cf2770209810ae1df06a");
-    private static final CompatSlice CACHE = new CompatSlice(
-            "appeng/me/storage/CompositeStorage$InventoryCache",
-            "<init> update frontBuffer getAvailableKeys",
-            "27b12d306a715083f00bb867e6a47a4f5a6031a98b53cb4b900493561775f058");
-    private static final CompatSlice HANDLER = new CompatSlice(
-            "appeng/me/storage/MEInventoryHandler",
-            "getAvailableStacks canExtract passesBlackOrWhitelist",
-            "8f248c5d01431e84a4590f50a7e091b8ccb9e64f0723a00ce331e92d8ad8d0b7");
-    private static final CompatSlice DELEGATE = new CompatSlice(
-            "appeng/me/storage/DelegatingMEInventory",
-            "getDelegate getAvailableStacks",
-            "02786cee7f9e5f11c30ab599d2cdb1b0348c2b244d65c21219d4b94c0a3f25d2");
-    private static final CompatSlice BUS = new CompatSlice(
-            "appeng/parts/storagebus/StorageBusPart$StorageBusInventory",
-            "getDelegate setDelegate getAvailableStacks",
-            "798fb6bb17bd900524a1ceabaf6b963fed06c46aa1dae3422ac67e154d5e34fd");
-    private static final CompatSlice COUNTER = new CompatSlice(
-            "appeng/api/stacks/KeyCounter",
-            "addAll get add removeZeros iterator",
-            "e0c635b7fc60592bd9715a54ec4701ad82b471b4a2e13dae3524110cf5099725");
-    private static final CompatSlice ORDER = new CompatSlice(
-            "appeng/hooks/ticking/ServerGridRepo",
-            "networks toAdd toRemove getNetworks updateNetworks clear addNetwork removeNetwork",
-            "0f52b8147ae78af9f7df5c5fcb658e7cf3f68b0c380c6aa7e975d7ed552045c7");
-    private static final CompatSlice GRID = new CompatSlice(
-            "appeng/hooks/ticking/TickHandler",
-            "getGridList",
-            "ad0224901851b761bfbe4d9dd09aea1ff4a846f382eced6caa13722ed3451166");
     private static final CompatSlice MATRIX_INDEX = new CompatSlice(
             "appeng/api/stacks/KeyCounter",
             "lists set add getSubIndex removeZeros lambda$getSubIndex$*",
@@ -174,20 +123,12 @@ final class CompatChecks {
             case "ExtendedInscriberWorkMixin" -> List.of(INSCRIBER, INSCRIBER_FILTER);
             case "MatrixInputsMixin" ->
                     List.of(MATRIX_PROVIDER, MATRIX_CLUSTER, MATRIX_CRAFTER, MATRIX_THREAD, MATRIX_BASE, MATRIX_INDEX, MATRIX_VARIANTS, MATRIX_TABLE);
-            case "OverclockFilterMixin" -> List.of(FILTER);
-            case "EnergyCardLookupMixin" -> List.of(ENERGY);
             case "DrawerPeekMixin", "DrawerExtractionMixin" ->
                     List.of(DRAWER, ATTRIBUTES, GROUP, DRAWER_HANDLER, PLATFORM, FACADE);
-            case "HandlerSlotsMixin" -> List.of(MBD);
-            case "CrazyTrackingStorageViewMixin" -> List.of(TRACKING);
-            case "NetworkExtractionMixin" -> List.of(NETWORK);
-            case "GridOrderMixin", "PublicGridListMixin" -> List.of(ORDER, GRID);
-            case "CompositeStorageViewMixin", "CompositeCacheMixin" ->
-                    List.of(STORAGE, CACHE, HANDLER, DELEGATE, BUS, COUNTER);
             case "AdvDirectionalBatchMixin" -> AdvChecks.DIRECTIONAL;
             case "MatrixBatchMixin", "MatrixClusterMixin", "MatrixCrafterMixin", "MatrixThreadMixin",
                     "MatrixNativeBatchMixin" -> MatrixChecks.of(mixin);
-            default -> IndustrialChecks.of(mixin);
+            default -> List.of();
         };
     }
 }

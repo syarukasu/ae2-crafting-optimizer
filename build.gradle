@@ -61,6 +61,11 @@ repositories {
         url = 'https://www.cursemaven.com'
         content { includeGroup 'curse.maven' }
     }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
 }
 
 // Jars of the installed pack that have no Maven source (for example ExtendedAE Plus) may be dropped
@@ -71,6 +76,7 @@ configurations {
     ldlibProduction { transitive = false }
     advancedAeProduction { transitive = false }
     ae2Production { transitive = false }
+    compatProduction { transitive = false }
 }
 
 dependencies {
@@ -92,6 +98,13 @@ dependencies {
     // AdvancedAE and AE2 as the pack loads them (SRG names), for the directional and matrix batch checks.
     advancedAeProduction 'curse.maven:advancedae-1084104:7939754'
     ae2Production 'appeng:appliedenergistics2-forge:15.4.10'
+    // Optional mods as packs load them (SRG names), for the structural compat checks (ShapeCompatFixture).
+    compatProduction 'mekanism:Mekanism:1.20.1-10.4.16.80'
+    compatProduction 'com.gregtechceu.gtceu:gtceu-1.20.1:7.5.3'
+    compatProduction 'com.lowdragmc.ldlib:ldlib-forge-1.20.1:1.0.40.b'
+    compatProduction 'maven.modrinth:ae2-overclocked:1.2.3-fix3'
+    compatProduction 'maven.modrinth:multiblocked2:mc1.20.1-1.0.40-forge'
+    compatProduction 'maven.modrinth:crazy-ae2-addons:3.2.5'
     compileOnly sourceSets.stubs.output
     testCompileOnly sourceSets.stubs.output
     stubsCompileOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
@@ -281,6 +294,9 @@ def fixtureClasses = [
     'MatrixBatchFixture': [:],
     // AE2 PR #9000 on 1.20.1: each key's crafting patterns sorted once per change, equal to AE2's lookups; shape check.
     'CraftingSortOnceFixture': [:],
+    // 3.0.2: compat mixins checked by class structure instead of SHA-256 fingerprints: on with the audited mods'
+    // production and development jars, off for a missing class, a changed descriptor or a broken assumption.
+    'com.syaru.ae2craftingoptimizer.compat.ShapeCompatFixture': [:],
     // Live-server regressions on PR #265: a draw that throws at submit is undone whole; a cancelled sub-CPU craft of
     // a quantum computer gets no push.
     'SubmitRollbackFixture': [:],
@@ -305,6 +321,7 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
             systemProperty 'aco.ldlibJar', configurations.ldlibProduction.singleFile.absolutePath
             systemProperty 'aco.advancedAeJar', configurations.advancedAeProduction.singleFile.absolutePath
             systemProperty 'aco.ae2Jar', configurations.ae2Production.singleFile.absolutePath
+            systemProperty 'aco.compatJars', configurations.compatProduction.files*.absolutePath.join(File.pathSeparator)
             systemProperty 'aco.advancedAeDeobfJar', configurations.testRuntimeClasspath.files.find { it.name.startsWith('advancedae-1084104') }?.absolutePath ?: ''
             systemProperty 'aco.eaeJars', fileTree(dir: 'libs', include: 'ExtendedAE*.jar').files*.absolutePath.join(File.pathSeparator)
             // AE2 release jars as packs load them (SRG names): libs/ and -PacoLocalModsDir (CI's upstream / UELM jar).

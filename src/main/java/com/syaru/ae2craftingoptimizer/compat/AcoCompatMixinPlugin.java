@@ -18,12 +18,14 @@ import org.spongepowered.asm.service.MixinService;
 public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
     private static final Logger LOG = LogUtils.getLogger();
     private final Map<CompatSlice, Boolean> checked = new HashMap<>();
+    private final Map<ClassShape, String> shaped = new HashMap<>();
     private CompatOptions options = CompatOptions.unavailable();
 
     @Override
     public void onLoad(String mixinPackage) {
         options = CompatOptions.discover(Path.of("config", "ae2_crafting_optimizer-compat.properties"));
         checked.clear();
+        shaped.clear();
     }
 
     public static boolean configured(Path path, String key) {
@@ -45,6 +47,10 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
         if (SortOnceShape.MIXIN.equals(simple)) {
             return SortOnceShape.problem(AcoCompatMixinPlugin::resource);
         }
+        List<ClassShape> shapes = ShapeChecks.of(simple);
+        if (!shapes.isEmpty()) {
+            return shapeProblem(shapes);
+        }
         List<CompatSlice> checks = CompatChecks.of(simple);
         for (CompatSlice check : checks) {
             if (!checked.computeIfAbsent(check, key -> key.matches(AcoCompatMixinPlugin::resource))) {
@@ -52,6 +58,17 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
             }
         }
         return checks.isEmpty() ? "unknown feature" : "";
+    }
+
+    /** The first problem of {@code shapes}, each class checked once per load whichever mixin asks. */
+    private String shapeProblem(List<ClassShape> shapes) {
+        for (ClassShape shape : shapes) {
+            String problem = shaped.computeIfAbsent(shape, key -> key.problem(AcoCompatMixinPlugin::resource));
+            if (!problem.isEmpty()) {
+                return problem;
+            }
+        }
+        return "";
     }
 
     private static InputStream resource(String name) {
@@ -66,6 +83,10 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
     public static boolean compatible(String mixin, Function<String, InputStream> lookup) {
         if (SortOnceShape.MIXIN.equals(simpleName(mixin))) {
             return SortOnceShape.problem(lookup).isEmpty();
+        }
+        List<ClassShape> shapes = ShapeChecks.of(simpleName(mixin));
+        if (!shapes.isEmpty()) {
+            return ClassShape.problem(shapes, lookup).isEmpty();
         }
         List<CompatSlice> checks = CompatChecks.of(simpleName(mixin));
         for (CompatSlice check : checks) {
