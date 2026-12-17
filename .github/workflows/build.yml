@@ -112,3 +112,38 @@ jobs:
           name: aco-1.20.1-${{ matrix.ae2Variant }}-${{ github.sha }}
           path: build/distributions/*/aco*_1.20.1.jar
           if-no-files-found: error
+
+  release:
+    # A v* tag publishes the jar this run built against upstream AE2, once both variants pass.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Attach the built jar to a draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(grep '^mod_version=' gradle.properties | cut -d= -f2)"
+          test "v${version}" = "${GITHUB_REF_NAME}"
+          jar="aco${version}_1.20.1.jar"
+          sources="aco${version}_1.20.1-sources.zip"
+          gh run download "${GITHUB_RUN_ID}" --name "aco-1.20.1-upstream-${GITHUB_SHA}" --dir .ci/dist
+          found="$(find .ci/dist -name "${jar}" -type f)"
+          test "$(printf '%s\n' "${found}" | wc -l)" = 1
+          cp "${found}" "${jar}"
+          git archive --format=zip --prefix="aco${version}_1.20.1-sources/" --output "${sources}" HEAD
+          sha256sum "${jar}" "${sources}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          if ! gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
+            gh release create "${GITHUB_REF_NAME}" --draft --verify-tag \
+              --title "ACO ${version} (Forge 1.20.1)" --notes "Release notes follow."
+          fi
+          gh release upload "${GITHUB_REF_NAME}" "${jar}" "${sources}" SHA256SUMS.txt --clobber

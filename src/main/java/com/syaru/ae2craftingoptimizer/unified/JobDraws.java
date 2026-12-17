@@ -2,32 +2,65 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.storage.StorageHelper;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
-import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
+import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.world.level.Level;
 
 /**
- * A job's network items, drawn as its tasks need them: the plan's whole network use is owed at submit
- * and nothing is taken then; a task short of inputs draws a few ticks of work for each of its input
- * slots, from the keys the job still owes that the slot accepts (substitutes and fuzzy variants
- * included). The CPU so never holds much more than it is about to push.
+ * A job's network items. At submit the plan's whole network use is owed and drawn at once, as AE2's own
+ * submit takes a job's items up front ({@link #drawAll}): up to a long per key, from what the network holds
+ * then. Only what that could not take (a key beyond a long, stock that moved since the plan) stays owed: a
+ * task short of inputs then draws a few ticks of work for each of its input slots, from the keys the job
+ * still owes that the slot accepts (substitutes and fuzzy variants included).
  */
 final class JobDraws {
     private final BigCountTable owed;
     private final BigCountTable held;
-    private final Int2ObjectOpenHashMap<int[][]> slotKeys = new Int2ObjectOpenHashMap<>();
-    private final Int2LongOpenHashMap claimed = new Int2LongOpenHashMap();
+    private final Int2ObjectOpenHashMap<DrawKeys> slotKeys = new Int2ObjectOpenHashMap<>();
+    private final PassPlanner planner;
 
-    JobDraws(BigCountTable owed, BigCountTable held) {
+    JobDraws(BigCountTable owed, UnifiedJob job) {
         this.owed = owed;
-        this.held = held;
+        this.held = job.cpuInventory();
+        this.planner = new PassPlanner(job);
+    }
+
+    /**
+     * Draws every key {@code owed} lists into {@code held}, as much as the network gives now (up to a long
+     * per key, powered as AE2 extracts); what it does not give stays owed. Cold path: once per submit.
+     */
+    static void drawAll(IGrid grid, IActionSource src, BigCountTable owed, BigCountTable held) {
+        for (int id = 0; id < owed.capacity(); id++) {
+            if (!owed.isZero(id)) {
+                moved(owed, held, id, extract(grid, src, id, owed.getLongClamped(id)));
+            }
+        }
+    }
+
+    private static long extract(IGrid grid, IActionSource src, int id, long amount) {
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
+        return key == null ? 0L : StorageHelper.poweredExtraction(grid.getEnergyService(),
+                grid.getStorageService().getInventory(), key, amount, src);
+    }
+
+    private static void moved(BigCountTable owed, BigCountTable held, int id, long got) {
+        if (got > 0L) {
+            owed.subtractUpToLong(id, got);
+            held.addLong(id, got);
+        }
+    }
+
+    /** The job's pass plan, made with the job. */
+    PassPlanner planner() {
+        return planner;
     }
 
     /** Draws inputs for {@code executions} executions of pattern {@code patternId}; whether any came. */
@@ -36,14 +69,25 @@ final class JobDraws {
         if (details == null || owed.nonZeroCount() == 0 || context.grid() == null) {
             return false;
         }
-        int[][] keys = slotKeys.computeIfAbsent(patternId, id -> keysOf(details, context.level()));
+        DrawKeys keys = cachedKeys(patternId, details, context);
         IPatternDetails.IInput[] inputs = details.getInputs();
-        claimed.clear();
+        keys.begin();
         boolean drew = false;
         for (int slot = 0; slot < inputs.length; slot++) {
-            drew |= drawSlot(keys[slot], need(inputs[slot], executions), context);
+            if (keys.start(slot) != keys.start(slot + 1)) {
+                drew |= drawSlot(keys, slot, need(inputs[slot], executions), context);
+            }
         }
         return drew;
+    }
+
+    private DrawKeys cachedKeys(int patternId, IPatternDetails details, SinkContext context) {
+        DrawKeys keys = slotKeys.get(patternId);
+        if (keys == null) {
+            keys = keysOf(details, context.level());
+            slotKeys.put(patternId, keys);
+        }
+        return keys;
     }
 
     private static long need(IPatternDetails.IInput input, long executions) {
@@ -53,26 +97,26 @@ final class JobDraws {
     }
 
     /** Covers {@code need} from what is held and not yet claimed by another slot, then draws the rest. */
-    private boolean drawSlot(int[] keys, long need, SinkContext context) {
+    private boolean drawSlot(DrawKeys keys, int slot, long need, SinkContext context) {
         long missing = need;
         boolean drew = false;
-        for (int i = 0; i < keys.length && missing > 0; i++) {
-            int id = keys[i];
-            long use = Math.min(Math.max(0, held.getLongClamped(id) - claimed.get(id)), missing);
+        for (int i = keys.start(slot); i < keys.start(slot + 1) && missing > 0; i++) {
+            int id = keys.id(i);
+            long use = Math.min(Math.max(0, held.getLongClamped(id) - keys.claimed(i)), missing);
             if (use < missing) {
                 long got = drawKey(id, missing - use, context);
                 drew |= got > 0;
                 use += got;
             }
-            claimed.addTo(id, use);
+            keys.claim(i, use);
             missing -= use;
         }
         return drew;
     }
 
     private long drawKey(int id, long amount, SinkContext context) {
-        AEKey key = KeyIndex.GLOBAL.key(id);
-        long want = AmountMath.minBigAndLong(owed.getBig(id), amount);
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
+        long want = Math.min(owed.getLongClamped(id), amount);
         if (key == null || want <= 0) {
             return 0;
         }
@@ -85,20 +129,22 @@ final class JobDraws {
     }
 
     /** For each input slot, the owed keys it accepts: the listed inputs first, then fuzzy variants. */
-    private int[][] keysOf(IPatternDetails details, Level level) {
+    private DrawKeys keysOf(IPatternDetails details, Level level) {
         IPatternDetails.IInput[] inputs = details.getInputs();
-        int[][] keys = new int[inputs.length][];
+        int[] boundaries = new int[inputs.length + 1];
+        IntArrayList keys = new IntArrayList(inputs.length);
         IntArrayList scratch = new IntArrayList();
         for (int slot = 0; slot < inputs.length; slot++) {
             scratch.clear();
             for (GenericStack possible : inputs[slot].getPossibleInputs()) {
-                addOwed(scratch, KeyIndex.GLOBAL.peek(possible.what()));
+                addOwed(scratch, KeyIndex.GLOBAL.lookup(possible.what()));
             }
             IPatternDetails.IInput input = inputs[slot];
             owed.forEachNonZero(id -> addValid(scratch, id, input, level));
-            keys[slot] = scratch.toIntArray();
+            keys.addElements(keys.size(), scratch.elements(), 0, scratch.size());
+            boundaries[slot + 1] = keys.size();
         }
-        return keys;
+        return new DrawKeys(boundaries, keys.toIntArray());
     }
 
     private void addOwed(IntArrayList keys, int id) {
@@ -108,7 +154,7 @@ final class JobDraws {
     }
 
     private static void addValid(IntArrayList keys, int id, IPatternDetails.IInput input, Level level) {
-        AEKey key = KeyIndex.GLOBAL.key(id);
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
         if (key != null && !keys.contains(id) && input.isValid(key, level)) {
             keys.add(id);
         }

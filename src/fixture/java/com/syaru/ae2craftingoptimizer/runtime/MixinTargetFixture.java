@@ -66,32 +66,44 @@ public final class MixinTargetFixture {
         fixture.loadSrg(Path.of(System.getProperty("aco.srgMap")));
         Path config = Path.of(System.getProperty("aco.mixinConfig"));
         Path classes = Path.of(System.getProperty("aco.mixinClasses"));
+        int count = fixture.checkConfig(config, classes);
+        System.out.println("  " + count + " mixins, " + fixture.injectors + " injectors, " + fixture.members
+                + " shadow/accessor/invoker members, " + fixture.srgAliases + " SRG aliases verified");
+        for (String line : fixture.unverified) {
+            System.out.println("  UNVERIFIED (target not on the classpath): " + line);
+        }
+        System.out.println("Mixin target fixture passed");
+    }
+
+    private int checkConfig(Path config, Path classes) throws IOException {
         JsonObject json = JsonParser.parseString(Files.readString(config, StandardCharsets.UTF_8)).getAsJsonObject();
-        String pkg = json.get("package").getAsString().replace('.', '/');
+        Path optional = config.resolveSibling("ae2_crafting_optimizer.compat.mixins.json");
+        JsonObject compat = JsonParser.parseString(Files.readString(optional, StandardCharsets.UTF_8)).getAsJsonObject();
+        check(!compat.get("required").getAsBoolean() && compat.get("injectors").getAsJsonObject()
+                .get("defaultRequire").getAsInt() == 0, "optional targets must not be required");
+        check(json.get("package").equals(compat.get("package")), "shared mixin root");
+        Path pkg = classes.resolve(json.get("package").getAsString().replace('.', '/'));
         List<String> names = new ArrayList<>();
-        for (String section : List.of("mixins", "client")) {
-            if (json.has(section)) {
-                for (JsonElement name : json.getAsJsonArray(section)) {
-                    names.add(name.getAsString());
+        for (var file : List.of(json, compat)) {
+            for (String section : List.of("mixins", "client")) {
+                if (file.has(section)) {
+                    for (JsonElement name : file.getAsJsonArray(section)) {
+                        names.add(name.getAsString().replace('.', '/'));
+                    }
                 }
             }
         }
-        try (var listed = Files.list(classes.resolve(pkg))) {
-            List<String> compiled = listed.map(p -> p.getFileName().toString())
+        try (var listed = Files.walk(pkg)) {
+            List<String> compiled = listed.map(p -> pkg.relativize(p).toString().replace('\\', '/'))
                     .filter(n -> n.endsWith(".class") && !n.contains("$")).map(n -> n.substring(0, n.length() - 6))
                     .sorted().toList();
             check(compiled.equals(names.stream().sorted().toList()),
                     "every compiled mixin is listed in the config and nothing else: " + compiled + " vs " + names);
         }
         for (String name : names) {
-            fixture.checkMixin(read(Files.readAllBytes(classes.resolve(pkg + "/" + name + ".class"))));
+            checkMixin(read(Files.readAllBytes(pkg.resolve(name + ".class"))));
         }
-        System.out.println("  " + names.size() + " mixins, " + fixture.injectors + " injectors, " + fixture.members
-                + " shadow/accessor/invoker members, " + fixture.srgAliases + " SRG aliases verified");
-        for (String line : fixture.unverified) {
-            System.out.println("  UNVERIFIED (target not on the classpath): " + line);
-        }
-        System.out.println("Mixin target fixture passed");
+        return names.size();
     }
 
     private void loadSrg(Path path) throws IOException {
@@ -147,8 +159,30 @@ public final class MixinTargetFixture {
                 unverified.add(simple(mixin.name) + " -> " + targetName + " " + relied(mixin));
                 continue;
             }
+            if (mixin.name.endsWith("/CutterLookupMixin") && !mergeOverclockLookups(target)) {
+                unverified.add("CutterLookupMixin: AE2 Overclocked absent");
+                continue;
+            }
             checkMembers(mixin, target);
         }
+    }
+
+    /** Check the actual declarations injected into the slicer by AE2 Overclocked before injection. */
+    private static boolean mergeOverclockLookups(ClassNode target) throws IOException {
+        ClassNode provider = target("moakiee/mixin/MixinCircuitCutterOverclock");
+        if (provider == null) {
+            return false;
+        }
+        var mixin = find(provider.invisibleAnnotations, provider.visibleAnnotations, MIXIN);
+        check(list(value(mixin, "targets")).contains(target.name.replace('/', '.')), "both mixins target the slicer");
+        for (String name : List.of("ae2oc_getField", "ae2oc_getMethod")) {
+            List<MethodNode> methods = provider.methods.stream().filter(m -> m.name.equals(name)).toList();
+            check(methods.size() == 1, "single declaration " + name);
+            MethodNode declared = methods.get(0);
+            check(method(target, name, declared.desc) == null, "no conflicting helper " + name);
+            target.methods.add(declared);
+        }
+        return true;
     }
 
     /** The target members a mixin relies on, for the report of an unverifiable target. */
@@ -308,6 +342,8 @@ public final class MixinTargetFixture {
         String callback = returns ? RETURNABLE : CALLBACK;
         check(Type.getReturnType(handler.desc) == Type.VOID_TYPE, where + ": an @Inject handler returns void");
         check(isStatic(method) == isStatic(handler), where + ": static matches " + target.name + "." + method.name);
+        check(!isStatic(handler) || (handler.access & Opcodes.ACC_PRIVATE) != 0,
+                where + ": Mixin requires a private static handler");
         boolean bare = handlerArgs.length == 1 && handlerArgs[0].getInternalName().equals(callback);
         boolean full = handlerArgs.length > targetArgs.length
                 && Arrays.equals(Arrays.copyOf(handlerArgs, targetArgs.length), targetArgs)
@@ -354,10 +390,14 @@ public final class MixinTargetFixture {
         AnnotationNode at = (AnnotationNode) value(modify, "at");
         check("HEAD".equals(value(at, "value")), where + ": @ModifyVariable at HEAD");
         Type[] handlerArgs = Type.getArgumentTypes(handler.desc);
-        check(handlerArgs.length == 1 && handlerArgs[0].equals(Type.getReturnType(handler.desc)),
-                where + ": handler " + handler.desc + " takes and returns one value");
+        check(handlerArgs.length >= 1 && handlerArgs[0].equals(Type.getReturnType(handler.desc)),
+                where + ": handler " + handler.desc + " returns the modified argument type");
         int ordinal = value(modify, "ordinal") instanceof Integer explicit ? explicit : 0;
         for (MethodNode method : matched) {
+            boolean captures = method.name.equals("ae2oc_getField") || method.name.equals("ae2oc_getMethod");
+            Type[] captured = Arrays.copyOfRange(handlerArgs, 1, handlerArgs.length);
+            check(captures ? Arrays.equals(captured, Type.getArgumentTypes(method.desc)) : captured.length == 0,
+                    where + ": handler must capture exactly the declared helper arguments");
             check(isStatic(method) == isStatic(handler), where + ": static matches " + method.name);
             int seen = 0;
             for (Type arg : Type.getArgumentTypes(method.desc)) {

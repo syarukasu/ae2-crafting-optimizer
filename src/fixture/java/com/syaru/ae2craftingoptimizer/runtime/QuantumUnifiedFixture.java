@@ -1,10 +1,10 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
 import com.syaru.ae2craftingoptimizer.unified.AcoV5;
 import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoClusterCapacitySnapshot;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.exec.TickGuardState;
@@ -176,7 +176,7 @@ public final class QuantumUnifiedFixture {
         world.refusePushes = true;
         for (int tick = 1; tick <= 3; tick++) {
             world.deliver();
-            UnifiedTicker.tick(tick);
+            FixtureTicks.serverTick(tick);
         }
         UnifiedJobs.onClusterBroken(world.cpu, (key, amount) -> 0);
         check(!world.slot.busy() && world.runtime.jobs().size() == 0 && AcoV5.jobsOn(world.cpu) == 0,

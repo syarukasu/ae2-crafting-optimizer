@@ -13,25 +13,41 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Diagnostics only: the exact network sum per key, computed without any ledger state. An infinity
+ * Diagnostics only: the exact network sum per key, computed without the ledger's numbers. An infinity
  * cell that its mount lists unchanged contributes its raw BigInteger rows through the cell's own
- * uncached lookup; every other mount contributes a fresh listing of its own as 64-bit values.
+ * uncached lookup; a storage bus that its ledger serves from another grid's ledger ({@link SubnetFeed})
+ * contributes that grid's exact sum, computed the same way from that grid's own mounts and filtered by
+ * the listing path; every other mount contributes a fresh listing of its own as 64-bit values.
+ *
+ * <p>From the ledger it reads only which source a mount has (served from another grid or listed), the
+ * same structural question as which mounts are tracked cells; every amount is computed afresh. Storage
+ * buses served that way never form a cycle (an edge that closes one is listed), and a chain deeper
+ * than {@link PullCascade#MAX_DEPTH} is listed, so the recursion ends.</p>
  */
 final class LedgerTruth {
     private LedgerTruth() {
     }
 
-    static Map<AEKey, BigInteger> of(MountTable table) {
+    static Map<AEKey, BigInteger> of(MountTable table, FlatNetworkLedger ledger) {
+        return of(table, ledger, 0);
+    }
+
+    private static Map<AEKey, BigInteger> of(MountTable table, FlatNetworkLedger ledger, int depth) {
         Map<AEKey, BigInteger> truth = new Object2ObjectOpenHashMap<>();
         for (List<MEStorage> priority : table.aco$mounts().values()) {
             for (MEStorage mount : priority) {
-                add(truth, mount);
+                add(truth, mount, ledger, depth);
             }
         }
         return truth;
     }
 
-    private static void add(Map<AEKey, BigInteger> truth, MEStorage mount) {
+    private static void add(Map<AEKey, BigInteger> truth, MEStorage mount, FlatNetworkLedger ledger, int depth) {
+        SubnetFeed feed = ledger.feedOf(mount);
+        if (feed != null && feed.armed() && depth < PullCascade.MAX_DEPTH) {
+            addFed(truth, feed, depth + 1);
+            return;
+        }
         TrackedCell cell = CellBinding.trackedCell(mount);
         if (cell instanceof InfinityCellView infinity && !ForeignMixins.ledgerVetoed(cell.getClass())) {
             addRaw(truth, infinity);
@@ -40,6 +56,15 @@ final class LedgerTruth {
         }
     }
 
+    /** The exact sum of the grid that {@code feed} reads, as its listing path lets it through. */
+    private static void addFed(Map<AEKey, BigInteger> truth, SubnetFeed feed, int depth) {
+        Map<AEKey, BigInteger> subnet = of(feed.table(), feed.host().aco$ledger(), depth);
+        for (Map.Entry<AEKey, BigInteger> row : subnet.entrySet()) {
+            if (row.getValue().signum() != 0 && feed.allows(row.getKey())) {
+                truth.merge(row.getKey(), row.getValue(), BigInteger::add);
+            }
+        }
+    }
     private static void addRaw(Map<AEKey, BigInteger> truth, InfinityCellView cell) {
         for (Map.Entry<AEKey, BigInteger> row : cell.aco$uncachedRows().entrySet()) {
             if (row.getValue().signum() > 0) {

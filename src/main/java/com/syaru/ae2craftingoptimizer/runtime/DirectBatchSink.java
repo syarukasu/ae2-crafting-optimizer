@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-/** A push target that can take whole copies of a {@link FlatPattern} at once. */
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+
+/** A push target that can take whole copies of a {@link FlatPattern#direct} pattern at once. */
 public interface DirectBatchSink {
     /** The largest {@code k <= limit} for which every key of {@code k} copies fits entirely. */
     long probeMaxBatches(FlatPattern pattern, long limit);
@@ -19,6 +21,13 @@ public interface DirectBatchSink {
      * and the push counts as refused.
      */
     InsertOutcome insertBatches(FlatPattern pattern, long copies);
+
+    /**
+     * The keys the last {@link #insertBatches} began to hand over, in key order. Should it throw, the keys
+     * before the last of them went whole into the target or the send list, the last may have gone in part,
+     * and the keys after it never left the caller.
+     */
+    int keysReached();
 
     /** Packed position of the target block, used to keep two replays off one target. */
     long targetPos();

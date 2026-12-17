@@ -15,7 +15,8 @@ public final class JobMeta {
     private final int cpuSlotId;
     private final int targetKeyId;
     private final BigInteger totalTarget;
-    private BigInteger completedTarget;
+    /** Reads dominate writes. Only the save codec needs the complementary completed count. */
+    private BigInteger outstanding;
     private final long startedGameTick;
 
     /**
@@ -35,7 +36,7 @@ public final class JobMeta {
         this.cpuSlotId = cpuSlotId;
         this.targetKeyId = target.targetKeyId();
         this.totalTarget = AmountMath.requirePositiveWithinLimit(target.requestedAmount(), "totalTarget");
-        this.completedTarget = BigInteger.ZERO;
+        this.outstanding = this.totalTarget;
         this.startedGameTick = startedGameTick;
     }
 
@@ -56,12 +57,11 @@ public final class JobMeta {
     }
 
     public BigInteger completedTarget() {
-        return this.completedTarget;
+        return this.totalTarget.subtract(this.outstanding);
     }
 
     public BigInteger remainingTarget() {
-        final BigInteger rem = this.totalTarget.subtract(this.completedTarget);
-        return rem.signum() > 0 ? rem : BigInteger.ZERO;
+        return this.outstanding;
     }
 
     public long startedGameTick() {
@@ -75,7 +75,6 @@ public final class JobMeta {
      */
     public void addCompleted(final BigInteger delta) {
         AmountMath.requireNonNegativeWithinLimit(delta, "delta");
-        final BigInteger next = this.completedTarget.add(delta);
-        this.completedTarget = next.compareTo(this.totalTarget) > 0 ? this.totalTarget : next;
+        this.outstanding = delta.compareTo(this.outstanding) >= 0 ? BigInteger.ZERO : this.outstanding.subtract(delta);
     }
 }

@@ -5,7 +5,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.InventoryReturnSink;
@@ -31,14 +31,19 @@ public final class UnifiedStorage implements InventoryReturnSink {
         this.leftovers = leftovers;
     }
 
+    /**
+     * Stores what the network takes and keeps the rest in the leftovers, which {@code UnifiedJobs.end}
+     * moves to the {@link ReturnStore}: the whole amount is this sink's from now on.
+     */
     @Override
-    public void returnToNetwork(int keyId, BigInteger amount) {
-        AEKey key = KeyIndex.GLOBAL.key(keyId);
+    public BigInteger returnToNetwork(int keyId, BigInteger amount) {
+        AEKey key = KeyIndex.GLOBAL.keyOf(keyId);
         BigInteger rest = key == null || grid == null ? amount
                 : insert(grid.getStorageService().getInventory(), key, amount, src);
         if (rest.signum() > 0) {
             leftovers.addBig(keyId, rest);
         }
+        return amount;
     }
 
     /** Inserts up to {@code amount}; returns what was not stored. */

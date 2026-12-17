@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.helpers.InterfaceLogicHost;
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -40,11 +41,18 @@ public final class SinkTargets {
 
     /** Whether {@code kind} may take {@code pattern}: an ME interface only with a single key. */
     public static boolean takes(int kind, FlatPattern pattern) {
-        return kind != REJECT && (kind != INTERFACE || pattern.keys().length == 1);
+        return kind != REJECT && (kind != INTERFACE || pattern.inputCount() == 1);
     }
 
     private static boolean loaded(String modId) {
         ModList mods = ModList.get();
-        return mods != null && mods.isLoaded(modId);
+        if (mods == null || !mods.isLoaded(modId)) {
+            return false;
+        }
+        try {
+            return "mekanism".equals(modId) ? MekanismFaces.watched() : GtTargets.watched();
+        } catch (NoClassDefFoundError | NoSuchFieldError incompatible) {
+            return false;
+        }
     }
 }

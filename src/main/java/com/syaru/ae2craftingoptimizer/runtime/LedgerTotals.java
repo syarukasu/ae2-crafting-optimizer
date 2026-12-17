@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.LedgerHost;
@@ -8,6 +9,7 @@ import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Exact network totals per key on the v3 core's {@link BigCountTable} (M3, shared with every other
@@ -18,18 +20,20 @@ import java.util.Map;
  * sums of 0 or less are absent from the cached inventory.
  */
 final class LedgerTotals {
-    private final KeyIndex index = new KeyIndex();
+    private final KeyIndex<AEKey> index = new KeyIndex<>();
     private final BigCountTable surplus = new BigCountTable(256);
     private final BigCountTable deficit = new BigCountTable();
     private int[] drained = new int[64];
     private int drainedCount;
+    /** Dense local ids and server ids are permanent. Zero is the unassigned sentinel. */
+    private int[] globalIds = new int[0];
 
     /** Adds {@code delta} to the true sum of {@code key}. */
     void add(AEKey key, long delta) {
         if (delta == 0) {
             return;
         }
-        int id = index.id(key);
+        int id = index.idOf(key);
         if (delta > 0) {
             surplus.addLong(id, delta - deficit.subtractUpToLong(id, delta));
         } else if (delta == Long.MIN_VALUE) {
@@ -45,7 +49,7 @@ final class LedgerTotals {
         if (delta.signum() == 0) {
             return;
         }
-        int id = index.id(key);
+        int id = index.idOf(key);
         if (delta.signum() > 0) {
             surplus.addBig(id, delta.subtract(deficit.subtractUpToBig(id, delta)));
         } else {
@@ -55,14 +59,52 @@ final class LedgerTotals {
         surplus.markDirty(id);
     }
 
+    /**
+     * Replaces a row of {@code before} by {@code after} in the true sum of {@code key}. The two moves are added
+     * apart, so no difference of two rows is ever taken in 64 bits; a row of {@code Long.MIN_VALUE} (a wrapped
+     * listing) is withdrawn as a BigInteger.
+     */
+    void replace(AEKey key, long before, long after) {
+        add(key, after);
+        if (before == Long.MIN_VALUE) {
+            addBig(key, BigInteger.valueOf(before).negate());
+        } else {
+            add(key, -before);
+        }
+    }
+
+    /** The true sum of {@code key} clamped to {@code [-Long.MAX_VALUE, Long.MAX_VALUE]}, without allocation. */
+    long exactClamped(AEKey key) {
+        int id = index.lookup(key);
+        if (id < 0) {
+            return 0L;
+        }
+        return deficit.isZero(id) ? surplus.getLongClamped(id) : -deficit.getLongClamped(id);
+    }
+
+    /** The part of the true sum of {@code key} beyond {@link #exactClamped}, or null when it fits in 64 bits. */
+    BigInteger beyondLong(AEKey key) {
+        int id = index.lookup(key);
+        if (id < 0 || !surplus.isOverflow(id) && !deficit.isOverflow(id)) {
+            return null;
+        }
+        return truth(id).subtract(BigInteger.valueOf(exactClamped(key)));
+    }
+
+    /** Visits every key whose true sum is not 0. */
+    void forEachKey(Consumer<AEKey> visitor) {
+        surplus.forEachNonZero(id -> visitor.accept(index.keyOf(id)));
+        deficit.forEachNonZero(id -> visitor.accept(index.keyOf(id)));
+    }
+
     /** Diagnostics: keys whose exact sum differs from {@code expected} (absent means 0). */
     long mismatches(Map<AEKey, BigInteger> expected) {
         long errors = 0;
         for (int id = 0; id < index.size(); id++) {
-            errors += truth(id).equals(expected.getOrDefault(index.key(id), BigInteger.ZERO)) ? 0 : 1;
+            errors += truth(id).equals(expected.getOrDefault(index.keyOf(id), BigInteger.ZERO)) ? 0 : 1;
         }
         for (Map.Entry<AEKey, BigInteger> row : expected.entrySet()) {
-            errors += index.peek(row.getKey()) < 0 && row.getValue().signum() != 0 ? 1 : 0;
+            errors += index.lookup(row.getKey()) < 0 && row.getValue().signum() != 0 ? 1 : 0;
         }
         return errors;
     }
@@ -73,7 +115,7 @@ final class LedgerTotals {
 
     /** Marks {@code key} for comparison with the published value at the next flush. */
     void touch(AEKey key) {
-        surplus.markDirty(index.id(key));
+        surplus.markDirty(index.idOf(key));
     }
 
     /** Forgets every total; keys that were published stay dirty so the next flush can withdraw them. */
@@ -94,24 +136,38 @@ final class LedgerTotals {
 
     /** The clamped value AE2 consumers see. */
     long published(AEKey key) {
-        int id = index.peek(key);
+        int id = index.lookup(key);
         return id < 0 ? 0 : published(id);
     }
 
     /**
      * Publishes every dirty key whose clamped value differs from the cached inventory, in two phases
      * like AE2: keys that are present first, withdrawn keys second; each key is notified once. Every
-     * dirty key (its true sum changed, published or not) moves its version in {@code clock}.
+     * dirty key (its true sum changed, published or not) moves its version in {@code clock} and enters
+     * {@code journal}, so the storage buses of other grids that read this ledger see a sum beyond
+     * {@code Long.MAX_VALUE} change while its published value stays saturated.
      */
-    void flush(LedgerHost host, LedgerClock clock) {
+    void flush(LedgerHost host, LedgerClock clock, KeyJournal journal) {
         drainedCount = 0;
         surplus.drainDirty(this::collect);
         deficit.drainDirty(id -> { });
         for (int i = 0; i < drainedCount; i++) {
-            clock.changed(KeyIndex.GLOBAL.id(index.key(drained[i])));
+            int id = drained[i];
+            AEKey key = index.keyOf(id);
+            clock.changed(globalId(id, key));
+            journal.onMutation(key);
         }
-        publishPhase(host, false);
-        publishPhase(host, true);
+        publish(host);
+    }
+
+    private int globalId(int id, AEKey key) {
+        if (id >= globalIds.length) {
+            globalIds = Arrays.copyOf(globalIds, Math.max(64, Math.max(id + 1, globalIds.length * 2)));
+        }
+        if (globalIds[id] == 0) {
+            globalIds[id] = KeyIndex.GLOBAL.idOf(key) + 1;
+        }
+        return globalIds[id] - 1;
     }
 
     private void collect(int id) {
@@ -121,29 +177,48 @@ final class LedgerTotals {
         drained[drainedCount++] = id;
     }
 
-    private void publishPhase(LedgerHost host, boolean withdrawn) {
+    /** Compact withdrawals into the already consumed prefix, keeping the two notification orders. */
+    private void publish(LedgerHost host) {
+        int withdrawn = 0;
         for (int i = 0; i < drainedCount; i++) {
             int id = drained[i];
             long value = published(id);
-            if (value == 0 == withdrawn) {
-                publishOne(host, index.key(id), value);
+            if (value == 0L) {
+                drained[withdrawn++] = id;
+            } else {
+                publishOne(host, index.keyOf(id), value);
             }
         }
+        for (int i = 0; i < withdrawn; i++) {
+            publishOne(host, index.keyOf(drained[i]), 0L);
+        }
     }
+
     private static void publishOne(LedgerHost host, AEKey key, long value) {
         Object2LongMap<AEKey> previous = host.aco$cachedAmounts();
-        if (previous.getLong(key) == value) {
+        long old = value == 0L ? previous.removeLong(key) : previous.put(key, value);
+        if (old == value) {
             return;
         }
-        KeyCounter stacks = host.aco$cachedStacks();
-        if (value == 0) {
-            stacks.remove(key);
-            previous.removeLong(key);
-        } else {
-            stacks.set(key, value);
-            previous.put(key, value);
+        try {
+            updateStack(host.aco$cachedStacks(), key, value);
+        } catch (RuntimeException | Error failure) {
+            if (old == 0L) {
+                previous.removeLong(key);
+            } else {
+                previous.put(key, old);
+            }
+            throw failure;
         }
         host.aco$post(key, value);
+    }
+
+    private static void updateStack(KeyCounter stacks, AEKey key, long value) {
+        if (value == 0) {
+            stacks.remove(key);
+        } else {
+            stacks.set(key, value);
+        }
     }
 
     private long published(int id) {

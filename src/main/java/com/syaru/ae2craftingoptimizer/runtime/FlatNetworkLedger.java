@@ -1,15 +1,11 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.api.LedgerHost;
 import com.syaru.ae2craftingoptimizer.api.MountTable;
-import it.unimi.dsi.fastutil.objects.Object2LongMap;
-import it.unimi.dsi.fastutil.objects.ObjectIterator;
-import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
-import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
-import java.util.List;
 
 /**
  * M3: replaces {@code StorageService.updateCachedStacks} by a per-mount difference update.
@@ -18,7 +14,9 @@ import java.util.List;
  * journal and are never listed while unchanged; every other mount (storage buses and anything
  * unknown) is listed like AE2 does and only its difference reaches the totals. An inventory mounted
  * twice counts twice, as in AE2's listing. Mounting, unmounting and cell swaps change the mount table
- * and are resynchronised in the same update.</p>
+ * and are resynchronised in the same update. A storage bus that shows another grid's network storage
+ * reads that grid's ledger instead of listing it ({@link SubnetFeed}): the keys whose exact sum the
+ * other ledger changed, whatever that grid mounts.</p>
  *
  * <p>The totals are exact: rows of a single infinity cell beyond {@code Long.MAX_VALUE} add their
  * excess as a BigInteger. With {@code -Daco.diag=true} they are compared, for every key, with a sum
@@ -26,56 +24,120 @@ import java.util.List;
  */
 public final class FlatNetworkLedger {
     private static final int RECONCILE_PERIOD = 100;
+    /** Storage buses of other grids that read this ledger at once, beyond which the oldest reads in full. */
+    private static final int GRID_READERS = 32;
 
     private final LedgerTotals totals = new LedgerTotals();
-    private final Reference2ObjectOpenHashMap<MEStorage, MountLedger> mounts = new Reference2ObjectOpenHashMap<>();
     private final LedgerScratch scratch = new LedgerScratch();
-    private long pass;
-    private int mountGeneration;
     private final LedgerClock clock = new LedgerClock();
+    private final LedgerPulse pulse = new LedgerPulse();
+    private final KeyJournal journal = new KeyJournal(GRID_READERS);
 
-    /** Returns false when AE2's own update must run (re-entrant use, foreign mixins); the ledger then resets. */
+    /** False when AE2's own update must run (mounts in use, foreign mixins, a cycle, an exception): the ledger
+     *  resets and publishes nothing of this update, and its readers read in full. A re-entrant call closes a cycle. */
     public boolean update(LedgerHost host, long tick) {
-        if (!(host.aco$storage() instanceof MountTable table) || !usable(host, table)) {
-            pass = 0;
-            clock.changedAll();
+        if (pulse.updating()) {
+            PullCascade.closeCycle(pulse.depth());
             return false;
         }
-        if (pass == 0) {
+        pulse.begin(PullCascade.enter(tick));
+        boolean served = false;
+        try {
+            served = updateNow(host, tick);
+            return served;
+        } finally {
+            end(served, tick);
+            PullCascade.exit();
+        }
+    }
+
+    /** The update ended, normally or not: unless it served, nothing of it stays; on a cycle, the ledger rests. */
+    private void end(boolean served, long tick) {
+        boolean cyclic = PullCascade.cyclicAt(pulse.depth());
+        pulse.end(PullCascade.stamp());
+        if (cyclic) {
+            pulse.onCycle(PullCascade.mountEpoch(), PullCascade.retryAt(tick));
+            diag(Diag.Counter.LEDGER_SUBNET_CYCLES, 1);
+        }
+        if (cyclic || !served) {
+            stop();
+        }
+    }
+
+    /** Brings this ledger up to date, at most once per cascade, for a storage bus of another grid ({@link PullCascade}). */
+    LedgerPull pull(LedgerHost host, long tick) {
+        if (pulse.updating()) {
+            PullCascade.closeCycle(pulse.depth());
+            return LedgerPull.CYCLE;
+        }
+        if (pulse.served(PullCascade.stamp())) {
+            return LedgerPull.FRESH;
+        }
+        if (PullCascade.tooDeep()) {
+            return LedgerPull.TOO_DEEP;
+        }
+        return update(host, tick) ? LedgerPull.FRESH : LedgerPull.UNUSABLE;
+    }
+
+    private boolean updateNow(LedgerHost host, long tick) {
+        if (!(host.aco$storage() instanceof MountTable table) || !usable(host, table, tick)) {
+            return false;
+        }
+        return listAndFlush(host, table, tick);
+    }
+
+    private boolean listAndFlush(LedgerHost host, MountTable table, long tick) {
+        table.aco$bindLedgerHost(host);
+        if (pulse.pass() == 0) {
             reset(host);
         }
-        pass++;
-        refreshMounts(table, startResync(tick));
-        totals.flush(host, clock);
+        long pass = pulse.nextPass();
+        refreshMounts(table, startResync(tick), pass);
+        if (PullCascade.cyclicAt(pulse.depth())) {
+            return false;
+        }
+        totals.flush(host, clock, journal);
         if (AcoFlags.ENABLE_DIAG && pass % RECONCILE_PERIOD == 0) {
-            Diag.add(Diag.Counter.LEDGER_RECONCILE_ERRORS, reconcile(host));
-            Diag.add(Diag.Counter.LEDGER_BIGINT_ERRORS, totals.mismatches(LedgerTruth.of(table)));
+            LedgerAudit.check(host, table, this);
         }
         return true;
     }
 
-    private static boolean usable(LedgerHost host, MountTable table) {
-        return !table.aco$mountsInUse() && !ForeignMixins.ledgerVetoed(host.getClass())
-                && !ForeignMixins.ledgerVetoed(table.getClass());
+    /** AE2's own update runs instead: the next update starts from scratch and every reader reads in full. */
+    private void stop() {
+        pulse.invalidate();
+        clock.changedAll();
+        journal.requestFullSync();
+    }
+
+    private boolean usable(LedgerHost host, MountTable table, long tick) {
+        return !table.aco$mountsInUse() && !pulse.cyclic(PullCascade.mountEpoch(), tick)
+                && !ForeignMixins.ledgerVetoed(host.getClass()) && !ForeignMixins.ledgerVetoed(table.getClass());
     }
 
     private boolean startResync(long tick) {
         if (!clock.resyncDue(tick)) {
             return false;
         }
-        countDiag(Diag.Counter.LEDGER_PERIODIC_RESYNCS, 1);
+        diag(Diag.Counter.LEDGER_PERIODIC_RESYNCS, 1);
         return true;
     }
 
-    private void refreshMounts(MountTable table, boolean resync) {
-        for (List<MEStorage> priority : table.aco$mounts().values()) {
-            for (MEStorage mount : priority) {
-                occurrence(mount).refresh(totals, scratch, pass, resync);
+    /** Lists the mounts with the network storage marked in use, as AE2's own listing marks it. */
+    private void refreshMounts(MountTable table, boolean resync, long pass) {
+        boolean rebuild = scratch.rebuild(table, pulse.mountsMoved(table.aco$mountGeneration()));
+        table.aco$ledgerListing(pulse.depth());
+        try {
+            if (rebuild) {
+                scratch.indexMounts(table, totals, pass, resync);
+            } else {
+                scratch.refresh(totals, pass, resync);
             }
+        } finally {
+            table.aco$ledgerListing(0);
         }
-        if (table.aco$mountGeneration() != mountGeneration) {
-            mountGeneration = table.aco$mountGeneration();
-            withdrawUnmounted();
+        if (rebuild) {
+            scratch.withdrawUnmounted(totals, pass);
         }
     }
 
@@ -104,76 +166,48 @@ public final class FlatNetworkLedger {
 
     /** {@code key}'s published amount changed. */
     public void changed(AEKey key) {
-        clock.changed(KeyIndex.GLOBAL.id(key));
+        clock.changed(KeyIndex.GLOBAL.idOf(key));
     }
 
-    /** Every key may have changed: AE2's own update runs. */
+    /** Every key may have changed: AE2's own update runs, and the readers of this ledger read it in full. */
     public void changedAll() {
         clock.changedAll();
+        journal.requestFullSync();
     }
 
     /** AE2's own update ran or must run next; the next ledger update starts from scratch. */
     public void invalidate() {
-        pass = 0;
+        pulse.invalidate();
+        journal.requestFullSync();
     }
 
-    /** The ledger of the first occurrence of {@code storage} not yet refreshed in this pass. */
-    private MountLedger occurrence(MEStorage storage) {
-        MountLedger ledger = mounts.get(storage);
-        if (ledger == null) {
-            ledger = new MountLedger(storage, CellBinding.bind(storage));
-            mounts.put(storage, ledger);
-        }
-        while (ledger.pass() == pass) {
-            ledger = ledger.duplicate();
-        }
-        return ledger;
+    /** The keys whose true sum changed, per reader: a storage bus of another grid ({@link SubnetFeed}). */
+    KeyJournal journal() {
+        return journal;
     }
 
-    private void withdrawUnmounted() {
-        ObjectIterator<Reference2ObjectMap.Entry<MEStorage, MountLedger>> iterator =
-                mounts.reference2ObjectEntrySet().fastIterator();
-        while (iterator.hasNext()) {
-            if (iterator.next().getValue().withdrawStale(totals, pass)) {
-                iterator.remove();
-            }
-        }
+    /** The exact totals, as of the last update. */
+    LedgerTotals totals() {
+        return totals;
+    }
+
+    /** Diagnostics: the feed of the first occurrence of {@code mount}, or null when it is not a subnet mount. */
+    SubnetFeed feedOf(MEStorage mount) {
+        return scratch.feedOf(mount);
     }
 
     private void reset(LedgerHost host) {
-        for (MountLedger ledger : mounts.values()) {
-            ledger.withdraw(totals);
-        }
-        mounts.clear();
+        scratch.forgetMounts(totals);
         totals.reset();
         for (AEKey published : host.aco$cachedAmounts().keySet()) {
             totals.touch(published);
         }
-        mountGeneration = Integer.MIN_VALUE;
+        pulse.restart();
         clock.restart();
+        journal.requestFullSync();
     }
 
-    /** Diagnostics: compares the cached inventory with a full AE2 listing; returns the mismatching keys. */
-    private long reconcile(LedgerHost host) {
-        KeyCounter fresh = new KeyCounter();
-        host.aco$storage().getAvailableStacks(fresh);
-        KeyCounter cached = host.aco$cachedStacks();
-        long errors = 0;
-        for (Object2LongMap.Entry<AEKey> entry : fresh) {
-            errors += cached.get(entry.getKey()) == expected(entry) ? 0 : 1;
-        }
-        for (Object2LongMap.Entry<AEKey> entry : cached) {
-            errors += fresh.get(entry.getKey()) == 0 && entry.getLongValue() != 0 ? 1 : 0;
-        }
-        return errors;
-    }
-
-    /** AE2 wraps sums beyond Long.MAX_VALUE; the ledger saturates them, so such rows compare to its total. */
-    private long expected(Object2LongMap.Entry<AEKey> listed) {
-        return listed.getLongValue() < 0 ? totals.published(listed.getKey()) : listed.getLongValue();
-    }
-
-    private static void countDiag(Diag.Counter counter, long amount) {
+    private static void diag(Diag.Counter counter, long amount) {
         if (AcoFlags.ENABLE_DIAG) {
             Diag.add(counter, amount);
         }

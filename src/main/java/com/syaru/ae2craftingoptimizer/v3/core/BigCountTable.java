@@ -8,12 +8,11 @@ import java.util.function.IntConsumer;
  * Unified Small-Int + BigInteger count table shared across storage, CPU inventory, planning and tasks:
  * values in {@code [0, Long.MAX_VALUE]} live in a primitive {@code long[]} without allocation; larger
  * values (up to {@code 10^1024}) move to a lazily allocated {@code BigInteger[]} lane and move back once
- * they fit again ({@link CountSlots}). Every change sets the slot's dirty bit (drained in ascending id
+ * they fit again ({@link CountSlots}). Every committed change sets the slot's dirty bit (drained in ascending id
  * order) and is told to {@link KeyEvents}. Counts never go below zero. See {@link BigCounts}.
  */
 public final class BigCountTable {
     private static final int INITIAL_CAPACITY = 64;
-
     private final CountSlots slots;
     private final DirtyBits dirtyBits;
     private final TableKeys keys = new TableKeys();
@@ -78,7 +77,7 @@ public final class BigCountTable {
 
     /** Whether the slot holds at least {@code required}, without allocation. */
     public boolean hasAtLeastLong(final int id, final long required) {
-        return required <= 0L || this.slots.isOverflow(id) || this.slots.clamped(id) >= required;
+        return required <= 0L || this.slots.clamped(id) >= required;
     }
 
     public boolean hasAtLeastBig(final int id, final BigInteger required) {
@@ -111,15 +110,29 @@ public final class BigCountTable {
         applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), BigInteger.valueOf(delta)), supply);
     }
 
+    /** Negative for a provisional take, positive for its undo. Only committed keys are marked dirty. */
+    public void adjustReservation(final int id, final long delta) {
+        this.slots.reserve(id, delta, this.events);
+    }
+
     /** Adds a non-negative {@code delta} up to {@code 10^1024}; the sum must stay within the limit. */
     public void addBig(final int id, final BigInteger delta) {
+        add(id, delta, true);
+    }
+
+    /** A rolled-back batch can also exceed a long. It never wakes a waiting task. */
+    public void restoreBig(final int id, final BigInteger delta) {
+        add(id, delta, false);
+    }
+
+    private void add(final int id, final BigInteger delta, final boolean supply) {
         TableKeys.requireValidId(id);
         AmountMath.requireNonNegativeWithinLimit(delta, "delta");
         if (delta.signum() == 0) {
             return;
         }
         this.slots.grow(id + 1);
-        applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), delta), true);
+        applyBig(id, AmountMath.addExactWithinLimit(this.slots.get(id), delta), supply);
     }
 
     /** Subtracts {@code amount} if the slot holds that much; returns whether it did. */
@@ -210,24 +223,12 @@ public final class BigCountTable {
 
     /** Visits every non-zero id in ascending order. */
     public void forEachNonZero(final IntConsumer consumer) {
-        Objects.requireNonNull(consumer, "consumer");
-        for (int id = 0; id < this.slots.capacity() && nonZeroCount() > 0; id++) {
-            if (!this.slots.isZero(id)) {
-                consumer.accept(id);
-            }
-        }
+        this.slots.visit(Objects.requireNonNull(consumer, "consumer"), this.events);
     }
 
     /** Resets every count to zero; changed slots become dirty. */
     public void clearAll() {
-        for (int id = 0; id < this.slots.capacity() && nonZeroCount() > 0; id++) {
-            if (!this.slots.isZero(id)) {
-                this.slots.clear(id);
-                this.events.clearedSlot();
-                this.dirtyBits.set(id);
-                this.keys.changed(id, this.version + 1);
-            }
-        }
+        this.slots.clearAll(this.events, this.dirtyBits, this.keys, this.version + 1);
         this.version++;
         this.events.cleared();
     }

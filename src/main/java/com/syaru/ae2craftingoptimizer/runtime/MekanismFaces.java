@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.compat.TargetUpdates;
 import java.util.EnumSet;
 import java.util.Set;
 import mekanism.api.RelativeSide;
@@ -17,6 +18,10 @@ final class MekanismFaces {
     private static final Set<DataType> OUTPUT_ONLY = EnumSet.of(DataType.OUTPUT, DataType.OUTPUT_1, DataType.OUTPUT_2);
 
     private MekanismFaces() {
+    }
+
+    static boolean watched() {
+        return TargetUpdates.class.isAssignableFrom(TileComponentConfig.class);
     }
 
     /**

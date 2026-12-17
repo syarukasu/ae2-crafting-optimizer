@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
@@ -23,18 +23,18 @@ final class FrontView {
     }
 
     static long stored(UnifiedJob job, AEKey key) {
-        int id = KeyIndex.GLOBAL.peek(key);
+        int id = KeyIndex.GLOBAL.lookup(key);
         return job == null || id < 0 ? 0 : job.cpuInventory().getLongClamped(id);
     }
 
     static long waiting(UnifiedJob job, AEKey key) {
-        int id = KeyIndex.GLOBAL.peek(key);
+        int id = KeyIndex.GLOBAL.lookup(key);
         return job == null || id < 0 ? 0 : job.waitingFor().getLongClamped(id);
     }
 
     /** AE2's {@code getPendingOutputs}: what the tasks not pushed yet will make of {@code key}. */
     static long pending(UnifiedJob job, AEKey key) {
-        int id = KeyIndex.GLOBAL.peek(key);
+        int id = KeyIndex.GLOBAL.lookup(key);
         if (job == null || id < 0) {
             return 0;
         }
@@ -74,7 +74,7 @@ final class FrontView {
     }
 
     private static void addKey(KeyCounter out, int id, BigInteger amount) {
-        AEKey key = KeyIndex.GLOBAL.key(id);
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
         if (key != null && amount.signum() > 0) {
             long now = out.get(key);
             out.set(key, AmountMath.clampToLong(BigInteger.valueOf(now).add(amount)));
@@ -89,7 +89,7 @@ final class FrontView {
     }
 
     private static void addIfKnown(Set<AEKey> out, int id) {
-        AEKey key = KeyIndex.GLOBAL.key(id);
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
         if (key != null) {
             out.add(key);
         }

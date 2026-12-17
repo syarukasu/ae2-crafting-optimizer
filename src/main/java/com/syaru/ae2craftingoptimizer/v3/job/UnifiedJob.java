@@ -8,7 +8,6 @@ import com.syaru.ae2craftingoptimizer.v3.plan.PlannedTask;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
 import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -47,7 +46,7 @@ public final class UnifiedJob {
         this.meta = Objects.requireNonNull(meta, "meta");
         this.cpuInventory = new BigCountTable();
         this.waitingFor = new BigCountTable();
-        this.tasks = new ArrayList<>(tasks);
+        this.tasks = List.copyOf(tasks);
     }
 
     private static List<TaskState> tasksOf(final UnifiedPlan plan) {
@@ -55,8 +54,9 @@ public final class UnifiedJob {
             throw new IllegalArgumentException("Cannot submit incomplete plan");
         }
         final List<TaskState> states = new ArrayList<>(plan.tasks().size());
+        final TaskRows rows = new TaskRows(plan.tasks().size());
         for (final PlannedTask planned : plan.tasks()) {
-            states.add(new TaskState(planned.patternId(), planned.executions()));
+            states.add(rows.add(planned.patternId(), planned.executions()));
         }
         return states;
     }
@@ -74,7 +74,7 @@ public final class UnifiedJob {
     }
 
     public List<TaskState> tasks() {
-        return Collections.unmodifiableList(this.tasks);
+        return this.tasks;
     }
 
     public boolean isCancelled() {
@@ -232,11 +232,14 @@ public final class UnifiedJob {
         this.waitingFor.clearAll();
     }
 
-    /** Returns any leftover CPU inventory (byproducts, unused inputs) to the network. */
+    /** Returns the CPU inventory: each key leaves by what the sink took at once, the refused rest stays held. */
     public void flushCpuInventory(final InventoryReturnSink returnSink) {
         Objects.requireNonNull(returnSink, "returnSink");
-        this.cpuInventory.forEachNonZero(id -> returnSink.returnToNetwork(id, this.cpuInventory.getBig(id)));
-        this.cpuInventory.clearAll();
+        this.cpuInventory.forEachNonZero(id -> {
+            final BigInteger held = this.cpuInventory.getBig(id);
+            final BigInteger accepted = returnSink.returnToNetwork(id, held);
+            this.cpuInventory.subtractUpToBig(id, accepted == null ? BigInteger.ZERO : accepted.max(BigInteger.ZERO).min(held));
+        });
     }
 
     /** Builds an immutable snapshot for AQE / InsaneAE / UI display with no dual-counting. */

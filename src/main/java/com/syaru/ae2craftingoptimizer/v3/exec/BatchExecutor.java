@@ -1,6 +1,5 @@
 package com.syaru.ae2craftingoptimizer.v3.exec;
 
-import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.plan.PatternCatalog;
@@ -23,9 +22,10 @@ import java.util.Objects;
 public final class BatchExecutor {
     private final PatternCatalog catalog;
     private final TickGuardState guard;
-    private final BatchExecDiag diag;
     /** Task visits of the last {@link #executeTick}, over all its passes. */
     private long lastTaskVisits;
+    /** Only primitive work buffers, never the previous job, sink, or mask. */
+    private ActiveTasks idle;
 
     /**
      * Creates a batch executor.
@@ -45,7 +45,6 @@ public final class BatchExecutor {
     public BatchExecutor(final PatternCatalog catalog, final TickGuardState guard) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.guard = Objects.requireNonNull(guard, "guard");
-        this.diag = AcoFlags.ENABLE_DIAG ? new BatchExecDiag() : null;
     }
 
     /**
@@ -79,8 +78,20 @@ public final class BatchExecutor {
             }
             remainingOps -= executed;
         }
-        this.lastTaskVisits = step.visits();
+        this.idle = step.finishedTasks();
+        this.lastTaskVisits = this.idle.visits();
         return opsBudget - remainingOps;
+    }
+
+    /** Nested callbacks take independent buffers. A throwing step never publishes its unfinished work. */
+    ActiveTasks startTasks(int count, AssemblyTurns turns) {
+        ActiveTasks active = this.idle;
+        this.idle = null;
+        if (active == null) {
+            active = new ActiveTasks();
+        }
+        active.start(count, turns);
+        return active;
     }
 
     /**
@@ -89,10 +100,6 @@ public final class BatchExecutor {
      */
     public long lastTickTaskVisits() {
         return this.lastTaskVisits;
-    }
-
-    public BatchExecDiag diagOrNull() {
-        return this.diag;
     }
 
     PatternCatalog catalog() {

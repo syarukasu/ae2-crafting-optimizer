@@ -10,6 +10,21 @@ import java.util.List;
  * substitutes and container items, energy, expected outputs) itself.</p>
  */
 public interface BatchSink {
+    /**
+     * How the job's tasks fold for its passes ({@link PassFold}): which share a byproduct, and the assembler
+     * turns of a CPU with competing jobs. A sink without groups folds nothing.
+     */
+    default PassFold passFold() {
+        return PassFold.NONE;
+    }
+
+    /**
+     * This task's initial share of a common input; asked only of a task the fold marks alternating. Unused
+     * stock is free again in the same tick.
+     */
+    default long firstBatch(int index, long available) {
+        return available;
+    }
 
     /**
      * The version of the network storage the job draws from; it changes whenever that storage
@@ -78,7 +93,10 @@ public interface BatchSink {
     long queryFastCapacity(ProviderBinding binding, FlatPattern pattern, long maxBatch);
 
     /**
-     * Pushes {@code batchCount} executions into {@code binding} in one bulk operation.
+     * Pushes {@code batchCount} executions into {@code binding} in one bulk operation. Their inputs left
+     * the job's inventory before the call, as AE2 extracts a copy's inputs before {@code pushPattern};
+     * the executor puts them back when it returns {@code false}. Should it throw, the sink puts back what
+     * it knows never left.
      *
      * @param binding target provider binding
      * @param pattern flattened pattern
@@ -131,6 +149,40 @@ public interface BatchSink {
     }
 
     /**
+     * The executions the last {@link #pushSlowBatch} handed to its provider, also when it threw: the sink
+     * booked them, and the executor takes them off the task. The default knows none.
+     *
+     * @return executions handed over by the last slow push
+     */
+    default long slowPushedSoFar() {
+        return 0L;
+    }
+
+    /** A fast push found the job's inventory short of an input it took: counted; the push does not go. */
+    default void inventoryShort() {
+    }
+
+    /**
+     * Whether the job gave up the fast lane: a target threw on a fast push, so what it holds is not known.
+     * Every push of the job then takes the slow lane. The default never does.
+     *
+     * @return {@code true} once the fast lane was given up
+     */
+    default boolean fastDemoted() {
+        return false;
+    }
+
+    /**
+     * A fast push found the job's stock or the network's energy short of what the step booked, before or
+     * after it went: counted and logged, so a booking error is not hidden. Nothing else changes; the push
+     * took only what was there. The default keeps nothing.
+     *
+     * @param reason what was found, for the log
+     */
+    default void bookingDrift(String reason) {
+    }
+
+    /**
      * Executes a single vanilla-equivalent {@code pushPattern} on the 5% slow path.
      *
      * @param binding target provider binding
@@ -154,6 +206,7 @@ public interface BatchSink {
      *
      * @param pattern flattened pattern
      * @param executedCount positive executed batch count
+     * @return {@code true} if the network paid it in full
      */
-    void consumeEnergy(FlatPattern pattern, long executedCount);
+    boolean consumeEnergy(FlatPattern pattern, long executedCount);
 }

@@ -2,9 +2,10 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.JobMeta;
+import com.syaru.ae2craftingoptimizer.v3.job.TaskRows;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.plan.PlanHeader;
@@ -31,7 +32,7 @@ public final class JobCodec {
         JobMeta meta = job.meta();
         CompoundTag tag = new CompoundTag();
         tag.putUUID("id", meta.jobId());
-        tag.put("target", codecs.keyTag(KeyIndex.GLOBAL.key(meta.targetKeyId())));
+        tag.put("target", codecs.keyTag(KeyIndex.GLOBAL.keyOf(meta.targetKeyId())));
         putBig(tag, "total", meta.totalTarget());
         putBig(tag, "done", meta.completedTarget());
         tag.putLong("started", meta.startedGameTick());
@@ -48,7 +49,7 @@ public final class JobCodec {
         if (target == null || total.signum() <= 0) {
             return null;
         }
-        PlanHeader header = new PlanHeader(KeyIndex.GLOBAL.id(target), total, BigInteger.ZERO, false);
+        PlanHeader header = new PlanHeader(KeyIndex.GLOBAL.idOf(target), total, BigInteger.ZERO, false);
         JobMeta meta = new JobMeta(tag.getUUID("id"), slotId, header, tag.getLong("started"));
         meta.addCompleted(big(tag, "done"));
         UnifiedJob job = new UnifiedJob(meta, readTasks(tag.getList("tasks", Tag.TAG_COMPOUND), level, codecs));
@@ -71,13 +72,14 @@ public final class JobCodec {
     }
 
     private static ObjectArrayList<TaskState> readTasks(ListTag list, Level level, JobCodecs codecs) {
-        ObjectArrayList<TaskState> tasks = new ObjectArrayList<>();
+        ObjectArrayList<TaskState> tasks = new ObjectArrayList<>(list.size());
+        TaskRows rows = new TaskRows(list.size());
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
             IPatternDetails details = codecs.pattern(entry.getCompound(KEY), level);
             BigInteger remaining = big(entry, AMOUNT);
             if (details != null && remaining.signum() > 0) {
-                tasks.add(new TaskState(PatternIds.id(details), remaining));
+                tasks.add(rows.add(PatternIds.id(details), remaining));
             }
         }
         return tasks;
@@ -87,7 +89,7 @@ public final class JobCodec {
     public static ListTag writeTable(BigCountTable table, JobCodecs codecs) {
         ListTag list = new ListTag();
         table.forEachNonZero(id -> {
-            AEKey key = KeyIndex.GLOBAL.key(id);
+            AEKey key = KeyIndex.GLOBAL.keyOf(id);
             if (key != null) {
                 list.add(entry(codecs.keyTag(key), table.getBig(id)));
             }
@@ -102,7 +104,7 @@ public final class JobCodec {
             AEKey key = codecs.key(entry.getCompound(KEY));
             BigInteger amount = big(entry, AMOUNT);
             if (key != null && amount.signum() > 0) {
-                table.addBig(KeyIndex.GLOBAL.id(key), amount);
+                table.addBig(KeyIndex.GLOBAL.idOf(key), amount);
             }
         }
     }

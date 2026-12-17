@@ -1,11 +1,11 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import appeng.api.config.LockCraftingMode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.api.ProviderAccess;
 import com.syaru.ae2craftingoptimizer.api.TargetVerdictHolder;
+import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -13,63 +13,70 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
- * Classifies a provider of a v3 job's pattern into a {@link DispatchLane}. FastBatch needs a flat
+ * Finds the direct sink of a provider of a v3 job's pattern ({@link #fastSink}). A direct sink needs a direct
  * pattern and a standard AE2 pattern provider in its plain configuration (blocking off, no crafting
  * lock) with exactly one active side whose block is a whitelisted target; its send list is checked at
- * each push. Everything else is LegacySlow, AE2's own push.
+ * each push. Everything else takes AE2's own push.
  */
 public final class Lanes {
-    private static final boolean PROVIDER_VETOED = ForeignMixins.providerVetoed(PatternProviderLogic.class);
+    private static final boolean STANDARD = PlainProviders.plain(PatternProviderLogic.class);
 
     private Lanes() {
     }
 
     /**
-     * The lane of a provider for a pattern by its configuration and target alone, whatever its send
-     * list holds now: a job may cache it while its provider's patterns and target chunk are unchanged,
-     * checking {@link #configPlain} and a free send list at each push.
+     * The direct sink of a provider for a pattern by its configuration and target alone, whatever its send
+     * list holds now, or null for AE2's own push: a job may cache it while its provider's patterns and
+     * target are unchanged, checking {@link #configPlain} and a free send list at each push.
      */
-    public static DispatchLane classifyStructure(Object provider, IPatternDetails details) {
-        FlatPattern flat = FlatPattern.of(details);
-        return flat != null && configPlain(provider) ? lane((PatternProviderLogic) provider, flat) : DispatchLane.SLOW;
+    public static DirectBatchSink fastSink(Object provider, IPatternDetails details) {
+        FlatPattern flat = FlatPatterns.of(details);
+        return flat != null && configPlain(provider) ? sink((PatternProviderLogic) provider, flat) : null;
     }
 
-    /** A standard AE2 pattern provider, blocking mode off and no crafting lock. */
+    /** A provider inheriting AE2's actual push logic, with blocking and crafting locks off. */
     public static boolean configPlain(Object provider) {
-        return provider instanceof PatternProviderLogic logic && logic.getClass() == PatternProviderLogic.class
-                && !PROVIDER_VETOED && !logic.isBlocking() && logic.getCraftingLockedReason() == LockCraftingMode.NONE;
+        return provider instanceof PatternProviderLogic logic && standard(logic) && PatternProviderPorts.configPlain(logic);
+    }
+
+    public static boolean standard(PatternProviderLogic logic) {
+        return logic.getClass() == PatternProviderLogic.class ? STANDARD : PlainProviders.plain(logic.getClass());
     }
 
     /**
-     * The chunk generation of {@code sink}'s target as {@code provider} sees it: a cached fast lane is
-     * valid while it is unchanged (block changes, Mekanism side configuration, GTCEu facing and covers).
+     * {@code sink}'s target as {@code provider} sees it now, or null: a cached fast lane is valid while it
+     * is {@link #unchanged} (the block, Mekanism side configuration, GTCEu facing and covers).
      */
-    public static int targetGen(Object provider, DirectBatchSink sink) {
-        if (!(provider instanceof ProviderAccess access)) {
-            return AcoChunkGen.UNLOADED;
-        }
-        Level level = access.aco$host().getBlockEntity().getLevel();
-        return level == null ? AcoChunkGen.UNLOADED : AcoChunkGen.gen(level, sink.targetPos());
+    public static TargetStamp stamp(Object provider, DirectBatchSink sink) {
+        return TargetStamp.take(level(provider), BlockPos.of(sink.targetPos()));
     }
 
-    private static DispatchLane lane(PatternProviderLogic logic, FlatPattern flat) {
+    /** Whether {@code stamp}'s target is still loaded and unchanged, as {@code provider} sees it. */
+    public static boolean unchanged(Object provider, TargetStamp stamp) {
+        return stamp != null && stamp.unchanged(level(provider));
+    }
+
+    private static Level level(Object provider) {
+        return provider instanceof ProviderAccess access ? access.aco$host().getBlockEntity().getLevel() : null;
+    }
+
+    private static DirectBatchSink sink(PatternProviderLogic logic, FlatPattern flat) {
         if (!(logic instanceof ProviderAccess access) || !(logic instanceof TargetVerdictHolder holder)) {
-            return DispatchLane.SLOW;
+            return null;
         }
         Set<Direction> sides = access.aco$activeSides();
-        return sides.size() == 1 ? lane(access, holder, flat, sides.iterator().next()) : DispatchLane.SLOW;
+        return sides.size() == 1 ? sink(access, holder, flat, sides.iterator().next()) : null;
     }
 
-    private static DispatchLane lane(ProviderAccess access, TargetVerdictHolder holder, FlatPattern flat,
+    private static DirectBatchSink sink(ProviderAccess access, TargetVerdictHolder holder, FlatPattern flat,
             Direction side) {
         BlockEntity host = access.aco$host().getBlockEntity();
         int kind = holder.aco$verdict().kind(host.getLevel(), host.getBlockPos(), side);
         if (!SinkTargets.takes(kind, flat)) {
-            return DispatchLane.SLOW;
+            return null;
         }
         PatternProviderTarget target = access.aco$findAdapter(side);
         long targetPos = BlockPos.offset(host.getBlockPos().asLong(), side);
-        return target == null ? DispatchLane.SLOW
-                : new DispatchLane.FastBatch(flat, new AdapterSink(access, target, side, targetPos));
+        return target == null ? null : new AdapterSink(access, target, side, targetPos);
     }
 }

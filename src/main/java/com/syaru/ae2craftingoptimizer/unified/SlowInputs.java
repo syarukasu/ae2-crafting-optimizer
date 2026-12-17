@@ -7,18 +7,20 @@ import net.minecraft.world.level.Level;
 
 /**
  * A task step's slow-lane inputs: the copy {@link InputResolver} chose and how many copies the choice
- * still covers. Nothing leaves the job's inventory until a provider took it: the copies pushed are then
- * taken at once, one subtraction per key, so a refusal or a remainder has nothing to put back and no
- * rollback can look like a supply. A step resolves at most a few times; every provider of the step
- * pushes from the same choice.
+ * still covers. As in AE2, a push's copies leave the job's inventory before the provider is called, one
+ * subtraction per key, and what the provider was not handed comes back after it ({@link CpuTakes}). A
+ * step resolves at most a few times; every provider of the step pushes from the same choice.
  */
 final class SlowInputs {
+    private final BigCountTable table;
     private final InputResolver resolver;
     private final Resolution resolution = new Resolution();
     private int patternId = -1;
     private long covered;
+    private long reserved;
 
     SlowInputs(BigCountTable table) {
+        this.table = table;
         this.resolver = new InputResolver(table, resolution);
     }
 
@@ -39,11 +41,23 @@ final class SlowInputs {
         return resolution;
     }
 
-    /** {@code copies} copies went to a provider: they leave the job's inventory now. */
-    void pushed(long copies) {
+    /** Takes {@code copies} copies out of the job's inventory before a push, all or none: whether it did. */
+    boolean reserve(long copies) {
         Diag.count(Diag.Counter.SLOW_TAKES);
-        resolver.take(copies);
-        covered -= copies;
+        boolean taken = resolver.take(copies);
+        reserved = taken ? copies : 0L;
+        covered -= reserved;
+        return taken;
+    }
+
+    /** Publish only the amounts the push consumed. Keep the remaining choice for the next provider. */
+    void finish(PushReceipt receipt) {
+        long copies = reserved;
+        reserved = 0L;
+        if (copies > 0L) {
+            CpuTakes.finish(table, resolution.merged(), copies, receipt);
+            covered += copies - receipt.taken() - receipt.stranded();
+        }
     }
 
     /** The step ended: the next one chooses anew. */

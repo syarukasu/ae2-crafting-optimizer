@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.snapshot;
 
@@ -37,7 +38,7 @@ public final class InputResolverFixture {
         List<AEKey> keys = new ArrayList<>();
         for (int i = 0; i < 9; i++) {
             AEKey key = new BigWorld.Key("k" + i, BigWorld.ITEMS, i < 6 ? families[i % 3] : null, 0, 0);
-            KeyIndex.GLOBAL.id(key);
+            KeyIndex.GLOBAL.idOf(key);
             keys.add(key);
         }
         AEKey tool = new BigWorld.Key("tool", BigWorld.ITEMS, null, 0, 0);
@@ -48,6 +49,7 @@ public final class InputResolverFixture {
             copies += counted[0];
             batches += counted[1];
         }
+        shortFirstChoice(keys);
         beyondALong(keys);
         System.out.println("Input resolver fixture passed (seed " + seed + ", " + CASES + " patterns: " + copies
                 + " copies as AE2 extracts them, in " + batches + " batches)");
@@ -71,7 +73,7 @@ public final class InputResolverFixture {
         BigCountTable table = new BigCountTable();
         for (AEKey key : keys) {
             if (random.nextInt(3) > 0) {
-                table.addLong(KeyIndex.GLOBAL.id(key), random.nextInt(random.nextBoolean() ? 12 : 400));
+                table.addLong(KeyIndex.GLOBAL.idOf(key), random.nextInt(random.nextBoolean() ? 12 : 400));
             }
         }
         return table;
@@ -105,7 +107,7 @@ public final class InputResolverFixture {
         }
         check(aco.equals(ae2), "case " + c + ": ACO's copies " + aco + " are AE2's " + ae2);
         for (AEKey key : keys) {
-            int id = KeyIndex.GLOBAL.id(key);
+            int id = KeyIndex.GLOBAL.idOf(key);
             check(ours.getBig(id).equals(theirs.getBig(id)), "case " + c + ": the same " + key + " is left");
         }
         return new long[] {aco.size(), batches};
@@ -134,12 +136,41 @@ public final class InputResolverFixture {
         return parts + "+" + snapshot(containers);
     }
 
+    /** Zero extracted by AE2 is observable in the raw KeyCounter and can change the order of other keys. */
+    private static void shortFirstChoice(List<AEKey> keys) {
+        AEKey a = keys.get(8);
+        AEKey b = keys.get(2);
+        var options = new GenericStack[] {new GenericStack(a, 2), new GenericStack(b, 3), new GenericStack(a, 1)};
+        var details = new BigWorld.Pattern("short", new GenericStack[0],
+                new BigWorld.Input[] {new BigWorld.Input(options, 3L, null, false)});
+        var ours = new BigCountTable();
+        ours.addLong(KeyIndex.GLOBAL.idOf(a), 1L);
+        ours.addLong(KeyIndex.GLOBAL.idOf(b), 24L);
+        var theirs = new JobInventory(copyOf(ours));
+        var resolver = new ResolverProbe(ours);
+        for (long copies : new long[] {2L, 1L, 1L}) {
+            var reference = CraftingCpuHelper.extractPatternInputs(details, theirs, null, new KeyCounter(), new KeyCounter());
+            check(resolver.resolve(details, 50L) == copies, "a zero entry consumes no inventory or batch capacity");
+            check(rows(reference[0]).equals(rows(resolver.counters(1)[0])), "same raw variant order including zero");
+            resolver.take(1L);
+        }
+        check(ours.nonZeroCount() == 0, "the last copy consumed one A and six B");
+    }
+
+    private static List<String> rows(KeyCounter slot) {
+        List<String> rows = new ArrayList<>();
+        for (var entry : slot) {
+            rows.add(entry.getKey() + "=" + entry.getLongValue());
+        }
+        return rows;
+    }
+
     /** Counts beyond a long: a batch is bounded by what a long offers, and the rest stays exact. */
     private static void beyondALong(List<AEKey> keys) {
         BigWorld.Pattern details = new BigWorld.Pattern("big", new GenericStack[0], new BigWorld.Input[] {
             new BigWorld.Input(new GenericStack[] {new GenericStack(keys.get(7), 3)}, 1, null, false)});
         BigCountTable table = new BigCountTable();
-        int id = KeyIndex.GLOBAL.id(keys.get(7));
+        int id = KeyIndex.GLOBAL.idOf(keys.get(7));
         BigInteger huge = BigInteger.TEN.pow(21);
         table.setExact(id, huge);
         ResolverProbe probe = new ResolverProbe(table);

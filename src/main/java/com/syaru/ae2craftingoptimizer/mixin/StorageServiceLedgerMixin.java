@@ -7,7 +7,7 @@ import appeng.me.service.StorageService;
 import appeng.me.storage.NetworkStorage;
 import com.syaru.ae2craftingoptimizer.api.LedgerHost;
 import com.syaru.ae2craftingoptimizer.api.StorageVersion;
-import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.FlatNetworkLedger;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import org.spongepowered.asm.mixin.Final;
@@ -59,6 +59,11 @@ public abstract class StorageServiceLedgerMixin implements LedgerHost, StorageVe
     @Override
     public void aco$post(AEKey what, long amount) {
         postWatcherUpdate(what, amount);
+    }
+
+    @Override
+    public FlatNetworkLedger aco$ledger() {
+        return aco$ledger;
     }
 
     @Override

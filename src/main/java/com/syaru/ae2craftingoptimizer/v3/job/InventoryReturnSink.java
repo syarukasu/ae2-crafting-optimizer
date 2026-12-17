@@ -13,6 +13,8 @@ public interface InventoryReturnSink {
      *
      * @param keyId dense key ID
      * @param amount positive exact amount to return
+     * @return the exact amount this sink now owns, between 0 and {@code amount}: what the network stored
+     *     plus what the sink keeps for a later return (a job's leftovers); the rest stays with the caller
      */
-    void returnToNetwork(int keyId, BigInteger amount);
+    BigInteger returnToNetwork(int keyId, BigInteger amount);
 }

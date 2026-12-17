@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.v3.core;
 
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.function.IntConsumer;
 
 /**
  * Storage lanes of a {@link BigCountTable}: a primitive {@code long[]} for every value up to
@@ -75,6 +76,39 @@ final class CountSlots {
         }
         this.small[id] = 0L;
         this.overflow[id] = value;
+    }
+
+    /** A provider sees the reserved stock immediately. Returning it is neither a supply nor a net edit. */
+    void reserve(final int id, final long delta, final KeyEvents events) {
+        final boolean empty = isZero(id);
+        final long next = this.small[id] + delta;
+        if (isOverflow(id) || next < 0L) {
+            final BigInteger value = get(id).add(BigInteger.valueOf(delta));
+            AmountMath.requireNonNegativeWithinLimit(value, "reservation");
+            store(id, value);
+        } else {
+            this.small[id] = next;
+        }
+        events.changed(id, empty, isZero(id), false);
+    }
+
+    void clearAll(final KeyEvents events, final DirtyBits dirty, final TableKeys keys, final long version) {
+        for (int id = 0; id < this.small.length && events.nonZeroCount() > 0; id++) {
+            if (!isZero(id)) {
+                clear(id);
+                events.clearedSlot();
+                dirty.set(id);
+                keys.changed(id, version);
+            }
+        }
+    }
+
+    void visit(final IntConsumer consumer, final KeyEvents events) {
+        for (int id = 0; id < this.small.length && events.nonZeroCount() > 0; id++) {
+            if (!isZero(id)) {
+                consumer.accept(id);
+            }
+        }
     }
 
     void clear(final int id) {

@@ -1,5 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
@@ -157,8 +160,8 @@ public final class Audit262RegressionFixture {
     private static BigInteger drawn(UnifiedJobFixture.World world) {
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
         world.refusePushes = true;
-        UnifiedTicker.tick(1);
-        BigInteger held = world.slot.job().cpuInventory().getBig(KeyIndex.GLOBAL.id(world.leaf));
+        FixtureTicks.serverTick(1);
+        BigInteger held = world.slot.job().cpuInventory().getBig(KeyIndex.GLOBAL.idOf(world.leaf));
         check(held.signum() > 0, "inputs drawn into the CPU");
         return held;
     }
@@ -222,8 +225,8 @@ public final class Audit262RegressionFixture {
         UnifiedJobFixture.World world = new UnifiedJobFixture.World();
         BigInteger held = drawn(world);
         BigInteger huge = BigInteger.TEN.pow(30);
-        world.slot.job().cpuInventory().addBig(KeyIndex.GLOBAL.id(world.bucket), BigInteger.valueOf(7));
-        world.slot.job().cpuInventory().addBig(KeyIndex.GLOBAL.id(world.subA), huge);
+        world.slot.job().cpuInventory().addBig(KeyIndex.GLOBAL.idOf(world.bucket), BigInteger.valueOf(7));
+        world.slot.job().cpuInventory().addBig(KeyIndex.GLOBAL.idOf(world.subA), huge);
         world.acceptPerCall = 0;
         long limit = 5;
         Map<AEKey, Long> dropped = new HashMap<>();
@@ -256,11 +259,11 @@ public final class Audit262RegressionFixture {
     private static void unloadDetachesAndReloadResumes() {
         UnifiedJobFixture.World world = new UnifiedJobFixture.World();
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
-        UnifiedTicker.tick(1);
+        FixtureTicks.serverTick(1);
         UnifiedJob job = world.slot.job();
-        int mid = KeyIndex.GLOBAL.id(world.mid);
-        int top = KeyIndex.GLOBAL.id(world.top);
-        check(world.pushes > 0 && !world.machine.isEmpty() && WaitingBitMask.refCount(mid) > 0,
+        int mid = KeyIndex.GLOBAL.idOf(world.mid);
+        int top = KeyIndex.GLOBAL.idOf(world.top);
+        check(world.pushes > 0 && !world.machine.isEmpty() && WaitingBitMask.SHARED.refCount(mid) > 0,
                 "pushed; the machine still holds the outputs");
         UnifiedJobs.onChunkUnloaded(world.cpu, false);
         check(world.slot.job() == job && world.runtime.jobs().size() == 1 && UnifiedTicker.isRegistered(world.cpu),
@@ -270,7 +273,7 @@ public final class Audit262RegressionFixture {
         UnifiedJobs.onChunkUnloaded(world.cpu, true);
         check(world.slot.job() == null && !world.slot.busy() && world.runtime.jobs().size() == 0,
                 "the core's unload drops the job from the grid");
-        check(WaitingBitMask.refCount(mid) == 0 && WaitingBitMask.refCount(top) == 0
+        check(WaitingBitMask.SHARED.refCount(mid) == 0 && WaitingBitMask.SHARED.refCount(top) == 0
                 && !UnifiedTicker.isRegistered(world.cpu), "no wait and no ticker entry left");
         BigInteger leaf = world.stock(world.leaf);
         world.insert(world.mid, 4, Actionable.MODULATE);
@@ -278,7 +281,7 @@ public final class Audit262RegressionFixture {
         check(world.stock(world.mid).intValue() == 4 && world.stock(world.top).intValue() == 2,
                 "awaited keys entering the network while unloaded are not taken");
         int pushes = world.pushes;
-        UnifiedTicker.tick(2);
+        FixtureTicks.serverTick(2);
         Map<AEKey, Long> dropped = new HashMap<>();
         UnifiedJobs.onClusterBroken(world.cpu, all(dropped));
         check(world.pushes == pushes && dropped.isEmpty() && world.stock(world.leaf).equals(leaf)
@@ -290,12 +293,12 @@ public final class Audit262RegressionFixture {
         UnifiedTicker.register(reformed);
         // The load tick ends before the machine delivers: AE2 too lists a re-formed CPU for inserts only at
         // the end of a tick (CraftingService.onServerEndTick -> updateCPUClusters).
-        UnifiedTicker.tick(3);
-        check(reloaded.job() != null && world.runtime.jobs().size() == 1 && WaitingBitMask.refCount(mid) > 0,
+        FixtureTicks.serverTick(3);
+        check(reloaded.job() != null && world.runtime.jobs().size() == 1 && WaitingBitMask.SHARED.refCount(mid) > 0,
                 "the re-formed CPU restores the job and its waits");
         for (int tick = 4; tick <= 500 && reloaded.busy(); tick++) {
             world.deliver();
-            UnifiedTicker.tick(tick);
+            FixtureTicks.serverTick(tick);
         }
         world.deliver();
         check(!reloaded.busy() && world.runtime.jobs().size() == 0 && !UnifiedTicker.isRegistered(reformed),
@@ -304,7 +307,7 @@ public final class Audit262RegressionFixture {
                 "10 top crafted; the 2 top and 4 mid inserted while unloaded are untouched");
         check(world.stock(world.leaf).intValue() == 940 && world.stock(world.bucket).intValue() == 60
                 && world.pushes == 30, "exactly the plan's items used: nothing duplicated or lost");
-        check(WaitingBitMask.refCount(mid) == 0 && WaitingBitMask.refCount(top) == 0
+        check(WaitingBitMask.SHARED.refCount(mid) == 0 && WaitingBitMask.SHARED.refCount(top) == 0
                 && ReturnStores.pending(world.leaf).signum() == 0, "no wait or return left behind");
         ReturnStores.detach();
     }
@@ -316,19 +319,19 @@ public final class Audit262RegressionFixture {
     private static void gridlessCpuParksItsJob() {
         UnifiedJobFixture.World world = new UnifiedJobFixture.World();
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
-        UnifiedTicker.tick(1);
-        int mid = KeyIndex.GLOBAL.id(world.mid);
+        FixtureTicks.serverTick(1);
+        int mid = KeyIndex.GLOBAL.idOf(world.mid);
         world.gridless = true;
-        UnifiedTicker.tick(2);
-        check(world.slot.job() != null && world.runtime.jobs().size() == 0 && WaitingBitMask.refCount(mid) == 0
+        FixtureTicks.serverTick(2);
+        check(world.slot.job() != null && world.runtime.jobs().size() == 0 && WaitingBitMask.SHARED.refCount(mid) == 0
                 && UnifiedTicker.isRegistered(world.cpu), "the job is parked off the grid");
         world.insert(world.mid, 4, Actionable.MODULATE);
         check(world.stock(world.mid).intValue() == 4, "an awaited key passes a parked job");
         world.gridless = false;
-        UnifiedTicker.tick(3);
-        check(world.runtime.jobs().size() == 1 && WaitingBitMask.refCount(mid) > 0, "back on the grid, it waits again");
+        FixtureTicks.serverTick(3);
+        check(world.runtime.jobs().size() == 1 && WaitingBitMask.SHARED.refCount(mid) > 0, "back on the grid, it waits again");
         world.tickUntilIdle(500);
-        check(!world.slot.busy() && world.runtime.jobs().size() == 0 && WaitingBitMask.refCount(mid) == 0,
+        check(!world.slot.busy() && world.runtime.jobs().size() == 0 && WaitingBitMask.SHARED.refCount(mid) == 0,
                 "back on the grid it runs to its end");
         check(world.stock(world.top).intValue() == 10 && world.stock(world.mid).intValue() == 4
                 && world.stock(world.leaf).intValue() == 940, "exactly the plan's items used");
@@ -353,16 +356,16 @@ public final class Audit262RegressionFixture {
         world.network.mount(5, bus);
         bus.rows.put(noise, 1);
         world.step();
-        int wantedId = KeyIndex.GLOBAL.id(wanted);
+        int wantedId = KeyIndex.GLOBAL.idOf(wanted);
         com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern pattern = new com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern(
-                262, com.syaru.ae2craftingoptimizer.v3.exec.FlatSide.of(new int[] {KeyIndex.GLOBAL.id(have), wantedId},
+                262, com.syaru.ae2craftingoptimizer.v3.exec.FlatSide.of(new int[] {KeyIndex.GLOBAL.idOf(have), wantedId},
                         new long[] {1, 1}),
-                com.syaru.ae2craftingoptimizer.v3.exec.FlatSide.of(new int[] {KeyIndex.GLOBAL.id(out)}, new long[] {1}),
+                com.syaru.ae2craftingoptimizer.v3.exec.FlatSide.of(new int[] {KeyIndex.GLOBAL.idOf(out)}, new long[] {1}),
                 com.syaru.ae2craftingoptimizer.v3.exec.DispatchLane.FAST_BATCH);
         BigInteger ten = BigInteger.TEN;
         UnifiedJob job = new UnifiedJob(java.util.UUID.randomUUID(), 0,
-                new com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder(KeyIndex.GLOBAL.id(out), ten)
-                        .addExtracted(KeyIndex.GLOBAL.id(have), ten).addTask(262, ten).build(ten, false), 0);
+                new com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder(KeyIndex.GLOBAL.idOf(out), ten)
+                        .addExtracted(KeyIndex.GLOBAL.idOf(have), ten).addTask(262, ten).build(ten, false), 0);
         LedgerSink sink = new LedgerSink(world, cell, wanted, job);
         sink.flat = pattern;
         com.syaru.ae2craftingoptimizer.v3.exec.BatchExecutor executor =
@@ -401,7 +404,7 @@ public final class Audit262RegressionFixture {
     private static void saturatedBlockerWakes(LedgerWorld world, LedgerWorld.Infinity cell)
             throws ReflectiveOperationException {
         AEKey saturated = new FixtureSupport.Key("saturated262");
-        int id = KeyIndex.GLOBAL.id(saturated);
+        int id = KeyIndex.GLOBAL.idOf(saturated);
         cell.insertBig(saturated, LedgerWorld.LONG_MAX.add(BigInteger.valueOf(1000)));
         world.step();
         world.step();
@@ -462,7 +465,7 @@ public final class Audit262RegressionFixture {
         public boolean drawInputs(com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, long executions) {
             draws++;
             long got = cell.extract(wanted, executions, Actionable.MODULATE, null);
-            job.cpuInventory().addLong(KeyIndex.GLOBAL.id(wanted), got);
+            job.cpuInventory().addLong(KeyIndex.GLOBAL.idOf(wanted), got);
             return got > 0;
         }
 
@@ -501,8 +504,8 @@ public final class Audit262RegressionFixture {
         }
 
         @Override
-        public void consumeEnergy(com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, long executedCount) {
-            // no energy in this world
+        public boolean consumeEnergy(com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, long executedCount) {
+            return true;
         }
     }
 }

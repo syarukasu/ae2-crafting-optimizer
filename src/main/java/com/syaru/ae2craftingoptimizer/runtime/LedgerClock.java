@@ -1,6 +1,9 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The periodic resync schedule and the storage versions of one ledger: the version of the whole grid
@@ -12,6 +15,7 @@ import java.util.Arrays;
  */
 final class LedgerClock {
     private static long counter;
+    private static final AtomicLong STARTS = new AtomicLong();
     private long nextResyncTick = Long.MIN_VALUE;
     private long version = next();
     private long epoch = version;
@@ -22,12 +26,21 @@ final class LedgerClock {
         return counter;
     }
 
-    /** Whether a periodic resync is due at {@code tick}; schedules the next one if so. */
+    /** Initial listings and replacements stay immediate. Spread subsequent checks for co-loaded grids. */
     boolean resyncDue(long tick) {
+        if (AcoFlags.RESYNC_TICKS <= 0) {
+            return true;
+        }
         if (tick < nextResyncTick) {
             return false;
         }
-        nextResyncTick = tick + AcoFlags.RESYNC_TICKS;
+        long interval = AcoFlags.RESYNC_TICKS;
+        if (nextResyncTick == Long.MIN_VALUE) {
+            // Use an absolute phase. Starting one grid per tick must not make all their deadlines coincide.
+            long phase = Math.floorMod(STARTS.getAndIncrement(), interval);
+            interval -= (phase + Math.floorMod(tick, interval)) % interval;
+        }
+        nextResyncTick = tick > Long.MAX_VALUE - interval ? Long.MAX_VALUE : tick + interval;
         return true;
     }
 

@@ -36,8 +36,14 @@ public interface QuantumJobDriver {
      * @param stateMutated whether its saved state changed
      * @param finished whether it ended (done, or gone from its runtime)
      * @param remainingTarget how much of its target is left
+     * @param assembled accepted assembler executions, excluding unrelated processing
      */
-    record TickOutcome(long pushedOps, boolean stateMutated, boolean finished, BigInteger remainingTarget) {
+    record TickOutcome(long pushedOps, boolean stateMutated, boolean finished, BigInteger remainingTarget,
+            long assembled) {
+        public TickOutcome(long pushedOps, boolean stateMutated, boolean finished, BigInteger remainingTarget) {
+            this(pushedOps, stateMutated, finished, remainingTarget, 0L);
+        }
+
         public TickOutcome {
             pushedOps = Math.max(0L, pushedOps);
             remainingTarget = remainingTarget == null ? BigInteger.ZERO : remainingTarget;

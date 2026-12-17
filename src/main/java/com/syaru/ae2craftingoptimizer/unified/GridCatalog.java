@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.runtime.UnifiedRuntimes;
 import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.plan.PatternCatalog;
@@ -35,7 +35,7 @@ public final class GridCatalog implements PatternCatalog {
 
     @Override
     public List<FlatPattern> patternsProducing(int keyId) {
-        AEKey key = KeyIndex.GLOBAL.key(keyId);
+        AEKey key = KeyIndex.GLOBAL.keyOf(keyId);
         ObjectArrayList<FlatPattern> found = new ObjectArrayList<>();
         if (key != null) {
             for (IPatternDetails details : service.getCraftingFor(key)) {

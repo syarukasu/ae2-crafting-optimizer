@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingProvider;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -11,6 +12,11 @@ import java.util.List;
 /** Fixture access to the slow lane's seams: the inventory's primary-key index and a job's sink on a grid. */
 public final class SlowLaneProbe {
     private SlowLaneProbe() {
+    }
+
+    /** AE2's power of one copy of {@code details}, whose every slot takes its first choice ({@link JobEnergy}). */
+    public static double exactPower(IPatternDetails details) {
+        return JobEnergy.exactPower(details);
     }
 
     /** How many primary keys the inventory's index holds keys for. */

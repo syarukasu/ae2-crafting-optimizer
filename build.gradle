@@ -67,6 +67,12 @@ repositories {
 // into libs/ so that the mixin target fixture can inspect them. They are never bundled.
 def packJars = fileTree(dir: 'libs', include: '*.jar')
 
+configurations {
+    ldlibProduction { transitive = false }
+    advancedAeProduction { transitive = false }
+    ae2Production { transitive = false }
+}
+
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.18'
     implementation fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
@@ -80,18 +86,29 @@ dependencies {
     testImplementation fg.deobf(advancedAe)
     testImplementation fg.deobf(gtceu)
     testImplementation fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
+    testImplementation fg.deobf(ldlib)
+    // LDLib as the pack loads it (SRG names), whose bytes the compat fingerprints describe.
+    ldlibProduction 'com.lowdragmc.ldlib:ldlib-forge-1.20.1:1.0.40.b'
+    // AdvancedAE and AE2 as the pack loads them (SRG names), for the directional and matrix batch checks.
+    advancedAeProduction 'curse.maven:advancedae-1084104:7939754'
+    ae2Production 'appeng:appliedenergistics2-forge:15.4.10'
     compileOnly sourceSets.stubs.output
+    testCompileOnly sourceSets.stubs.output
     stubsCompileOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
     stubsCompileOnly 'it.unimi.dsi:fastutil:8.5.9'
     testRuntimeOnly packJars
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
 
+// Optional signatures mention Minecraft types, but the signatures themselves never enter the mod jar.
+configurations.stubsCompileClasspath.extendsFrom(configurations.minecraft)
+
 // The mixin annotation processor writes the refmap the config names. Every mixin is remap = false, so it
 // holds no mappings, but it is generated and bundled so Mixin reads it without a warning.
 mixin {
     add sourceSets.main, 'ae2_crafting_optimizer.refmap.json'
     config 'ae2_crafting_optimizer.mixins.json'
+    config 'ae2_crafting_optimizer.compat.mixins.json'
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -104,7 +121,7 @@ jar {
             'Specification-Title': mod_id,
             'Implementation-Title': project.name,
             'Implementation-Version': project.version,
-            'MixinConfigs': 'ae2_crafting_optimizer.mixins.json'
+            'MixinConfigs': 'ae2_crafting_optimizer.mixins.json,ae2_crafting_optimizer.compat.mixins.json'
         )
     }
     finalizedBy 'reobfJar'
@@ -196,31 +213,78 @@ tasks.named('spotbugsMain') {
 def fixtureClasses = [
     'WaitingBitMaskFixture': [:],
     'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
+    'NestedSkipFixture': [:],
     'MixinTargetFixture': [:],
     'SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
     'UnifiedJobFixture': [:],
     'QuantumUnifiedFixture': [:],
+    'QuantumTurnFixture': [:],
+    'RecipeTurnFixture': [:],
+    'LiveStorageFixture': [:],
+    'StorageCompatFixture': [:],
+    'com.syaru.ae2craftingoptimizer.compat.CompatSelectionFixture': [:],
+    // 3.0.1 item 6: GT foreign capabilities fall back at once without a second scan; Mekanism outputs opt-in
+    // and guarded; compat fingerprints free of javac's lambda numbers.
+    'com.syaru.ae2craftingoptimizer.compat.CompatFallbackFixture': [:],
+    // LDLib sync of a chunk no player tracks: dirty flags cleared, nothing built or sent; fingerprints on the
+    // production LDLib jar.
+    'com.syaru.ae2craftingoptimizer.compat.LdlibSyncFixture': [:],
+    'com.syaru.ae2craftingoptimizer.unified.CompactTaskFixture': [:],
     // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
     'StandardFrontFixture': [:],
     // Issue #262 audit regressions: field budget (ASM), saturated wake, sided remainder, dirty draw, break/unload.
     'Audit262RegressionFixture': [:],
+    'BreakDropFixture': [:],
+    'CraftingSlotsFixture': [:],
+    'MachineWorkFixture': [:],
     // The v5 contracts: registry order, capacity providers, all-or-nothing batches, policy splits, ledger.
     'AcoV5ContractFixture': [:],
     // Craft amount screen orders: expressions up to 10^1024, the wire, and the exact plan summary.
     'CraftAmountOrderFixture': [:],
     // Slow-lane inputs: primary-key index without table walks, substitutes, tools, one extraction per push.
     'SlowLaneInputsFixture': [:],
+    // One booking contract: a throwing push books what was taken; short energy/stock counted; SPI receipts.
+    'AccountingContractFixture': ['aco.diag': 'true'],
+    // 3.0.1 item 7.2b: a target that throws mid-push books the keys handed over and the key in flight, and
+    // the job gives up its fast lane.
+    'FailClosedFixture': ['aco.diag': 'true'],
+    'SharedInputFixture': ['aco.diag': 'true'],
     // Bulk pushes into a pattern provider equal AE2's push per copy; even shares; per-tick target cache.
     'BulkPushFixture': [:],
     // Slow-lane inputs chosen in ACO equal AE2's extractPatternInputs copy for copy, batched.
     'InputResolverFixture': [:],
     // One tick of 3.62M pending executions over mixed providers at 528,384 and Integer.MAX_VALUE ops.
     'HighLoadBenchFixture': ['aco.diag': 'true'],
-    // Spark 1,200 t fixes: AEItemKey fuzzy bound cached, tracking wrappers and storage subnets listed only
-    // when changed (compared with AE2 every update), InsaneAE and contract 3 providers on the v3 engine.
+    // Spark 1,200 t fixes: AEItemKey fuzzy bound cached, tracking wrappers seen through (compared with AE2
+    // every update), InsaneAE and contract 3 providers on the v3 engine.
     'TickCostFixture': ['aco.diag': 'true'],
+    // 3.0.1 pillar 1: storage subnets read from the subnet grid's own ledger (compared with AE2 every update,
+    // BigInteger truth and AE2 reconciliation after every update, cycles and Long.MAX_VALUE included).
+    'SubnetFeedFixture': ['aco.diag': 'true'],
+    // 3.0.1: a polled mount is listed into a counter without sub-maps left over from earlier listings.
+    'RelistScratchFixture': ['aco.diag': 'true'],
+    // 3.0.1: a slow-lane choice asks AE2 for its container items only once it is pushed, once per choice.
+    'ContainerRemainderFixture': [:],
+    // 3.0.1 item 1: one claim per server tick; two logic heads plus the end-of-tick catch-up run a CPU once.
+    'TickClaimFixture': [:],
+    // 3.0.1 item 3: PushStep / PushReceipt keep the stranded inputs exact when a provider throws.
+    'PushStepFixture': ['aco.diag': 'true'],
+    // 3.0.1 item 4: PassPlanner / PassFold groups and their vanilla (3.0.1 executor) equivalence.
+    'PassFoldFixture': [:],
+    // AdvancedAE directional processing patterns by batch: equal to the provider's pushPattern per copy, fallbacks
+    // with no target resolved, shared-inventory shortfalls queued, fingerprints on the production jars.
+    'AdvDirectionalFixture': [:],
+    // ExtendedAE matrix batch push: equal to its pushPattern per copy (pre-cache and cached), gates, fallbacks,
+    // fingerprints (AE2 production jar; ExtendedAE jars dropped into libs/).
+    'MatrixBatchFixture': [:],
+    // AE2 PR #9000 on 1.20.1: each key's crafting patterns sorted once per change, equal to AE2's lookups; shape check.
+    'CraftingSortOnceFixture': [:],
+    // Live-server regressions on PR #265: a draw that throws at submit is undone whole; a cancelled sub-CPU craft of
+    // a quantum computer gets no push.
+    'SubmitRollbackFixture': [:],
+    'QuantumCancelFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]
@@ -237,6 +301,16 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
         systemProperties properties
         systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
         systemProperty 'aco.mixinClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
+        doFirst {
+            systemProperty 'aco.ldlibJar', configurations.ldlibProduction.singleFile.absolutePath
+            systemProperty 'aco.advancedAeJar', configurations.advancedAeProduction.singleFile.absolutePath
+            systemProperty 'aco.ae2Jar', configurations.ae2Production.singleFile.absolutePath
+            systemProperty 'aco.advancedAeDeobfJar', configurations.testRuntimeClasspath.files.find { it.name.startsWith('advancedae-1084104') }?.absolutePath ?: ''
+            systemProperty 'aco.eaeJars', fileTree(dir: 'libs', include: 'ExtendedAE*.jar').files*.absolutePath.join(File.pathSeparator)
+            // AE2 release jars as packs load them (SRG names): libs/ and -PacoLocalModsDir (CI's upstream / UELM jar).
+            def releaseDirs = ['libs'] + (project.findProperty('acoLocalModsDir') ? [project.findProperty('acoLocalModsDir')] : [])
+            systemProperty 'aco.releaseAe2Jars', releaseDirs.collectMany { fileTree(dir: it, include: 'appliedenergistics2-*.jar').files*.absolutePath }.join(File.pathSeparator)
+        }
         systemProperty 'aco.srgMap', "${gradle.gradleUserHomeDir}/caches/forge_gradle/minecraft_user_repo/de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/srg_to_official_1.20.1.tsrg"
     }
 }

@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.Actionable;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.hooks.ticking.TickHandler;
@@ -10,8 +11,10 @@ import appeng.me.service.helpers.NetworkCraftingProviders;
 import com.syaru.ae2craftingoptimizer.api.GridWaitingHost;
 import com.syaru.ae2craftingoptimizer.api.ProviderGeneration;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
+import com.syaru.ae2craftingoptimizer.runtime.NestedSkip;
 import com.syaru.ae2craftingoptimizer.unified.GridCatalog;
 import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
+import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import java.util.Set;
 import org.spongepowered.asm.mixin.Final;
@@ -30,6 +33,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * tracked, the gate delivers it to those CPUs itself and returns what they took, so the method body (in
  * Advanced AE's and add-ons' versions, which rebuild their CPU lists per call) does not run. Priority 1100
  * applies after Advanced AE's overwrite of the method, so both cover its CPUs.
+ *
+ * <p>At the end of the service's tick ({@code onServerEndTick} TAIL, after AE2's and Advanced AE's CPU
+ * logics ticked) the CPUs of the grid whose v3 jobs did not run yet in this tick catch up: a quantum
+ * computer with no sub-CPU job of its own, a CPU no logic tick reached ({@link UnifiedTicker#catchUp}).</p>
  */
 @Mixin(value = CraftingService.class, remap = false, priority = 1100)
 public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, RuntimeHost, GridWaiting.CpuCensus {
@@ -44,11 +51,15 @@ public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, Ru
     @Final
     private Set<CraftingCPUCluster> craftingCPUClusters;
 
+    @Shadow
+    @Final
+    private IGrid grid;
+
     @Unique
     private GridRuntime<AEKey> aco$runtime;
 
     @Unique
-    private boolean aco$routing;
+    private final NestedSkip aco$restSkip = new NestedSkip();
 
     @Override
     public GridWaiting aco$gridWaiting() {
@@ -89,29 +100,43 @@ public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, Ru
         return GridWaiting.hiddenJobs(craftingCPUClusters);
     }
 
-    /** What the v3 jobs take plus what AE2's CPUs then take of the rest, or 0 if the jobs take nothing. */
+    /**
+     * What the v3 jobs take plus what AE2's CPUs then take of the rest, or 0 if the jobs take nothing.
+     * The call that {@link #aco$rest} makes for the rest skips the jobs, which were just offered it; the
+     * skip is spent at that call's head, so a call nested in it (a CPU that inserts again, of this key or
+     * another) offers to the jobs as any call does.
+     */
     @Unique
     private long aco$takeIntoJobs(AEKey what, long amount, Actionable type) {
-        long taken = aco$routing ? 0 : RuntimeHost.take(aco$runtime, what, amount, type);
+        if (aco$restSkip.spend()) {
+            return 0;
+        }
+        long taken = RuntimeHost.take(aco$runtime, what, amount, type);
         return taken <= 0 ? 0 : taken + aco$rest(what, amount - taken, type);
     }
 
+    /** The rest to AE2's CPUs; the skip is cleared afterwards also when the call threw before spending it. */
     @Unique
     private long aco$rest(AEKey what, long rest, Actionable type) {
         if (rest <= 0) {
             return 0;
         }
-        aco$routing = true;
+        aco$restSkip.arm();
         try {
             return ((CraftingService) (Object) this).insertIntoCpus(what, rest, type);
         } finally {
-            aco$routing = false;
+            aco$restSkip.disarm();
         }
     }
 
     @Inject(method = "insertIntoCpus", at = @At("RETURN"), require = 1)
     private void aco$gateResult(AEKey what, long amount, Actionable type, CallbackInfoReturnable<Long> cir) {
         aco$waiting.afterInsert(cir.getReturnValue());
+    }
+
+    @Inject(method = "onServerEndTick", at = @At("TAIL"), require = 1)
+    private void aco$catchUp(CallbackInfo ci) {
+        UnifiedTicker.catchUp(grid, TickHandler.instance().getCurrentTick());
     }
 
     @Inject(method = "updateCPUClusters", at = @At("HEAD"), require = 1)

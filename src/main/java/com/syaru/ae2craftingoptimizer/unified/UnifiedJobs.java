@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.quantum.CoprocessorAllocator;
@@ -40,18 +40,26 @@ public final class UnifiedJobs {
             jobs.dropAll();
             return false;
         }
-        GridRuntime<AEKey> runtime = RuntimeHost.of(host.aco$grid());
-        boolean dirty = false;
-        if (runtime == null) {
-            jobs.parkAll();
-        } else {
-            dirty = place(host, jobs, runtime, serverTick);
-        }
-        boolean remarked = jobs.remark();
-        if (remarked || dirty) {
-            host.aco$markDirty();
+        boolean dirty = true;
+        try {
+            dirty = run(host, jobs, serverTick);
+        } finally {
+            boolean remarked = jobs.remark();
+            if (remarked || dirty) {
+                host.aco$markDirty();
+            }
         }
         return jobs.busy();
+    }
+
+    /** Runs or parks the jobs; whether the tick changed the CPU's saved state. A tick that throws marks it changed. */
+    private static boolean run(UnifiedHost host, ClusterJobs jobs, long serverTick) {
+        GridRuntime<AEKey> runtime = RuntimeHost.of(host.aco$grid());
+        if (runtime == null) {
+            jobs.parkAll();
+            return false;
+        }
+        return place(host, jobs, runtime, serverTick);
     }
 
     /**
@@ -67,6 +75,7 @@ public final class UnifiedJobs {
         if (!active) {
             return false;
         }
+        Fronts.cancelCanceled(host);
         long ops = CoprocessorAllocator.opsPerJob(host.aco$coProcessors());
         ClusterDriver driver = ClusterDriver.ticking(host);
         jobs.engine().tickCluster(ops, serverTick, driver);
@@ -150,7 +159,7 @@ public final class UnifiedJobs {
 
     /** Drops what {@code drops} can of one key; the rest stays in {@code leftovers}. */
     private static void dropOne(BreakDrops drops, BigCountTable leftovers, int keyId) {
-        AEKey key = KeyIndex.GLOBAL.key(keyId);
+        AEKey key = KeyIndex.GLOBAL.keyOf(keyId);
         if (key == null) {
             return;
         }

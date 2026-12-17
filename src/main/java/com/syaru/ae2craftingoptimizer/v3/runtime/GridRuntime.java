@@ -7,7 +7,6 @@ import com.syaru.ae2craftingoptimizer.v3.exec.BatchSink;
 import com.syaru.ae2craftingoptimizer.v3.job.InventoryReturnSink;
 import com.syaru.ae2craftingoptimizer.v3.job.JobRegistry;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
-import com.syaru.ae2craftingoptimizer.v3.ledger.FlatNetworkLedger;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.plan.PatternCatalog;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
@@ -18,7 +17,8 @@ import java.util.UUID;
 
 /**
  * Single per-grid runtime facade tying M1 ({@link KeyIndex}), M2 ({@link WaitingBitMask}),
- * M3 ({@link FlatNetworkLedger}), M4 ({@link JobRegistry}), and M5 ({@link BatchExecutor}) together.
+ * M4 ({@link JobRegistry}), and M5 ({@link BatchExecutor}) together. The network ledger (M3) is the
+ * storage service's own ({@code runtime.FlatNetworkLedger}).
  *
  * <p>The key index and waiting mask may be shared by every grid of a server (the Forge layer does so),
  * which keeps a job's tables valid when its CPU moves to another grid.</p>
@@ -28,9 +28,9 @@ import java.util.UUID;
 public final class GridRuntime<K> {
     private final KeyIndex<K> keyIndex;
     private final WaitingBitMask waitingMask;
-    private final FlatNetworkLedger ledger;
     private final JobRegistry jobs;
     private final BatchExecutor executor;
+    private final JobRouting routing;
 
     /**
      * Constructs a self-contained runtime with its own key index and waiting mask.
@@ -51,9 +51,9 @@ public final class GridRuntime<K> {
     public GridRuntime(final PatternCatalog catalog, final KeyIndex<K> keyIndex, final WaitingBitMask waitingMask) {
         this.keyIndex = Objects.requireNonNull(keyIndex, "keyIndex");
         this.waitingMask = Objects.requireNonNull(waitingMask, "waitingMask");
-        this.ledger = new FlatNetworkLedger();
         this.jobs = new JobRegistry();
         this.executor = new BatchExecutor(catalog);
+        this.routing = new JobRouting(this.jobs, this.waitingMask);
     }
 
     public KeyIndex<K> keyIndex() {
@@ -62,10 +62,6 @@ public final class GridRuntime<K> {
 
     public WaitingBitMask waitingMask() {
         return this.waitingMask;
-    }
-
-    public FlatNetworkLedger ledger() {
-        return this.ledger;
     }
 
     public JobRegistry jobs() {
@@ -95,7 +91,8 @@ public final class GridRuntime<K> {
     }
 
     /**
-     * Entry point for {@code CraftingService.insertIntoCpus}: an O(1) bitset test, then the jobs.
+     * Entry point for {@code CraftingService.insertIntoCpus}: an O(1) bitset test, then the jobs in AE2's
+     * order, from the first ({@link JobRouting}).
      *
      * @param key inserted key
      * @param amount positive inserted amount
@@ -108,11 +105,7 @@ public final class GridRuntime<K> {
         if (amount.signum() <= 0 || this.jobs.size() == 0 || !this.waitingMask.isWaited(keyId)) {
             return BigInteger.ZERO;
         }
-        BigInteger remaining = amount;
-        for (final UnifiedJob job : this.jobs.activeJobs()) {
-            remaining = remaining.subtract(offer(job, keyId, remaining, simulate));
-        }
-        return amount.subtract(remaining);
+        return this.routing.route(keyId, amount, simulate);
     }
 
     /**
@@ -125,25 +118,7 @@ public final class GridRuntime<K> {
         if (amount <= 0L || this.jobs.size() == 0 || !this.waitingMask.isWaited(keyId)) {
             return 0L;
         }
-        long remaining = amount;
-        for (final UnifiedJob job : this.jobs.activeJobs()) {
-            remaining -= offerLong(job, keyId, remaining, simulate);
-        }
-        return amount - remaining;
-    }
-
-    private long offerLong(final UnifiedJob job, final int keyId, final long amount, final boolean simulate) {
-        if (amount <= 0L) {
-            return 0L;
-        }
-        return simulate ? job.acceptableLong(keyId, amount) : job.acceptInsertedLong(keyId, amount, this.waitingMask);
-    }
-
-    private BigInteger offer(final UnifiedJob job, final int keyId, final BigInteger amount, final boolean simulate) {
-        if (amount.signum() <= 0) {
-            return BigInteger.ZERO;
-        }
-        return simulate ? job.acceptable(keyId, amount) : job.acceptInserted(keyId, amount, this.waitingMask);
+        return this.routing.routeLong(keyId, amount, simulate);
     }
 
     /** Executes one server tick for a single job and cleans it up automatically on completion. */

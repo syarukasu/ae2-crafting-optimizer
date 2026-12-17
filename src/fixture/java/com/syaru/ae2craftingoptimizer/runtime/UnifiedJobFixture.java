@@ -1,5 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
@@ -35,7 +38,6 @@ import net.minecraft.core.BlockPos;
 import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedStorage;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
@@ -55,8 +57,8 @@ import net.minecraft.world.level.Level;
 
 /**
  * The Forge layer of v3 jobs on a simulated grid: an exact plan becomes a {@link UnifiedPlan} in AE2's
- * craft order, is submitted to an idle CPU (nothing taken at submit: inputs are drawn a few ticks of
- * work at a time), and runs to the end through the real sink, whose slow lane is AE2's own input
+ * craft order, is submitted to an idle CPU (its items taken at submit, as AE2 takes them; what the
+ * network withheld then is drawn a few ticks of work at a time), and runs to the end through the real sink, whose slow lane is AE2's own input
  * extraction (substitutes, container items) over the job's table; machine outputs come back through
  * the v3 insert route. A task short of network items waits without touching the network until its
  * storage changes; providers are looked up once per pattern until the grid's providers change. The
@@ -127,6 +129,15 @@ public final class UnifiedJobFixture {
         final long[] counters = new long[5];
         long acceptPerCall = Long.MAX_VALUE;
         boolean refusePushes;
+        /**
+         * The network shows its stock but gives none (a SIMULATE sees it, a MODULATE takes nothing): a job
+         * submitted meanwhile keeps its items owed and draws them as its tasks need them (the fallback).
+         */
+        boolean withholding;
+        /** The network throws on its {@code n}-th MODULATE extract from now (0: never). */
+        int throwOnExtract;
+        /** The network throws on every MODULATE insert. */
+        boolean insertThrows;
         /** The CPU's blocks are no longer there (chunk unload or re-form): the ticker drops the live job. */
         boolean gone;
         /** The CPU is not active on its grid (powered down): its saved state stays saved. */
@@ -259,6 +270,9 @@ public final class UnifiedJobFixture {
 
         /** As AE2's network: the crafting service's storage first (the v3 jobs), then the cells. */
         long insert(AEKey key, long amount, Actionable mode) {
+            if (insertThrows && mode == Actionable.MODULATE) {
+                throw new IllegalStateException("storage insert failed");
+            }
             long accepted = Math.min(amount, acceptPerCall);
             long jobs = RuntimeHost.take(runtime, key, accepted, mode);
             if (mode == Actionable.MODULATE) {
@@ -270,8 +284,12 @@ public final class UnifiedJobFixture {
 
         private long extract(AEKey key, long amount, Actionable mode) {
             counters[EXTRACTS]++;
+            if (mode == Actionable.MODULATE && throwOnExtract > 0 && --throwOnExtract == 0) {
+                throw new IllegalStateException("storage extract failed");
+            }
             counters[VERSION] += mode == Actionable.MODULATE ? 1 : 0;
             long taken = stock.getOrDefault(key, BigInteger.ZERO).min(BigInteger.valueOf(amount)).longValue();
+            taken = withholding && mode == Actionable.MODULATE ? 0L : taken;
             if (mode == Actionable.MODULATE) {
                 stock.merge(key, BigInteger.valueOf(-taken), BigInteger::add);
             }
@@ -294,7 +312,7 @@ public final class UnifiedJobFixture {
         void tickUntilIdle(int maxTicks) {
             for (int tick = 1; tick <= maxTicks && slot.busy(); tick++) {
                 deliver();
-                UnifiedTicker.tick(tick);
+                FixtureTicks.serverTick(tick);
             }
             deliver();
         }
@@ -320,8 +338,10 @@ public final class UnifiedJobFixture {
         check(executions(plan, "mid") == 20 && executions(plan, "top") == 10, "20 mid and 10 top crafts");
         AcoSubmitResult result = UnifiedSubmit.submit(world.grid, plan, -1, 0);
         check(result.isAccepted(), "submitted: " + result.status());
-        check(world.stock(world.leaf).intValue() == 1000 && world.stock(world.subB).intValue() == 100,
-                "nothing is taken at submit");
+        check(world.stock(world.leaf).intValue() == 940 && world.stock(world.subB).intValue() == 90,
+                "the plan's items are taken at submit, as AE2 takes them");
+        check(world.slot.job().cpuInventory().getLongClamped(KeyIndex.GLOBAL.idOf(world.leaf)) == 60,
+                "the CPU holds the plan's 60 leaf from the start");
         world.tickUntilIdle(500);
         check(world.counters[World.LOOKUPS] == 2, "providers looked up once per pattern: "
                 + world.counters[World.LOOKUPS]);
@@ -332,19 +352,25 @@ public final class UnifiedJobFixture {
                 && world.stock(world.subB).intValue() == 90, "nothing else changed");
         check(world.pushes == 30, "30 pushes");
         for (AEKey key : List.of(world.top, world.mid, world.bucket)) {
-            check(WaitingBitMask.refCount(KeyIndex.GLOBAL.peek(key)) == 0, "no wait left on " + key);
+            check(WaitingBitMask.SHARED.refCount(KeyIndex.GLOBAL.lookup(key)) == 0, "no wait left on " + key);
         }
     }
 
-    /** A big order holds a few ticks of inputs at a time, never the whole order. */
+    /**
+     * The fallback: what the network did not give at submit stays owed, and the job draws it as its tasks
+     * need it, a few ticks of inputs at a time, never the whole order.
+     */
     private static void drawsAsNeeded() {
         World world = new World();
+        world.withholding = true;
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 100), -1, 0).isAccepted(), "submitted");
-        int leaf = KeyIndex.GLOBAL.id(world.leaf);
+        world.withholding = false;
+        check(world.stock(world.leaf).intValue() == 1000, "withheld at submit: all owed");
+        int leaf = KeyIndex.GLOBAL.idOf(world.leaf);
         long most = 0;
         for (int tick = 1; tick <= 500 && world.slot.busy(); tick++) {
             world.deliver();
-            UnifiedTicker.tick(tick);
+            FixtureTicks.serverTick(tick);
             most = Math.max(most, world.slot.job() == null ? 0 : world.slot.job().cpuInventory().getLongClamped(leaf));
             check(tick != 3 || world.stock(world.leaf).intValue() > 400, "drawn as used, not at once");
             world.counters[World.GENERATION] += tick == 5 ? 1 : 0;
@@ -365,17 +391,19 @@ public final class UnifiedJobFixture {
      */
     private static void waitsForMaterialsWithoutPolling() {
         World world = new World();
+        world.withholding = true;
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
+        world.withholding = false;
         world.stock.put(world.leaf, BigInteger.ZERO);
         world.counters[World.VERSION]++;
         for (int tick = 1; tick <= 5; tick++) {
             world.deliver();
-            UnifiedTicker.tick(tick);
+            FixtureTicks.serverTick(tick);
         }
         long extracts = world.counters[World.EXTRACTS];
         for (int tick = 6; tick <= 30; tick++) {
             world.deliver();
-            UnifiedTicker.tick(tick);
+            FixtureTicks.serverTick(tick);
         }
         check(world.counters[World.EXTRACTS] == extracts, "no network access while waiting: "
                 + (world.counters[World.EXTRACTS] - extracts));
@@ -392,11 +420,13 @@ public final class UnifiedJobFixture {
      */
     static void drawMarksTheCpuDirty() {
         World world = new World();
+        world.withholding = true;
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
+        world.withholding = false;
         world.refusePushes = true;
         long dirty = world.counters[World.DIRTY];
-        UnifiedTicker.tick(1);
-        int leaf = KeyIndex.GLOBAL.id(world.leaf);
+        FixtureTicks.serverTick(1);
+        int leaf = KeyIndex.GLOBAL.idOf(world.leaf);
         check(world.pushes == 0 && world.slot.job().cpuInventory().getLongClamped(leaf) > 0,
                 "inputs drawn, nothing pushed");
         check(world.counters[World.DIRTY] > dirty, "the draw marked the CPU dirty without a push");
@@ -417,17 +447,17 @@ public final class UnifiedJobFixture {
     private static void survivesSave() {
         World world = new World();
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
-        UnifiedTicker.tick(1);
+        FixtureTicks.serverTick(1);
         UnifiedJob job = world.slot.job();
         AEKey extra = World.key("extra", null);
         BigInteger huge = BigInteger.TEN.pow(30);
-        job.cpuInventory().addBig(KeyIndex.GLOBAL.id(extra), huge);
+        job.cpuInventory().addBig(KeyIndex.GLOBAL.idOf(extra), huge);
         Codecs codecs = new Codecs(world);
         UnifiedJob back = JobCodec.read(JobCodec.write(job, codecs), 42, null, codecs);
         check(back.meta().jobId().equals(job.meta().jobId()) && back.meta().cpuSlotId() == 42, "id and slot");
         check(back.meta().totalTarget().equals(job.meta().totalTarget())
                 && back.meta().completedTarget().equals(job.meta().completedTarget()), "target and progress");
-        check(back.cpuInventory().getBig(KeyIndex.GLOBAL.id(extra)).equals(huge), "10^30 held exactly");
+        check(back.cpuInventory().getBig(KeyIndex.GLOBAL.idOf(extra)).equals(huge), "10^30 held exactly");
         check(same(job.cpuInventory(), back.cpuInventory()) && same(job.waitingFor(), back.waitingFor()),
                 "inventory and waits");
         List<TaskState> before = job.tasks();
@@ -468,7 +498,7 @@ public final class UnifiedJobFixture {
         @Override
         public AEKey key(CompoundTag tag) {
             for (int id = 0; id < KeyIndex.GLOBAL.size(); id++) {
-                AEKey key = KeyIndex.GLOBAL.key(id);
+                AEKey key = KeyIndex.GLOBAL.keyOf(id);
                 if (key != null && key.toString().equals(tag.getString("n"))) {
                     return key;
                 }
@@ -522,10 +552,10 @@ public final class UnifiedJobFixture {
     private static void insertRouteTakesOnlyAwaited() {
         World world = new World();
         UnifiedJob job = world.runtime.submitDirect(0,
-                new UnifiedPlanBuilder(KeyIndex.GLOBAL.id(world.top), BigInteger.valueOf(7)).build(BigInteger.ZERO,
+                new UnifiedPlanBuilder(KeyIndex.GLOBAL.idOf(world.top), BigInteger.valueOf(7)).build(BigInteger.ZERO,
                         false), 0);
-        int mid = KeyIndex.GLOBAL.id(world.mid);
-        int top = KeyIndex.GLOBAL.id(world.top);
+        int mid = KeyIndex.GLOBAL.idOf(world.mid);
+        int top = KeyIndex.GLOBAL.idOf(world.top);
         job.expectOutput(mid, BigInteger.valueOf(5), world.runtime.waitingMask());
         job.expectOutput(top, BigInteger.valueOf(7), world.runtime.waitingMask());
         check(RuntimeHost.take(world.runtime, world.mid, 8, Actionable.SIMULATE) == 5, "simulate offers 5");
@@ -536,7 +566,7 @@ public final class UnifiedJobFixture {
         check(RuntimeHost.take(world.runtime, world.top, 3, Actionable.MODULATE) == 0
                 && job.meta().completedTarget().intValue() == 3, "the final output counts and goes on to storage");
         check(RuntimeHost.take(world.runtime, world.leaf, 3, Actionable.MODULATE) == 0, "unawaited keys pass");
-        world.runtime.cancel(job.meta().jobId(), (id, amount) -> { });
+        world.runtime.cancel(job.meta().jobId(), (id, amount) -> amount);
     }
 
     private static void returnsAreBounded() {
@@ -544,8 +574,9 @@ public final class UnifiedJobFixture {
         world.acceptPerCall = 10;
         BigCountTable leftovers = new BigCountTable();
         UnifiedStorage storage = new UnifiedStorage(world.grid, null, leftovers);
-        int leaf = KeyIndex.GLOBAL.id(world.leaf);
-        storage.returnToNetwork(leaf, BigInteger.valueOf(1000));
+        int leaf = KeyIndex.GLOBAL.idOf(world.leaf);
+        check(storage.returnToNetwork(leaf, BigInteger.valueOf(1000)).intValue() == 1000,
+                "the storage owns the whole return: stored or kept as leftovers");
         check(leftovers.getLongClamped(leaf) == 990 && world.stock(world.leaf).intValue() == 1010,
                 "a full storage keeps the rest as leftovers");
         world.acceptPerCall = Long.MAX_VALUE;

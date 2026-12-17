@@ -4,10 +4,8 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
-import com.syaru.ae2craftingoptimizer.runtime.KeyIndex;
-import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
-import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.world.level.Level;
 
 /**
@@ -23,7 +21,6 @@ import net.minecraft.world.level.Level;
 final class InputResolver {
     private final JobInventory inventory;
     private final BigCountTable table;
-    private final Object2LongOpenHashMap<AEKey> used = new Object2LongOpenHashMap<>();
     private final Resolution into;
     private Level level;
     private IPatternDetails.IInput input;
@@ -39,7 +36,6 @@ final class InputResolver {
         IPatternDetails.IInput[] inputs = details.getInputs();
         level = world;
         into.begin();
-        used.clear();
         for (int slot = 0; slot < inputs.length; slot++) {
             into.slot(slot);
             if (!slot(inputs[slot])) {
@@ -62,9 +58,16 @@ final class InputResolver {
 
     /** The held variants of one possible input, in order, each taking what it can of {@code remaining}. */
     private long variants(GenericStack possible, long remaining) {
+        int id = inventory.single(possible.what());
+        if (id >= 0) {
+            return remaining - template(KeyIndex.GLOBAL.keyOf(id), id, possible.amount(), remaining);
+        }
+        if (id == JobInventory.ABSENT) {
+            return remaining;
+        }
         long left = remaining;
-        for (AEKey key : inventory.findFuzzyTemplates(possible.what())) {
-            left -= template(key, possible.amount(), left);
+        for (AEKey key : inventory.alternatives(possible.what(), id)) {
+            left -= template(key, KeyIndex.GLOBAL.lookup(key), possible.amount(), left);
             if (left == 0L) {
                 return 0L;
             }
@@ -73,21 +76,23 @@ final class InputResolver {
     }
 
     /** AE2's {@code extractTemplates} without the extraction: the whole multiples of {@code key} left. */
-    private long template(AEKey key, long amount, long remaining) {
+    private long template(AEKey key, int id, long amount, long remaining) {
         if (amount <= 0L || !input.isValid(key, level)) {
             return 0L;
         }
-        long multiples = Math.min(remaining, Math.max(0L, stock(key) - used.getLong(key)) / amount);
-        if (multiples <= 0L) {
+        CopyInputs merged = into.merged();
+        int index = merged.indexOfId(id);
+        long available = stock(id) - (index < 0 ? 0L : merged.amount(index));
+        if (available < amount) {
+            if (available > 0L) {
+                into.row(key, 0L);
+            }
             return 0L;
         }
+        long multiples = Math.min(remaining, available / amount);
         long total = multiples * amount;
-        used.addTo(key, total);
-        into.take(key, total);
-        AEKey container = input.getRemainingKey(key);
-        if (container != null) {
-            into.container(container, multiples);
-        }
+        into.take(key, total, id, index);
+        into.container(input, key, multiples);
         return multiples;
     }
 
@@ -95,25 +100,17 @@ final class InputResolver {
     private long copies(CopyInputs merged, long max) {
         long copies = Math.min(max, merged.maxCopies());
         for (int i = 0; i < merged.size() && copies > 0L; i++) {
-            copies = Math.min(copies, stock(merged.key(i)) / merged.amount(i));
+            copies = Math.min(copies, stock(merged.keyId(i)) / merged.amount(i));
         }
         return copies;
     }
 
-    private long stock(AEKey key) {
-        int id = KeyIndex.GLOBAL.peek(key);
+    private long stock(int id) {
         return id < 0 ? 0L : table.getLongClamped(id);
     }
 
-    /** Takes {@code copies} copies of the choice out of the table: one subtraction per key. */
-    void take(long copies) {
-        CopyInputs merged = into.merged();
-        for (int i = 0; i < merged.size(); i++) {
-            int id = KeyIndex.GLOBAL.peek(merged.key(i));
-            long amount = AmountMath.exactOrNegative(merged.amount(i), copies);
-            if (id >= 0 && amount > 0L) {
-                table.subtractUpToLong(id, amount);
-            }
-        }
+    /** Takes {@code copies} copies of the choice out of the table, all or none ({@link CpuTakes#takeAll}). */
+    boolean take(long copies) {
+        return CpuTakes.takeAll(table, into.merged(), copies);
     }
 }

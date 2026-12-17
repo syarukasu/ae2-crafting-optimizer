@@ -1,7 +1,8 @@
 package com.syaru.ae2craftingoptimizer;
 
+import com.syaru.ae2craftingoptimizer.compat.TileContext;
 import com.syaru.ae2craftingoptimizer.order.OrderNetwork;
-import com.syaru.ae2craftingoptimizer.runtime.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.unified.ReturnCommand;
 import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
@@ -24,8 +25,12 @@ public final class AcoMod {
         OrderNetwork.register();
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(this::onServerTick);
-        MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> ReturnStores.attach(event.getServer()));
+        MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
+            TileContext.attach();
+            ReturnStores.attach(event.getServer());
+        });
         MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+            TileContext.detach();
             UnifiedTicker.clear();
             ReturnStores.detach();
         });
@@ -36,11 +41,18 @@ public final class AcoMod {
         ReturnCommand.register(event.getDispatcher());
     }
 
+    /**
+     * The end of the server tick. The v3 jobs already ran inside AE2's crafting tick (each CPU logic's
+     * {@code tickCraftingLogic} and the crafting service's end-of-tick catch-up); here only the automatic
+     * returns are retried, CPUs on no grid are parked or dropped (they run nothing), and the diagnostic
+     * counters are rolled.
+     */
     private void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
-        UnifiedTicker.tick(appeng.hooks.ticking.TickHandler.instance().getCurrentTick());
+        ReturnStores.retry(appeng.hooks.ticking.TickHandler.instance().getCurrentTick());
+        UnifiedTicker.sweep();
         if (AcoFlags.ENABLE_DIAG) {
             Diag.onServerTick();
         }
