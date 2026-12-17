@@ -6,10 +6,9 @@ import appeng.api.stacks.AEKey;
 import com.extendedae_plus.util.storage.InfinityDataStorage;
 import com.syaru.ae2craftingoptimizer.api.InfinityCellView;
 import com.syaru.ae2craftingoptimizer.api.TrackedCell;
-import com.syaru.ae2craftingoptimizer.runtime.InfinityRows;
+import com.syaru.ae2craftingoptimizer.runtime.InfinityData;
 import com.syaru.ae2craftingoptimizer.runtime.InfinityStores;
 import com.syaru.ae2craftingoptimizer.runtime.TrackedCellState;
-import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.math.BigInteger;
 import java.util.Map;
 import java.util.UUID;
@@ -26,10 +25,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * M3: ExtendedAE Plus 1.5.5 infinity cells journal the keys their MODULATE insert and extract moved,
+ * M3: ExtendedAE Plus 1.6.4 infinity cells journal the keys their MODULATE insert and extract moved,
  * and keep the {@code InfinityDataStorage} their UUID resolves to. The cell's own lookup
- * ({@code getExistingCellStorage}: NBT UUID read, {@code hasUUID}, {@code getOrCreateCell}) runs again
- * only when the registry generation, the stack's tag object, or the cell's own UUID changed.
+ * ({@code getExistingCellStorage}) runs again only when the registry generation, the stack's tag object, or
+ * the cell's own UUID changed, or when the cell moved a key while it held no storage.
+ * The rows are read through {@link InfinityData}.
  */
 @Pseudo
 @Mixin(targets = "com.extendedae_plus.api.storage.InfinityBigIntegerCellInventory", remap = false)
@@ -48,9 +48,6 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
     private long aco$dataGeneration = InfinityStores.UNSEEN;
 
     @Shadow
-    protected abstract Object2ObjectMap<AEKey, BigInteger> getCellStoredMap();
-
-    @Shadow
     protected abstract InfinityDataStorage getExistingCellStorage();
 
     @Unique
@@ -65,12 +62,6 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
         return aco$data;
     }
 
-    @Unique
-    private BigInteger aco$row(AEKey key) {
-        InfinityDataStorage data = aco$storage();
-        return data == null ? null : data.amounts.get(key);
-    }
-
     @Override
     public TrackedCellState aco$trackState() {
         return aco$state;
@@ -78,12 +69,12 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
 
     @Override
     public long aco$listedAmount(AEKey key) {
-        return InfinityRows.clamp(aco$row(key));
+        return InfinityData.listed(aco$storage(), key);
     }
 
     @Override
     public long aco$listInto(long listed, AEKey key) {
-        return InfinityRows.listInto(listed, aco$row(key));
+        return InfinityData.listInto(listed, aco$storage(), key);
     }
 
     @Override
@@ -94,26 +85,35 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
 
     @Override
     public boolean aco$holds(AEKey key) {
-        BigInteger amount = aco$row(key);
-        return amount != null && amount.signum() > 0;
+        return InfinityData.holds(aco$storage(), key);
     }
 
     @Override
     public BigInteger aco$exactAmount(AEKey key) {
-        BigInteger amount = aco$row(key);
-        return amount == null || amount.signum() <= 0 ? BigInteger.ZERO : amount;
+        return InfinityData.exact(aco$storage(), key);
     }
 
     @Override
     public Map<AEKey, BigInteger> aco$uncachedRows() {
-        return getCellStoredMap();
+        return InfinityData.rows(getExistingCellStorage());
     }
 
     @Inject(method = {"insert", "extract"}, at = @At("RETURN"), require = 2)
     private void aco$moved(AEKey what, long amount, Actionable mode, IActionSource source,
             CallbackInfoReturnable<Long> cir) {
         if (mode == Actionable.MODULATE && cir.getReturnValue() > 0) {
+            aco$lookAgainIfEmpty();
             aco$state.onMutation(what);
+        }
+    }
+
+    /**
+     * The cell creates its storage with its first move, and no registry write told the generation.
+     */
+    @Unique
+    private void aco$lookAgainIfEmpty() {
+        if (aco$data == null) {
+            aco$dataGeneration = InfinityStores.UNSEEN;
         }
     }
 

@@ -15,7 +15,7 @@ public final class InfinityRows {
     }
 
     /**
-     * What an ExtendedAE Plus 1.5.5 infinity cell's {@code getAvailableStacks} leaves in the listing for one
+     * What an ExtendedAE Plus 1.6.4 infinity cell's {@code getAvailableStacks} leaves in the listing for one
      * key whose amount there was {@code existing} before the cell listed, the cell's row being {@code amount}
      * (null when absent): a row beyond 64 bits or a sum that overflows sets {@code Long.MAX_VALUE}, a listing
      * already at {@code Long.MAX_VALUE} stays there, and otherwise the row is added.
@@ -27,12 +27,22 @@ public final class InfinityRows {
         if (beyondLong(amount) || existing == Long.MAX_VALUE) {
             return Long.MAX_VALUE;
         }
-        long sum = existing + amount.longValue();
-        return sum < 0 || sum < existing ? Long.MAX_VALUE : sum;
+        return listInto(existing, amount.longValue());
     }
 
     /** Whether {@code amount} exceeds {@code Long.MAX_VALUE}. */
     private static boolean beyondLong(BigInteger amount) {
         return amount.signum() > 0 && amount.bitLength() >= 64;
+    }
+
+    /**
+     * {@link #listInto(long, BigInteger)} for a positive row of up to 63 bits.
+     */
+    public static long listInto(final long existing, final long amount) {
+        if (existing == Long.MAX_VALUE) {
+            return Long.MAX_VALUE;
+        }
+        final long sum = existing + amount;
+        return sum < 0 || sum < existing ? Long.MAX_VALUE : sum;
     }
 }
