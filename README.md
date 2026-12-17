@@ -19,6 +19,7 @@ API v5 provides four optional contracts for cluster capacity, output ledgers, ba
 - InsaneAE 1.1.4 **with the ACO v5 integration patch** can register its processing provider for Contract 3. The stock 1.1.4 version alone does not imply registration.
 - ExtendedAE Plus Infinity cells and compatible tracked storage can contribute inventory changes to the ledger.
 - AdvancedAE providers take the copies of a directional processing pattern that surely fit in one call: each target in its round robin turn, each input into the face its pattern names. The amounts per face, the send list, the send side and direction map, the round robin index and the lock match one `pushPattern` call per copy. Inside an inventory that several faces share, the slot order may differ. The copies after the batch use the provider's own push. If faces sharing one inventory take less than estimated, the rest is queued as the provider queues a remainder. `AdvDirectionalBatchMixin=false` (or `advanced_ae=false`) turns it off.
+- ExtendedAE assembler matrices take a slow-lane batch of a crafting pattern in one call. Each copy lands on the crafter and thread that one `pushPattern` call per copy would choose, and the matrix's threads, speed, power, outputs and container items are unchanged. Before ExtendedAE 1.4.17 this uses `MatrixBatchMixin`, `MatrixClusterMixin`, `MatrixCrafterMixin` and `MatrixThreadMixin`, which switch off together. From 1.4.17 it uses `MatrixNativeBatchMixin`. Substitutes, container items and inputs other than the pattern's own keys keep the per-copy push.
 
 ## Installation
 
@@ -36,6 +37,6 @@ The tested pack logged four existing third-party mixin application failures. Thu
 ./gradlew clean check build
 ```
 
-On Windows use `gradlew.bat`. The checks include Checkstyle, PMD, SpotBugs, Mixin target verification, and standalone fixtures. Place the matching ExtendedAE Plus JAR in `libs/` for the pack-specific target checks. The distributable is `build/distributions/3.0.0/aco3.0.0_1.20.1.jar`.
+On Windows use `gradlew.bat`. The checks include Checkstyle, PMD, SpotBugs, Mixin target verification, and standalone fixtures. Place the matching ExtendedAE Plus JAR in `libs/` for the pack-specific target checks; an ExtendedAE JAR placed there (`ExtendedAE*.jar`) also has its matrix batch fingerprints checked. The distributable is `build/distributions/3.0.0/aco3.0.0_1.20.1.jar`.
 
 ACO is licensed under [LGPL-3.0-only](LICENSE). See [NOTICE.md](NOTICE.md) for third-party attribution.

@@ -81,17 +81,32 @@ final class CompatOptions {
         if (!versions.containsKey(id)) {
             return "not installed";
         }
-        if (!enabled(id) || !enabled(feature(mixin)) || !enabled(mixin)) {
+        if (!enabled(id) || !enabled(feature(mixin)) || !enabled(mixin) || !groupEnabled(mixin)) {
             return "configuration";
         }
         return specialCase(mixin);
+    }
+
+    /** The pre-cache matrix batch mixins apply together: turning one off turns off all of them. */
+    private boolean groupEnabled(String mixin) {
+        if (!MatrixChecks.PRE_CACHE_MIXINS.contains(mixin)) {
+            return true;
+        }
+        for (String member : MatrixChecks.PRE_CACHE_MIXINS) {
+            if (!enabled(member)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private String specialCase(String mixin) {
         return switch (mixin) {
             case "ApoExTileContextMixin" -> dependency("mekanism");
             case "CutterLookupMixin" -> dependency(OVERCLOCK);
-            case "MatrixInputsMixin" -> nativeMatrix(versions.get(EXTENDED)) ? "native matrix cache" : "";
+            case "MatrixInputsMixin", "MatrixBatchMixin", "MatrixClusterMixin", "MatrixCrafterMixin", "MatrixThreadMixin" ->
+                    nativeMatrix(versions.get(EXTENDED)) ? "native matrix cache" : "";
+            case "MatrixNativeBatchMixin" -> nativeMatrix(versions.get(EXTENDED)) ? "" : "pre-cache matrix";
             default -> "";
         };
     }
@@ -114,7 +129,9 @@ final class CompatOptions {
 
     private static String modId(String name) {
         return switch (name) {
-            case "CutterInputsMixin", "CutterLookupMixin", "ExtendedInscriberWorkMixin", "MatrixInputsMixin" -> EXTENDED;
+            case "CutterInputsMixin", "CutterLookupMixin", "ExtendedInscriberWorkMixin", "MatrixInputsMixin",
+                    "MatrixBatchMixin", "MatrixClusterMixin", "MatrixCrafterMixin", "MatrixThreadMixin",
+                    "MatrixNativeBatchMixin" -> EXTENDED;
             case "OverclockFilterMixin", "EnergyCardLookupMixin" -> OVERCLOCK;
             case "DrawerPeekMixin", "DrawerExtractionMixin" -> "storagedrawers";
             case "HandlerSlotsMixin" -> "mbd2";
@@ -131,7 +148,9 @@ final class CompatOptions {
     /** Keep the original option names, including the shorter ExtendedAE alias. */
     private static String feature(String name) {
         return switch (name) {
-            case "CutterInputsMixin", "CutterLookupMixin", "ExtendedInscriberWorkMixin", "MatrixInputsMixin" -> "extendedae";
+            case "CutterInputsMixin", "CutterLookupMixin", "ExtendedInscriberWorkMixin", "MatrixInputsMixin",
+                    "MatrixBatchMixin", "MatrixClusterMixin", "MatrixCrafterMixin", "MatrixThreadMixin",
+                    "MatrixNativeBatchMixin" -> "extendedae";
             case "NetworkExtractionMixin" -> "networkExtraction";
             case "GridOrderMixin", "PublicGridListMixin" -> "gridOrder";
             case "CompositeStorageViewMixin", "CompositeCacheMixin" -> "compositeLedger";

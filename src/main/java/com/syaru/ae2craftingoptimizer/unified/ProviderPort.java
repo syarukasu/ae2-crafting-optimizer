@@ -6,6 +6,7 @@ import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.api.BulkPort;
 import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalBatch;
 import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalPort;
+import com.syaru.ae2craftingoptimizer.compat.MatrixBatchPort;
 import com.syaru.ae2craftingoptimizer.compat.MatrixInputs;
 
 /**
@@ -25,6 +26,8 @@ enum ProviderPort {
     ADV_DIRECTIONAL,
     /** AE2's pattern provider ({@link BulkPort}) ready for the pattern: the whole batch in one call. */
     BULK,
+    /** An ExtendedAE assembler matrix ({@link MatrixBatchPort}): the batch in one call, as its push per copy. */
+    MATRIX_BATCH,
     /** A pre-cache ExtendedAE assembler matrix: AE2's push per copy, from rows it never keeps. */
     MATRIX,
     /** Any other {@code ICraftingProvider}: AE2's own {@code pushPattern}, once per copy. */
@@ -43,11 +46,19 @@ enum ProviderPort {
         if (provider instanceof AdvDirectionalPort adv && AdvDirectionalBatch.ready(adv, details)) {
             return ADV_DIRECTIONAL;
         }
-        return provider instanceof BulkPort port && port.aco$bulkReady(details, tick) ? BULK : perCopy(provider, details);
+        return provider instanceof BulkPort port && port.aco$bulkReady(details, tick) ? BULK : crafting(provider, details);
     }
 
-    /** AE2's own push per copy: from reused rows for a pre-cache matrix, from fresh ones otherwise. */
-    private static ProviderPort perCopy(ICraftingProvider provider, IPatternDetails details) {
-        return details.getClass() == AECraftingPattern.class && MatrixInputs.reusable(provider) ? MATRIX : AE2;
+    /** Matrix batching applies only to AE2 crafting patterns. Other providers retain their per-copy path. */
+    private static ProviderPort crafting(ICraftingProvider provider, IPatternDetails details) {
+        if (details.getClass() != AECraftingPattern.class) {
+            return AE2;
+        }
+        return provider instanceof MatrixBatchPort matrix && matrix.aco$batchReady() ? MATRIX_BATCH : unbatched(provider);
+    }
+
+    /** The per-copy port of a crafting pattern into {@code provider}, also where a matrix batch does not apply. */
+    static ProviderPort unbatched(ICraftingProvider provider) {
+        return MatrixInputs.reusable(provider) ? MATRIX : AE2;
     }
 }

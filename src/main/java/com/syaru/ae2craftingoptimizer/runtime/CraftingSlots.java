@@ -8,6 +8,8 @@ import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern.CraftingG
 import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.mixin.KeyCounterAccessor;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import net.minecraft.core.NonNullList;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * An immutable 3x3 layout for the ordinary item-only case. Check once per compressed input before
@@ -20,11 +22,37 @@ public final class CraftingSlots {
     private final int[] layout;
     private final AEItemKey[] keys;
     private final int[] needed;
+    /** The cells {@link #place} sets, ascending, with {@link #cellKeys} the key of each: filled cells only. */
+    private final int[] cells;
+    private final AEItemKey[] cellKeys;
 
     private CraftingSlots(int[] sparse, int size) {
         layout = sparse.clone();
         keys = new AEItemKey[size];
         needed = new int[size];
+        cells = filled(layout);
+        cellKeys = new AEItemKey[cells.length];
+    }
+
+    private static int[] filled(int[] layout) {
+        int count = 0;
+        for (int row : layout) {
+            count += row == -1 ? 0 : 1;
+        }
+        int[] cells = new int[count];
+        int next = 0;
+        for (int cell = 0; cell < layout.length; cell++) {
+            if (layout[cell] != -1) {
+                cells[next] = cell;
+                next++;
+            }
+        }
+        return cells;
+    }
+
+    /** The layout {@code CraftingGridFillMixin} keeps for {@code pattern}, or AE2's fill when it keeps none. */
+    public static CraftingSlots layout(AECraftingPattern pattern) {
+        return pattern instanceof CraftingLayout known ? known.aco$layout() : VANILLA;
     }
 
     /** Only AECraftingPattern itself has the known slot and substitution rules. */
@@ -33,7 +61,15 @@ public final class CraftingSlots {
             return VANILLA;
         }
         CraftingSlots slots = new CraftingSlots(sparse, pattern.getInputs().length);
-        return slots.index(pattern) ? slots : VANILLA;
+        return slots.index(pattern) ? slots.compact() : VANILLA;
+    }
+
+    /** Each filled cell's key, read once from its row, for {@link #place}. */
+    private CraftingSlots compact() {
+        for (int i = 0; i < cells.length; i++) {
+            cellKeys[i] = keys[layout[cells[i]]];
+        }
+        return this;
     }
 
     private boolean index(AECraftingPattern pattern) {
@@ -95,6 +131,38 @@ public final class CraftingSlots {
             }
         }
         return true;
+    }
+
+    /**
+     * The cells {@link #fill} sets, in its order, written straight into a grid's slots, for a caller that
+     * proved the copy's inputs are exactly {@link #key} times {@link #needed} per row. A new stack per cell
+     * ({@code AEItemKey.toStack}: a new {@code ItemStack} with its own copy of the tag), over the filled cells
+     * only.
+     */
+    public void place(NonNullList<ItemStack> grid) {
+        for (int i = 0; i < cells.length; i++) {
+            grid.set(cells[i], cellKeys[i].toStack());
+        }
+    }
+
+    /** Whether the layout is known; AE2's own fill serves every other pattern. */
+    public boolean plain() {
+        return this != VANILLA;
+    }
+
+    /** The compressed input rows. */
+    public int rows() {
+        return keys.length;
+    }
+
+    /** The only key row {@code row} takes. */
+    public AEItemKey key(int row) {
+        return keys[row];
+    }
+
+    /** How many cells row {@code row} fills, the amount of its key one copy takes. */
+    public int needed(int row) {
+        return needed[row];
     }
 
     private boolean covered(KeyCounter[] inputs) {

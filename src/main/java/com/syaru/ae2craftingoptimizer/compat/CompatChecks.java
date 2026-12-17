@@ -185,6 +185,8 @@ final class CompatChecks {
             case "CompositeStorageViewMixin", "CompositeCacheMixin" ->
                     List.of(STORAGE, CACHE, HANDLER, DELEGATE, BUS, COUNTER);
             case "AdvDirectionalBatchMixin" -> AdvChecks.DIRECTIONAL;
+            case "MatrixBatchMixin", "MatrixClusterMixin", "MatrixCrafterMixin", "MatrixThreadMixin",
+                    "MatrixNativeBatchMixin" -> MatrixChecks.of(mixin);
             default -> IndustrialChecks.of(mixin);
         };
     }
