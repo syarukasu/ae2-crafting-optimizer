@@ -14,8 +14,6 @@ final class CompiledDag {
     static final int DISTINCT = 1;
     /** Every node is requested in one template amount. */
     static final int UNIFORM = 2;
-    /** Every request through an edge adds whole bytes. */
-    static final int INTEGRAL = 4;
 
     private final DagNodes nodes;
     private final DagEdges edges;

@@ -7,9 +7,11 @@ import java.util.BitSet;
 /**
  * One exact pass of the DAG VM over the nodes below {@code root} in topological order: per key the
  * stock step, then emission, crafting or what is missing, AE2's totals for every request of the tree
- * aggregated per key. A pass is exact only while AE2's per-request decisions cannot depend on the
- * order of the requests: every request of a crafted key either finds its stock covering all demand,
- * or is sure to craft ({@code run} returns false otherwise, and the tree planner takes over).
+ * aggregated per key. Per key the totals do not depend on the order of the tree's requests (stock and
+ * the surplus of earlier crafts are one pool, taken in whole templates of one amount, and AE2 crafts
+ * only what the pool lacks), so crafts, used, missing and emitted amounts are AE2's whatever the order.
+ * {@code run} returns false only where the plan itself could differ: a substitute in stock, a template
+ * that does not divide a craft, or a key requested in several template amounts with partial stock.
  */
 final class VmPass {
     private final CompiledDag dag;
@@ -39,7 +41,6 @@ final class VmPass {
         rootTemplate = template;
         table.demand()[from] = units.multiply(BigInteger.valueOf(template));
         table.requests()[from] = BigInteger.ONE;
-        table.minimum()[from] = units;
         if (input != null && stock.alternate(from, -1, input)) {
             return false;
         }
@@ -64,7 +65,7 @@ final class VmPass {
         table.rest()[node] = restUnits.multiply(units);
         table.taken()[node] = table.demand()[node].subtract(table.rest()[node]);
         boolean crafts = nodes.is(node, DagNodes.CRAFT) && restUnits.signum() > 0;
-        return !crafts || craft(node, availableUnits, restUnits, template);
+        return !crafts || craft(node, restUnits, template);
     }
 
     /** A leaf or emitter requested in several template amounts: exact only with no stock or enough of it. */
@@ -78,39 +79,23 @@ final class VmPass {
         return true;
     }
 
-    /**
-     * Crafts what the stock left. With several requests, every one must craft: no request may be covered by
-     * the stock (stock below the smallest request) or by an earlier request's surplus (smallest request at
-     * least one craft, or crafts without surplus).
-     */
-    private boolean craft(int node, BigInteger availableUnits, BigInteger restUnits, long template) {
+    /** Crafts what the stock left: {@code ceil(rest / out)}, AE2's total over every request of the key. */
+    private boolean craft(int node, BigInteger restUnits, long template) {
         long made = dag.nodes().out()[node];
-        long outUnits = made / template;
         if (made % template != 0) {
             return false;
         }
-        BigInteger out = BigInteger.valueOf(outUnits);
-        BigInteger crafts = VmTable.ceilDiv(restUnits, out);
+        BigInteger crafts = VmTable.ceilDiv(restUnits, BigInteger.valueOf(made / template));
         table.crafts()[node] = crafts;
         expanded.set(node);
-        if (table.requests()[node].equals(BigInteger.ONE)) {
-            return propagate(node, crafts, crafts);
-        }
-        BigInteger minimum = table.minimum()[node];
-        if (!everyRequestCrafts(availableUnits, minimum, out)) {
-            return false;
-        }
-        BigInteger left = minimum.subtract(availableUnits.max(out.subtract(BigInteger.ONE)));
-        BigInteger least = left.signum() > 0 ? VmTable.ceilDiv(left, out) : BigInteger.ONE;
-        return propagate(node, crafts, least);
+        return propagate(node, crafts);
     }
 
-    /** Stock below the smallest request, and no request covered by an earlier one's surplus. */
-    private static boolean everyRequestCrafts(BigInteger availableUnits, BigInteger minimum, BigInteger out) {
-        return availableUnits.compareTo(minimum) < 0 && (out.equals(BigInteger.ONE) || minimum.compareTo(out) >= 0);
-    }
-
-    private boolean propagate(int node, BigInteger crafts, BigInteger leastTimes) {
+    /**
+     * The crafts' demand on each input, and an upper bound of the tree requests of each input (every
+     * request of a crafted key taken as crafting; AE2's tree node count is at most their sum).
+     */
+    private boolean propagate(int node, BigInteger crafts) {
         DagEdges edges = dag.edges();
         BigInteger requests = table.requests()[node];
         for (int edge = edges.from(node); edge < edges.to(node); edge++) {
@@ -118,12 +103,10 @@ final class VmPass {
             if (stock.alternate(child, edge, edges.input()[edge])) {
                 return false;
             }
-            BigInteger mult = BigInteger.valueOf(edges.mult()[edge]);
-            BigInteger units = mult.multiply(crafts);
+            BigInteger units = BigInteger.valueOf(edges.mult()[edge]).multiply(crafts);
             table.demand()[child] = VmTable.plus(table.demand()[child],
                     units.multiply(BigInteger.valueOf(edges.template()[edge])));
             table.requests()[child] = VmTable.plus(table.requests()[child], requests);
-            table.minimum()[child] = VmTable.lower(table.minimum()[child], mult.multiply(leastTimes.max(BigInteger.ONE)));
         }
         return true;
     }
@@ -136,7 +119,7 @@ final class VmPass {
         return table;
     }
 
-    /** The crafted nodes of the last pass (each one's every request crafts). */
+    /** The crafted nodes of the last pass (crafts above zero). */
     BitSet expanded() {
         return expanded;
     }

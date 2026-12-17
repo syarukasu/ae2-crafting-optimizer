@@ -65,14 +65,18 @@ final class VmCaseSupport {
         return engines;
     }
 
-    /** As {@link #same}, and equal to AE2's own {@code CraftingCalculation} when the plan is long-safe. */
+    /**
+     * As {@link #same}, and equal to AE2's own {@code CraftingCalculation} when the plan is long-safe: the
+     * tree planner field by field (bytes included), the engines in every planned amount.
+     */
     static BigPlan sameAsAe2(BigWorld world, AEKey what, long amount, boolean craftLess, String label)
             throws ReflectiveOperationException {
         BigPlan plan = same(world, what, BigInteger.valueOf(amount), craftLess, label);
         check(plan.is(BigPlan.LONG_SAFE), label + ": long-safe");
         ICraftingPlan ae2 = world.ae2(what, amount, craftLess);
-        check(ae2.bytes() == plan.ae2Bytes() && BigInteger.valueOf(ae2.bytes()).equals(plan.bytes()),
-                label + ": AE2 bytes " + ae2.bytes() + " vs " + plan.bytes());
+        BigPlan tree = plan(world, what, BigInteger.valueOf(amount), craftLess, 0);
+        check(ae2.bytes() == tree.ae2Bytes() && BigInteger.valueOf(ae2.bytes()).equals(tree.bytes()),
+                label + ": AE2 bytes " + ae2.bytes() + " vs the tree's " + tree.bytes());
         check(ae2.simulation() == plan.is(BigPlan.SIMULATION), label + ": AE2 simulation");
         check(asMap(ae2.usedItems()).equals(VmNetworks.map(plan.items().used())), label + ": AE2 used");
         check(asMap(ae2.missingItems()).equals(VmNetworks.map(plan.items().missing())), label + ": AE2 missing");
@@ -151,6 +155,14 @@ final class VmCaseSupport {
     }
 
     static Diamond diamond(String prefix, int depth) {
+        return diamond(prefix, depth, 0);
+    }
+
+    /**
+     * As {@link #diamond(String, int)}; with {@code outputs} set, levels divisible by 3 make 3 per craft and
+     * levels divisible by 5 make 2 (multi-output patterns whose consumers ask for less than one craft).
+     */
+    static Diamond diamond(String prefix, int depth, int outputs) {
         BigWorld world = new BigWorld();
         AEKey top = item(prefix + "top");
         AEKey[] a = new AEKey[depth + 1];
@@ -161,8 +173,9 @@ final class VmCaseSupport {
         }
         world.add(pattern(prefix + "top", top, 1, in(a[1], 1), in(b[1], 1)));
         for (int d = 1; d < depth; d++) {
-            world.add(pattern(prefix + "a" + d, a[d], 1, in(a[d + 1], 1), in(b[d + 1], 1)));
-            world.add(pattern(prefix + "b" + d, b[d], 1, in(a[d + 1], 1), in(b[d + 1], 1)));
+            long out = outputs == 0 ? 1 : d % 3 == 0 ? 3 : d % 5 == 0 ? 2 : 1;
+            world.add(pattern(prefix + "a" + d, a[d], out, in(a[d + 1], 1), in(b[d + 1], 1)));
+            world.add(pattern(prefix + "b" + d, b[d], out, in(a[d + 1], 1), in(b[d + 1], 1)));
         }
         return new Diamond(world, top, a, b);
     }

@@ -66,12 +66,10 @@ final class DagCompiler {
     private static int flags(DagNodes nodes, DagFamilies families) {
         int flags = families.distinct() ? CompiledDag.DISTINCT : 0;
         boolean uniform = true;
-        boolean integral = true;
         for (int node = 0; node < nodes.size(); node++) {
             uniform &= !nodes.is(node, DagNodes.MIXED);
-            integral &= nodes.is(node, DagNodes.INTEGRAL);
         }
-        return flags | (uniform ? CompiledDag.UNIFORM : 0) | (integral ? CompiledDag.INTEGRAL : 0);
+        return flags | (uniform ? CompiledDag.UNIFORM : 0);
     }
 
     /** Every output and primary input of the DAG's patterns but the root's own key. */

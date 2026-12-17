@@ -14,13 +14,6 @@ final class Exact {
         return a < 0 || b < 0 || sum < 0 ? -1 : sum;
     }
 
-    static long mul(long a, long b) {
-        if (a < 0 || b < 0) {
-            return -1;
-        }
-        return Math.multiplyHigh(a, b) != 0 || a * b < 0 ? -1 : a * b;
-    }
-
     /** Whether {@code value} exceeds a long. */
     static boolean wide(BigInteger value) {
         return value.compareTo(LONG_MAX) > 0;

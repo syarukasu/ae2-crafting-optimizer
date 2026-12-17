@@ -3,17 +3,13 @@ package com.syaru.ae2craftingoptimizer.big;
 import java.math.BigInteger;
 
 /**
- * AE2's byte count for a VM pass. The exact count is a sum per key; AE2's own count is a double summed
- * request by request in tree order. That double is known without replaying the order when every term and
- * every partial sum is a whole number below 2^53 (then it is exact), or when the rounding error bound of
- * any summation order, {@code (terms + 8) * 2^-52} relative, leaves one possible {@code ceil}.
+ * A VM pass's crafting storage bytes, exact: 8 bytes per item (scaled by each key's amount per byte), one
+ * per craft, and 8 per node of the plan. AE2 counts the nodes of its tree (one per path to a key) and sums
+ * the bytes as a double in tree order; the VM counts each requested key of the DAG once, as the unified
+ * engine stores it, and rounds the exact sum up. Only the byte count differs from AE2's tree planner: the
+ * amounts of the plan are AE2's.
  */
 final class VmBytes {
-    /** AE2's count depends on the summation order: the plan is left to the tree planner. */
-    static final long UNDECIDED = Long.MIN_VALUE;
-    private static final BigInteger SCALE = BigInteger.TWO.pow(52);
-    private static final BigInteger EXACT_LIMIT = BigInteger.TWO.pow(53);
-    private static final BigInteger LONG_LIMIT = BigInteger.TWO.pow(63);
     private static final BigInteger EIGHT = BigInteger.valueOf(8);
 
     private VmBytes() {
@@ -32,46 +28,8 @@ final class VmBytes {
         return bytes;
     }
 
-    /** Whether every byte term of the pass is a whole number below 2^53. */
-    static boolean integral(VmPass pass) {
-        DagNodes nodes = pass.dag().nodes();
-        for (int node = pass.root(); node < pass.dag().size(); node++) {
-            if (pass.table().requested(node) && !integral(pass, nodes, node)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean integral(VmPass pass, DagNodes nodes, int node) {
-        BigInteger demand = pass.table().demand()[node];
-        boolean whole = node == pass.root()
-                ? demand.multiply(EIGHT).mod(BigInteger.valueOf(nodes.perByte()[node])).signum() == 0
-                : nodes.is(node, DagNodes.INTEGRAL);
-        return whole && demand.compareTo(EXACT_LIMIT) < 0;
-    }
-
-    /** AE2's {@code (long) Math.ceil(bytes)}, or {@link #UNDECIDED}. */
-    static long ae2(BigBytes bytes, BigInteger terms, boolean integral) {
-        BigInteger[] value = bytes.rational();
-        BigInteger[] whole = value[0].divideAndRemainder(value[1]);
-        if (integral && whole[1].signum() == 0 && whole[0].compareTo(EXACT_LIMIT) < 0) {
-            return whole[0].longValue();
-        }
-        return bounded(value, terms.add(EIGHT));
-    }
-
-    /** The count every summation order rounds to, when the error bound leaves only one. */
-    private static long bounded(BigInteger[] value, BigInteger margin) {
-        if (margin.bitLength() > 50) {
-            return UNDECIDED;
-        }
-        BigInteger denominator = value[1].multiply(SCALE);
-        BigInteger low = VmTable.ceilDiv(value[0].multiply(SCALE.subtract(margin)), denominator);
-        BigInteger high = VmTable.ceilDiv(value[0].multiply(SCALE.add(margin)), denominator);
-        if (low.compareTo(LONG_LIMIT) >= 0) {
-            return Long.MAX_VALUE;
-        }
-        return low.equals(high) && high.compareTo(EXACT_LIMIT) <= 0 ? high.longValue() : UNDECIDED;
+    /** {@code value} as AE2 casts a byte count to a long: saturated at {@link Long#MAX_VALUE}. */
+    static long saturated(BigInteger value) {
+        return Guard.outside(value) ? Long.MAX_VALUE : value.longValue();
     }
 }

@@ -33,7 +33,6 @@ final class VmLongPass {
         missing = false;
         table.demand()[0] = amount;
         table.requests()[0] = 1;
-        table.minimum()[0] = amount;
         try {
             for (int node = 0; node < dag.size(); node++) {
                 if (table.demand()[node] > 0 && !visit(node)) {
@@ -66,7 +65,7 @@ final class VmLongPass {
             missing |= restUnits > 0 && !nodes.is(node, DagNodes.EMIT);
             return true;
         }
-        return craft(node, availableUnits, restUnits, nodes.out()[node] / template);
+        return craft(node, restUnits, nodes.out()[node] / template);
     }
 
     private boolean mixed(int node, long have, long demand) {
@@ -79,21 +78,13 @@ final class VmLongPass {
         return true;
     }
 
-    private boolean craft(int node, long availableUnits, long restUnits, long out) {
+    private boolean craft(int node, long restUnits, long out) {
         long crafts = VmLongTable.ceilDiv(restUnits, out);
         table.crafts()[node] = crafts;
         expanded.set(node);
         produced = Math.max(produced, Math.addExact(table.rest()[node], dag.nodes().out()[node] - 1));
         outputs(node, crafts);
-        if (table.requests()[node] == 1) {
-            return propagate(node, crafts, crafts);
-        }
-        long minimum = table.minimum()[node];
-        if (availableUnits >= minimum || out != 1 && minimum < out) {
-            return false;
-        }
-        long left = minimum - Math.max(availableUnits, out - 1);
-        return propagate(node, crafts, left > 0 ? VmLongTable.ceilDiv(left, out) : 1);
+        return propagate(node, crafts);
     }
 
     /** What the crafts put into the stock: bounded by the stock of every output plus everything made. */
@@ -105,7 +96,7 @@ final class VmLongPass {
         }
     }
 
-    private boolean propagate(int node, long crafts, long leastTimes) {
+    private boolean propagate(int node, long crafts) {
         DagEdges edges = dag.edges();
         long requests = table.requests()[node];
         for (int edge = edges.from(node); edge < edges.to(node); edge++) {
@@ -117,13 +108,11 @@ final class VmLongPass {
             long items = Math.multiplyExact(units, edges.template()[edge]);
             table.demand()[child] = Math.addExact(table.demand()[child], items);
             table.requests()[child] = Math.addExact(table.requests()[child], requests);
-            long least = Math.multiplyExact(edges.mult()[edge], leastTimes);
-            table.minimum()[child] = Math.min(table.minimum()[child], least);
         }
         return true;
     }
 
-    /** Node count, bytes and term count must fit as well (nodeCount * 8 is noted by AE2's planner). */
+    /** The tree's node count (bounded by the requests) and the bytes must fit as well (AE2 notes nodeCount * 8). */
     private int totals() {
         long nodes = 0;
         long crafts = 0;

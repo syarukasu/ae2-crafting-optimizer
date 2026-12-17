@@ -2,13 +2,22 @@ package com.syaru.ae2craftingoptimizer.big;
 
 import java.math.BigInteger;
 
-/** The totals of a pass AE2's planner counts as it goes: tree nodes, crafts and byte terms. */
+/** The totals of a pass: plan nodes, AE2's tree nodes (bounded), crafts, and whether anything is missing. */
 final class VmTotals {
     private VmTotals() {
     }
 
-    /** Tree nodes: every request of every node is one node of AE2's tree. */
-    static BigInteger nodeCount(VmPass pass) {
+    /** The plan's nodes: each key the pass requested, once. */
+    static BigInteger nodes(VmPass pass) {
+        long total = 0;
+        for (int node = pass.root(); node < pass.dag().size(); node++) {
+            total += pass.table().requested(node) ? 1 : 0;
+        }
+        return BigInteger.valueOf(total);
+    }
+
+    /** An upper bound of the nodes of AE2's tree for the same plan (every request of a crafted key crafting). */
+    static BigInteger treeNodes(VmPass pass) {
         BigInteger total = BigInteger.ZERO;
         for (int node = pass.root(); node < pass.dag().size(); node++) {
             if (pass.table().requested(node)) {
@@ -23,18 +32,6 @@ final class VmTotals {
         for (int node = pass.root(); node < pass.dag().size(); node++) {
             BigInteger crafts = pass.table().crafts()[node];
             total = crafts == null ? total : total.add(crafts);
-        }
-        return total;
-    }
-
-    /** How many byte additions AE2 makes: one per node request, one per process request. */
-    static BigInteger terms(VmPass pass) {
-        BigInteger total = BigInteger.ZERO;
-        for (int node = pass.root(); node < pass.dag().size(); node++) {
-            if (pass.table().requested(node)) {
-                BigInteger requests = pass.table().requests()[node];
-                total = total.add(pass.expanded().get(node) ? requests.shiftLeft(1) : requests);
-            }
         }
         return total;
     }

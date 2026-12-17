@@ -42,7 +42,9 @@ public final class PlannerVmFixture {
             long start = System.nanoTime();
             BigPlan reference = VmNetworks.plan(network.world(), what, amount, craftLess, 0);
             long middle = System.nanoTime();
+            long used = engineUses();
             BigPlan engines = VmNetworks.plan(network.world(), what, amount, craftLess, BigCalculation.ALL_ENGINES);
+            boolean treeOnly = engineUses() == used;
             long end = System.nanoTime();
             if (Boolean.getBoolean("aco.vmTimes") && end - start > 200_000_000L) {
                 System.out.println("  seed " + seed + ": tree " + (middle - start) / 1_000_000 + " ms, engines "
@@ -56,11 +58,17 @@ public final class PlannerVmFixture {
             String difference = VmNetworks.difference(reference, engines);
             check(difference == null, "seed " + seed + " (" + amount + (craftLess ? ", craft less" : "") + "): "
                     + difference);
+            String bytes = treeOnly ? VmNetworks.bytesDifference(reference, engines) : null;
+            check(bytes == null, "seed " + seed + ": planned by the tree alone, yet " + bytes);
             compared++;
         }
         System.out.println("  random DAG networks: " + compared + " plans equal to the tree planner (" + skipped
                 + " skipped; " + PlannerStats.PLANS.sum() + " whole plans and " + PlannerStats.SUBTREES.sum()
                 + " subtree requests on the VM, " + PlannerStats.BATCHES.sum() + " galloping batches)");
+    }
+
+    private static long engineUses() {
+        return PlannerStats.PLANS.sum() + PlannerStats.SUBTREES.sum() + PlannerStats.BATCHES.sum();
     }
 
     private static BigInteger amount(Random random) {
