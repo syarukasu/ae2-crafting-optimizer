@@ -1,6 +1,10 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import appeng.api.config.Actionable;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.helpers.patternprovider.PatternProviderTarget;
+import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -16,6 +20,7 @@ public final class CopyInputs {
     private final LongArrayList amounts = new LongArrayList();
     private final IntArrayList ids = new IntArrayList();
     private long largest;
+    private final TankSizes tanks = new TankSizes();
 
     /** Forgets the keys of the copy before. */
     public void clear() {
@@ -23,6 +28,12 @@ public final class CopyInputs {
         amounts.clear();
         ids.clear();
         largest = 0L;
+        tanks.reset(0);
+    }
+
+    /** A push begins: no tank of any target measured yet. */
+    public void resetTanks() {
+        tanks.reset(keys.size());
     }
 
     /** Adds {@code amount} (positive) of {@code key} to the copy. */
@@ -68,6 +79,122 @@ public final class CopyInputs {
     /** The most copies whose every amount still fits a long: a push never asks for more. */
     public long maxCopies() {
         return largest <= 0L ? 0L : Long.MAX_VALUE / largest;
+    }
+
+    /**
+     * What to ask a target to take of key {@code index} (SIMULATE) to learn whether {@code ask} copies fit
+     * beside the other keys of its type: {@code ask} copies for each of them, and for items in whole stacks,
+     * as {@link #jointCopies} counts whole free stacks.
+     */
+    public long request(int index, long ask) {
+        int same = sameType(index);
+        long need = AmountMath.saturatingMultiply(ask, amount(index));
+        if (same > 1 && key(index) instanceof AEItemKey item) {
+            long stack = stackSize(item);
+            need = AmountMath.saturatingMultiply(need / stack + (need % stack == 0L ? 0L : 1L), stack);
+        }
+        return AmountMath.saturatingMultiply(need, same);
+    }
+
+    /**
+     * The whole copies of key {@code index} sure to fit on target {@code target} beside the other keys of its
+     * type, of {@code fit}, what the target takes of it alone (SIMULATE, which does not fill the target). A key
+     * alone of its type has the target to itself. Items of one type share the target's free slots: each key is
+     * sure of an equal share of the whole free stacks, none when there are fewer such stacks than keys. Other
+     * types share tanks or buffers whose bounds a simulation does not show: until one whole copy went into the
+     * target ({@code seated}) at most one copy, which a machine with one tank queues in part as AE2's push does.
+     * That copy shows the space ({@link #measured}): a shared budget is divided among the keys of the type; tanks
+     * of size {@code T}: an empty tank adds {@code T} to every key's fit, so at most {@code E = fit / T} tanks are
+     * empty, and each key keeps clear of all but its {@code E / same} of them ({@code fit - (E - E / same) T}), so
+     * the keys never need more empty tanks than there are (two keys, one or two empty tanks: {@code fit - T});
+     * tanks of a size the copy did not show (it went into tanks its keys held): one copy at a time.
+     */
+    public long jointCopies(int target, int index, long fit, boolean seated) {
+        int same = sameType(index);
+        long amount = amount(index);
+        if (same == 1 || fit <= 0L) {
+            return Math.max(fit, 0L) / amount;
+        }
+        if (key(index) instanceof AEItemKey item) {
+            long stack = stackSize(item);
+            return fit / stack / same * stack / amount;
+        }
+        long tank = seated ? tanks.size(target, leader(index)) : TankSizes.UNKNOWN;
+        if (tank < 0L) {
+            return Math.min(1L, fit / amount);
+        }
+        return share(fit, same, tank) / amount;
+    }
+
+    /**
+     * Of {@code fit}, what one of {@code same} keys sharing a target surely takes: an equal share of a shared
+     * budget ({@code tank} 0); of tanks of size {@code tank}, also no more than keeps clear of all but its share of
+     * the empty tanks there may be ({@code fit / tank} at most, as each adds a tank to every key's fit).
+     */
+    private static long share(long fit, int same, long tank) {
+        long share = fit / same;
+        if (tank == 0L) {
+            return share;
+        }
+        long empty = fit / tank;
+        return Math.min(share, Math.max(0L, fit - AmountMath.saturatingMultiply(empty - empty / same, tank)));
+    }
+
+    /**
+     * The key of the type of {@code index} its probe copy is measured against, for a type other than items with
+     * more than one key: the type's first other key; else -1.
+     */
+    public int partner(int index) {
+        if (sameType(index) == 1 || key(index) instanceof AEItemKey) {
+            return -1;
+        }
+        Object type = keys.get(index).getType();
+        int other = 0;
+        while (other == index || keys.get(other).getType() != type) {
+            other++;
+        }
+        return other;
+    }
+
+    /** What {@code partner} takes of the partner key of {@code index} now (SIMULATE); -1 when none is measured. */
+    public long partnerFit(int index, PatternProviderTarget partner) {
+        int other = partner == null ? -1 : partner(index);
+        return other < 0 ? -1L : Math.max(0L, partner.insert(key(other), Long.MAX_VALUE, Actionable.SIMULATE));
+    }
+
+    /**
+     * One copy of key {@code index} went into target {@code target}; {@code before} was {@link #partnerFit} just
+     * before. The partner's drop tells the space: the copy exactly (one shared budget, as an ME storage, or no bound
+     * at all), more (the copy took a whole tank the partner could have used: the drop is the tank size), less (the
+     * copy went into a tank of its own key: tanks of a size not seen).
+     */
+    public void measured(int target, int index, long before, PatternProviderTarget partner) {
+        if (before < 0L) {
+            return;
+        }
+        long delta = before - partnerFit(index, partner);
+        long amount = amount(index);
+        long space = delta > amount ? delta : TankSizes.UNKNOWN;
+        tanks.record(target, leader(index), delta == amount || before == Long.MAX_VALUE ? 0L : space);
+    }
+
+    /** Whether a copy into target {@code target} showed tanks of a size not seen for the type of {@code index}. */
+    public boolean unseen(int target, int index) {
+        return tanks.size(target, leader(index)) == TankSizes.UNKNOWN;
+    }
+
+    /** The first key of the type of {@code index}. */
+    private int leader(int index) {
+        Object type = keys.get(index).getType();
+        int first = 0;
+        while (keys.get(first).getType() != type) {
+            first++;
+        }
+        return first;
+    }
+
+    private static long stackSize(AEItemKey item) {
+        return Math.max(1, item.getMaxStackSize());
     }
 
     /** How many keys of the copy share {@code index}'s key type (itself included). */
