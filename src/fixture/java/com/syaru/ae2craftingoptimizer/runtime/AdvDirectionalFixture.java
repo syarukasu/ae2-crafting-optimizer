@@ -4,6 +4,7 @@ import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.LockCraftingMode;
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
@@ -25,13 +26,15 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluids;
 import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
 
 /**
  * AdvancedAE directional processing patterns by batch ({@link AdvDirectionalBatch}) against the provider's own
  * {@code pushPattern} per copy ({@link AdvModel}, its bytecode), on identical worlds.
  * <ul>
- *   <li>2 and 3 directional inputs (also two sparse slots of one key), 1 to 3 neighbours in round robin, faces on
+ *   <li>2 and 3 directional inputs (also two sparse slots of one key; fixture keys and real items, which batch beside
+ *       keys of their type by whole free stacks), 1 to 3 neighbours in round robin, faces on
  *       separate inventories, one inventory shared by every face, a face missing on one neighbour, partly filled
  *       inventories, 1, tens and thousands of copies: after the batch and the provider's own push per copy from
  *       where it stopped, the same copies, amounts per inventory, send list, send side, direction map, round robin
@@ -48,6 +51,9 @@ public final class AdvDirectionalFixture {
     private static final Direction[] DIRECTIONS = Direction.values();
     private static AEKeyType items;
     private static AEKeyType fluids;
+    private static AEKeyType gases;
+    /** Real items (stack size 64) that random patterns use beside fixture keys, one per input position. */
+    private static AEKey[] realItems;
     private static int definitions;
 
     private AdvDirectionalFixture() {
@@ -58,12 +64,15 @@ public final class AdvDirectionalFixture {
         FixtureSupport.markBootstrapped();
         items = FixtureSupport.type("adv_items", 1);
         fluids = FixtureSupport.type("adv_fluids", 1000);
+        gases = FixtureSupport.type("adv_gases", 1000);
+        realItems = new AEKey[] {AEItemKey.of(Items.STONE), AEItemKey.of(Items.IRON_INGOT), AEItemKey.of(Items.GOLD_INGOT)};
         long[] totals = new long[6];
         for (int seed = 0; seed < 400; seed++) {
             equivalence(seed, totals);
         }
         throughStep();
         large();
+        sharedSlots();
         shortfall();
         thrown();
         fallbacks();
@@ -72,7 +81,7 @@ public final class AdvDirectionalFixture {
         System.out.println("Adv directional fixture passed (400 worlds, " + totals[0] + " copies: " + totals[1]
                 + " by batch in " + totals[2] + " inserts, " + totals[3] + " per copy after it; " + totals[4]
                 + " worlds with faces contending for one inventory kept every unit (" + totals[5] + " more queued exactly as "
-                + "per copy); shared-budget shortfall queued, throw, "
+                + "per copy); shared slots never queued by the batch, shared tanks at most the probe copy; shared-budget shortfall queued, throw, "
                 + "fallbacks without target lookups, a configured lock left to the provider, structure)");
     }
 
@@ -183,9 +192,11 @@ public final class AdvDirectionalFixture {
         List<AEKey> keys = new ArrayList<>();
         long[] amounts = new long[count];
         Map<AEKey, Direction> faces = new LinkedHashMap<>();
+        boolean realItemKeys = random.nextBoolean();
         for (int i = 0; i < count; i++) {
             AEKeyType type = i == count - 1 && random.nextInt(3) == 0 ? fluids : items;
-            AEKey key = new FixtureSupport.Key("k" + i + type.getId().getPath(), type);
+            boolean real = type == items && realItemKeys;
+            AEKey key = real ? realItems[i] : new FixtureSupport.Key("k" + i + type.getId().getPath(), type);
             keys.add(key);
             amounts[i] = 1 + random.nextInt(8);
             Direction face = DIRECTIONS[random.nextInt(6)];
@@ -233,7 +244,7 @@ public final class AdvDirectionalFixture {
         for (AEKey key : pattern.keys()) {
             Direction face = pattern.details().getDirectionSideForInputKey(key);
             if (!machine.faces.containsKey(face)) {
-                boolean share = sharing == 1 && key.getType() == items;
+                boolean share = sharing == 1 && (key.getType() == items || key instanceof AEItemKey);
                 machine.faces.put(face, share ? shared : inventory(random, limit));
             }
         }
@@ -292,8 +303,12 @@ public final class AdvDirectionalFixture {
     }
 
     /** 10^12 copies over three neighbours of unbounded inventories: exact round robin shares in a few inserts. */
+    /**
+     * Three keys, each alone of its type (keys of one type that is not items are never batched beside each other,
+     * see {@link #sharedSlots}), into faces on separate budgets: 10^12 copies in a few inserts.
+     */
     private static void large() throws Exception {
-        Pattern pattern = fixed(items, items, items);
+        Pattern pattern = fixed(items, fluids, gases);
         AdvModel.Logic logic = new AdvModel.Logic();
         logic.patterns.add(pattern.details());
         logic.roundRobinIndex = 4;
@@ -311,6 +326,65 @@ public final class AdvDirectionalFixture {
         check(delivered == copies && modulates(logic) <= 3 * 3 * 4, "10^12 copies by batch in a few inserts");
         check(logic.roundRobinIndex == (int) ((4 % 3 + copies - 1) % 3) + 1, "round robin index as after each copy");
         check(logic.sendList.isEmpty() && logic.sendDirection == null && logic.directionMap == null, "sent, cleared");
+    }
+
+    /**
+     * Two items (or two fluids) into the faces of one slotted inventory, each slot (tank) holding one key: a
+     * simulation sees each key alone, so both may see the same free slot. The batch takes only an equal share of
+     * whole free stacks per item key, so it never queues a remainder; fluids go one copy first (one tank queues
+     * part of it, as AE2's push does) and by batch once it went in whole. The provider's push per copy from
+     * there ends exactly as the push per copy alone.
+     */
+    private static void sharedSlots() throws Exception {
+        for (int slots = 1; slots <= 6; slots++) {
+            sharedSlots(real(AEItemKey.of(Items.STONE), AEItemKey.of(Items.IRON_INGOT)), slots, 64L, "items");
+            sharedSlots(real(AEItemKey.of(Items.ENDER_PEARL), AEItemKey.of(Items.STONE)), slots, 16L, "pearls");
+            sharedSlots(real(AEFluidKey.of(Fluids.WATER), AEFluidKey.of(Fluids.LAVA)), slots, 16_000L, "fluids");
+        }
+    }
+
+    private static void sharedSlots(Pattern pattern, int slots, long limit, String what) {
+        AdvModel.Logic vanilla = sharedWorld(pattern, slots, limit);
+        long perCopy = perCopy(vanilla, pattern, 500L, 0L);
+        AdvModel.Logic batched = sharedWorld(pattern, slots, limit);
+        long delivered = new AdvDirectionalBatch(pattern.copy()).push(batched, pattern.details(), 500L, 1L);
+        String where = what + " into " + slots + " shared slots";
+        long queued = 0L;
+        for (GenericStack stack : batched.sendList) {
+            queued += stack.amount();
+        }
+        boolean items = pattern.keys().get(0) instanceof AEItemKey;
+        check(items ? queued == 0L : queued <= pattern.amounts()[1], where + ": the batch queues "
+                + (items ? "nothing" : "at most the probe copy's second fluid") + ", " + delivered + " copies");
+        long taken = perCopy(batched, pattern, 500L, delivered);
+        check(taken == perCopy, where + ": the same copies " + taken + " vs " + perCopy);
+        check(vanilla.state(pattern.details()).equals(batched.state(pattern.details())), where + ": the same state");
+    }
+
+    /** One neighbour whose every face is one inventory of {@code slots} slots of {@code limit} each. */
+    private static AdvModel.Logic sharedWorld(Pattern pattern, int slots, long limit) {
+        AdvModel.Logic logic = new AdvModel.Logic();
+        logic.patterns.add(pattern.details());
+        AdvModel.Inventory shared = new AdvModel.Inventory(slots, limit);
+        AdvModel.Machine machine = new AdvModel.Machine();
+        for (Direction face : DIRECTIONS) {
+            machine.faces.put(face, shared);
+        }
+        logic.sides.add(Direction.SOUTH);
+        logic.neighbours.put(Direction.SOUTH, machine);
+        return logic;
+    }
+
+    /** A directional pattern of one of each real key, into faces UP and EAST. */
+    private static Pattern real(AEKey first, AEKey second) throws Exception {
+        List<AEKey> keys = List.of(first, second);
+        long amount = first instanceof AEFluidKey ? 1_000L : 1L;
+        long[] amounts = {amount, amount};
+        Map<AEKey, Direction> faces = new LinkedHashMap<>();
+        faces.put(first, Direction.UP);
+        faces.put(second, Direction.EAST);
+        Pattern draft = new Pattern(null, keys, amounts);
+        return new Pattern(adv(sparse(draft), keys, amounts, faces), keys, amounts);
     }
 
     /** Faces on one budget across key types: estimated alone, they do not fit together. */
@@ -355,7 +429,7 @@ public final class AdvDirectionalFixture {
 
     /** The second neighbour throws on its first insert (first pass: one copy each): one delivered, one stranded. */
     private static void thrown() throws Exception {
-        Pattern pattern = fixed(items, items);
+        Pattern pattern = fixed(items, fluids);
         AdvModel.Logic logic = new AdvModel.Logic();
         logic.patterns.add(pattern.details());
         for (Direction side : new Direction[] {Direction.DOWN, Direction.SOUTH}) {

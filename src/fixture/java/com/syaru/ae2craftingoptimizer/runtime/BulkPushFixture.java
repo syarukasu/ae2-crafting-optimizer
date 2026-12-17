@@ -3,11 +3,15 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import net.minecraft.DetectedVersion;
+import net.minecraft.SharedConstants;
+import net.minecraft.world.item.Items;
 
 /**
  * Bulk pushes into a pattern provider ({@link ProviderBulk}) against AE2's own push, called once per
@@ -27,7 +31,13 @@ public final class BulkPushFixture {
     public static void main(String[] args) {
         long seed = Long.getLong("aco.bigSeed", 20_261_209L);
         Random random = new Random(seed);
+        SharedConstants.setVersion(DetectedVersion.BUILT_IN);
+        FixtureSupport.markBootstrapped();
         AEKey[] items = keys("item", BigWorld.ITEMS, 6);
+        // Real items batch beside the keys of their type by whole free stacks (CopyInputs.jointCopies).
+        items[3] = AEItemKey.of(Items.STONE);
+        items[4] = AEItemKey.of(Items.IRON_INGOT);
+        items[5] = AEItemKey.of(Items.ENDER_PEARL);
         AEKey[] fluids = keys("fluid", BigWorld.FLUIDS, 3);
         long[] calls = equalsAe2OnOneTarget(random, items, fluids);
         severalTargets(items, fluids);

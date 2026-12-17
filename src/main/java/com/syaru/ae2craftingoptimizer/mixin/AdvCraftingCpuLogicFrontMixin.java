@@ -45,7 +45,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * {@code trySubmitJob} starts the job on the v3 engine (or leaves it to the logic, see
  * {@link StandardSubmit}), and while it runs the logic holds no job of its own and answers AE2, its menus
  * and the crafting service from the v3 job. No call inside the logic is redirected: each hook returns
- * early at HEAD only while the logic fronts a job, so the logic's own jobs run exactly as compiled. A job
+ * early at HEAD only while the logic fronts a job, so the logic's own jobs run exactly as compiled (its
+ * {@code cancel}: {@link AdvCraftingCpuLogicCancelMixin}). A job
  * the logic runs itself (read from an older save) moves to the v3 engine at the start of its tick
  * ({@link OwnJobs}). The tick then runs the CPU's v3 jobs, once per server tick
  * ({@link UnifiedTicker#tickHost}), where AE2 would run the logic's own job, and open menus then hear of

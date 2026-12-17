@@ -88,7 +88,11 @@ public final class Fronts {
         }
     }
 
-    /** The logic's {@code cancel} (terminal, requester, a quantum computer's sub-CPU killed): the job ends. */
+    /**
+     * The logic's {@code cancel} (terminal, requester, a quantum computer's sub-CPU killed): the job ends,
+     * its held items return, the front is cleared and the owner told. A second cancel, by the logic or by
+     * its cluster, finds no front and does nothing.
+     */
     public static void cancel(FrontLogic logic) {
         StandardFront front = logic.aco$front();
         UnifiedHost host = logic.aco$host();

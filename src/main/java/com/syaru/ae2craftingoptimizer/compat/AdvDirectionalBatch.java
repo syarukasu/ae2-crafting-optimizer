@@ -5,8 +5,6 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
-import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
-import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import net.minecraft.core.Direction;
 import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
 
@@ -14,19 +12,15 @@ import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
  * A batch of one directional AdvancedAE processing pattern ({@code AdvProcessingPattern}) into one AdvancedAE
  * provider ({@link AdvDirectionalPort}), as successive calls of its {@code pushPattern} would go while each copy
  * fits whole: copy {@code j} goes to target {@code (rotation + j) mod count} of its round robin list, each key
- * into the face its pattern names. Per pass the batch takes the copies every target in turn can take whole
- * (each key's fit alone, divided by the keys of its type, which may share one inventory; one copy per target in
- * the first pass), inserts each target's share of each key in one call, and passes again on what is left; it stops
- * when no whole copy is sure to fit,
- * and the step pushes on per copy, as the provider's own push. The provider then holds what its push per copy
- * leaves: the same amounts per face, its round robin index, its send side and direction map after
+ * into the face its pattern names. Per pass the batch takes the copies every target in turn surely takes whole
+ * ({@link CopyInputs#jointCopies}; one copy per target in the first pass, which measures the tanks keys share),
+ * inserts each target's share of each key in one call, and passes again on what is left; it stops when no whole
+ * copy is sure to fit, and the step pushes on per copy, as the provider's own push. The provider then holds what
+ * its push per copy leaves: the same amounts per face, its round robin index, its send side and direction map after
  * {@code sendStacksOut}. Should a face take less than its estimate (faces sharing one inventory), the rest is
  * queued on that target's side, as the provider's push queues a remainder, and the batch stops: nothing is lost.
  */
 public final class AdvDirectionalBatch {
-    private static final String[] AUDITED = {"net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache",
-        "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache$1",
-        "net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern", "appeng.crafting.pattern.AEProcessingPattern"};
     private final CopyInputs inputs;
     private Direction[] faces = new Direction[0];
     private long delivered;
@@ -46,7 +40,7 @@ public final class AdvDirectionalBatch {
      */
     public static boolean ready(AdvDirectionalPort port, IPatternDetails details) {
         return details instanceof AdvProcessingPattern pattern && directional(pattern) && port.aco$open(details)
-                && port.aco$plain() && Vetoes.CLEAR;
+                && port.aco$plain() && AdvDirectionalVetoes.CLEAR;
     }
 
     private static boolean directional(AdvProcessingPattern pattern) {
@@ -71,6 +65,7 @@ public final class AdvDirectionalBatch {
         stranded = 0L;
         reached = 0;
         shortAt = -1;
+        inputs.resetTanks();
         AdvTargets targets = port.aco$targets().resolve(port, tick);
         if (!faced(details) || targets.machine() || targets.count() == 0) {
             return 0L;
@@ -143,20 +138,28 @@ public final class AdvDirectionalBatch {
         return copies > offset ? (copies - offset - 1L) / count + 1L : 0L;
     }
 
-    /** The whole copies target {@code index} takes into its faces: each key's fit over the keys of its type. */
+    /**
+     * The whole copies target {@code index} is sure to take into its faces: each key's share of what fits beside
+     * the other keys of its type ({@link CopyInputs#jointCopies}), its keys seated once it took a copy; none once
+     * that copy showed tanks of a size not seen (the provider's push per copy goes on from there).
+     */
     private long joint(AdvDirectionalPort port, AdvTargets targets, int index, long ask) {
         long joint = ask;
+        boolean seated = seated(port, targets.count(), index);
         for (int i = 0; i < faces.length && joint > 0L; i++) {
             PatternProviderTarget face = targets.face(port, index, faces[i]);
-            if (face == null) {
+            if (face == null || seated && inputs.unseen(index, i)) {
                 return 0L;
             }
-            int same = inputs.sameType(i);
-            long amount = inputs.amount(i);
-            long request = AmountMath.saturatingMultiply(AmountMath.saturatingMultiply(ask, same), amount);
-            joint = Math.min(joint, face.insert(inputs.key(i), request, Actionable.SIMULATE) / amount / same);
+            long fit = face.insert(inputs.key(i), inputs.request(i, ask), Actionable.SIMULATE);
+            joint = Math.min(joint, inputs.jointCopies(index, i, fit, seated));
         }
         return Math.max(joint, 0L);
+    }
+
+    /** Whether target {@code index} took a whole copy: copy j goes to (rotation + j) mod count; a shortfall stops. */
+    private boolean seated(AdvDirectionalPort port, int count, int index) {
+        return delivered > Math.floorMod(index - Math.floorMod(port.aco$rotation(), count), count);
     }
 
     private void insertAll(AdvDirectionalPort port, AdvTargets targets, int start, long pass) {
@@ -176,19 +179,32 @@ public final class AdvDirectionalBatch {
         }
     }
 
-    /** Each key's share into its face; what a face does not take is queued. Whether a face took less. */
+    /**
+     * Each key's share into its face; what a face does not take is queued. Whether a face took less. A target's
+     * first copy measures the tanks its keys share ({@link CopyInputs#measured}, on the partner key's face).
+     */
     private boolean insert(AdvDirectionalPort port, AdvTargets targets, int index, long share) {
+        boolean probe = share == 1L && !seated(port, targets.count(), index);
         boolean shortfall = false;
         for (int i = 0; i < faces.length; i++) {
             reached = i + 1;
             long amount = share * inputs.amount(i);
+            PatternProviderTarget partner = probe ? partnerFace(port, targets, index, i) : null;
+            long before = inputs.partnerFit(i, partner);
             long inserted = targets.face(port, index, faces[i]).insert(inputs.key(i), amount, Actionable.MODULATE);
+            inputs.measured(index, i, before, partner);
             if (inserted < amount) {
                 port.aco$queue(inputs.key(i), amount - Math.max(inserted, 0L));
                 shortfall = true;
             }
         }
         return shortfall;
+    }
+
+    /** The face of target {@code index} the partner key of key {@code key} goes into, or null. */
+    private PatternProviderTarget partnerFace(AdvDirectionalPort port, AdvTargets targets, int index, int key) {
+        int partner = inputs.partner(key);
+        return partner < 0 ? null : targets.face(port, index, faces[partner]);
     }
 
     /** The provider's state after the copies pushed, as after its own push of the last of them. */
@@ -225,21 +241,5 @@ public final class AdvDirectionalBatch {
     /** How many keys of the {@link #stranded} copies the throwing insert began, in key order. */
     public int reached() {
         return reached;
-    }
-
-    /** Read once, after the mixins of every mod were applied. */
-    private static final class Vetoes {
-        static final boolean CLEAR = clear();
-
-        private Vetoes() {
-        }
-
-        private static boolean clear() {
-            boolean clear = !ForeignMixins.advProviderVetoed("net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic");
-            for (String name : AUDITED) {
-                clear &= !ForeignMixins.classVetoed(name);
-            }
-            return clear;
-        }
     }
 }
