@@ -25,8 +25,8 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
  *   <li>trackers 0 -&gt; 1 -&gt; 0: with none, {@code of(entity, false)} clears exactly the dirty sync flags and
  *       reads no field; with one, LDLib builds and sends the payload itself, every flag left to it;</li>
  *   <li>{@code force}, and a block entity writing custom sync data, always stay LDLib's;</li>
- *   <li>the fingerprints match the production LDLib jar (1.0.40.b; 1.0.50 has the same bytes) and fail closed
- *       on any other bytes, the official-named development classes included;</li>
+ *   <li>the structural checks pass on the production LDLib jar (1.0.40.b; 1.0.50 alike) and on the official-named
+ *       development classes, and fail closed for a payload builder that keeps the dirty flags;</li>
  *   <li>both features are on by default and turn off by {@code ldlib=false} or by their own names.</li>
  * </ul>
  */
@@ -40,11 +40,11 @@ public final class LdlibSyncFixture {
     public static void main(String[] args) throws IOException {
         trackerTransitions();
         staysLdlibs();
-        fingerprints();
+        structure();
         options();
         System.out.println("LDLib sync fixture passed (0 -> 1 -> 0 trackers: skipped, built by LDLib, skipped; only dirty"
-                + " flags cleared, no field read; force and custom sync data untouched; fingerprints on the production"
-                + " jar, fail-closed otherwise; ldlib toggles)");
+                + " flags cleared, no field read; force and custom sync data untouched; structure on the production"
+                + " and development jars, fail-closed when broken; ldlib toggles)");
     }
 
     private static void trackerTransitions() {
@@ -75,21 +75,31 @@ public final class LdlibSyncFixture {
                 "a block entity writing custom sync data is LDLib's");
     }
 
-    private static void fingerprints() throws IOException {
+    private static void structure() throws IOException {
         String jar = System.getProperty("aco.ldlibJar");
         check(jar != null && Files.isRegularFile(Path.of(jar)), "production LDLib jar given: " + jar);
         try (ZipFile zip = new ZipFile(jar)) {
             Function<String, InputStream> production = name -> open(zip, name);
-            check(AcoCompatMixinPlugin.compatible(PAYLOAD, production), "payload fingerprints match LDLib 1.0.40.b");
-            check(AcoCompatMixinPlugin.compatible(TRACKING, production), "tracking fingerprint matches LDLib 1.0.40.b");
-            Function<String, InputStream> changed = name -> name.endsWith("SPacketManagedPayload.class")
-                    ? flipped(open(zip, name)) : open(zip, name);
-            check(!AcoCompatMixinPlugin.compatible(PAYLOAD, changed), "a changed payload class turns it off");
+            check(AcoCompatMixinPlugin.compatible(PAYLOAD, production), "payload structure matches LDLib 1.0.40.b");
+            check(AcoCompatMixinPlugin.compatible(TRACKING, production), "tracking structure matches LDLib 1.0.40.b");
+            String payload = "com/lowdragmc/lowdraglib/networking/s2c/SPacketManagedPayload";
+            byte[] uncleared = ShapeMutations.edit("of keeps the dirty flags", Bytecode.read(production, payload),
+                    node -> {
+                        var of = Bytecode.method(node, "of", null);
+                        for (var insn : of.instructions.toArray()) {
+                            if (Bytecode.invokes(insn, null, "clearSyncDirty", null)) {
+                                of.instructions.set(insn, new org.objectweb.asm.tree.InsnNode(org.objectweb.asm.Opcodes.POP));
+                            }
+                        }
+                    }).bytes();
+            Function<String, InputStream> changed = name -> name.equals(payload + ".class")
+                    ? new ByteArrayInputStream(uncleared) : open(zip, name);
+            check(!AcoCompatMixinPlugin.compatible(PAYLOAD, changed), "a payload that keeps the dirty flags: off");
         }
         check(!AcoCompatMixinPlugin.compatible(PAYLOAD, name -> null), "LDLib absent: off");
         check(!AcoCompatMixinPlugin.compatible(TRACKING, name -> null), "LDLib absent: off");
-        check(!AcoCompatMixinPlugin.compatible(PAYLOAD, ClassLoader::getSystemResourceAsStream),
-                "other bytes (official names of the development jar) fail closed");
+        check(AcoCompatMixinPlugin.compatible(PAYLOAD, ClassLoader::getSystemResourceAsStream),
+                "the official-named development classes have the same structure: on");
     }
 
     private static void options() throws IOException {
@@ -120,17 +130,6 @@ public final class LdlibSyncFixture {
     }
 
     /** The class with one byte near its end changed: any other bytes, as a newer LDLib would bring. */
-    private static InputStream flipped(InputStream original) {
-        try (original) {
-            byte[] bytes = original.readAllBytes();
-            int at = bytes.length - 40;
-            bytes[at] = (byte) (bytes[at] == 0x00 ? 0x01 : 0x00);
-            return new ByteArrayInputStream(bytes);
-        } catch (IOException unreadable) {
-            throw new UncheckedIOException(unreadable);
-        }
-    }
-
     /** A block entity of LDLib's sync with three sync fields; it keeps LDLib's empty custom sync data. */
     static class Entity implements IAutoSyncBlockEntity {
         final boolean[] dirty;

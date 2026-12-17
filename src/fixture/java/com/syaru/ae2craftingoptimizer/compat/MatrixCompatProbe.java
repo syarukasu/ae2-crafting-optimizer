@@ -14,22 +14,22 @@ import java.util.function.Function;
 import java.util.zip.ZipFile;
 
 /**
- * Selection and fingerprint lock of the matrix batch mixins.
+ * Selection and structural lock of the matrix batch mixins.
  * <ul>
  *   <li>The pre-cache group (four mixins) applies before ExtendedAE 1.4.17 only, together: one turned off by
  *       name turns off all four; the cached batch applies from 1.4.17 only; each is off by its own name, the
  *       {@code extendedae} alias or the mod id.</li>
- *   <li>Every slice fails closed on a missing class or other bytes. The AE2 slices match AE2's production
- *       jar ({@code aco.ae2Jar}) and every AE2 release jar given ({@code aco.releaseAe2Jars}: {@code libs/}
- *       and {@code -PacoLocalModsDir}, as packs load them); each AE2 fingerprint is printed. ExtendedAE jars
- *       put in {@code libs/} ({@code aco.eaeJars}) select exactly their implementation: 1.4.12 (= the pack's
- *       1.4.15 matrix) the pre-cache group, 1.4.18 the cached one.</li>
+ *   <li>Every check fails closed on a missing class or other bytes. The AE2 classes the pre-cache group relies on
+ *       pass on AE2's production jar ({@code aco.ae2Jar}, official names) and every AE2 release jar given
+ *       ({@code aco.releaseAe2Jars}: {@code libs/} and {@code -PacoLocalModsDir}, SRG names, as packs load them).
+ *       ExtendedAE jars ({@code aco.eaeJars} from {@code libs/}, and those of {@code aco.compatJars}) select exactly
+ *       their implementation: before 1.4.17 the pre-cache group, from 1.4.17 the cached one.</li>
  * </ul>
  */
 public final class MatrixCompatProbe {
     private static final String EAE = "expatternprovider";
-    private static final List<String> GROUP = MatrixChecks.PRE_CACHE_MIXINS;
-    private static final String NATIVE = MatrixChecks.NATIVE_MIXIN;
+    private static final List<String> GROUP = MatrixShapes.PRE_CACHE_MIXINS;
+    private static final String NATIVE = "MatrixNativeBatchMixin";
 
     private MatrixCompatProbe() {
     }
@@ -38,48 +38,57 @@ public final class MatrixCompatProbe {
         selection();
         Function<String, InputStream> none = name -> null;
         for (String mixin : all()) {
-            check(!CompatChecks.of(mixin).isEmpty(), mixin + " is audited");
+            check(!ShapeChecks.of(mixin).isEmpty(), mixin + " is audited");
             check(!AcoCompatMixinPlugin.compatible(mixin, none), mixin + " fails closed without its classes");
             check(!AcoCompatMixinPlugin.compatible(mixin, name -> bytes(MatrixCompatProbe.class)),
                     mixin + " fails closed on other bytes");
         }
         for (String member : GROUP) {
-            check(CompatChecks.of(member).equals(CompatChecks.of(GROUP.get(0))), "one slice list for the group");
+            check(ShapeChecks.of(member) == ShapeChecks.of(GROUP.get(0)), "one shape list for the group");
         }
-        String jars = System.getProperty("aco.eaeJars", "");
         String production = System.getProperty("aco.ae2Jar", "");
         Function<String, InputStream> ae2 = jar(production);
-        check(ae2Slices(production) == 2, "both AE2 slices checked against the production jar");
+        check(ae2Shapes(production) == 2, "both AE2 shapes checked against the production jar");
         String releases = System.getProperty("aco.releaseAe2Jars", "");
         for (String path : releases.isBlank() ? new String[0] : releases.split(java.io.File.pathSeparator)) {
-            ae2Slices(path);
+            ae2Shapes(path);
         }
-        for (String path : jars.isBlank() ? new String[0] : jars.split(java.io.File.pathSeparator)) {
+        int matrices = 0;
+        for (String path : eaeJars()) {
             release(path, ae2);
+            matrices++;
         }
+        System.out.println("Matrix batch shapes checked on " + matrices + " ExtendedAE jars");
     }
 
-    /** Every AE2 slice of the pre-cache group matches AE2 jar {@code path}; returns how many were checked. */
-    private static int ae2Slices(String path) {
+    /** ExtendedAE jars from {@code libs/} and from the compat production jars. */
+    private static List<String> eaeJars() {
+        List<String> jars = new ArrayList<>();
+        for (String property : List.of("aco.eaeJars", "aco.compatJars")) {
+            for (String path : System.getProperty(property, "").split(java.io.File.pathSeparator)) {
+                String name = Path.of(path.isBlank() ? "x" : path).getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+                if (!path.isBlank() && (name.startsWith("extendedae") || name.startsWith("extended-ae"))) {
+                    jars.add(path);
+                }
+            }
+        }
+        return jars;
+    }
+
+    /** Every AE2 shape of the pre-cache group passes on AE2 jar {@code path}; returns how many were checked. */
+    private static int ae2Shapes(String path) {
         Function<String, InputStream> ae2 = jar(path);
         int audited = 0;
-        for (CompatSlice slice : CompatChecks.of(GROUP.get(0))) {
-            if (slice.owner().startsWith("appeng/")) {
-                System.out.println("AE2 slice " + slice.owner() + " on " + Path.of(path).getFileName() + ": "
-                        + signature(ae2, slice));
-                check(slice.matches(ae2), "AE2 slice " + slice.owner() + " [" + slice.members() + "] on " + path);
+        for (ClassShape shape : ShapeChecks.of(GROUP.get(0))) {
+            if (shape.owner().startsWith("appeng/")) {
+                String problem = shape.problem(ae2);
+                System.out.println("AE2 shape " + shape.owner() + " on " + Path.of(path).getFileName() + ": "
+                        + (problem.isEmpty() ? "passes" : problem));
+                check(problem.isEmpty(), "AE2 shape " + shape.owner() + " on " + path + ": " + problem);
                 audited++;
             }
         }
         return audited;
-    }
-
-    private static String signature(Function<String, InputStream> lookup, CompatSlice slice) {
-        try (InputStream raw = lookup.apply(slice.owner() + ".class")) {
-            return raw == null ? "missing" : CompatSlice.signature(raw, slice.members());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 
     private static void selection() throws IOException {
@@ -124,7 +133,7 @@ public final class MatrixCompatProbe {
             check(AcoCompatMixinPlugin.compatible(member, both) != cached, member + " on " + version);
         }
         check(AcoCompatMixinPlugin.compatible(NATIVE, both) == cached, NATIVE + " on " + version);
-        System.out.println("Matrix batch fingerprints checked on ExtendedAE " + version + ": "
+        System.out.println("Matrix batch shapes checked on ExtendedAE " + version + ": "
                 + (cached ? "cached batch" : "pre-cache batch"));
     }
 

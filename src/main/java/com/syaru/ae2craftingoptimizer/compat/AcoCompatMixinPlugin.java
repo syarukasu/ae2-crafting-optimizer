@@ -17,13 +17,13 @@ import org.spongepowered.asm.service.MixinService;
 /** Only optional mixins use this plugin. No optional mod classes are loaded during discovery. */
 public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
     private static final Logger LOG = LogUtils.getLogger();
-    private final Map<CompatSlice, Boolean> checked = new HashMap<>();
+    private final Map<ClassShape, String> shaped = new HashMap<>();
     private CompatOptions options = CompatOptions.unavailable();
 
     @Override
     public void onLoad(String mixinPackage) {
         options = CompatOptions.discover(Path.of("config", "ae2_crafting_optimizer-compat.properties"));
-        checked.clear();
+        shaped.clear();
     }
 
     public static boolean configured(Path path, String key) {
@@ -45,13 +45,19 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
         if (SortOnceShape.MIXIN.equals(simple)) {
             return SortOnceShape.problem(AcoCompatMixinPlugin::resource);
         }
-        List<CompatSlice> checks = CompatChecks.of(simple);
-        for (CompatSlice check : checks) {
-            if (!checked.computeIfAbsent(check, key -> key.matches(AcoCompatMixinPlugin::resource))) {
-                return "unavailable or changed: " + check.owner() + " [" + check.members() + "]";
+        List<ClassShape> shapes = ShapeChecks.of(simple);
+        return shapes.isEmpty() ? "unknown feature" : shapeProblem(shapes);
+    }
+
+    /** The first problem of {@code shapes}, each class checked once per load whichever mixin asks. */
+    private String shapeProblem(List<ClassShape> shapes) {
+        for (ClassShape shape : shapes) {
+            String problem = shaped.computeIfAbsent(shape, key -> key.problem(AcoCompatMixinPlugin::resource));
+            if (!problem.isEmpty()) {
+                return problem;
             }
         }
-        return checks.isEmpty() ? "unknown feature" : "";
+        return "";
     }
 
     private static InputStream resource(String name) {
@@ -67,13 +73,8 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
         if (SortOnceShape.MIXIN.equals(simpleName(mixin))) {
             return SortOnceShape.problem(lookup).isEmpty();
         }
-        List<CompatSlice> checks = CompatChecks.of(simpleName(mixin));
-        for (CompatSlice check : checks) {
-            if (!check.matches(lookup)) {
-                return false;
-            }
-        }
-        return !checks.isEmpty();
+        List<ClassShape> shapes = ShapeChecks.of(simpleName(mixin));
+        return !shapes.isEmpty() && ClassShape.problem(shapes, lookup).isEmpty();
     }
 
     @Override

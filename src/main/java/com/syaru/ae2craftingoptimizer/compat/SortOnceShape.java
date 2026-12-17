@@ -1,15 +1,11 @@
 package com.syaru.ae2craftingoptimizer.compat;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Predicate;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -39,14 +35,14 @@ final class SortOnceShape {
 
     /** Why the mixin does not apply to the classes {@code lookup} reads, or "" when it does. */
     static String problem(Function<String, InputStream> lookup) {
-        ClassNode key = read(lookup, KEY);
+        ClassNode key = Bytecode.read(lookup, KEY);
         String shape = key == null ? "unavailable: " + KEY : keyShape(key);
         return shape.isEmpty() ? nestProblem(lookup, key) : shape;
     }
 
     private static String nestProblem(Function<String, InputStream> lookup, ClassNode key) {
         for (String owner : NEST) {
-            ClassNode node = owner.equals(KEY) ? key : read(lookup, owner);
+            ClassNode node = owner.equals(KEY) ? key : Bytecode.read(lookup, owner);
             if (node == null || !flagsEveryChange(node)) {
                 return "a change of the pattern set may leave the sorted cache: " + owner;
             }
@@ -63,10 +59,11 @@ final class SortOnceShape {
     }
 
     private static boolean members(ClassNode key) {
-        MethodNode sorted = method(key, "getSortedPatterns", "()Ljava/util/List;");
-        return field(key, "patterns", "Ljava/util/Set;") && field(key, "sortedPatterns", "Ljava/util/List;")
-                && field(key, "needsSorting", "Z") && method(key, "sortPatterns", "()V") != null && sorted != null
-                && cacheRead(sorted);
+        MethodNode sorted = Bytecode.method(key, "getSortedPatterns", "()Ljava/util/List;");
+        return Bytecode.field(key, "patterns", "Ljava/util/Set;") != null
+                && Bytecode.field(key, "sortedPatterns", "Ljava/util/List;") != null
+                && Bytecode.field(key, "needsSorting", "Z") != null
+                && Bytecode.method(key, "sortPatterns", "()V") != null && sorted != null && cacheRead(sorted);
     }
 
     /** The method other than the constructor that clears the flag, or null. */
@@ -81,13 +78,9 @@ final class SortOnceShape {
 
     /** {@code getSortedPatterns}: reads the flag, may call {@code sortPatterns}, returns {@code sortedPatterns}. */
     private static boolean cacheRead(MethodNode sorted) {
-        return contains(sorted, insn -> isField(insn, Opcodes.GETFIELD, "needsSorting"))
-                && contains(sorted, insn -> insn instanceof MethodInsnNode call && isSort(call))
-                && contains(sorted, insn -> isField(insn, Opcodes.GETFIELD, "sortedPatterns"));
-    }
-
-    private static boolean isSort(MethodInsnNode call) {
-        return KEY.equals(call.owner) && "sortPatterns".equals(call.name);
+        return Bytecode.contains(sorted, insn -> isField(insn, Opcodes.GETFIELD, "needsSorting"))
+                && Bytecode.contains(sorted, insn -> Bytecode.invokes(insn, KEY, "sortPatterns", null))
+                && Bytecode.contains(sorted, insn -> isField(insn, Opcodes.GETFIELD, "sortedPatterns"));
     }
 
     /** Every method of {@code node} that reads a {@code patterns} set and changes a set also sets the flag. */
@@ -101,8 +94,8 @@ final class SortOnceShape {
     }
 
     private static boolean changesPatterns(MethodNode method) {
-        return contains(method, insn -> isField(insn, Opcodes.GETFIELD, "patterns"))
-                && contains(method, SortOnceShape::changesSet);
+        return Bytecode.contains(method, insn -> isField(insn, Opcodes.GETFIELD, "patterns"))
+                && Bytecode.contains(method, SortOnceShape::changesSet);
     }
 
     private static boolean changesSet(AbstractInsnNode insn) {
@@ -111,56 +104,11 @@ final class SortOnceShape {
 
     /** Whether {@code method} stores the constant {@code constant} (ICONST_0 or ICONST_1) into {@code needsSorting}. */
     private static boolean writesFlag(MethodNode method, int constant) {
-        return contains(method, insn -> storesFlag(insn, constant));
-    }
-
-    private static boolean storesFlag(AbstractInsnNode insn, int constant) {
-        AbstractInsnNode before = insn.getPrevious();
-        return isField(insn, Opcodes.PUTFIELD, "needsSorting") && before != null && before.getOpcode() == constant;
+        return Bytecode.contains(method,
+                insn -> isField(insn, Opcodes.PUTFIELD, "needsSorting") && Bytecode.after(insn, constant));
     }
 
     private static boolean isField(AbstractInsnNode insn, int opcode, String name) {
-        return insn instanceof FieldInsnNode field && field.getOpcode() == opcode && KEY.equals(field.owner)
-                && name.equals(field.name);
-    }
-
-    private static boolean contains(MethodNode method, Predicate<AbstractInsnNode> test) {
-        for (AbstractInsnNode insn : method.instructions) {
-            if (test.test(insn)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean field(ClassNode node, String name, String desc) {
-        for (var field : node.fields) {
-            if (field.name.equals(name) && field.desc.equals(desc)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static MethodNode method(ClassNode node, String name, String desc) {
-        for (MethodNode method : node.methods) {
-            if (method.name.equals(name) && method.desc.equals(desc)) {
-                return method;
-            }
-        }
-        return null;
-    }
-
-    private static ClassNode read(Function<String, InputStream> lookup, String owner) {
-        try (InputStream raw = lookup.apply(owner + ".class")) {
-            if (raw == null) {
-                return null;
-            }
-            ClassNode node = new ClassNode();
-            new ClassReader(raw).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-            return node;
-        } catch (IOException | RuntimeException unreadable) {
-            return null;
-        }
+        return Bytecode.accesses(insn, opcode, KEY, name);
     }
 }

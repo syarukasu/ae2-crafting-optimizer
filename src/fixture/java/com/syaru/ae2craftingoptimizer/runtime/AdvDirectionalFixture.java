@@ -73,7 +73,7 @@ public final class AdvDirectionalFixture {
                 + " by batch in " + totals[2] + " inserts, " + totals[3] + " per copy after it; " + totals[4]
                 + " worlds with faces contending for one inventory kept every unit (" + totals[5] + " more queued exactly as "
                 + "per copy); shared-budget shortfall queued, throw, "
-                + "fallbacks without target lookups, a configured lock left to the provider, fingerprints)");
+                + "fallbacks without target lookups, a configured lock left to the provider, structure)");
     }
 
     /** One pattern: its inputs, faces and the copies' inputs as AE2 hands them over (one counter per input). */

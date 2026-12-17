@@ -61,6 +61,11 @@ repositories {
         url = 'https://www.cursemaven.com'
         content { includeGroup 'curse.maven' }
     }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
 }
 
 // Jars of the installed pack that have no Maven source (for example ExtendedAE Plus) may be dropped
@@ -71,6 +76,7 @@ configurations {
     ldlibProduction { transitive = false }
     advancedAeProduction { transitive = false }
     ae2Production { transitive = false }
+    compatProduction { transitive = false }
 }
 
 dependencies {
@@ -87,11 +93,19 @@ dependencies {
     testImplementation fg.deobf(gtceu)
     testImplementation fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
     testImplementation fg.deobf(ldlib)
-    // LDLib as the pack loads it (SRG names), whose bytes the compat fingerprints describe.
+    // LDLib as the pack loads it (SRG names), for the structural compat checks.
     ldlibProduction 'com.lowdragmc.ldlib:ldlib-forge-1.20.1:1.0.40.b'
     // AdvancedAE and AE2 as the pack loads them (SRG names), for the directional and matrix batch checks.
     advancedAeProduction 'curse.maven:advancedae-1084104:7939754'
     ae2Production 'appeng:appliedenergistics2-forge:15.4.10'
+    // Optional mods as packs load them (SRG names), for the structural compat checks (ShapeCompatFixture).
+    compatProduction 'mekanism:Mekanism:1.20.1-10.4.16.80'
+    compatProduction 'com.gregtechceu.gtceu:gtceu-1.20.1:7.5.3'
+    compatProduction 'com.lowdragmc.ldlib:ldlib-forge-1.20.1:1.0.40.b'
+    compatProduction 'maven.modrinth:ae2-overclocked:1.2.3-fix3'
+    compatProduction 'maven.modrinth:multiblocked2:mc1.20.1-1.0.40-forge'
+    compatProduction 'maven.modrinth:crazy-ae2-addons:3.2.5'
+    compatProduction 'maven.modrinth:storagedrawers:8raubcF4' // 1.20.1-12.14.3, Forge (by version id: the Fabric build shares the number)
     compileOnly sourceSets.stubs.output
     testCompileOnly sourceSets.stubs.output
     stubsCompileOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
@@ -226,9 +240,9 @@ def fixtureClasses = [
     'StorageCompatFixture': [:],
     'com.syaru.ae2craftingoptimizer.compat.CompatSelectionFixture': [:],
     // 3.0.1 item 6: GT foreign capabilities fall back at once without a second scan; Mekanism outputs opt-in
-    // and guarded; compat fingerprints free of javac's lambda numbers.
+    // and guarded; structural compat checks free of javac's lambda numbers.
     'com.syaru.ae2craftingoptimizer.compat.CompatFallbackFixture': [:],
-    // LDLib sync of a chunk no player tracks: dirty flags cleared, nothing built or sent; fingerprints on the
+    // LDLib sync of a chunk no player tracks: dirty flags cleared, nothing built or sent; structure on the
     // production LDLib jar.
     'com.syaru.ae2craftingoptimizer.compat.LdlibSyncFixture': [:],
     'com.syaru.ae2craftingoptimizer.unified.CompactTaskFixture': [:],
@@ -274,13 +288,16 @@ def fixtureClasses = [
     // 3.0.1 item 4: PassPlanner / PassFold groups and their vanilla (3.0.1 executor) equivalence.
     'PassFoldFixture': [:],
     // AdvancedAE directional processing patterns by batch: equal to the provider's pushPattern per copy, fallbacks
-    // with no target resolved, shared-inventory shortfalls queued, fingerprints on the production jars.
+    // with no target resolved, shared-inventory shortfalls queued, structure on the production jars.
     'AdvDirectionalFixture': [:],
     // ExtendedAE matrix batch push: equal to its pushPattern per copy (pre-cache and cached), gates, fallbacks,
-    // fingerprints (AE2 production jar; ExtendedAE jars dropped into libs/).
+    // structure (AE2 production jar; ExtendedAE jars from Modrinth and libs/).
     'MatrixBatchFixture': [:],
     // AE2 PR #9000 on 1.20.1: each key's crafting patterns sorted once per change, equal to AE2's lookups; shape check.
     'CraftingSortOnceFixture': [:],
+    // 3.0.2: every compat mixin checked by class structure (no SHA-256 fingerprints left): on with the audited mods'
+    // production and development jars, off for a missing class, a changed descriptor or a broken assumption.
+    'com.syaru.ae2craftingoptimizer.compat.ShapeCompatFixture': [:],
     // Live-server regressions on PR #265: a draw that throws at submit is undone whole; a cancelled sub-CPU craft of
     // a quantum computer gets no push.
     'SubmitRollbackFixture': [:],
@@ -305,6 +322,14 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
             systemProperty 'aco.ldlibJar', configurations.ldlibProduction.singleFile.absolutePath
             systemProperty 'aco.advancedAeJar', configurations.advancedAeProduction.singleFile.absolutePath
             systemProperty 'aco.ae2Jar', configurations.ae2Production.singleFile.absolutePath
+            // ExtendedAE before and after its 1.4.17 recipe cache, one detached configuration each (one version per
+            // configuration): the pre-cache and the cached matrix batch must each select exactly its own build.
+            def eaeJars = ['1.20-1.4.12-forge', '1.20-1.4.18-forge'].collectMany { version ->
+                configurations.detachedConfiguration(project.dependencies.create("maven.modrinth:extended-ae:${version}") {
+                    transitive = false
+                }).files
+            }
+            systemProperty 'aco.compatJars', (configurations.compatProduction.files + eaeJars)*.absolutePath.join(File.pathSeparator)
             systemProperty 'aco.advancedAeDeobfJar', configurations.testRuntimeClasspath.files.find { it.name.startsWith('advancedae-1084104') }?.absolutePath ?: ''
             systemProperty 'aco.eaeJars', fileTree(dir: 'libs', include: 'ExtendedAE*.jar').files*.absolutePath.join(File.pathSeparator)
             // AE2 release jars as packs load them (SRG names): libs/ and -PacoLocalModsDir (CI's upstream / UELM jar).
