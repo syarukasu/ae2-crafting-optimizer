@@ -15,6 +15,7 @@ public final class BulkTargets {
     private int count;
     private long stamp = Long.MIN_VALUE;
     private boolean machine;
+    private TankLookup tanks;
 
     /** Whether these targets were resolved in server tick {@code tick}. */
     public boolean resolvedAt(long tick) {
@@ -57,5 +58,20 @@ public final class BulkTargets {
 
     public Direction side(int index) {
         return sides[index];
+    }
+
+    /** Where the tanks of the targets are looked up from now on (null: they report none). */
+    public void tanks(TankLookup lookup) {
+        tanks = lookup;
+    }
+
+    /** The lookup of the targets' tanks, or null. */
+    public TankLookup tanks() {
+        return tanks;
+    }
+
+    /** The tanks target {@code index} fills, looked up now, or null. */
+    public TankView view(int index) {
+        return tanks == null ? null : tanks.tanks(sides[index], null);
     }
 }

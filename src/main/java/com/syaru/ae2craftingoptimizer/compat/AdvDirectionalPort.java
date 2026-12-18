@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.compat;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import com.syaru.ae2craftingoptimizer.runtime.TankLookup;
 import java.util.Set;
 import net.minecraft.core.Direction;
 
@@ -41,10 +42,14 @@ public interface AdvDirectionalPort {
 
     /**
      * Ends a batch as {@code pushInputsDirectionally} ends its last copy: {@code onPushPatternSuccess},
-     * {@code sendDirection} and {@code directionMap} set, {@code sendStacksOut}, then the round robin index.
+     * {@code sendDirection} and {@code directionMap} set (null for a pattern without directions, as its branch for
+     * those sets it), {@code sendStacksOut}, then the round robin index.
      */
     void aco$finished(IPatternDetails pattern, Direction side, int rotation);
 
     /** Its push targets, resolved at most once per server tick. */
     AdvTargets aco$targets();
+
+    /** The tanks of the blocks around it, through the faces its targets use (looked up on demand). */
+    TankLookup aco$tanks();
 }

@@ -71,6 +71,8 @@ public final class PatternProviderPorts {
         if (level == null) {
             return;
         }
+        FluidLookup lookup = cache.tanks() instanceof FluidLookup reused ? reused : new FluidLookup();
+        cache.tanks(lookup.at(level, host.getBlockPos()));
         for (Direction side : access.aco$activeSides()) {
             BlockPos pos = host.getBlockPos().relative(side);
             if (ICraftingMachine.of(level, pos, side.getOpposite(), level.getBlockEntity(pos)) != null) {

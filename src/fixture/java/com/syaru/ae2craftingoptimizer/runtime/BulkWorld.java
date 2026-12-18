@@ -29,7 +29,7 @@ final class BulkWorld {
     }
 
     /** One target: room per key or per key type; counts its simulated and real insertions. */
-    static final class Target implements PatternProviderTarget {
+    static final class Target implements PatternProviderTarget, TankView {
         final boolean shared;
         final Object2LongOpenHashMap<Object> room = new Object2LongOpenHashMap<>();
         final Object2LongOpenHashMap<AEKey> held = new Object2LongOpenHashMap<>();
@@ -68,6 +68,27 @@ final class BulkWorld {
                 held.addTo(what, fit);
             }
             return fit;
+        }
+
+        /** Room per key: each key's own tank, no empty tank. */
+        @Override
+        public int tanks() {
+            return shared ? 0 : room.size();
+        }
+
+        @Override
+        public AEKey held(int tank) {
+            return (AEKey) room.keySet().toArray()[tank];
+        }
+
+        @Override
+        public long space(int tank) {
+            return room.getLong(held(tank));
+        }
+
+        @Override
+        public boolean accepts(int tank, AEKey key) {
+            return false;
         }
 
         @Override
@@ -130,6 +151,16 @@ final class BulkWorld {
             return sum;
         }
 
+        /** A target with room per key reports one tank per key, as a machine whose every tank holds its key. */
+        private TankView view(Direction side) {
+            for (int i = 0; i < targets.size(); i++) {
+                if (SIDES[i] == side && !targets.get(i).shared) {
+                    return targets.get(i);
+                }
+            }
+            return null;
+        }
+
         @Override
         public boolean aco$bulkReady(IPatternDetails details, long tick) {
             return bulk && !blocking && !lockAfterPush && !locked && sendList.isEmpty();
@@ -143,6 +174,7 @@ final class BulkWorld {
                 for (int i = 0; i < targets.size(); i++) {
                     cache.add(SIDES[i], targets.get(i));
                 }
+                cache.tanks((side, face) -> view(side));
             }
             return cache;
         }

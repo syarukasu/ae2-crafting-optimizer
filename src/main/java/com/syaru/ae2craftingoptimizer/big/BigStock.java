@@ -7,6 +7,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.math.BigInteger;
 import net.minecraft.world.level.Level;
@@ -19,6 +20,8 @@ public final class BigStock extends BigSimState {
     private final BigCounter list = new BigCounter();
     /** The provider generation a subset snapshot was taken under (-1 for a whole snapshot). */
     private long generation = -1;
+    /** AE2's own snapshot, when the stock is one: its variant order is the order AE2 plans with. */
+    private KeyCounter order;
 
     /** AE2's view: the amounts as the network's cached inventory reports them. */
     public static BigStock of(KeyCounter cached) {
@@ -28,6 +31,18 @@ public final class BigStock extends BigSimState {
                 stock.list.add(entry.getKey(), BigInteger.valueOf(entry.getLongValue()));
             }
         }
+        return stock;
+    }
+
+    /**
+     * The stock of a calculation AE2 built ({@code NetworkCraftingSimulationState}'s list, which nothing changes
+     * afterwards): its amounts, and its own variant order for fuzzy lookups. Copied into another counter, the
+     * variants of a family could come out in another order (an open hash map refilled in iteration order), and
+     * AE2's stock step would meet them in another order than ACO's.
+     */
+    public static BigStock ofSnapshot(KeyCounter snapshot) {
+        BigStock stock = of(snapshot);
+        stock.order = snapshot;
         return stock;
     }
 
@@ -112,6 +127,13 @@ public final class BigStock extends BigSimState {
 
     @Override
     protected Iterable<AEKey> findFuzzyParent(AEKey input) {
-        return list.fuzzy(input);
+        if (order == null) {
+            return list.fuzzy(input);
+        }
+        ObjectArrayList<AEKey> found = new ObjectArrayList<>();
+        for (Object2LongMap.Entry<AEKey> entry : order.findFuzzy(input, FuzzyMode.IGNORE_ALL)) {
+            found.add(entry.getKey());
+        }
+        return found;
     }
 }

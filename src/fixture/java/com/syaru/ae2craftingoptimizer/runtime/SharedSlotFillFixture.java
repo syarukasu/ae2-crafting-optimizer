@@ -68,7 +68,7 @@ public final class SharedSlotFillFixture {
     private static void oneSlotTwoItems() {
         CopyInputs copy = copy(stone, 1, iron, 1);
         Slots target = new Slots(1, 64, 0, 0);
-        check(new TargetFill(copy).chunk(target, 0, 64, false) == 1L, "one empty slot, two items: a chunk of one copy");
+        check(chunk(copy, target, 0, 64, false) == 1L, "one empty slot, two items: a chunk of one copy");
         Push push = Push.of(copy, new Slots(1, 64, 0, 0), 64);
         check(push.pushed == 1L, "one empty slot, two items: one copy pushed, not " + push.pushed);
         check(push.port.queued() == 1L && push.port.sendList.getLong(iron) == 1L,
@@ -79,7 +79,7 @@ public final class SharedSlotFillFixture {
     /** 4 empty slots of 64, two items: 128 copies, every key whole in its own slots, nothing queued. */
     private static void fourSlotsTwoItems() {
         CopyInputs copy = copy(stone, 1, iron, 1);
-        check(new TargetFill(copy).chunk(new Slots(4, 64, 0, 0), 0, 500, false) == 128L, "four slots, two items: 128 at once");
+        check(chunk(copy, new Slots(4, 64, 0, 0), 0, 500, false) == 128L, "four slots, two items: 128 at once");
         Push push = Push.of(copy, new Slots(4, 64, 0, 0), 500);
         check(push.pushed == 128L && push.port.sendList.isEmpty(), "four slots take 128 copies, nothing queued: "
                 + push.pushed + " " + push.port.sendList);
@@ -94,13 +94,13 @@ public final class SharedSlotFillFixture {
     /** Ender pearls (16 a stack) and diamond swords (1 a stack) beside stone. */
     private static void smallStacks() {
         CopyInputs pearls = copy(pearl, 4, stone, 1);
-        check(new TargetFill(pearls).chunk(new Slots(4, 64, 0, 0), 0, 500, false) == 8L,
+        check(chunk(pearls, new Slots(4, 64, 0, 0), 0, 500, false) == 8L,
                 "four slots, pearls by 4 and stone: two slots of 16 pearls each, 8 copies");
         Push push = Push.of(pearls, new Slots(4, 64, 0, 0), 500);
         check(push.port.queued() <= 4L, "pearls: at most one copy's key queued: " + push.port.sendList);
         push.equalsAe2("pearls and stone");
         CopyInputs swords = copy(sword, 1, stone, 1);
-        check(new TargetFill(swords).chunk(new Slots(6, 64, 0, 0), 0, 500, false) == 3L, "six slots, swords: three swords");
+        check(chunk(swords, new Slots(6, 64, 0, 0), 0, 500, false) == 3L, "six slots, swords: three swords");
         Push swordPush = Push.of(swords, new Slots(6, 64, 0, 0), 500);
         check(swordPush.port.queued() <= 1L, "swords: at most one copy's key queued: " + swordPush.port.sendList);
         swordPush.equalsAe2("swords and stone");
@@ -112,7 +112,7 @@ public final class SharedSlotFillFixture {
     /** 1 empty tank, two fluids: one copy, the second fluid queued, as AE2's push per copy. */
     private static void oneTankTwoFluids() {
         CopyInputs copy = copy(water, 1_000, lava, 1_000);
-        check(new TargetFill(copy).chunk(new Slots(0, 0, 1, 16_000), 0, 64, false) == 1L, "one tank, two fluids: one copy");
+        check(chunk(copy, new Slots(0, 0, 1, 16_000), 0, 64, false) == 1L, "one tank, two fluids: one copy");
         Push push = Push.of(copy, new Slots(0, 0, 1, 16_000), 64);
         check(push.pushed == 1L && push.port.sendList.getLong(lava) == 1_000L && push.port.queued() == 1_000L,
                 "one tank, two fluids: one copy, its lava queued: " + push.pushed + " " + push.port.sendList);
@@ -134,8 +134,55 @@ public final class SharedSlotFillFixture {
         Slots probed = new Slots(0, 0, 2, 16_000);
         probed.insert(water, 1_000, Actionable.MODULATE);
         probed.insert(lava, 1_000, Actionable.MODULATE);
-        check(new TargetFill(copy).chunk(probed, 0, 64, false) == 1L && new TargetFill(copy).chunk(probed, 0, 64, true) == 7L,
-                "before a copy went in, one copy; once seated, the fit divided between the fluids (15,000 / 2 / 1,000)");
+        PatternProviderTarget blind = new Blind(probed);
+        check(chunk(copy, blind, 0, 64, false) == 1L && chunk(copy, blind, 0, 64, true) == 7L,
+                "tanks not reported: before a copy went in, one copy; once seated, the fit divided between the fluids "
+                        + "(15,000 / 2 / 1,000)");
+        check(chunk(copy, probed, 0, 64, false) == 15L && chunk(copy, probed, 0, 64, true) == 15L,
+                "tanks reported, each fluid in its own tank and no empty tank: each fluid's whole fit (15,000 / 1,000)");
+        usedTanks(copy);
+    }
+
+    /**
+     * Tanks already holding the fluids of the copy (no empty tank, so none they could compete for): the push
+     * batches each fluid's own fit at once, also when the tanks differ in what is left, equal to AE2's per copy.
+     */
+    private static void usedTanks(CopyInputs copy) {
+        Slots used = new Slots(0, 0, 3, 64_000);
+        used.insert(water, 9_000, Actionable.MODULATE);
+        used.insert(lava, 1_000, Actionable.MODULATE);
+        used.tankKey[2] = water;
+        used.tankAmount[2] = 64_000;
+        Slots unreported = used.copy();
+        used.modulates = 0;
+        Push push = Push.of(copy, used, 10_000);
+        check(push.pushed == 55L && push.target.modulates == 2 && push.port.sendList.isEmpty(),
+                "used tanks: 55 whole copies (water's 55,000 left) in one insert per fluid, nothing queued, as AE2: "
+                        + push.pushed + " copies, " + push.target.modulates + " inserts, " + push.port.sendList);
+        push.equalsAe2("used tanks");
+        Push blind = Push.blind(copy, unreported, 10_000);
+        check(blind.pushed == 55L && blind.target.modulates > 2,
+                "used tanks, not reported: the same copies, measured one at a time: " + blind.target.modulates);
+        blind.equalsAe2("used tanks, not reported");
+    }
+
+    /** A target whose tanks are not reported (a handler of another kind): only its SIMULATE answers are seen. */
+    private static final class Blind implements PatternProviderTarget {
+        private final Slots slots;
+
+        Blind(Slots slots) {
+            this.slots = slots;
+        }
+
+        @Override
+        public long insert(AEKey what, long amount, Actionable mode) {
+            return slots.insert(what, amount, mode);
+        }
+
+        @Override
+        public boolean containsPatternInput(java.util.Set<AEKey> inputs) {
+            return slots.containsPatternInput(inputs);
+        }
     }
 
     /** A key alone of its type keeps its whole fit in one chunk: an item, a fluid, and one of each. */
@@ -170,6 +217,11 @@ public final class SharedSlotFillFixture {
         }
     }
 
+    /** {@link TargetFill#chunk} on one target, its tanks reported when it has any. */
+    private static long chunk(CopyInputs copy, PatternProviderTarget target, int index, long ask, boolean seated) {
+        return new TargetFill(copy).chunk(new OnePort(target).cache, index, ask, seated);
+    }
+
     private static CopyInputs copy(AEKey first, long firstAmount, AEKey second, long secondAmount) {
         CopyInputs copy = new CopyInputs();
         copy.add(first, firstAmount);
@@ -188,17 +240,22 @@ public final class SharedSlotFillFixture {
         final long asked;
         final Slots before;
 
-        private Push(CopyInputs copy, Slots target, long asked) {
+        private Push(CopyInputs copy, Slots target, long asked, boolean reported) {
             this.copy = copy;
             this.before = target.copy();
             this.target = target;
-            this.port = new OnePort(target);
+            this.port = new OnePort(reported ? target : new Blind(target));
             this.asked = asked;
             this.pushed = new ProviderBulk(copy).push(port, asked, 1L);
         }
 
         static Push of(CopyInputs copy, Slots target, long asked) {
-            return new Push(copy, target, asked);
+            return new Push(copy, target, asked, true);
+        }
+
+        /** As {@link #of}, its tanks not reported to the push. */
+        static Push blind(CopyInputs copy, Slots target, long asked) {
+            return new Push(copy, target, asked, false);
         }
 
         /** AE2's {@code pushPattern} per copy: some of every key taken, every key inserted, a remainder queued. */
@@ -215,11 +272,22 @@ public final class SharedSlotFillFixture {
                 }
                 copies++;
             }
-            check(pushed == copies, where + ": " + pushed + " copies pushed, AE2 pushes " + copies);
+            check(pushed == copies, where + ": " + pushed + " copies pushed, AE2 pushes " + copies + " " + describe());
             check(port.sendList.equals(sendList), where + ": queued " + port.sendList + ", AE2 queues " + sendList);
             for (int i = 0; i < copy.size(); i++) {
                 check(target.held(copy.key(i)) == ae2.held(copy.key(i)), where + ": the target holds what AE2's would");
             }
+        }
+
+        private String describe() {
+            StringBuilder out = new StringBuilder("copy");
+            for (int i = 0; i < copy.size(); i++) {
+                out.append(' ').append(copy.key(i)).append('x').append(copy.amount(i));
+            }
+            out.append(" slots ").append(java.util.Arrays.toString(before.slotKey)).append(java.util.Arrays.toString(before.slotAmount))
+                    .append(" limit ").append(before.slotLimit).append(" tanks ").append(java.util.Arrays.toString(before.tankKey))
+                    .append(java.util.Arrays.toString(before.tankAmount)).append(" cap ").append(before.tankCapacity);
+            return out.toString();
         }
 
         private boolean acceptsAll(Slots ae2) {
@@ -233,7 +301,7 @@ public final class SharedSlotFillFixture {
     }
 
     /** A machine's inventory: item slots (one key each, up to its stack size or the slot limit) and tanks. */
-    static final class Slots implements PatternProviderTarget {
+    static final class Slots implements PatternProviderTarget, TankView {
         final AEKey[] slotKey;
         final long[] slotAmount;
         final int slotLimit;
@@ -276,6 +344,26 @@ public final class SharedSlotFillFixture {
                     tankAmount[t] = 1 + random.nextInt((int) tankCapacity);
                 }
             }
+        }
+
+        @Override
+        public int tanks() {
+            return tankKey.length;
+        }
+
+        @Override
+        public AEKey held(int tank) {
+            return tankKey[tank];
+        }
+
+        @Override
+        public long space(int tank) {
+            return tankCapacity - tankAmount[tank];
+        }
+
+        @Override
+        public boolean accepts(int tank, AEKey key) {
+            return key instanceof AEFluidKey;
         }
 
         long held(AEKey key) {
@@ -335,6 +423,9 @@ public final class SharedSlotFillFixture {
         OnePort(PatternProviderTarget target) {
             cache.begin(1L);
             cache.add(Direction.NORTH, target);
+            if (target instanceof TankView tanks) {
+                cache.tanks((side, face) -> tanks);
+            }
         }
 
         long queued() {

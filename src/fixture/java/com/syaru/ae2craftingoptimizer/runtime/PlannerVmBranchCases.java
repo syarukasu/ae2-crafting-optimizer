@@ -84,8 +84,9 @@ final class PlannerVmBranchCases {
         AEKey milk = item("milk");
         containers.add(pattern("cake", cake, 1, new BigWorld.Input(new GenericStack[] {new GenericStack(milk, 1)}, 3,
                 item("bucket"), false)));
-        containers.add(pattern("milk", milk, 1, in(item("cow"), 1)));
-        containers.stock.add(item("cow"), 10);
+        AEKey cow = item("cow");
+        containers.add(pattern("milk", milk, 1, in(cow, 1)));
+        containers.stock.add(cow, 10);
         expectTree(containers, cake, "container items");
         BigWorld cycle = new BigWorld();
         AEKey a = item("a");
@@ -98,10 +99,11 @@ final class PlannerVmBranchCases {
         AEKey top = item("top");
         AEKey dust = item("dust");
         AEKey slag = item("slag");
+        AEKey ore = item("ore");
         byproduct.add(pattern("top", top, 1, in(dust, 1), in(slag, 1)));
         byproduct.add(new BigWorld.Pattern("dust", new GenericStack[] {new GenericStack(dust, 1),
-                new GenericStack(slag, 1)}, new BigWorld.Input[] {in(item("ore"), 1)}));
-        byproduct.stock.add(item("ore"), 5);
+                new GenericStack(slag, 1)}, new BigWorld.Input[] {in(ore, 1)}));
+        byproduct.stock.add(ore, 5);
         expectTree(byproduct, top, "a byproduct the DAG consumes");
         policy();
         System.out.println("  8. fail-closed: containers, cycles, consumed byproducts and policies stay on the tree");

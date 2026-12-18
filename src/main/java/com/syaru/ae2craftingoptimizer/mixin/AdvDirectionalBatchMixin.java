@@ -10,6 +10,8 @@ import appeng.api.util.IConfigManager;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalPort;
 import com.syaru.ae2craftingoptimizer.compat.AdvTargets;
+import com.syaru.ae2craftingoptimizer.runtime.FluidLookup;
+import com.syaru.ae2craftingoptimizer.runtime.TankLookup;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
@@ -140,7 +142,7 @@ public abstract class AdvDirectionalBatchMixin implements AdvDirectionalPort {
     public void aco$finished(IPatternDetails pattern, Direction side, int rotation) {
         onPushPatternSuccess(pattern);
         sendDirection = side;
-        directionMap = ((AdvPatternDetails) pattern).getDirectionMap();
+        directionMap = pattern instanceof AdvPatternDetails adv && adv.directionalInputsSet() ? adv.getDirectionMap() : null;
         sendStacksOut();
         roundRobinIndex = rotation;
     }
@@ -148,5 +150,11 @@ public abstract class AdvDirectionalBatchMixin implements AdvDirectionalPort {
     @Override
     public AdvTargets aco$targets() {
         return aco$targets;
+    }
+
+    @Override
+    public TankLookup aco$tanks() {
+        BlockEntity self = host == null ? null : host.getBlockEntity();
+        return self == null ? null : new FluidLookup().at(self.getLevel(), self.getBlockPos());
     }
 }

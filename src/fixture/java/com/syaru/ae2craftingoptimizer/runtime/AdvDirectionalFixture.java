@@ -70,6 +70,12 @@ public final class AdvDirectionalFixture {
         for (int seed = 0; seed < 400; seed++) {
             equivalence(seed, totals);
         }
+        long[] plain = new long[3];
+        for (int seed = 0; seed < 300; seed++) {
+            undirected(seed, plain);
+        }
+        System.out.println("  patterns without directions: " + plain[0] + " copies, " + plain[1] + " by batch in " + plain[2]
+                + " inserts, equal to the provider's push per copy");
         throughStep();
         large();
         sharedSlots();
@@ -128,11 +134,63 @@ public final class AdvDirectionalFixture {
         String expected = vanilla.state(pattern.details());
         String actual = batched.state(pattern.details());
         check(expected.equals(actual), "seed " + seed + "\n per copy " + expected + "\n batch    " + actual);
-        check(inserts <= 64 * pattern.keys().size(), "inserts do not grow with the copies: " + inserts);
+        check(inserts <= 64 * pattern.keys().size(), "inserts do not grow with the copies: " + inserts + " seed " + seed + " copies " + copies + " delivered " + delivered + " keys " + pattern.keys());
         totals[0] += taken;
         totals[1] += delivered;
         totals[2] += inserts;
         totals[3] += taken - delivered;
+    }
+
+    /**
+     * A pattern without directions (AdvancedAE's branch that pushes as AE2's provider: every input into the side's
+     * default face): the batch and the push per copy after it leave what the push per copy leaves alone; where keys of
+     * different types share one budget (which no type-separated storage does), every unit stays in a face or queued.
+     */
+    private static void undirected(int seed, long[] totals) throws Exception {
+        Pattern directional = pattern(new Random(seed + 9_000L));
+        Pattern pattern = new Pattern(adv(sparse(directional), directional.keys(), directional.amounts(), Map.of()),
+                directional.keys(), directional.amounts());
+        long copies = copies(new Random(seed * 7L + 3));
+        AdvModel.Logic vanilla = plainWorld(seed, pattern);
+        long perCopy = perCopy(vanilla, pattern, copies, 0L);
+        AdvModel.Logic batched = plainWorld(seed, pattern);
+        AdvDirectionalBatch batch = new AdvDirectionalBatch(pattern.copy());
+        check(AdvDirectionalBatch.ready(batched, pattern.details()), "a pattern without directions goes by batch");
+        int before = modulates(batched);
+        Map<AEKey, Long> start = held(batched, pattern);
+        long delivered = batch.push(batched, pattern.details(), copies, 1L);
+        int inserts = modulates(batched) - before;
+        if (!batched.sendList.isEmpty()) {
+            contended(batched, pattern, start, delivered, seed);
+            return;
+        }
+        long taken = perCopy(batched, pattern, copies, delivered);
+        check(taken == perCopy, "undirected seed " + seed + ": " + taken + " copies vs " + perCopy);
+        check(vanilla.state(pattern.details()).equals(batched.state(pattern.details())), "undirected seed " + seed
+                + "\n per copy " + vanilla.state(pattern.details()) + "\n batch    " + batched.state(pattern.details()));
+        totals[0] += taken;
+        totals[1] += delivered;
+        totals[2] += inserts;
+    }
+
+    /** Neighbours on 1 to 3 sides, each its default face only: slots of 64 or 10^12, or one shared budget. */
+    private static AdvModel.Logic plainWorld(int seed, Pattern pattern) {
+        Random random = new Random(seed * 13L + 7);
+        AdvModel.Logic logic = new AdvModel.Logic();
+        logic.patterns.add(pattern.details());
+        logic.roundRobinIndex = random.nextInt(6);
+        List<Direction> order = new ArrayList<>(List.of(DIRECTIONS));
+        java.util.Collections.shuffle(order, random);
+        for (int n = 1 + random.nextInt(3); n > 0; n--) {
+            Direction side = order.get(n);
+            logic.sides.add(side);
+            AdvModel.Machine machine = new AdvModel.Machine();
+            long limit = random.nextInt(4) == 0 ? 1_000_000_000_000L : 64L;
+            machine.faces.put(side.getOpposite(), random.nextInt(5) == 0 ? AdvModel.Inventory.budget(random.nextInt(5_000))
+                    : inventory(random, limit));
+            logic.neighbours.put(side, machine);
+        }
+        return logic;
     }
 
     /**
@@ -146,7 +204,8 @@ public final class AdvDirectionalFixture {
             AEKey key = pattern.keys().get(i);
             check(now.get(key) - start.get(key) == delivered * pattern.amounts()[i], "nothing lost: " + seed);
         }
-        check(logic.sendDirection != null && logic.directionMap == pattern.details().getDirectionMap()
+        Object map = pattern.details().directionalInputsSet() ? pattern.details().getDirectionMap() : null;
+        check(logic.sendDirection != null && logic.directionMap == map
                 && !logic.pushPattern(pattern.details(), pattern.rows()), "queued as a remainder, busy: " + seed);
     }
 

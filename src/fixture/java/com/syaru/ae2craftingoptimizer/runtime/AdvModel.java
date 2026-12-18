@@ -285,7 +285,8 @@ final class AdvModel {
         public void aco$finished(IPatternDetails pattern, Direction side, int rotation) {
             onPushPatternSuccess(pattern);
             sendDirection = side;
-            directionMap = ((AdvPatternDetails) pattern).getDirectionMap();
+            directionMap = pattern instanceof AdvPatternDetails adv && adv.directionalInputsSet() ? adv.getDirectionMap()
+                    : null;
             sendStacksOut();
             roundRobinIndex = rotation;
         }
@@ -293,6 +294,15 @@ final class AdvModel {
         @Override
         public AdvTargets aco$targets() {
             return targets;
+        }
+
+        @Override
+        public com.syaru.ae2craftingoptimizer.runtime.TankLookup aco$tanks() {
+            return (side, face) -> {
+                Machine machine = neighbours.get(side);
+                Inventory inventory = machine == null ? null : machine.faces.get(face == null ? side.getOpposite() : face);
+                return inventory == null || inventory.slots == 0 ? null : inventory;
+            };
         }
 
         /** Everything a push can change, for comparison (slot order inside an inventory left out). */
@@ -345,7 +355,7 @@ final class AdvModel {
     }
 
     /** An inventory: {@code slots} slots of at most {@code limit} each; or, with no slots, one shared budget. */
-    static final class Inventory {
+    static final class Inventory implements com.syaru.ae2craftingoptimizer.runtime.TankView {
         final int slots;
         final long limit;
         final AEKey[] keys;
@@ -402,6 +412,27 @@ final class AdvModel {
                 used += amount;
             }
             return used;
+        }
+
+        /** Its slots as tanks: any empty slot takes any key. */
+        @Override
+        public int tanks() {
+            return slots;
+        }
+
+        @Override
+        public AEKey held(int tank) {
+            return counts[tank] > 0L ? keys[tank] : null;
+        }
+
+        @Override
+        public long space(int tank) {
+            return limit - counts[tank];
+        }
+
+        @Override
+        public boolean accepts(int tank, AEKey key) {
+            return true;
         }
 
         Map<String, Long> totals() {

@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import java.util.function.IntFunction;
 
 /**
  * One copy of a push's inputs as a provider receives them: each key once, with its amount summed over
@@ -21,12 +22,15 @@ public final class CopyInputs {
     private final IntArrayList ids = new IntArrayList();
     private long largest;
     private final TankSizes tanks = new TankSizes();
+    /** This probe's SIMULATE answer and request per key, pairwise ({@link #probed}). */
+    private final LongArrayList probes = new LongArrayList();
 
     /** Forgets the keys of the copy before. */
     public void clear() {
         keys.clear();
         amounts.clear();
         ids.clear();
+        probes.clear();
         largest = 0L;
         tanks.reset(0);
     }
@@ -34,6 +38,25 @@ public final class CopyInputs {
     /** A push begins: no tank of any target measured yet. */
     public void resetTanks() {
         tanks.reset(keys.size());
+    }
+
+    /** Key {@code index} was asked for {@code request} (SIMULATE) and fits {@code fit}: the probe of a chunk. */
+    public void probed(int index, long fit, long request) {
+        while (probes.size() < 2 * keys.size()) {
+            probes.add(0L);
+        }
+        probes.set(2 * index, fit);
+        probes.set(2 * index + 1, request);
+    }
+
+    /** What key {@code index} fits in the current probe. */
+    long fit(int index) {
+        return probes.getLong(2 * index);
+    }
+
+    /** What key {@code index} was asked for in the current probe. */
+    long requested(int index) {
+        return probes.getLong(2 * index + 1);
     }
 
     /** Adds {@code amount} (positive) of {@code key} to the copy. */
@@ -97,20 +120,20 @@ public final class CopyInputs {
     }
 
     /**
-     * The whole copies of key {@code index} sure to fit on target {@code target} beside the other keys of its
-     * type, of {@code fit}, what the target takes of it alone (SIMULATE, which does not fill the target). A key
-     * alone of its type has the target to itself. Items of one type share the target's free slots: each key is
-     * sure of an equal share of the whole free stacks, none when there are fewer such stacks than keys. Other
-     * types share tanks or buffers whose bounds a simulation does not show: until one whole copy went into the
-     * target ({@code seated}) at most one copy, which a machine with one tank queues in part as AE2's push does.
-     * That copy shows the space ({@link #measured}): a shared budget is divided among the keys of the type; tanks
-     * of size {@code T}: an empty tank adds {@code T} to every key's fit, so at most {@code E = fit / T} tanks are
-     * empty, and each key keeps clear of all but its {@code E / same} of them ({@code fit - (E - E / same) T}), so
-     * the keys never need more empty tanks than there are (two keys, one or two empty tanks: {@code fit - T});
-     * tanks of a size the copy did not show (it went into tanks its keys held): one copy at a time.
+     * The whole copies of key {@code index} sure to fit on target {@code target} beside the other keys of its type,
+     * from this probe ({@link #probed}: each key alone, SIMULATE). A key alone of its type has the target to itself.
+     * Items share the free slots: an equal share of the whole free stacks each, none with fewer stacks than keys.
+     * Other types: when the target's tanks ({@code views}, by key) prove the keys keep to their own space
+     * ({@link TankModel}), each key's whole fit; else, until a measured copy went in ({@code seated}), one copy, which
+     * measures the space ({@link #measured}); a shared budget is divided among the keys; tanks of size {@code T}: an
+     * empty tank adds {@code T} to every key's fit, so at most {@code E = fit / T} are empty, and each key keeps clear
+     * of all but its {@code E / same} of them ({@code fit - (E - E / same) T}); tanks of a size no copy showed yet:
+     * one copy at a time, each measured again. A key whose reported tanks agree may always fill the free space of the
+     * tanks that hold it, where no other key goes ({@link TankModel#ownSpace}).
      */
-    public long jointCopies(int target, int index, long fit, boolean seated) {
+    public long jointCopies(int target, int index, boolean seated, IntFunction<TankView> views) {
         int same = sameType(index);
+        long fit = fit(index);
         long amount = amount(index);
         if (same == 1 || fit <= 0L) {
             return Math.max(fit, 0L) / amount;
@@ -119,11 +142,18 @@ public final class CopyInputs {
             long stack = stackSize(item);
             return fit / stack / same * stack / amount;
         }
-        long tank = seated ? tanks.size(target, leader(index)) : TankSizes.UNKNOWN;
-        if (tank < 0L) {
-            return Math.min(1L, fit / amount);
+        return sharedCopies(target, index, seated, views);
+    }
+
+    private long sharedCopies(int target, int index, boolean seated, IntFunction<TankView> views) {
+        long fit = fit(index);
+        long amount = amount(index);
+        if (TankModel.independent(this, index, views)) {
+            return fit / amount;
         }
-        return share(fit, same, tank) / amount;
+        long tank = seated ? tanks.size(target, leader(index)) : TankSizes.UNKNOWN;
+        long measured = tank < 0L ? Math.min(1L, fit / amount) : share(fit, sameType(index), tank) / amount;
+        return Math.max(measured, Math.max(0L, TankModel.ownSpace(this, index, views)) / amount);
     }
 
     /**
@@ -181,6 +211,16 @@ public final class CopyInputs {
     /** Whether a copy into target {@code target} showed tanks of a size not seen for the type of {@code index}. */
     public boolean unseen(int target, int index) {
         return tanks.size(target, leader(index)) == TankSizes.UNKNOWN;
+    }
+
+    /** Whether target {@code target} has tanks of a size not seen for any key type of the copy: measure again. */
+    public boolean unseenAny(int target) {
+        for (int i = 0; i < keys.size(); i++) {
+            if (unseen(target, i)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The first key of the type of {@code index}. */

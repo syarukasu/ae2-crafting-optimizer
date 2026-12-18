@@ -79,6 +79,11 @@ final class BigWorld {
 
     /** AE2's calculation, run on this thread without pausing. */
     ICraftingPlan ae2(AEKey what, long amount, boolean craftLess) throws ReflectiveOperationException {
+        return compute(calculation(what, amount, craftLess));
+    }
+
+    /** AE2's calculation of an order, built as {@code beginCraftingCalculation} builds it, not yet run. */
+    CraftingCalculation calculation(AEKey what, long amount, boolean craftLess) throws ReflectiveOperationException {
         IStorageService storage = proxy(IStorageService.class, (m, a) -> {
             throw new AssertionError("storage is not read without an action source");
         });
@@ -94,17 +99,29 @@ final class BigWorld {
         CraftingCalculation calculation = new CraftingCalculation(null, grid[0], requester,
                 new GenericStack(what, amount),
                 craftLess ? CalculationStrategy.CRAFT_LESS : CalculationStrategy.REPORT_MISSING_ITEMS);
-        NetworkCraftingSimulationState network = (NetworkCraftingSimulationState) field(CraftingCalculation.class,
-                "networkInv").get(calculation);
         // As NetworkCraftingSimulationState's constructor fills it (AE2 15.4.10): the cached inventory in
         // its own order, one add per positive amount. KeyCounter.addAll would copy the variant maps' slot
         // layout instead, an order AE2 never plans with (Issue #262: seed 1935 under -XX:hashCode=2).
-        KeyCounter list = (KeyCounter) field(NetworkCraftingSimulationState.class, "list").get(network);
+        KeyCounter list = list(calculation);
         for (Object2LongMap.Entry<AEKey> entry : stock) {
             if (entry.getLongValue() > 0) {
                 list.add(entry.getKey(), entry.getLongValue());
             }
         }
+        return calculation;
+    }
+
+    /** The stock list of a calculation's network state. */
+    static KeyCounter list(CraftingCalculation calculation) throws ReflectiveOperationException {
+        return (KeyCounter) field(NetworkCraftingSimulationState.class, "list").get(network(calculation));
+    }
+
+    static NetworkCraftingSimulationState network(CraftingCalculation calculation) throws ReflectiveOperationException {
+        return (NetworkCraftingSimulationState) field(CraftingCalculation.class, "networkInv").get(calculation);
+    }
+
+    /** {@code computePlan} of a built calculation, on this thread without pausing. */
+    static ICraftingPlan compute(CraftingCalculation calculation) throws ReflectiveOperationException {
         field(CraftingCalculation.class, "running").setBoolean(calculation, true);
         field(CraftingCalculation.class, "time").setInt(calculation, Integer.MAX_VALUE);
         Method compute = CraftingCalculation.class.getDeclaredMethod("computePlan");
@@ -119,7 +136,7 @@ final class BigWorld {
         }
     }
 
-    private static Field field(Class<?> owner, String name) throws NoSuchFieldException {
+    static Field field(Class<?> owner, String name) throws NoSuchFieldException {
         Field field = owner.getDeclaredField(name);
         field.setAccessible(true);
         return field;

@@ -234,6 +234,10 @@ def fixtureClasses = [
     'BigPlannerFixture': [:],
     // ACO v3 planner engines: compiled DAG VM, subtree VM and galloping branches equal to the tree planner.
     'PlannerVmFixture': [:],
+    // AE2's own orders (beginCraftingCalculation) planned by ACO equal AE2's calculation of the same order.
+    'NormalOrderFixture': [:],
+    // The initial extraction through ACO's mount order equals AE2's NetworkStorage.extract, mount for mount; timed.
+    'ExtractionBenchFixture': [:],
     'UnifiedJobFixture': [:],
     'QuantumUnifiedFixture': [:],
     'QuantumTurnFixture': [:],

@@ -221,14 +221,14 @@ public final class BigPlannerFixture {
         return new BigWorld.Pattern(name, outputs, inputs);
     }
 
-    private record Generated(BigWorld world, List<AEKey> items) {
+    record Generated(BigWorld world, List<AEKey> items) {
     }
 
     /**
      * Items 0..n-1; item i is mostly made from later items, sometimes from earlier ones (cycles AE2 cuts
      * with {@code notRecursive}). Two families of variants: one unordered, one range-searchable.
      */
-    private static Generated generate(Random random) {
+    static Generated generate(Random random) {
         BigWorld world = new BigWorld();
         List<AEKey> items = new ArrayList<>();
         Object unordered = new Object();

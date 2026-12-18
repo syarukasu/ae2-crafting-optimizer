@@ -1,6 +1,10 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.Actionable;
+import appeng.api.networking.crafting.CalculationStrategy;
+import appeng.api.networking.crafting.ICraftingPlan;
+import appeng.api.networking.crafting.ICraftingSimulationRequester;
+import appeng.crafting.CraftingCalculation;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
@@ -13,10 +17,13 @@ import com.syaru.ae2craftingoptimizer.api.ProviderGeneration;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.NestedSkip;
 import com.syaru.ae2craftingoptimizer.unified.GridCatalog;
+import com.syaru.ae2craftingoptimizer.unified.NormalPlanning;
 import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import java.util.Set;
+import java.util.concurrent.Future;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -25,6 +32,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 
 /**
  * M2 and the v3 jobs of the grid at {@code insertIntoCpus}. First the grid's v3 runtime takes what its
@@ -137,6 +145,22 @@ public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, Ru
     @Inject(method = "onServerEndTick", at = @At("TAIL"), require = 1)
     private void aco$catchUp(CallbackInfo ci) {
         UnifiedTicker.catchUp(grid, TickHandler.instance().getCurrentTick());
+    }
+
+    /**
+     * AE2's own orders: once AE2 built its calculation (stock snapshot, construction hooks of other mods, and
+     * Thunderbolt's engine choice just before, at a lower priority), ACO plans it instead of AE2's calculation
+     * whenever it can ({@link NormalPlanning}); otherwise AE2 submits its calculation as always.
+     */
+    @Inject(method = "beginCraftingCalculation", at = @At(value = "INVOKE",
+            target = "Ljava/util/concurrent/ExecutorService;submit(Ljava/util/concurrent/Callable;)Ljava/util/concurrent/Future;",
+            shift = At.Shift.BEFORE), cancellable = true, locals = LocalCapture.CAPTURE_FAILHARD, require = 1)
+    private void aco$planOrder(Level level, ICraftingSimulationRequester requester, AEKey what, long amount,
+            CalculationStrategy strategy, CallbackInfoReturnable<Future<ICraftingPlan>> cir, CraftingCalculation job) {
+        Future<ICraftingPlan> planned = NormalPlanning.begin(grid, level, job, strategy);
+        if (planned != null) {
+            cir.setReturnValue(planned);
+        }
     }
 
     @Inject(method = "updateCPUClusters", at = @At("HEAD"), require = 1)

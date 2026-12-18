@@ -154,8 +154,9 @@ final class PlannerVmCases {
         world.add(pattern("top", top, 1, in(left, 3), in(right, 5)));
         world.add(pattern("left", left, 1, in(stick, 1)));
         world.add(pattern("right", right, 1, in(stick, 1)));
-        world.add(pattern("stick", stick, 4, in(item("plank"), 2)));
-        world.stock.add(item("plank"), 30);
+        AEKey plank = item("plank");
+        world.add(pattern("stick", stick, 4, in(plank, 2)));
+        world.stock.add(plank, 30);
         long two = wholePlans(() -> uncheck(() -> sameAsAe2(world, top, 2, false, "surplus, every request crafts")));
         long one = wholePlans(() -> uncheck(() -> sameAsAe2(world, top, 1, false, "surplus, order decides")));
         check(two == 1 && one == 1, "surplus: planned on the VM whatever the requests' order");
@@ -170,10 +171,11 @@ final class PlannerVmCases {
         AEKey mid = item("mid");
         world.add(pattern("top", top, 1, in(signal, 2), in(mid, 1)));
         world.add(pattern("signal", signal, 1, in(top, 1)));
-        world.add(pattern("mid", mid, 1, in(item("ore"), 3)));
+        AEKey ore = item("ore");
+        world.add(pattern("mid", mid, 1, in(ore, 3)));
         world.emitters.add(signal);
         world.stock.add(signal, 3);
-        world.stock.add(item("ore"), 1000);
+        world.stock.add(ore, 1000);
         long hits = wholePlans(() -> uncheck(() -> sameAsAe2(world, top, 10, false, "emitter")));
         check(hits == 1, "an emitter masking a cycle is planned on the VM");
         System.out.println("  5. level emitters: terminal, equal to AE2");

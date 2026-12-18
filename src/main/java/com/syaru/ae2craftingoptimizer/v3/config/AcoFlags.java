@@ -31,6 +31,14 @@ public final class AcoFlags {
             readBool("aco.standardV3", "aco.v3.enableStandard", true);
 
     /**
+     * Plans the orders AE2's own calculation would plan (terminal, export bus, interface: {@code
+     * beginCraftingCalculation}) with ACO's planner, AE2's calculation kept for whatever ACO cannot plan
+     * exactly; off, every such order is AE2's calculation.
+     */
+    public static final boolean ENABLE_NORMAL_PLANNER =
+            readBool("aco.normalPlanner", "aco.v3.enableNormalPlanner", true);
+
+    /**
      * Upper bound in ticks for any cached "nothing changed" verdict (ledger cells, failed extractions); 0
      * or less resyncs every time.
      */
