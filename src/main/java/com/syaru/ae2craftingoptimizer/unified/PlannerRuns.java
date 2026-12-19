@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -21,14 +22,22 @@ public final class PlannerRuns {
         this.threads = threads;
     }
 
-    /** Runs {@code work} on the planner threads; its future completes with what it returns or throws. */
+    /**
+     * Runs {@code work} on the planner threads; its future completes with what it returns or throws, and is cancelled
+     * with the run. A run asked for after {@link #stop} is cancelled without being handed to a thread, and one stopped
+     * before its thread takes it never starts.
+     */
     public <T> CompletableFuture<T> run(Supplier<T> work) {
         CompletableFuture<T> done = new CompletableFuture<>();
-        Future<?> task = threads.submit(() -> finish(done, work));
-        if (running.getAndSet(task) == STOPPED) {
-            running.set(STOPPED);
-            task.cancel(true);
+        Run<T> task = new Run<>(done, work);
+        Future<?> current = running.get();
+        while (current != STOPPED && !running.compareAndSet(current, task)) {
+            current = running.get();
+        }
+        if (current == STOPPED) {
             done.cancel(false);
+        } else {
+            threads.execute(task);
         }
         return done;
     }
@@ -56,6 +65,23 @@ public final class PlannerRuns {
         Future<?> task = running.getAndSet(STOPPED);
         if (task != null && task != STOPPED) {
             task.cancel(true);
+        }
+    }
+
+    /** One run: its future is cancelled as soon as the run is, whether or not a thread had taken it. */
+    private static final class Run<T> extends FutureTask<Void> {
+        private final CompletableFuture<T> result;
+
+        Run(CompletableFuture<T> result, Supplier<T> work) {
+            super(() -> finish(result, work), null);
+            this.result = result;
+        }
+
+        @Override
+        protected void done() {
+            if (isCancelled()) {
+                result.cancel(false);
+            }
         }
     }
 }
