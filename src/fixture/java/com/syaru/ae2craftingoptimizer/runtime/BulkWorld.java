@@ -29,7 +29,11 @@ final class BulkWorld {
     }
 
     /** One target: room per key or per key type; counts its simulated and real insertions. */
-    static final class Target implements PatternProviderTarget {
+    /**
+     * A target with room per key ({@code shared} false: it declares independent room per key, API v5
+     * {@code AcoTargetCapacity}) or one room per key type ({@code shared}: nothing declared).
+     */
+    static final class Target implements PatternProviderTarget, TargetCells {
         final boolean shared;
         final Object2LongOpenHashMap<Object> room = new Object2LongOpenHashMap<>();
         final Object2LongOpenHashMap<AEKey> held = new Object2LongOpenHashMap<>();
@@ -78,6 +82,11 @@ final class BulkWorld {
                 }
             }
             return false;
+        }
+
+        @Override
+        public int shape() {
+            return shared ? OPAQUE : INDEPENDENT;
         }
     }
 

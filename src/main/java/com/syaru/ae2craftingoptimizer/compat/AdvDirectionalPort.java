@@ -5,6 +5,7 @@ import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import java.util.Set;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * An AdvancedAE pattern provider ({@code AdvPatternProviderLogic}) that takes a batch of a directional
@@ -32,6 +33,12 @@ public interface AdvDirectionalPort {
 
     /** {@code findAdapter(side, face)}: face {@code face} of the block on side {@code side}; null face for its default. */
     PatternProviderTarget aco$adapter(Direction side, Direction face);
+
+    /**
+     * The block entity on side {@code side} of the provider, whose faces its targets insert into; null while its host,
+     * block entity or level is missing.
+     */
+    BlockEntity aco$beside(Direction side);
 
     /** Its round robin index ({@code roundRobinIndex}). */
     int aco$rotation();

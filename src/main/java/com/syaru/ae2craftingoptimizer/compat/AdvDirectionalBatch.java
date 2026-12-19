@@ -2,17 +2,18 @@ package com.syaru.ae2craftingoptimizer.compat;
 
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.stacks.GenericStack;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
 import net.minecraft.core.Direction;
 import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
 
 /**
- * A batch of one directional AdvancedAE processing pattern ({@code AdvProcessingPattern}) into one AdvancedAE
- * provider ({@link AdvDirectionalPort}), as successive calls of its {@code pushPattern} would go while each copy
- * fits whole: copy {@code j} goes to target {@code (rotation + j) mod count} of its round robin list, each key
- * into the face its pattern names. Per pass the batch takes the copies every target in turn surely takes whole
+ * A batch of one processing pattern into one AdvancedAE provider ({@link AdvDirectionalPort}), as successive calls of
+ * its {@code pushPattern} would go while each copy fits whole: copy {@code j} goes to target
+ * {@code (rotation + j) mod count} of its round robin list, each key of a directional AdvancedAE pattern
+ * ({@code AdvProcessingPattern}) into the face its pattern names, each key of any other processing pattern (AE2's, or
+ * AdvancedAE's without directions) into the target's default face, as the provider's own push does for it. Per pass
+ * the batch takes the copies every target in turn surely takes whole
  * ({@link CopyInputs#jointCopies}; one copy per target in the first pass, which measures the tanks keys share),
  * inserts each target's share of each key in one call, and passes again on what is left; it stops when no whole
  * copy is sure to fit, and the step pushes on per copy, as the provider's own push. The provider then holds what
@@ -34,29 +35,13 @@ public final class AdvDirectionalBatch {
     }
 
     /**
-     * Whether {@code details} may go by batch into {@code port}: a directional {@code AdvProcessingPattern} itself
-     * whose every input key names a face, the provider open, unlocked and not blocking, no foreign mixin on the
-     * classes whose push this reproduces. Resolves no target.
+     * Whether {@code details} may go by batch into {@code port}: an {@code AdvProcessingPattern} itself, directional
+     * with every input key naming a face or without directions, or an {@code AEProcessingPattern} itself; the provider
+     * open, unlocked and not blocking, no foreign mixin on the classes whose push this reproduces. Resolves no target.
      */
     public static boolean ready(AdvDirectionalPort port, IPatternDetails details) {
-        return details instanceof AdvProcessingPattern pattern && directional(pattern) && port.aco$open(details)
-                && port.aco$plain() && AdvDirectionalVetoes.CLEAR;
-    }
-
-    private static boolean directional(AdvProcessingPattern pattern) {
-        return pattern.getClass() == AdvProcessingPattern.class && pattern.directionalInputsSet() && mapped(pattern);
-    }
-
-    /** Every possible key of every input names a face. */
-    private static boolean mapped(AdvProcessingPattern pattern) {
-        for (IPatternDetails.IInput input : pattern.getInputs()) {
-            for (GenericStack possible : input.getPossibleInputs()) {
-                if (pattern.getDirectionSideForInputKey(possible.what()) == null) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        return AdvBatchPatterns.batchable(details) && port.aco$open(details) && port.aco$plain()
+                && AdvDirectionalVetoes.CLEAR;
     }
 
     /** Pushes up to {@code copies} whole copies of {@code details} into {@code port}; returns the copies pushed. */
@@ -81,17 +66,18 @@ public final class AdvDirectionalBatch {
         return delivered;
     }
 
-    /** The face of every key of the copy, as {@code getDirectionSideForInputKey} names it; false if one names none. */
+    /**
+     * The face of every key of the copy: for a directional pattern as {@code getDirectionSideForInputKey} names it
+     * (false if one names none), else the default face (null) for each.
+     */
     private boolean faced(IPatternDetails details) {
-        if (!(details instanceof AdvProcessingPattern pattern)) {
-            return false;
-        }
         if (faces.length != inputs.size()) {
             faces = new Direction[inputs.size()];
         }
+        AdvProcessingPattern pattern = AdvBatchPatterns.directional(details);
         for (int i = 0; i < faces.length; i++) {
-            faces[i] = pattern.getDirectionSideForInputKey(inputs.key(i));
-            if (faces[i] == null) {
+            faces[i] = pattern == null ? null : pattern.getDirectionSideForInputKey(inputs.key(i));
+            if (pattern != null && faces[i] == null) {
                 return false;
             }
         }
@@ -144,6 +130,7 @@ public final class AdvDirectionalBatch {
      * that copy showed tanks of a size not seen (the provider's push per copy goes on from there).
      */
     private long joint(AdvDirectionalPort port, AdvTargets targets, int index, long ask) {
+        inputs.space(index, AdvSpaces.of(port, targets, index, faces));
         long joint = ask;
         boolean seated = seated(port, targets.count(), index);
         for (int i = 0; i < faces.length && joint > 0L; i++) {
@@ -154,7 +141,7 @@ public final class AdvDirectionalBatch {
             long fit = face.insert(inputs.key(i), inputs.request(i, ask), Actionable.SIMULATE);
             joint = Math.min(joint, inputs.jointCopies(index, i, fit, seated));
         }
-        return Math.max(joint, 0L);
+        return inputs.capped(index, Math.max(joint, 0L));
     }
 
     /** Whether target {@code index} took a whole copy: copy j goes to (rotation + j) mod count; a shortfall stops. */
@@ -181,9 +168,23 @@ public final class AdvDirectionalBatch {
 
     /**
      * Each key's share into its face; what a face does not take is queued. Whether a face took less. A target's
-     * first copy measures the tanks its keys share ({@link CopyInputs#measured}, on the partner key's face).
+     * first copy measures the tanks its keys share ({@link CopyInputs#measured}, on the partner key's face); a target
+     * whose tanks were read has its first copy checked against the read ({@link CopyInputs#afterCopy}).
      */
     private boolean insert(AdvDirectionalPort port, AdvTargets targets, int index, long share) {
+        boolean checked = share == 1L && inputs.verifying(index);
+        if (checked) {
+            inputs.beforeCopy(targets.cells(port, index, faces[0]));
+        }
+        boolean shortfall = intoFaces(port, targets, index, share);
+        if (checked) {
+            inputs.afterCopy(index, targets.cells(port, index, faces[0]), targets.face(port, index, faces[0]));
+        }
+        return shortfall;
+    }
+
+    /** Each key's share into its face; whether a face took less. */
+    private boolean intoFaces(AdvDirectionalPort port, AdvTargets targets, int index, long share) {
         boolean probe = share == 1L && !seated(port, targets.count(), index);
         boolean shortfall = false;
         for (int i = 0; i < faces.length; i++) {

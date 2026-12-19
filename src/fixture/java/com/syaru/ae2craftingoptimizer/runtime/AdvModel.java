@@ -267,6 +267,11 @@ final class AdvModel {
         }
 
         @Override
+        public net.minecraft.world.level.block.entity.BlockEntity aco$beside(Direction side) {
+            return null;
+        }
+
+        @Override
         public PatternProviderTarget aco$adapter(Direction side, Direction face) {
             return findAdapter(side, face);
         }

@@ -75,6 +75,7 @@ public final class AdvDirectionalFixture {
         sharedSlots();
         shortfall();
         thrown();
+        plainProcessing();
         fallbacks();
         lockConfigured();
         com.syaru.ae2craftingoptimizer.compat.AdvCompatProbe.verify();
@@ -105,14 +106,22 @@ public final class AdvDirectionalFixture {
         }
     }
 
+    /**
+     * A world against the provider's own push per copy; one world in three pushes the same inputs as a pattern without
+     * directions, every key into each target's default face (3.0.2fix item 3: AdvancedAE's push of any processing
+     * pattern by batch).
+     */
     private static void equivalence(int seed, long[] totals) throws Exception {
-        Pattern pattern = pattern(new Random(seed));
+        Pattern shaped = pattern(new Random(seed));
+        Pattern pattern = seed % 3 == 0 ? undirected(shaped) : shaped;
         long copies = copies(new Random(seed * 7L + 1));
-        AdvModel.Logic vanilla = world(seed, pattern);
+        AdvModel.Logic vanilla = world(seed, shaped);
+        vanilla.patterns.add(pattern.details());
         long perCopy = perCopy(vanilla, pattern, copies, 0L);
-        AdvModel.Logic batched = world(seed, pattern);
+        AdvModel.Logic batched = world(seed, shaped);
+        batched.patterns.add(pattern.details());
         AdvDirectionalBatch batch = new AdvDirectionalBatch(pattern.copy());
-        check(AdvDirectionalBatch.ready(batched, pattern.details()), "a directional pattern goes by batch: " + seed);
+        check(AdvDirectionalBatch.ready(batched, pattern.details()), "a processing pattern goes by batch: " + seed);
         int before = modulates(batched);
         Map<AEKey, Long> start = held(batched, pattern);
         long delivered = batch.push(batched, pattern.details(), copies, 1L);
@@ -146,7 +155,8 @@ public final class AdvDirectionalFixture {
             AEKey key = pattern.keys().get(i);
             check(now.get(key) - start.get(key) == delivered * pattern.amounts()[i], "nothing lost: " + seed);
         }
-        check(logic.sendDirection != null && logic.directionMap == pattern.details().getDirectionMap()
+        Object map = pattern.details().directionalInputsSet() ? pattern.details().getDirectionMap() : null;
+        check(logic.sendDirection != null && logic.directionMap == map
                 && !logic.pushPattern(pattern.details(), pattern.rows()), "queued as a remainder, busy: " + seed);
     }
 
@@ -463,12 +473,14 @@ public final class AdvDirectionalFixture {
         logic.sides.add(Direction.NORTH);
         logic.neighbours.put(Direction.NORTH, machine);
         AEProcessingPattern plain = UnsafeAllocator.INSTANCE.newInstance(AEProcessingPattern.class);
-        refused(logic, plain, "a plain processing pattern");
+        check(AdvDirectionalBatch.ready(logic, plain) && logic.adapterCalls == 0,
+                "AE2's processing pattern goes by batch into the default faces, no target resolved");
         refused(logic, UnsafeAllocator.INSTANCE.newInstance(SubPattern.class), "a subclass");
         Map<AEKey, Direction> partial = new LinkedHashMap<>();
         partial.put(pattern.keys().get(0), Direction.UP);
         refused(logic, adv(sparse(pattern), pattern.keys(), pattern.amounts(), partial), "an input with no face");
-        refused(logic, adv(sparse(pattern), pattern.keys(), pattern.amounts(), Map.of()), "no directions");
+        check(AdvDirectionalBatch.ready(logic, adv(sparse(pattern), pattern.keys(), pattern.amounts(), Map.of()))
+                && logic.adapterCalls == 0, "a pattern without directions goes by batch into the default faces");
         logic.blocking = true;
         refused(logic, pattern.details(), "blocking");
         logic.blocking = false;
@@ -542,6 +554,67 @@ public final class AdvDirectionalFixture {
         }
         Pattern draft = new Pattern(null, keys, amounts);
         return new Pattern(adv(sparse(draft), keys, amounts, faces), keys, amounts);
+    }
+
+    /** The same inputs as {@code pattern}, without directions: every key into each target's default face. */
+    private static Pattern undirected(Pattern pattern) throws Exception {
+        return new Pattern(adv(sparse(pattern), pattern.keys(), pattern.amounts(), Map.of()), pattern.keys(),
+                pattern.amounts());
+    }
+
+    /**
+     * 3.0.2fix item 3: AE2's own processing pattern into an AdvancedAE provider goes by batch into each target's default
+     * face, equal to the provider's push per copy (the same copies, inventories, send list, side, no direction map,
+     * round robin index), in a few inserts.
+     */
+    private static void plainProcessing() throws Exception {
+        Pattern shaped = fixed(items, fluids);
+        AEProcessingPattern plain = ae2(sparse(shaped), shaped.keys(), shaped.amounts());
+        int exact = 0;
+        for (int seed = 0; seed < 120; seed++) {
+            long copies = copies(new Random(seed * 13L + 3));
+            AdvModel.Logic vanilla = world(seed, shaped);
+            vanilla.patterns.add(plain);
+            long perCopy = 0L;
+            while (perCopy < copies && vanilla.pushPattern(plain, shaped.rows())) {
+                perCopy++;
+            }
+            AdvModel.Logic batched = world(seed, shaped);
+            batched.patterns.add(plain);
+            check(AdvDirectionalBatch.ready(batched, plain), "AE2's processing pattern goes by batch: " + seed);
+            long taken = new AdvDirectionalBatch(shaped.copy()).push(batched, plain, copies, 1L);
+            boolean queued = !batched.sendList.isEmpty();
+            while (!queued && taken < copies && batched.pushPattern(plain, shaped.rows())) {
+                taken++;
+            }
+            check(queued || taken == perCopy && vanilla.state(plain).equals(batched.state(plain)),
+                    "seed " + seed + ": per copy " + vanilla.state(plain) + "\n batch " + batched.state(plain));
+            check(batched.directionMap == null, "no direction map after a push to the default face: " + seed);
+            exact += queued ? 0 : 1;
+        }
+        check(exact > 60, "most worlds compare whole: " + exact);
+    }
+
+    /** An {@code AEProcessingPattern} with just the decoded fields AE2's input push reads. */
+    private static AEProcessingPattern ae2(List<GenericStack> sparse, List<AEKey> keys, long[] amounts)
+            throws Exception {
+        AEProcessingPattern pattern = UnsafeAllocator.INSTANCE.newInstance(AEProcessingPattern.class);
+        Class<?> inputClass = Class.forName(AEProcessingPattern.class.getName() + "$Input");
+        Constructor<?> input = inputClass.getDeclaredConstructor(GenericStack.class);
+        input.setAccessible(true);
+        Object inputs = Array.newInstance(inputClass, keys.size());
+        for (int i = 0; i < keys.size(); i++) {
+            Array.set(inputs, i, input.newInstance(new GenericStack(keys.get(i), amounts[i])));
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("adv fixture pattern", ++definitions);
+        GenericStack[] outputs = {new GenericStack(AEItemKey.of(Items.STONE), 1)};
+        set(AEProcessingPattern.class, pattern, "definition", AEItemKey.of(Items.PAPER, tag));
+        set(AEProcessingPattern.class, pattern, "sparseInputs", sparse.toArray(new GenericStack[0]));
+        set(AEProcessingPattern.class, pattern, "sparseOutputs", outputs);
+        set(AEProcessingPattern.class, pattern, "condensedOutputs", outputs);
+        set(AEProcessingPattern.class, pattern, "inputs", inputs);
+        return pattern;
     }
 
     private static List<GenericStack> sparse(Pattern pattern) {

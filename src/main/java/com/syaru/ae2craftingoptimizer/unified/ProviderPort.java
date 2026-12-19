@@ -20,8 +20,9 @@ enum ProviderPort {
     /** A verified direct sink beside an AE2 pattern provider: whole copies of a direct pattern. */
     DIRECT,
     /**
-     * An AdvancedAE provider ({@link AdvDirectionalPort}) ready for a directional processing pattern: the whole
-     * copies that surely fit in one call ({@link AdvDirectionalBatch}), the rest per copy as {@link #AE2}.
+     * An AdvancedAE provider ({@link AdvDirectionalPort}) ready for a processing pattern, directional or into each
+     * target's default face: the whole copies that surely fit in one call ({@link AdvDirectionalBatch}), the rest per
+     * copy as {@link #AE2}.
      */
     ADV_DIRECTIONAL,
     /** AE2's pattern provider ({@link BulkPort}) ready for the pattern: the whole batch in one call. */
