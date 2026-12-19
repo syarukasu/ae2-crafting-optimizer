@@ -94,7 +94,11 @@ public final class HybridBoundaryFixture {
                 + ae2.patternTimes());
     }
 
-    /** R needs A then B (or B then A); B's craft also gives a Z, which A needs and could craft from F. */
+    /**
+     * R needs A then B (or B then A); B's craft also gives a Z, which A needs and could craft from F. AE2 lists a pattern
+     * under every output it gives, so Z's own pattern is added first: it is the one AE2 tries first for Z (with B's
+     * first, A's request of Z would craft a B, whose B the root then takes, in either order).
+     */
     private static void byproductOrder(boolean consumerFirst) throws ReflectiveOperationException {
         BigWorld world = new BigWorld();
         AEKey r = key("r");
@@ -103,10 +107,10 @@ public final class HybridBoundaryFixture {
         AEKey z = key("z");
         world.add(consumerFirst ? pattern("r", out(r, 1), one(a), one(b)) : pattern("r", out(r, 1), one(b), one(a)));
         world.add(pattern("a", out(a, 1), one(z)));
-        AEKey e = key("e");
-        world.add(pattern("b", new GenericStack[] {new GenericStack(b, 1), new GenericStack(z, 1)}, one(e)));
         AEKey f = key("f");
         world.add(pattern("z", out(z, 1), one(f)));
+        AEKey e = key("e");
+        world.add(pattern("b", new GenericStack[] {new GenericStack(b, 1), new GenericStack(z, 1)}, one(e)));
         world.stock.add(e, 1);
         world.stock.add(f, 1);
         ICraftingPlan ae2 = equal(world, r, "a byproduct, consumer " + (consumerFirst ? "first" : "last"));

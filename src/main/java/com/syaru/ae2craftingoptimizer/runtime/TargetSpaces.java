@@ -6,6 +6,7 @@ import java.util.Arrays;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 
 /**
@@ -64,8 +65,8 @@ public final class TargetSpaces {
         if (block.getCapability(Capabilities.STORAGE, face).isPresent()) {
             return TargetCells.ME;
         }
-        IFluidHandler fluids = block.getCapability(ForgeCapabilities.FLUID_HANDLER, face).orElse(null);
-        return fluids == null ? TargetCells.NONE : tanks(slot).bind(fluids);
+        LazyOptional<IFluidHandler> fluids = block.getCapability(ForgeCapabilities.FLUID_HANDLER, face);
+        return fluids.isPresent() ? tanks(slot).bind(fluids.orElseThrow(IllegalStateException::new)) : TargetCells.NONE;
     }
 
     private ForgeTanks tanks(int slot) {

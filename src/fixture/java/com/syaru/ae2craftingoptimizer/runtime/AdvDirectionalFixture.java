@@ -472,15 +472,18 @@ public final class AdvDirectionalFixture {
         }
         logic.sides.add(Direction.NORTH);
         logic.neighbours.put(Direction.NORTH, machine);
-        AEProcessingPattern plain = UnsafeAllocator.INSTANCE.newInstance(AEProcessingPattern.class);
+        AEProcessingPattern plain = ae2(sparse(pattern), pattern.keys(), pattern.amounts());
+        logic.patterns.add(plain);
         check(AdvDirectionalBatch.ready(logic, plain) && logic.adapterCalls == 0,
                 "AE2's processing pattern goes by batch into the default faces, no target resolved");
         refused(logic, UnsafeAllocator.INSTANCE.newInstance(SubPattern.class), "a subclass");
         Map<AEKey, Direction> partial = new LinkedHashMap<>();
         partial.put(pattern.keys().get(0), Direction.UP);
         refused(logic, adv(sparse(pattern), pattern.keys(), pattern.amounts(), partial), "an input with no face");
-        check(AdvDirectionalBatch.ready(logic, adv(sparse(pattern), pattern.keys(), pattern.amounts(), Map.of()))
-                && logic.adapterCalls == 0, "a pattern without directions goes by batch into the default faces");
+        AdvProcessingPattern undirected = adv(sparse(pattern), pattern.keys(), pattern.amounts(), Map.of());
+        logic.patterns.add(undirected);
+        check(AdvDirectionalBatch.ready(logic, undirected) && logic.adapterCalls == 0,
+                "a pattern without directions goes by batch into the default faces");
         logic.blocking = true;
         refused(logic, pattern.details(), "blocking");
         logic.blocking = false;
@@ -565,7 +568,9 @@ public final class AdvDirectionalFixture {
     /**
      * 3.0.2fix item 3: AE2's own processing pattern into an AdvancedAE provider goes by batch into each target's default
      * face, equal to the provider's push per copy (the same copies, inventories, send list, side, no direction map,
-     * round robin index), in a few inserts.
+     * round robin index), in a few inserts. Where the batch queued a remainder (the item and the fluid key contending
+     * for the free slots of one inventory, as in {@link #contended}), every unit of every delivered copy is in a face or
+     * queued on that side and the provider is busy; most of those worlds still equal the push per copy.
      */
     private static void plainProcessing() throws Exception {
         Pattern shaped = fixed(items, fluids);
@@ -582,17 +587,34 @@ public final class AdvDirectionalFixture {
             AdvModel.Logic batched = world(seed, shaped);
             batched.patterns.add(plain);
             check(AdvDirectionalBatch.ready(batched, plain), "AE2's processing pattern goes by batch: " + seed);
+            Map<AEKey, Long> start = held(batched, shaped);
             long taken = new AdvDirectionalBatch(shaped.copy()).push(batched, plain, copies, 1L);
             boolean queued = !batched.sendList.isEmpty();
+            if (queued) {
+                queuedPlain(batched, plain, shaped, start, taken, seed);
+            }
             while (!queued && taken < copies && batched.pushPattern(plain, shaped.rows())) {
                 taken++;
             }
-            check(queued || taken == perCopy && vanilla.state(plain).equals(batched.state(plain)),
-                    "seed " + seed + ": per copy " + vanilla.state(plain) + "\n batch " + batched.state(plain));
+            boolean same = taken == perCopy && vanilla.state(plain).equals(batched.state(plain));
+            check(queued || same, "seed " + seed + ": per copy " + vanilla.state(plain) + "\n batch "
+                    + batched.state(plain));
             check(batched.directionMap == null, "no direction map after a push to the default face: " + seed);
-            exact += queued ? 0 : 1;
+            exact += same ? 1 : 0;
         }
         check(exact > 60, "most worlds compare whole: " + exact);
+    }
+
+    /** {@link #contended} for AE2's pattern: nothing lost, queued on a side with no direction map, the provider busy. */
+    private static void queuedPlain(AdvModel.Logic logic, AEProcessingPattern plain, Pattern shaped,
+            Map<AEKey, Long> start, long delivered, int seed) {
+        Map<AEKey, Long> now = held(logic, shaped);
+        for (int i = 0; i < shaped.keys().size(); i++) {
+            AEKey key = shaped.keys().get(i);
+            check(now.get(key) - start.get(key) == delivered * shaped.amounts()[i], "nothing lost: " + seed);
+        }
+        check(logic.sendDirection != null && logic.directionMap == null
+                && !logic.pushPattern(plain, shaped.rows()), "AE2's pattern queued as a remainder, busy: " + seed);
     }
 
     /** An {@code AEProcessingPattern} with just the decoded fields AE2's input push reads. */
