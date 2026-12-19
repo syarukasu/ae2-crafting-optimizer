@@ -290,7 +290,8 @@ final class AdvModel {
         public void aco$finished(IPatternDetails pattern, Direction side, int rotation) {
             onPushPatternSuccess(pattern);
             sendDirection = side;
-            directionMap = ((AdvPatternDetails) pattern).getDirectionMap();
+            directionMap = pattern instanceof AdvPatternDetails adv && adv.directionalInputsSet() ? adv.getDirectionMap()
+                    : null;
             sendStacksOut();
             roundRobinIndex = rotation;
         }
