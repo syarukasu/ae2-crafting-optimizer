@@ -79,6 +79,23 @@ final class BigWorld {
 
     /** AE2's calculation, run on this thread without pausing. */
     ICraftingPlan ae2(AEKey what, long amount, boolean craftLess) throws ReflectiveOperationException {
+        CraftingCalculation calculation = calculation(what, amount, craftLess);
+        field(CraftingCalculation.class, "running").setBoolean(calculation, true);
+        field(CraftingCalculation.class, "time").setInt(calculation, Integer.MAX_VALUE);
+        Method compute = CraftingCalculation.class.getDeclaredMethod("computePlan");
+        compute.setAccessible(true);
+        try {
+            return (ICraftingPlan) compute.invoke(calculation);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            if (e.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw e;
+        }
+    }
+
+    /** AE2's calculation of an order on this network as {@code beginCraftingCalculation} makes it, not run yet. */
+    CraftingCalculation calculation(AEKey what, long amount, boolean craftLess) throws ReflectiveOperationException {
         IStorageService storage = proxy(IStorageService.class, (m, a) -> {
             throw new AssertionError("storage is not read without an action source");
         });
@@ -105,18 +122,25 @@ final class BigWorld {
                 list.add(entry.getKey(), entry.getLongValue());
             }
         }
-        field(CraftingCalculation.class, "running").setBoolean(calculation, true);
-        field(CraftingCalculation.class, "time").setInt(calculation, Integer.MAX_VALUE);
-        Method compute = CraftingCalculation.class.getDeclaredMethod("computePlan");
-        compute.setAccessible(true);
-        try {
-            return (ICraftingPlan) compute.invoke(calculation);
-        } catch (java.lang.reflect.InvocationTargetException e) {
-            if (e.getCause() instanceof RuntimeException runtime) {
-                throw runtime;
+        return calculation;
+    }
+
+    /**
+     * An order's calculation on this network whose own run throws {@code failure}, as AE2's tree recursion may throw a
+     * {@code StackOverflowError} (Part A of 3.0.2: the order's future must end, not hang).
+     */
+    CraftingCalculation failing(AEKey what, Error failure) {
+        IGrid[] grid = new IGrid[1];
+        IStorageService storage = proxy(IStorageService.class, (m, a) -> null);
+        grid[0] = proxy(IGrid.class, (m, a) -> "getStorageService".equals(m.getName()) ? storage : service);
+        ICraftingSimulationRequester requester = proxy(ICraftingSimulationRequester.class, (m, a) -> null);
+        return new CraftingCalculation(null, grid[0], requester, new GenericStack(what, 1),
+                CalculationStrategy.REPORT_MISSING_ITEMS) {
+            @Override
+            public ICraftingPlan run() {
+                throw failure;
             }
-            throw e;
-        }
+        };
     }
 
     private static Field field(Class<?> owner, String name) throws NoSuchFieldException {

@@ -35,10 +35,13 @@ final class Guard {
         return value;
     }
 
-    /** One more node or process request; past the budget the attempt is abandoned. */
+    /**
+     * One more node or process request; past the budget, or once the planner thread was interrupted (its order was
+     * cancelled, as AE2's {@code handlePausing} stops on an interrupt), the attempt is abandoned.
+     */
     void step() throws TooComplex {
         steps++;
-        if (steps > limit) {
+        if (steps > limit || Thread.currentThread().isInterrupted()) {
             throw TooComplex.INSTANCE;
         }
     }
