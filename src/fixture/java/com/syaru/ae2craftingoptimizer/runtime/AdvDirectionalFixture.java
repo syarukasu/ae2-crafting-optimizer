@@ -472,15 +472,18 @@ public final class AdvDirectionalFixture {
         }
         logic.sides.add(Direction.NORTH);
         logic.neighbours.put(Direction.NORTH, machine);
-        AEProcessingPattern plain = UnsafeAllocator.INSTANCE.newInstance(AEProcessingPattern.class);
+        AEProcessingPattern plain = ae2(sparse(pattern), pattern.keys(), pattern.amounts());
+        logic.patterns.add(plain);
         check(AdvDirectionalBatch.ready(logic, plain) && logic.adapterCalls == 0,
                 "AE2's processing pattern goes by batch into the default faces, no target resolved");
         refused(logic, UnsafeAllocator.INSTANCE.newInstance(SubPattern.class), "a subclass");
         Map<AEKey, Direction> partial = new LinkedHashMap<>();
         partial.put(pattern.keys().get(0), Direction.UP);
         refused(logic, adv(sparse(pattern), pattern.keys(), pattern.amounts(), partial), "an input with no face");
-        check(AdvDirectionalBatch.ready(logic, adv(sparse(pattern), pattern.keys(), pattern.amounts(), Map.of()))
-                && logic.adapterCalls == 0, "a pattern without directions goes by batch into the default faces");
+        AdvProcessingPattern undirected = adv(sparse(pattern), pattern.keys(), pattern.amounts(), Map.of());
+        logic.patterns.add(undirected);
+        check(AdvDirectionalBatch.ready(logic, undirected) && logic.adapterCalls == 0,
+                "a pattern without directions goes by batch into the default faces");
         logic.blocking = true;
         refused(logic, pattern.details(), "blocking");
         logic.blocking = false;
