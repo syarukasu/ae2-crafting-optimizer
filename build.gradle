@@ -239,6 +239,8 @@ def fixtureClasses = [
     'NormalOrderFixture': [:],
     // 3.0.2 Part A: cancelling a normal order stops its planner run; an Error of AE2's run ends its future.
     'NormalPlanFutureFixture': [:],
+    // 3.0.2 Part C: where AE2's plan depends on its request order, ACO's planner still equals it.
+    'HybridBoundaryFixture': [:],
     'UnifiedJobFixture': [:],
     'QuantumUnifiedFixture': [:],
     'QuantumTurnFixture': [:],
