@@ -40,6 +40,10 @@ public final class BulkPushFixture {
         items[5] = AEItemKey.of(Items.ENDER_PEARL);
         AEKey[] fluids = keys("fluid", BigWorld.FLUIDS, 3);
         long[] calls = equalsAe2OnOneTarget(random, items, fluids);
+        // 3.0.2 Part B: a target with room per key declares it, so it batches again (#278 had put it one copy at a time).
+        check(calls[0] < 200_000L, "bulk pushes call the targets about as often as before #278 (about 45,000), not 40 times "
+                + "that: " + calls[0]);
+        independentBuffer(fluids);
         severalTargets(items, fluids);
         busyAndTickCache(items);
         System.out.println("Bulk push fixture passed (seed " + seed + ", " + CASES + " cases equal to AE2's push per copy; "
@@ -118,6 +122,20 @@ public final class BulkPushFixture {
             theirs += ae2.inserts();
         }
         return new long[] {ours, theirs};
+    }
+
+    /** A buffer declaring independent room per key: 500,000 copies of two fluids in a handful of calls. */
+    private static void independentBuffer(AEKey[] fluids) {
+        CopyInputs copy = new CopyInputs();
+        copy.add(fluids[0], 100);
+        copy.add(fluids[1], 250);
+        BulkWorld.Target buffer = new BulkWorld.Target(false).room(fluids[0], 100L * 500_000L)
+                .room(fluids[1], 250L * 500_000L);
+        BulkWorld.Port port = new BulkWorld.Port().add(buffer);
+        long pushed = new ProviderBulk(copy).push(port, 500_000L, 1L);
+        check(pushed == 500_000L && port.sendList.isEmpty(), "the buffer takes all 500,000 copies: " + pushed);
+        check(buffer.simulates + buffer.modulates < 50, "the buffer takes them in under 50 calls: "
+                + (buffer.simulates + buffer.modulates));
     }
 
     private static String describe(CopyInputs copy) {

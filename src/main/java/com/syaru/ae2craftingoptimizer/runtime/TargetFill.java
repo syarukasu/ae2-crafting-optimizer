@@ -61,10 +61,9 @@ final class TargetFill {
 
     /** Whole copies inserted on side {@code index} of {@code port}, at most {@code ask}. */
     long full(BulkPort port, BulkTargets targets, int index, long ask) {
-        PatternProviderTarget target = targets.target(index);
         long done = 0L;
         while (done < ask && !port.aco$bulkBusy()) {
-            long chunk = chunk(target, index, ask - done, seated(index));
+            long chunk = chunk(targets, index, ask - done, seated(index));
             if (chunk <= 0L) {
                 return done;
             }
@@ -76,10 +75,14 @@ final class TargetFill {
 
     /**
      * The copies that fit jointly: each key's share of what fits beside the other keys of its type
-     * ({@link CopyInputs#jointCopies}, {@code keysSeated} once the target took one whole copy in this push);
-     * when that is none but one whole copy of every key fits alone, one copy, as AE2's push per copy.
+     * ({@link CopyInputs#jointCopies}, {@code keysSeated} once the target took one whole copy in this push), after the
+     * target's space was looked at once ({@link CopyInputs#space}) and capped where it may take one copy at a time
+     * ({@link CopyInputs#capped}); when that is none but one whole copy of every key fits alone, one copy, as AE2's push
+     * per copy.
      */
-    long chunk(PatternProviderTarget target, int index, long ask, boolean keysSeated) {
+    long chunk(BulkTargets targets, int index, long ask, boolean keysSeated) {
+        PatternProviderTarget target = targets.target(index);
+        inputs.space(index, targets.cells(index));
         long joint = ask;
         long single = ask;
         for (int i = 0; i < inputs.size() && single > 0L; i++) {
@@ -87,7 +90,8 @@ final class TargetFill {
             single = Math.min(single, Math.max(fit, 0L) / inputs.amount(i));
             joint = Math.min(joint, inputs.jointCopies(index, i, fit, keysSeated));
         }
-        return joint > 0L || single <= 0L ? Math.max(joint, 0L) : 1L;
+        joint = inputs.capped(index, Math.max(joint, 0L));
+        return joint > 0L || single <= 0L ? joint : 1L;
     }
 
     /** AE2's {@code adapterAcceptsAll} for one copy: the target takes some of every key. */
@@ -102,10 +106,29 @@ final class TargetFill {
 
     /**
      * Inserts {@code copies} copies on side {@code index}. Any excess joins the send list on that side. The first
-     * copy into a target measures its tank size for keys sharing it ({@link CopyInputs#measured}).
+     * copy into a target measures whether keys sharing it share one budget ({@link CopyInputs#measured}); a target whose
+     * tanks were read has its first copy checked against the read ({@link CopyInputs#afterCopy}).
      * Should the target or the send list throw, the copies and the keys begun stay known ({@link #stranded}).
      */
     void insert(BulkPort port, BulkTargets targets, int index, long copies) {
+        PatternProviderTarget target = targets.target(index);
+        boolean checked = copies == 1L && inputs.verifying(index);
+        if (checked) {
+            inputs.beforeCopy(targets.cells(index));
+        }
+        boolean whole = each(port, targets, index, copies);
+        if (checked) {
+            inputs.afterCopy(index, targets.cells(index), target);
+        }
+        seated |= whole ? 1 << index : 0;
+        stranded = 0L;
+        reached = 0;
+        delivered += copies;
+        completedAt = index;
+    }
+
+    /** Every key's {@code copies} copies into target {@code index}; whether it took them whole. */
+    private boolean each(BulkPort port, BulkTargets targets, int index, long copies) {
         PatternProviderTarget target = targets.target(index);
         Direction side = targets.side(index);
         stranded = copies;
@@ -122,10 +145,6 @@ final class TargetFill {
                 whole = false;
             }
         }
-        seated |= whole ? 1 << index : 0;
-        stranded = 0L;
-        reached = 0;
-        delivered += copies;
-        completedAt = index;
+        return whole;
     }
 }

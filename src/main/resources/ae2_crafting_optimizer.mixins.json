@@ -24,6 +24,7 @@
     "CraftingCpuLogicUnifiedMixin",
     "CraftingCpuLogicWaitingMixin",
     "CraftingGridFillMixin",
+    "CraftingServicePlanMixin",
     "CraftingServiceWaitingMixin",
     "DelegatingInventoryViewMixin",
     "ExecutingCraftingJobAccessor",

@@ -27,7 +27,8 @@ import org.spongepowered.asm.mixin.Unique;
 
 /**
  * AdvancedAE provider: the steps of its own {@code pushPattern} / {@code pushInputsDirectionally} for a batch
- * of a directional processing pattern ({@code AdvDirectionalBatch}). Its own push is unchanged.
+ * of a processing pattern, directional or into the default face ({@code AdvDirectionalBatch}). Its own push is
+ * unchanged.
  */
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic", remap = false)
@@ -122,6 +123,19 @@ public abstract class AdvDirectionalBatchMixin implements AdvDirectionalPort {
     }
 
     @Override
+    public BlockEntity aco$beside(Direction side) {
+        BlockEntity self = host == null ? null : host.getBlockEntity();
+        return self == null ? null : aco$besideOf(self, side);
+    }
+
+    /** The block entity on side {@code side} of {@code self}; null with no level. */
+    @Unique
+    private static BlockEntity aco$besideOf(BlockEntity self, Direction side) {
+        Level level = self.getLevel();
+        return level == null ? null : level.getBlockEntity(self.getBlockPos().relative(side));
+    }
+
+    @Override
     public PatternProviderTarget aco$adapter(Direction side, Direction face) {
         return findAdapter(side, face);
     }
@@ -140,9 +154,15 @@ public abstract class AdvDirectionalBatchMixin implements AdvDirectionalPort {
     public void aco$finished(IPatternDetails pattern, Direction side, int rotation) {
         onPushPatternSuccess(pattern);
         sendDirection = side;
-        directionMap = ((AdvPatternDetails) pattern).getDirectionMap();
+        directionMap = aco$directionMap(pattern);
         sendStacksOut();
         roundRobinIndex = rotation;
+    }
+
+    /** As the provider's push sets it: a directional pattern's direction map, none after a push to the default face. */
+    @Unique
+    private static HashMap<AEKey, Direction> aco$directionMap(IPatternDetails pattern) {
+        return pattern instanceof AdvPatternDetails adv && adv.directionalInputsSet() ? adv.getDirectionMap() : null;
     }
 
     @Override

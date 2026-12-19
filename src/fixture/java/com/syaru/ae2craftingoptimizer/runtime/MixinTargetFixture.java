@@ -25,6 +25,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 
 /**
  * Every mixin of the config is checked against the target classes on the fixture classpath (the
@@ -362,6 +363,12 @@ public final class MixinTargetFixture {
                 check(invocations(method, targetDesc).size() > (ordinal == null ? 0 : ordinal),
                         where + ": " + targetDesc + " ordinal " + ordinal + " in " + method.name);
             }
+            case "NEW" -> {
+                String type = (String) value(at, "target");
+                Integer ordinal = (Integer) value(at, "ordinal");
+                check(allocations(method, type) > (ordinal == null ? 0 : ordinal),
+                        where + ": NEW " + type + " ordinal " + ordinal + " in " + method.name);
+            }
             default -> check(false, where + ": unexpected injection point " + kind);
         }
     }
@@ -406,6 +413,17 @@ public final class MixinTargetFixture {
             check(seen > ordinal, where + ": " + method.name + method.desc + " has argument " + handlerArgs[0]
                     + " #" + ordinal);
         }
+    }
+
+    /** How many {@code NEW type} instructions {@code method} holds. */
+    private static int allocations(MethodNode method, String type) {
+        int count = 0;
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn instanceof TypeInsnNode alloc && alloc.getOpcode() == Opcodes.NEW && alloc.desc.equals(type)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static List<MethodInsnNode> invocations(MethodNode method, String targetDesc) {

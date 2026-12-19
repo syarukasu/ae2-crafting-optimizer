@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * A pattern provider's push targets, resolved once per server tick: for each active side, in AE2's
@@ -15,6 +16,7 @@ public final class BulkTargets {
     private int count;
     private long stamp = Long.MIN_VALUE;
     private boolean machine;
+    private final TargetSpaces spaces = new TargetSpaces(SIDES);
 
     /** Whether these targets were resolved in server tick {@code tick}. */
     public boolean resolvedAt(long tick) {
@@ -28,14 +30,31 @@ public final class BulkTargets {
         }
         count = 0;
         machine = false;
+        spaces.clear();
         stamp = tick;
     }
 
+    /** A target that is its own view of its space, or {@link TargetCells#NONE} ({@link TargetCells#of}). */
     public void add(Direction side, PatternProviderTarget target) {
         if (count < SIDES) {
+            spaces.keep(count, TargetCells.of(target));
             sides[count] = side;
             targets[count++] = target;
         }
+    }
+
+    /** A target whose space is looked up on face {@code face} of {@code block} ({@link TargetSpaces}). */
+    public void add(Direction side, PatternProviderTarget target, BlockEntity block, Direction face) {
+        if (count < SIDES) {
+            spaces.lookUp(count, block, face);
+            sides[count] = side;
+            targets[count++] = target;
+        }
+    }
+
+    /** What is known of target {@code index}'s space. */
+    public TargetCells cells(int index) {
+        return spaces.cells(index);
     }
 
     /** A side faces a crafting machine: AE2's own push handles this provider. */

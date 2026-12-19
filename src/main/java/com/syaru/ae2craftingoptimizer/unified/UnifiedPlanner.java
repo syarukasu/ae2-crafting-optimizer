@@ -60,17 +60,20 @@ public final class UnifiedPlanner {
 
     /**
      * Snapshots the stock and opens the registered planner policies' sessions now (server thread), and
-     * calculates on the planner threads.
+     * calculates on the planner threads. Cancelling the future stops the calculation: the attempt in progress
+     * ends at its next step, and no run on a fresh snapshot starts after it.
      */
     public static CompletableFuture<BigPlan> calculate(IGrid grid, AEKey what, BigInteger amount) {
-        return run(calculation(grid, what, true), amount).thenCompose(plan -> plan.is(BigPlan.STALE)
+        PlannerRuns runs = new PlannerRuns(PLANNERS);
+        return runs.stoppedWith(run(runs, calculation(grid, what, true), amount).thenCompose(plan -> plan.is(BigPlan.STALE)
                 ? CompletableFuture.supplyAsync(() -> calculation(grid, what, false), serverThread())
-                        .thenCompose(calculation -> run(calculation, amount))
-                : CompletableFuture.completedFuture(plan));
+                        .thenCompose(calculation -> run(runs, calculation, amount))
+                : CompletableFuture.completedFuture(plan)));
     }
 
-    private static CompletableFuture<BigPlan> run(BigCalculation calculation, BigInteger amount) {
-        return CompletableFuture.supplyAsync(() -> calculation.run(amount, false, STEP_BUDGET), PLANNERS);
+    /** One run on the planner threads; cancelling the calculation interrupts it ({@link PlannerRuns}). */
+    private static CompletableFuture<BigPlan> run(PlannerRuns runs, BigCalculation calculation, BigInteger amount) {
+        return runs.run(() -> calculation.run(amount, false, STEP_BUDGET));
     }
 
     /**

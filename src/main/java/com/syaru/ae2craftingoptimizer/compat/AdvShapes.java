@@ -6,7 +6,8 @@ import java.util.List;
  * Structural checks of the AdvancedAE directional batch ({@link AdvDirectionalBatch}); see {@link ClassShape}. The
  * batch reproduces the provider's {@code pushPattern} and {@code pushInputsDirectionally}: the gate (empty send
  * list, active node, listed pattern, no lock, not blocking), the round robin over the active sides' targets, each
- * key into the face its pattern names, a remainder queued on the send list, and the state after the push (send
+ * key into the face its pattern names or, for a pattern without directions, every key into the target's default face
+ * once the target accepts some of each ({@code adapterAcceptsAll}), a remainder queued on the send list, and the state after the push (send
  * side, direction map, {@code sendStacksOut}, the round robin index). Audited against AdvancedAE 1.3.5 with AE2
  * 15.4.10, 15.4.12 and AE2-UELM 15.5.0.
  */
@@ -45,7 +46,11 @@ final class AdvShapes {
                     Need.calls(null, "acceptsPlans", "()Z"), Need.calls(PROVIDER, "findAdapter", SIDE),
                     Need.calls(PROVIDER, "rearrangeRoundRobin", null), Need.calls(PROVIDER, "isBlocking", "()Z"),
                     Need.calls(DETAILS, "directionalInputsSet", "()Z"),
-                    Need.calls(PROVIDER, "pushInputsDirectionally", DIRECTIONALLY), PUSHED, SIDED, MAPPED, SENT, ROTATED)
+                    Need.calls(PROVIDER, "pushInputsDirectionally", DIRECTIONALLY),
+                    Need.calls("appeng/api/crafting/IPatternDetails", "supportsPushInputsToExternalInventory", "()Z"),
+                    Need.calls(PROVIDER, "adapterAcceptsAll", null),
+                    Need.calls("appeng/api/crafting/IPatternDetails", "pushInputsToExternalInventory", null),
+                    PUSHED, SIDED, MAPPED, SENT, ROTATED)
             .method("pushInputsDirectionally", DIRECTIONALLY,
                     Need.calls(DETAILS, "getDirectionSideForInputKey", null),
                     Need.calls(PROVIDER, "findAdapter", SIDE_FACE), Need.calls(PROVIDER, "adapterAcceptsItem", null),

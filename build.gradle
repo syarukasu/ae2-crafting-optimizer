@@ -234,6 +234,13 @@ def fixtureClasses = [
     'BigPlannerFixture': [:],
     // ACO v3 planner engines: compiled DAG VM, subtree VM and galloping branches equal to the tree planner.
     'PlannerVmFixture': [:],
+    // 3.0.2fix item 1: normal orders planned on the DAG VM and built by AE2's own plan builder equal AE2's calculation
+    // (several paths, surplus, shortfalls, simulations, a deep diamond DAG).
+    'NormalOrderFixture': [:],
+    // 3.0.2 Part A: cancelling a normal order stops its planner run; an Error of AE2's run ends its future.
+    'NormalPlanFutureFixture': [:],
+    // 3.0.2 Part C: where AE2's plan depends on its request order, ACO's planner still equals it.
+    'HybridBoundaryFixture': [:],
     'UnifiedJobFixture': [:],
     'QuantumUnifiedFixture': [:],
     'QuantumTurnFixture': [:],

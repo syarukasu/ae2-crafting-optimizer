@@ -55,6 +55,10 @@ public final class SharedSlotFillFixture {
         fourSlotsTwoItems();
         smallStacks();
         oneTankTwoFluids();
+        ownTanksOneEmpty();
+        exclusiveTanksBatch();
+        lyingTanksFailClosed();
+        storageSharesBytes();
         keyAloneOfItsType();
         long seed = Long.getLong("aco.bigSeed", 20_261_217L);
         randomSlotsEqualAe2(new Random(seed));
@@ -68,7 +72,7 @@ public final class SharedSlotFillFixture {
     private static void oneSlotTwoItems() {
         CopyInputs copy = copy(stone, 1, iron, 1);
         Slots target = new Slots(1, 64, 0, 0);
-        check(new TargetFill(copy).chunk(target, 0, 64, false) == 1L, "one empty slot, two items: a chunk of one copy");
+        check(chunk(copy, target, 64, false) == 1L, "one empty slot, two items: a chunk of one copy");
         Push push = Push.of(copy, new Slots(1, 64, 0, 0), 64);
         check(push.pushed == 1L, "one empty slot, two items: one copy pushed, not " + push.pushed);
         check(push.port.queued() == 1L && push.port.sendList.getLong(iron) == 1L,
@@ -79,7 +83,7 @@ public final class SharedSlotFillFixture {
     /** 4 empty slots of 64, two items: 128 copies, every key whole in its own slots, nothing queued. */
     private static void fourSlotsTwoItems() {
         CopyInputs copy = copy(stone, 1, iron, 1);
-        check(new TargetFill(copy).chunk(new Slots(4, 64, 0, 0), 0, 500, false) == 128L, "four slots, two items: 128 at once");
+        check(chunk(copy, new Slots(4, 64, 0, 0), 500, false) == 128L, "four slots, two items: 128 at once");
         Push push = Push.of(copy, new Slots(4, 64, 0, 0), 500);
         check(push.pushed == 128L && push.port.sendList.isEmpty(), "four slots take 128 copies, nothing queued: "
                 + push.pushed + " " + push.port.sendList);
@@ -94,13 +98,13 @@ public final class SharedSlotFillFixture {
     /** Ender pearls (16 a stack) and diamond swords (1 a stack) beside stone. */
     private static void smallStacks() {
         CopyInputs pearls = copy(pearl, 4, stone, 1);
-        check(new TargetFill(pearls).chunk(new Slots(4, 64, 0, 0), 0, 500, false) == 8L,
+        check(chunk(pearls, new Slots(4, 64, 0, 0), 500, false) == 8L,
                 "four slots, pearls by 4 and stone: two slots of 16 pearls each, 8 copies");
         Push push = Push.of(pearls, new Slots(4, 64, 0, 0), 500);
         check(push.port.queued() <= 4L, "pearls: at most one copy's key queued: " + push.port.sendList);
         push.equalsAe2("pearls and stone");
         CopyInputs swords = copy(sword, 1, stone, 1);
-        check(new TargetFill(swords).chunk(new Slots(6, 64, 0, 0), 0, 500, false) == 3L, "six slots, swords: three swords");
+        check(chunk(swords, new Slots(6, 64, 0, 0), 500, false) == 3L, "six slots, swords: three swords");
         Push swordPush = Push.of(swords, new Slots(6, 64, 0, 0), 500);
         check(swordPush.port.queued() <= 1L, "swords: at most one copy's key queued: " + swordPush.port.sendList);
         swordPush.equalsAe2("swords and stone");
@@ -112,7 +116,7 @@ public final class SharedSlotFillFixture {
     /** 1 empty tank, two fluids: one copy, the second fluid queued, as AE2's push per copy. */
     private static void oneTankTwoFluids() {
         CopyInputs copy = copy(water, 1_000, lava, 1_000);
-        check(new TargetFill(copy).chunk(new Slots(0, 0, 1, 16_000), 0, 64, false) == 1L, "one tank, two fluids: one copy");
+        check(chunk(copy, new Slots(0, 0, 1, 16_000), 64, false) == 1L, "one tank, two fluids: one copy");
         Push push = Push.of(copy, new Slots(0, 0, 1, 16_000), 64);
         check(push.pushed == 1L && push.port.sendList.getLong(lava) == 1_000L && push.port.queued() == 1_000L,
                 "one tank, two fluids: one copy, its lava queued: " + push.pushed + " " + push.port.sendList);
@@ -134,8 +138,119 @@ public final class SharedSlotFillFixture {
         Slots probed = new Slots(0, 0, 2, 16_000);
         probed.insert(water, 1_000, Actionable.MODULATE);
         probed.insert(lava, 1_000, Actionable.MODULATE);
-        check(new TargetFill(copy).chunk(probed, 0, 64, false) == 1L && new TargetFill(copy).chunk(probed, 0, 64, true) == 7L,
-                "before a copy went in, one copy; once seated, the fit divided between the fluids (15,000 / 2 / 1,000)");
+        check(chunk(copy, probed, 64, false) == 1L && chunk(copy, probed, 64, true) == 1L,
+                "read tanks: the first copy goes alone to be checked, seated or not");
+        Push read = Push.of(copy, probed, 64);
+        check(read.pushed == 15L && read.port.sendList.isEmpty() && read.target.modulates <= 2 * 3,
+                "each fluid in its own tank: the checked copy, then one batch of the other 14, then nothing fits: "
+                        + read.pushed + " in " + read.target.modulates + " inserts");
+        read.equalsAe2("two read tanks, each holding its fluid");
+    }
+
+    /**
+     * Two fluids, each in a tank of its own with room for 10 copies, and one empty tank either can take: AE2's push per
+     * copy takes 11 copies and queues one copy's lava. A growing batch (1, 2, 4, then 8 copies) would put 8 copies of
+     * water in at once, spill 500 into the empty tank and queue 500 of lava (3.0.2fix item 2). With the tanks read
+     * (3.0.2 Part B), each fluid's own room is 10 copies and the empty tank is shared: the first copy goes alone and is
+     * checked, the other 9 go in one batch, then one copy goes into the shared tank and queues its lava, as AE2's.
+     */
+    private static void ownTanksOneEmpty() {
+        CopyInputs copy = copy(water, 100, lava, 100);
+        Slots target = new Slots(0, 0, 3, 16_000);
+        target.tankKey[0] = water;
+        target.tankAmount[0] = 15_000;
+        target.tankKey[1] = lava;
+        target.tankAmount[1] = 15_000;
+        Push push = Push.of(copy, target, 64);
+        check(push.pushed == 11L && push.port.sendList.getLong(lava) == 100L && push.port.queued() == 100L,
+                "own tanks and one empty tank: 11 copies, one copy's lava queued: " + push.pushed + " " + push.port.sendList);
+        check(push.target.modulates == 2 * 3, "own tanks and one empty tank: the checked copy, one batch of the 9 "
+                + "after it, and the copy into the shared tank, two inserts each: " + push.target.modulates);
+        push.equalsAe2("own tanks and one empty tank");
+    }
+
+    /**
+     * A buffer whose tanks each take one fluid only (independent room per key, read from its tanks): 500,000 copies of
+     * two fluids in a handful of calls (the checked first copy, then one batch), equal to AE2's push per copy.
+     */
+    private static void exclusiveTanksBatch() {
+        CopyInputs copy = copy(water, 100, lava, 100);
+        Slots buffer = new Slots(0, 0, 2, 100L * 500_000L);
+        buffer.tankOnly[0] = water;
+        buffer.tankOnly[1] = lava;
+        Push push = Push.of(copy, buffer, 500_000L);
+        check(push.pushed == 500_000L && push.port.sendList.isEmpty(), "an exclusive-tank buffer takes all 500,000 copies: "
+                + push.pushed + " " + push.port.sendList);
+        int calls = push.target.modulates + push.target.simulates;
+        check(calls < 50, "an exclusive-tank buffer takes 500,000 copies in under 50 calls: " + calls);
+        Slots small = new Slots(0, 0, 3, 16_000);
+        small.tankOnly[0] = water;
+        small.tankOnly[1] = lava;
+        Push.of(copy, small, 1_000).equalsAe2("exclusive tanks and one shared tank");
+    }
+
+    /**
+     * Tanks that lie: two tanks of 16,000 that seem to take one fluid each, but share one budget of 16,000 inside. The
+     * checked first copy shows a key's room taken less than the tanks show (14,900 where 15,900 are shown free): the
+     * target is distrusted and takes one copy at a time, ending where AE2's push per copy ends.
+     */
+    private static void lyingTanksFailClosed() {
+        CopyInputs copy = copy(water, 100, lava, 100);
+        Pooled liar = new Pooled(16_000);
+        liar.tankOnly[0] = water;
+        liar.tankOnly[1] = lava;
+        Push push = Push.of(copy, liar, 500);
+        check(push.pushed == 80L, "a shared budget of 16,000 takes 80 copies of 200: " + push.pushed);
+        check(push.target.modulates >= 2 * 79, "a distrusted target takes one copy at a time: " + push.target.modulates);
+        push.equalsAe2("tanks that share a hidden budget");
+        Pooled odd = new Pooled(16_050);
+        odd.tankOnly[0] = water;
+        odd.tankOnly[1] = lava;
+        Push.of(copy, odd, 500).equalsAe2("a hidden budget that ends inside a copy");
+    }
+
+    /**
+     * An ME storage whose items and fluids share one byte budget: a copy of an item and a fluid goes one copy at a
+     * time, so the copy that does not fit whole queues its remainder where AE2's push per copy does.
+     */
+    private static void storageSharesBytes() {
+        CopyInputs copy = copy(stone, 10, water, 1_000);
+        for (long budget : new long[] {0L, 15L, 1_010L, 5_005L, 100_000L}) {
+            Bytes target = new Bytes(budget);
+            OnePort port = new OnePort(target);
+            long pushed = new ProviderBulk(copy).push(port, 300, 1L);
+            Bytes ae2 = new Bytes(budget);
+            Object2LongOpenHashMap<AEKey> sendList = new Object2LongOpenHashMap<>();
+            long copies = perCopy(copy, ae2, sendList, 300);
+            check(pushed == copies && port.sendList.equals(sendList) && target.held.equals(ae2.held),
+                    "budget " + budget + ": " + pushed + " copies, queued " + port.sendList + "; AE2 " + copies + ", "
+                            + sendList);
+        }
+    }
+
+    /** AE2's {@code pushPattern} per copy into {@code target}: the copies it takes, the remainder in {@code sendList}. */
+    private static long perCopy(CopyInputs copy, PatternProviderTarget target, Object2LongOpenHashMap<AEKey> sendList,
+            long asked) {
+        long copies = 0;
+        while (copies < asked && sendList.isEmpty() && acceptsAll(copy, target)) {
+            for (int i = 0; i < copy.size(); i++) {
+                long inserted = target.insert(copy.key(i), copy.amount(i), Actionable.MODULATE);
+                if (inserted < copy.amount(i)) {
+                    sendList.addTo(copy.key(i), copy.amount(i) - inserted);
+                }
+            }
+            copies++;
+        }
+        return copies;
+    }
+
+    private static boolean acceptsAll(CopyInputs copy, PatternProviderTarget target) {
+        for (int i = 0; i < copy.size(); i++) {
+            if (target.insert(copy.key(i), copy.amount(i), Actionable.SIMULATE) <= 0L) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** A key alone of its type keeps its whole fit in one chunk: an item, a fluid, and one of each. */
@@ -168,6 +283,12 @@ public final class SharedSlotFillFixture {
             Push push = Push.of(copy, target, 1 + random.nextInt(400));
             push.equalsAe2("case " + c + " " + copy.size() + " keys");
         }
+    }
+
+    /** A chunk of {@code copy} into {@code target}, its only target, as a bulk push asks it. */
+    private static long chunk(CopyInputs copy, Slots target, long ask, boolean seated) {
+        copy.resetTanks();
+        return new TargetFill(copy).chunk(new OnePort(target).cache, 0, ask, seated);
     }
 
     private static CopyInputs copy(AEKey first, long firstAmount, AEKey second, long secondAmount) {
@@ -233,14 +354,17 @@ public final class SharedSlotFillFixture {
     }
 
     /** A machine's inventory: item slots (one key each, up to its stack size or the slot limit) and tanks. */
-    static final class Slots implements PatternProviderTarget {
+    static class Slots implements PatternProviderTarget, TargetCells {
         final AEKey[] slotKey;
         final long[] slotAmount;
         final int slotLimit;
         final AEKey[] tankKey;
         final long[] tankAmount;
         final long tankCapacity;
+        /** The one fluid an empty tank takes, null for any (the handler's validity check). */
+        final AEKey[] tankOnly;
         int modulates;
+        int simulates;
 
         Slots(int slots, int slotLimit, int tanks, long tankCapacity) {
             this.slotKey = new AEKey[slots];
@@ -249,10 +373,12 @@ public final class SharedSlotFillFixture {
             this.tankKey = new AEKey[tanks];
             this.tankAmount = new long[tanks];
             this.tankCapacity = tankCapacity;
+            this.tankOnly = new AEKey[tanks];
         }
 
         Slots copy() {
             Slots copy = new Slots(slotKey.length, slotLimit, tankKey.length, tankCapacity);
+            System.arraycopy(tankOnly, 0, copy.tankOnly, 0, tankOnly.length);
             System.arraycopy(slotKey, 0, copy.slotKey, 0, slotKey.length);
             System.arraycopy(slotAmount, 0, copy.slotAmount, 0, slotAmount.length);
             System.arraycopy(tankKey, 0, copy.tankKey, 0, tankKey.length);
@@ -296,18 +422,51 @@ public final class SharedSlotFillFixture {
         @Override
         public long insert(AEKey what, long amount, Actionable mode) {
             modulates += mode == Actionable.MODULATE ? 1 : 0;
+            simulates += mode == Actionable.SIMULATE ? 1 : 0;
             if (what instanceof AEItemKey) {
-                return fill(slotKey, slotAmount, limit(what), what, amount, mode);
+                return fill(slotKey, slotAmount, null, limit(what), what, amount, mode);
             }
-            return what instanceof AEFluidKey ? fill(tankKey, tankAmount, tankCapacity, what, amount, mode) : 0L;
+            return what instanceof AEFluidKey ? fill(tankKey, tankAmount, tankOnly, tankCapacity, what, amount, mode) : 0L;
         }
 
-        /** Same key first, then empty places, in order; a simulation changes nothing. */
-        private static long fill(AEKey[] keys, long[] amounts, long cap, AEKey what, long amount, Actionable mode) {
+        @Override
+        public int shape() {
+            return TANKS;
+        }
+
+        @Override
+        public int tanks() {
+            return tankKey.length;
+        }
+
+        @Override
+        public long tankAmount(int tank) {
+            return tankAmount[tank];
+        }
+
+        @Override
+        public long tankCapacity(int tank) {
+            return tankCapacity;
+        }
+
+        @Override
+        public boolean tankHolds(int tank, AEKey key) {
+            return key.equals(tankKey[tank]);
+        }
+
+        @Override
+        public boolean tankAccepts(int tank, AEKey key) {
+            return key instanceof AEFluidKey && (tankOnly[tank] == null || tankOnly[tank].equals(key));
+        }
+
+        /** Same key first, then empty places a key may take, in order; a simulation changes nothing. */
+        private static long fill(AEKey[] keys, long[] amounts, AEKey[] only, long cap, AEKey what, long amount,
+                Actionable mode) {
             long left = amount;
             for (int pass = 0; pass < 2; pass++) {
                 for (int i = 0; i < keys.length && left > 0; i++) {
-                    boolean match = pass == 0 ? what.equals(keys[i]) : keys[i] == null;
+                    boolean takes = only == null || only[i] == null || only[i].equals(what);
+                    boolean match = pass == 0 ? what.equals(keys[i]) : keys[i] == null && takes;
                     long room = match ? cap - amounts[i] : 0L;
                     long put = Math.min(room, left);
                     if (put > 0 && mode == Actionable.MODULATE) {
@@ -323,6 +482,69 @@ public final class SharedSlotFillFixture {
         @Override
         public boolean containsPatternInput(Set<AEKey> keys) {
             return false;
+        }
+    }
+
+    /** Tanks whose fluid shares one hidden budget, whatever the tanks show (a handler breaking its own contract). */
+    static final class Pooled extends Slots {
+        long pool;
+
+        Pooled(long pool) {
+            super(0, 0, 2, 16_000);
+            this.pool = pool;
+        }
+
+        @Override
+        Slots copy() {
+            Pooled copy = new Pooled(pool);
+            System.arraycopy(tankOnly, 0, copy.tankOnly, 0, tankOnly.length);
+            System.arraycopy(tankKey, 0, copy.tankKey, 0, tankKey.length);
+            System.arraycopy(tankAmount, 0, copy.tankAmount, 0, tankAmount.length);
+            return copy;
+        }
+
+        @Override
+        public long insert(AEKey what, long amount, Actionable mode) {
+            long taken = super.insert(what, Math.min(amount, pool), Actionable.SIMULATE);
+            if (mode == Actionable.MODULATE && taken > 0L) {
+                super.insert(what, taken, Actionable.MODULATE);
+                pool -= taken;
+            } else {
+                modulates += mode == Actionable.MODULATE ? 1 : 0;
+            }
+            simulates -= mode == Actionable.MODULATE ? 1 : 0;
+            return taken;
+        }
+    }
+
+    /** An ME storage: items (one byte each) and fluids (one byte per 100) take one byte budget. */
+    static final class Bytes implements PatternProviderTarget, TargetCells {
+        final Object2LongOpenHashMap<AEKey> held = new Object2LongOpenHashMap<>();
+        long bytes;
+
+        Bytes(long bytes) {
+            this.bytes = bytes;
+        }
+
+        @Override
+        public long insert(AEKey what, long amount, Actionable mode) {
+            long unit = what instanceof AEFluidKey ? 100L : 1L;
+            long taken = Math.min(amount, bytes * unit) / unit * unit;
+            if (mode == Actionable.MODULATE && taken > 0L) {
+                bytes -= taken / unit;
+                held.addTo(what, taken);
+            }
+            return taken;
+        }
+
+        @Override
+        public boolean containsPatternInput(Set<AEKey> keys) {
+            return false;
+        }
+
+        @Override
+        public int shape() {
+            return STORAGE;
         }
     }
 

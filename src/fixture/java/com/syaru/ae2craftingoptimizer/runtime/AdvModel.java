@@ -267,6 +267,11 @@ final class AdvModel {
         }
 
         @Override
+        public net.minecraft.world.level.block.entity.BlockEntity aco$beside(Direction side) {
+            return null;
+        }
+
+        @Override
         public PatternProviderTarget aco$adapter(Direction side, Direction face) {
             return findAdapter(side, face);
         }
@@ -285,7 +290,8 @@ final class AdvModel {
         public void aco$finished(IPatternDetails pattern, Direction side, int rotation) {
             onPushPatternSuccess(pattern);
             sendDirection = side;
-            directionMap = ((AdvPatternDetails) pattern).getDirectionMap();
+            directionMap = pattern instanceof AdvPatternDetails adv && adv.directionalInputsSet() ? adv.getDirectionMap()
+                    : null;
             sendStacksOut();
             roundRobinIndex = rotation;
         }

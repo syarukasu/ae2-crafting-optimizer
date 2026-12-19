@@ -20,7 +20,8 @@ import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
  *   <li>{@link ProviderPort#BULK}: the whole batch in one call ({@link ProviderBulk}), as {@code copies}
  *       calls of AE2's {@code pushPattern} would leave the provider.</li>
  *   <li>{@link ProviderPort#ADV_DIRECTIONAL}: the whole copies an AdvancedAE provider surely takes of a
- *       directional pattern in one call ({@link AdvDirectionalBatch}); the copies after them go on per copy, as
+ *       processing pattern (directional, or into the default faces) in one call ({@link AdvDirectionalBatch}); the
+ *       copies after them go on per copy, as
  *       {@link ProviderPort#AE2}, from the provider's state after the batch.</li>
  *   <li>{@link ProviderPort#MATRIX_BATCH}: the whole batch in one call of the ExtendedAE matrix
  *       ({@link MatrixBatchPort}), which reports every copy to the receipt as AE2's push per copy does; a
