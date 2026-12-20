@@ -63,16 +63,15 @@ public final class UnifiedJobs {
     }
 
     /**
-     * The CPU is on the grid of {@code runtime}: its jobs join it, and run while the CPU is active.
+     * The CPU is on the grid of {@code runtime}: its jobs, saved ones restored, join it, and run while the CPU is
+     * active. As AE2 reads its CPU's job back when the CPU loads, powered or not, a saved job is restored on the grid
+     * whether or not the CPU is active: what it awaits arrives into it, and a cancel reaches it, while the CPU is off.
      * Returns whether their tick changed the CPU's saved state, which {@link #tick} marks once.
      */
     private static boolean place(UnifiedHost host, ClusterJobs jobs, GridRuntime<AEKey> runtime, long serverTick) {
-        boolean active = host.aco$cpuActive();
-        if (active) {
-            restore(host, jobs, runtime);
-        }
+        restore(host, jobs, runtime);
         jobs.moveAll(runtime);
-        if (!active) {
+        if (!host.aco$cpuActive()) {
             return false;
         }
         Fronts.cancelCanceled(host);
@@ -138,7 +137,7 @@ public final class UnifiedJobs {
      */
     public static void onClusterBroken(UnifiedHost host, BreakDrops drops) {
         ClusterJobs jobs = host.aco$jobs();
-        restoreIfActive(host, jobs);
+        restoreOnGrid(host, jobs);
         jobs.engine().onClusterBroken(new ClusterDriver(host, drops));
         boolean any = false;
         for (UnifiedSlot slot : jobs.takeSaved()) {
@@ -171,11 +170,11 @@ public final class UnifiedJobs {
 
     /**
      * Cancels the CPU's v3 jobs: held items go back to the network, the rest to the {@link ReturnStore}.
-     * Saved state not yet restored stays saved. Returns whether there was a job.
+     * Saved state of a CPU on no grid stays saved. Returns whether there was a job.
      */
     public static boolean cancel(UnifiedHost host) {
         ClusterJobs jobs = host.aco$jobs();
-        restoreIfActive(host, jobs);
+        restoreOnGrid(host, jobs);
         ClusterDriver driver = new ClusterDriver(host, null);
         boolean any = false;
         for (UUID jobId : jobs.liveIds()) {
@@ -187,13 +186,13 @@ public final class UnifiedJobs {
     /** Cancels the job of {@code jobId} if it runs on {@code host}. */
     public static boolean cancel(UnifiedHost host, UUID jobId) {
         ClusterJobs jobs = host.aco$jobs();
-        restoreIfActive(host, jobs);
+        restoreOnGrid(host, jobs);
         return jobs.slot(jobId) != null && jobs.engine().cancelJob(jobId, new ClusterDriver(host, null));
     }
 
-    /** Saved jobs of an active CPU join its grid's runtime first, so a cancel or break reaches them. */
-    private static void restoreIfActive(UnifiedHost host, ClusterJobs jobs) {
-        GridRuntime<AEKey> current = host.aco$cpuActive() ? RuntimeHost.of(host.aco$grid()) : null;
+    /** Saved jobs of a CPU on a grid, active or not, join its runtime first, so a cancel or break reaches them. */
+    private static void restoreOnGrid(UnifiedHost host, ClusterJobs jobs) {
+        GridRuntime<AEKey> current = RuntimeHost.of(host.aco$grid());
         if (current != null) {
             restore(host, jobs, current);
         }

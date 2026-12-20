@@ -11,6 +11,7 @@ public final class ParityFixture {
     public static void main(String[] args) throws Exception {
         FixtureSupport.markBootstrapped();
         AuditedMixinsCases.run();
+        JobParityCases.run();
         System.out.println("Parity fixture passed");
     }
 }

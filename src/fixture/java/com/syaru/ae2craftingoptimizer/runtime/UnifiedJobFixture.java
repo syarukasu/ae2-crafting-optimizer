@@ -144,6 +144,8 @@ public final class UnifiedJobFixture {
         boolean offline;
         /** The CPU has no grid node (its cable cut, or its core's chunk unloaded): its job is parked. */
         boolean gridless;
+        /** The CPU's logic reports its ACO orders' awaited items to the crafting service (an AE2 CPU). */
+        boolean reportsWaits = true;
         BigPlan lastPlan;
         int pushes;
         /** The CPU logic fronts by job id ({@code aco$frontOf}): none unless a fixture fronts a job. */
@@ -229,6 +231,8 @@ public final class UnifiedJobFixture {
                         case "aco$src" -> src;
                         case "aco$coProcessors" -> 7;
                         case "aco$frontOf" -> fronts.apply(a[0]);
+                        case "aco$reportsOrderWaits" -> reportsWaits;
+                        case "aco$waitsChanged" -> false;
                         case "aco$freeBytes" -> Math.max(0L, freeBytes
                                 - cpuSlot.engine().accounting().reservedTotal().min(LONG_MAX).longValue());
                         case "hashCode" -> System.identityHashCode(p);
