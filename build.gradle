@@ -285,8 +285,10 @@ def fixtureClasses = [
     // the job gives up its fast lane.
     'FailClosedFixture': ['aco.diag': 'true'],
     'SharedInputFixture': ['aco.diag': 'true'],
-    // Bulk pushes into a pattern provider equal AE2's push per copy; even shares; per-tick target cache.
+    // Bulk pushes equal AE2's push per copy; over several targets, AE2's round robin deal (FaceDealCases).
     'BulkPushFixture': [:],
+    // One task over several providers of its pattern equals AE2's sweeps of one copy per provider.
+    'com.syaru.ae2craftingoptimizer.v3.fixture.ProviderRoundRobinFixture': [:],
     // A bulk push into slotted inventories never queues more than AE2's push per copy: one slot or tank shared by two
     // keys of one type takes one copy; real item stack sizes; random slotted targets equal to AE2's push per copy.
     'SharedSlotFillFixture': [:],

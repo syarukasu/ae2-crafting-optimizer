@@ -12,18 +12,18 @@ import java.math.BigInteger;
 import java.util.List;
 
 /**
- * The pushes of one task's step ({@link TaskStep}). Its providers are asked from the one that took its
- * last push, each for all the step may still push, so one provider that takes the batch is one call. A
- * provider that, asked again, takes nothing more is full for the pattern: the (provider, pattern) pair
- * is skipped for the rest of the tick, a busy provider (items in its send list) as a whole. When the providers together took
- * less than the step allowed, every one of them is full: the step is {@link #saturated}, and the task
- * stays out of the tick's later passes.
+ * The pushes of one task's step ({@link TaskStep}). One provider is asked for all the step may push. Several share
+ * the copies as AE2's crafting CPU shares them, one copy per provider per sweep from where the task's cycle stands
+ * ({@link ProviderRounds}): each is asked once for its share; one that takes less is at its limit and what moved to
+ * the providers after it is asked of them, so a large buffer takes its share and no more. The cursor then stands
+ * where AE2's cycle stands: after the provider of the last copy when the step pushed all it allowed, where it was
+ * when the providers filled up. A provider that takes nothing more is full for the pattern: the (provider, pattern)
+ * pair is skipped for the rest of the tick, a busy provider (items in its send list) as a whole. When the providers
+ * took less than the step allowed, the step is {@link #saturated} and the task stays out of the tick's later passes.
  *
- * <p>A fast push goes in AE2's order: it is sized to what the job's inventory and the network's energy
- * cover then ({@code SIMULATE}), its inputs leave the inventory, the target is called, and its energy is
- * drawn only once the target took it, the inputs coming back when it refused. A push the energy does not
- * cover waits for a later tick, as AE2's does. Less than the step booked is counted and logged
- * ({@link BatchSink#bookingDrift}); the fast lane stays.</p>
+ * <p>A fast push goes in AE2's order: sized to what the job's inventory and the network's energy cover then, its
+ * inputs out before the target is called, its energy drawn once the target took it (the inputs back when it refused);
+ * one the energy does not cover waits, as AE2's does. Less than booked is logged ({@link BatchSink#bookingDrift}).</p>
  */
 final class TaskDispatch {
     private final BatchExecutor owner;
@@ -53,27 +53,33 @@ final class TaskDispatch {
             this.saturated = pushed < maxAllowed;
             return pushed;
         }
-        final int start = task.roundRobinCursor() % count;
-        long executed = 0L;
-        int last = 0;
-        for (int offset = 0; offset < count && executed < maxAllowed; offset++) {
-            final long pushed = tryProvider(task, providers.get((start + offset) % count), pattern,
-                    maxAllowed - executed);
-            if (pushed > 0L) {
-                executed += pushed;
-                last = offset;
+        final ProviderRounds rounds = this.owner.rounds();
+        rounds.begin(count);
+        do {
+            rounds.plan(maxAllowed);
+        } while (pushRound(task, pattern, providers, task.roundRobinCursor() % count));
+        this.saturated = rounds.settle(task, maxAllowed);
+        return rounds.dealt();
+    }
+
+    /** Asks each provider, from the cursor on, for what the plan still gives it; whether one met its limit. */
+    private boolean pushRound(final TaskState task, final FlatPattern pattern, final List<ProviderBinding> providers,
+            final int start) {
+        final int count = providers.size();
+        boolean learned = false;
+        for (int offset = 0; offset < count; offset++) {
+            final long need = this.owner.rounds().need(offset);
+            if (need > 0L) {
+                final long got = tryProvider(task, providers.get((start + offset) % count), pattern, need);
+                learned |= this.owner.rounds().took(offset, got, need);
             }
         }
-        task.advanceCursor(last, count);
-        this.saturated = executed < maxAllowed;
-        return executed;
+        return learned;
     }
 
     /**
-     * Pushes through one provider, asking again while it takes some but not all (a target may take a
-     * batch per call). Returns the executions pushed, or -1 when the provider or the pair is skipped for
-     * the tick; a provider that ends taking nothing more is skipped from now on for the pattern. Each push
-     * leaves the task at once.
+     * Pushes through one provider, asking again while it takes some but not all; the executions pushed, or -1 when
+     * the provider or the pair is skipped for the tick. Each push leaves the task at once.
      */
     private long tryProvider(final TaskState task, final ProviderBinding binding, final FlatPattern pattern,
             final long maxBatch) {
