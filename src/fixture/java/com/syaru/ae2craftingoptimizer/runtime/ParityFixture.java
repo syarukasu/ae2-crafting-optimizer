@@ -12,6 +12,7 @@ public final class ParityFixture {
         FixtureSupport.markBootstrapped();
         AuditedMixinsCases.run();
         JobParityCases.run();
+        com.syaru.ae2craftingoptimizer.unified.NormalStockCases.run();
         System.out.println("Parity fixture passed");
     }
 }

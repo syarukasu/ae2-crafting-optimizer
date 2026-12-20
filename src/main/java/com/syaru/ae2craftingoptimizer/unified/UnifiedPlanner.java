@@ -70,16 +70,31 @@ public final class UnifiedPlanner {
 
     /** {@link #calculate(IGrid, AEKey, BigInteger)} with AE2's strategy: with {@code craftLess}, AE2's CRAFT_LESS. */
     public static CompletableFuture<BigPlan> calculate(IGrid grid, AEKey what, BigInteger amount, boolean craftLess) {
-        PlannerRuns runs = new PlannerRuns(PLANNERS);
-        Attempt attempt = new Attempt(runs, amount, craftLess);
-        return runs.stoppedWith(attempt.run(calculation(grid, what, true)).thenCompose(plan -> plan.is(BigPlan.STALE)
-                ? CompletableFuture.supplyAsync(() -> calculation(grid, what, false), serverThread())
+        return start(grid, what, new Attempt(new PlannerRuns(PLANNERS), amount, craftLess, null));
+    }
+
+    /**
+     * A normal order's calculation ({@code beginCraftingCalculation}): on the stock AE2's calculation would read for its
+     * requester ({@link NormalStock}), with no planner policy, as AE2 plans a normal order (contract 4 splits are ACO's
+     * own orders' only).
+     */
+    public static CompletableFuture<BigPlan> calculate(IGrid grid, AEKey what, BigInteger amount, NormalStock stock) {
+        return start(grid, what, new Attempt(new PlannerRuns(PLANNERS), amount, stock.craftLess(), stock));
+    }
+
+    private static CompletableFuture<BigPlan> start(IGrid grid, AEKey what, Attempt attempt) {
+        CompletableFuture<BigPlan> first = attempt.run(calculation(grid, what, true, attempt.stock()));
+        return attempt.runs().stoppedWith(first.thenCompose(plan -> plan.is(BigPlan.STALE)
+                ? CompletableFuture.supplyAsync(() -> calculation(grid, what, false, attempt.stock()), serverThread())
                         .thenCompose(attempt::run)
                 : CompletableFuture.completedFuture(plan)));
     }
 
-    /** The runs of one calculation; cancelling the calculation interrupts the one in progress ({@link PlannerRuns}). */
-    private record Attempt(PlannerRuns runs, BigInteger amount, boolean craftLess) {
+    /**
+     * The runs of one calculation; cancelling the calculation interrupts the one in progress ({@link PlannerRuns}).
+     * {@code stock} is a normal order's, null for ACO's own orders.
+     */
+    private record Attempt(PlannerRuns runs, BigInteger amount, boolean craftLess, NormalStock stock) {
         CompletableFuture<BigPlan> run(BigCalculation calculation) {
             return runs.run(() -> calculation.run(amount, craftLess, STEP_BUDGET));
         }
@@ -87,12 +102,13 @@ public final class UnifiedPlanner {
 
     /**
      * The calculation on a snapshot of the grid's stock (server thread): AE2's cached inventory read
-     * directly (no intermediate copy), and only the families a cached compiled DAG of {@code what} reads
-     * when {@code subset} allows it and no planner policy takes part.
+     * directly (no intermediate copy), or a normal order's {@link NormalStock}, and only the families a cached compiled
+     * DAG of {@code what} reads when {@code subset} allows it and no planner policy takes part. ACO's own orders open
+     * the registered planner policies' sessions; a normal order none.
      */
-    private static BigCalculation calculation(IGrid grid, AEKey what, boolean subset) {
-        List<AcoPlannerSession> sessions = AcoV5.registry().openPlannerSessions(grid, what);
-        KeyCounter cached = grid.getStorageService().getCachedInventory();
+    private static BigCalculation calculation(IGrid grid, AEKey what, boolean subset, NormalStock normal) {
+        List<AcoPlannerSession> sessions = normal == null ? AcoV5.registry().openPlannerSessions(grid, what) : List.of();
+        KeyCounter cached = normal == null ? grid.getStorageService().getCachedInventory() : normal.read(grid);
         ICraftingService service = grid.getCraftingService();
         BigStock stock = subset ? BigStock.snapshot(service, cached, what, !sessions.isEmpty()) : BigStock.of(cached);
         IGridNode pivot = grid.getPivot();

@@ -6,7 +6,6 @@ import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingSimulationRequester;
 import appeng.api.stacks.GenericStack;
-import appeng.core.AEConfig;
 import appeng.crafting.CraftingCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.runtime.PlanningVetoes;
@@ -20,10 +19,10 @@ import net.minecraft.world.level.Level;
 /**
  * A normal order ({@code ICraftingService.beginCraftingCalculation}, at most {@link Integer#MAX_VALUE}) planned on the
  * DAG VM ({@link UnifiedPlanner#calculate}) instead of AE2's paced {@code CraftingCalculation}, where the VM stands for
- * it: either of AE2's strategies (CRAFT_LESS by AE2's binary search on the VM), a calculation that plans on the
- * network's cached inventory itself (an action source, no simulated extraction per key), no planner policy registered
- * (contract 4 splits are ACO's own orders' only), and no other mod's mixin that changes what this branch skips
- * ({@link PlanningVetoes}). Nothing of AE2's calculation is made up front: the VM's plan is built on a calculation AE2's
+ * it: either of AE2's strategies (CRAFT_LESS by AE2's binary search on the VM), on the stock AE2's calculation reads
+ * for the requester ({@link NormalStock}: the cached inventory, a simulated extraction per key, or nothing without an
+ * action source), with no planner policy (contract 4 splits are ACO's own orders' only), and no other mod's mixin that
+ * changes what this branch skips ({@link PlanningVetoes}). Nothing of AE2's calculation is made up front: the VM's plan is built on a calculation AE2's
  * constructor makes without copying the network ({@link VmPlans}), and only a plan the VM cannot stand for (too
  * complex, not long-safe) makes AE2's own calculation, then, on the stock as it is then ({@link NormalPlanFuture}), as
  * a stale snapshot makes the VM plan again on a fresh one. Any other order is AE2's alone.
@@ -44,7 +43,8 @@ public final class NormalOrders {
         CompletableFuture<BigPlan> planning;
         try {
             planning = UnifiedPlanner.calculate(request.grid(), request.output().what(),
-                    BigInteger.valueOf(request.output().amount()), strategy == CalculationStrategy.CRAFT_LESS);
+                    BigInteger.valueOf(request.output().amount()), new NormalStock(
+                            strategy == CalculationStrategy.CRAFT_LESS, request.requester().getActionSource()));
         } catch (RuntimeException snapshotFailed) {
             return null;
         }
@@ -53,9 +53,8 @@ public final class NormalOrders {
 
     /** Whether the DAG VM stands for AE2's calculation of the order. */
     static boolean eligible(Request request, CalculationStrategy strategy) {
-        return AcoFlags.ENABLE_VM_ORDERS && strategy != null && normal(request.output().amount())
-                && cachedStock(request.requester()) && AcoV5.registry().plannerPolicies().isEmpty()
-                && allowed(request.grid());
+        return AcoFlags.ENABLE_VM_ORDERS && strategy != null && request.requester() != null
+                && normal(request.output().amount()) && allowed(request.grid());
     }
 
     /** The order as its future builds or hands it to AE2 on the server thread. */
@@ -80,12 +79,6 @@ public final class NormalOrders {
     /** A normal order's amount: 1 to {@link Integer#MAX_VALUE} (beyond it, ACO's own big orders). */
     private static boolean normal(long amount) {
         return amount > 0L && amount <= Integer.MAX_VALUE;
-    }
-
-    /** AE2 plans on the cached inventory as it is: with an action source and no simulated extraction per key. */
-    private static boolean cachedStock(ICraftingSimulationRequester requester) {
-        return requester != null && requester.getActionSource() != null
-                && !AEConfig.instance().isCraftingSimulatedExtraction();
     }
 
     private static boolean allowed(IGrid grid) {

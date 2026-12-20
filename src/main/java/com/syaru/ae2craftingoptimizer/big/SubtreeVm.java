@@ -69,11 +69,8 @@ final class SubtreeVm {
         VmOrder.postorder(dag, pass.root(), pass.expanded(),
                 node -> inv.addCrafting(dag.nodes().patterns()[node], table.crafts()[node]));
         BigBytes added = VmBytes.exact(pass, BigInteger.ZERO);
-        BigInteger[] value = added.rational();
-        BigInteger[] whole = value[0].divideAndRemainder(value[1]);
         inv.bytes().addAll(added);
-        inv.bytes().addAe(whole[1].signum() == 0 ? whole[0].doubleValue()
-                : value[0].doubleValue() / value[1].doubleValue());
+        inv.bytes().addAe(added.nearestDouble());
     }
 
     /**
