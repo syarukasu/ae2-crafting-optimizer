@@ -25,6 +25,35 @@ final class PushPartsCases {
         keyTypes();
         overflow();
         bytes();
+        manyTargetsTrusted();
+    }
+
+    /**
+     * Sixteen read targets in one push, each checked on its first copy and trusted for batches after it: the marks of
+     * a target past the eighth stay its own (they once shared one int's bits).
+     */
+    private static void manyTargetsTrusted() {
+        AEKey water = AEFluidKey.of(Fluids.WATER);
+        AEKey lava = AEFluidKey.of(Fluids.LAVA);
+        CopyInputs copy = new CopyInputs();
+        copy.add(water, 1_000);
+        copy.add(lava, 1_000);
+        CopyTargets targets = new CopyTargets(copy);
+        targets.reset();
+        for (int target = 0; target < 16; target++) {
+            SharedSlotFillFixture.Slots tanks = new SharedSlotFillFixture.Slots(0, 0, 2, 16_000);
+            tanks.tankOnly[0] = water;
+            tanks.tankOnly[1] = lava;
+            targets.space(target, tanks);
+            check(targets.capped(target, 16L) == 1L && targets.verifying(target), "first copy alone: " + target);
+            targets.beforeCopy(tanks);
+            tanks.insert(water, 1_000, appeng.api.config.Actionable.MODULATE);
+            tanks.insert(lava, 1_000, appeng.api.config.Actionable.MODULATE);
+            targets.afterCopy(target, tanks, tanks);
+            check(!targets.verifying(target), "checked: " + target);
+            targets.space(target, tanks);
+            check(targets.capped(target, 16L) == 16L, "trusted for batches after its first copy: " + target);
+        }
     }
 
     private static void keyTypes() {
