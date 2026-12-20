@@ -108,7 +108,10 @@ public final class FailClosedFixture {
         check(target.inserted == 2L, "the second chunk began after one completed");
         check(bulk.pushed() == 1L, "already delivered chunk must not be refunded");
         check(bulk.strandedCopies() == 1L && bulk.strandedKeys() == 2, "only the in-flight chunk is stranded");
-        check(port.ended == 1 && port.side == Direction.NORTH, "the completed chunk advances once on its side");
+        // AE2's push per copy: the first copy leaves the index at 1; the call that threw had reduced it modulo the one
+        // face (to 0) before its insert threw, so the provider is left at 0, its send side the completed chunk's.
+        check(port.side == Direction.NORTH && port.ended == 0,
+                "the completed chunk is booked on its side, the index as AE2's call that threw leaves it");
     }
 
     private static void singleFaceRechecksAndReserves() {
