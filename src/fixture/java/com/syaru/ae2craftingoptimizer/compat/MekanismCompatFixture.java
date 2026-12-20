@@ -1,6 +1,5 @@
 package com.syaru.ae2craftingoptimizer.compat;
 
-import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -188,13 +187,7 @@ public final class MekanismCompatFixture {
         List<T> tanks = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             boolean empty = random.nextInt(4) != 0;
-            tanks.add(type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method,
-                    arguments) -> switch (method.getName()) {
-                        case "isEmpty" -> empty;
-                        case "hashCode" -> System.identityHashCode(proxy);
-                        case "equals" -> proxy == arguments[0];
-                        default -> throw new UnsupportedOperationException(method.getName());
-                    })));
+            tanks.add(type.cast(MekanismFakeTanks.of(type, empty)));
         }
         return tanks;
     }
