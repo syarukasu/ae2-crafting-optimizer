@@ -16,10 +16,28 @@ final class ForgeTanks implements TargetCells {
     private final FluidStack[] probes = new FluidStack[PROBES];
     private IFluidHandler handler;
     private int next;
+    /** Whether the copy readied last ({@link #prepare}) has two fluid keys or more: they are the tank keys. */
+    private boolean active;
 
     ForgeTanks bind(IFluidHandler fluids) {
         this.handler = fluids;
+        this.active = false;
         return this;
+    }
+
+    @Override
+    public int prepare(CopyInputs inputs) {
+        int fluids = 0;
+        for (int key = 0; key < inputs.size(); key++) {
+            fluids += inputs.key(key) instanceof AEFluidKey ? 1 : 0;
+        }
+        active = fluids > 1;
+        return active ? fluids : 0;
+    }
+
+    @Override
+    public boolean tankKey(AEKey key) {
+        return active && key instanceof AEFluidKey;
     }
 
     @Override

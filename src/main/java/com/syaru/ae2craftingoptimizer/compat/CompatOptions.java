@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -25,6 +26,8 @@ final class CompatOptions {
      * A/B run, that it shortens the tick without lowering throughput.
      */
     private static final Set<String> OPT_IN = Set.of("MekOutputsMixin");
+    /** The factory input answers and the hook that drops them: both or neither. */
+    private static final List<String> INPUT_CACHE = List.of("MekInputCacheMixin", "MekRecipeFlushMixin");
     private static final Pattern EAE_VERSION =
             Pattern.compile("^(?:1\\.20(?:\\.1)?-)?[vV]?(\\d{1,6})\\.(\\d{1,6})\\.(\\d{1,6})(?:[-+.].*)?$");
     private final Map<String, String> versions;
@@ -87,12 +90,12 @@ final class CompatOptions {
         return specialCase(mixin);
     }
 
-    /** The pre-cache matrix batch mixins apply together: turning one off turns off all of them. */
+    /**
+     * The pre-cache matrix batch mixins apply together, and so do the factory input answers and their flush: turning
+     * one off turns off all of its group.
+     */
     private boolean groupEnabled(String mixin) {
-        if (!MatrixShapes.PRE_CACHE_MIXINS.contains(mixin)) {
-            return true;
-        }
-        for (String member : MatrixShapes.PRE_CACHE_MIXINS) {
+        for (String member : group(mixin)) {
             if (!enabled(member)) {
                 return false;
             }
@@ -100,9 +103,16 @@ final class CompatOptions {
         return true;
     }
 
+    private static List<String> group(String mixin) {
+        if (MatrixShapes.PRE_CACHE_MIXINS.contains(mixin)) {
+            return MatrixShapes.PRE_CACHE_MIXINS;
+        }
+        return INPUT_CACHE.contains(mixin) ? INPUT_CACHE : List.of(mixin);
+    }
+
     private String specialCase(String mixin) {
         return switch (mixin) {
-            case "ApoExTileContextMixin" -> dependency("mekanism");
+            case "ApoExTileContextMixin", "MekTanksMixin" -> dependency("mekanism");
             case "CutterLookupMixin" -> dependency(OVERCLOCK);
             case "MatrixInputsMixin", "MatrixBatchMixin", "MatrixClusterMixin", "MatrixCrafterMixin", "MatrixThreadMixin" ->
                     nativeMatrix(versions.get(EXTENDED)) ? "native matrix cache" : "";
@@ -137,7 +147,9 @@ final class CompatOptions {
             case "HandlerSlotsMixin" -> "mbd2";
             case "CrazyTrackingStorageViewMixin" -> "crazyae2addons";
             case "ApoExTileContextMixin" -> "apoex";
-            case "MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin", "MekOutputsMixin" -> "mekanism";
+            case "MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin", "MekOutputsMixin",
+                    "MekInputCacheMixin", "MekRecipeFlushMixin", "MekEjectorMixin" -> "mekanism";
+            case "MekTanksMixin" -> "appmek";
             case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin" -> "gtceu";
             case "LdlibPayloadMixin", "LdlibTrackingSendMixin" -> "ldlib";
             case "AdvDirectionalBatchMixin" -> "advanced_ae";
@@ -157,6 +169,9 @@ final class CompatOptions {
             case "CompositeStorageViewMixin", "CompositeCacheMixin" -> "compositeLedger";
             case "GtMachineGenMixin", "GtCoverGenMixin" -> "gtceu.target";
             case "MekanismConfigGenMixin" -> "mekanism.target";
+            case "MekTanksMixin" -> "compat.mekanism.tanks";
+            case "MekInputCacheMixin", "MekRecipeFlushMixin" -> "compat.mekanism.inputCache";
+            case "MekEjectorMixin" -> "compat.mekanism.machineTick";
             default -> modId(name);
         };
     }

@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.config.Actionable;
-import appeng.api.stacks.AEFluidKey;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 
 /**
@@ -10,7 +9,8 @@ import appeng.helpers.patternprovider.PatternProviderTarget;
  * <ol>
  *   <li>A target that declares room of its own for every key ({@link TargetCells#INDEPENDENT}): each key alone of
  *       its type.</li>
- *   <li>A target whose fluid tanks are read ({@link TargetCells#TANKS}), for two or more fluid keys: each key's room
+ *   <li>A target whose tanks are read ({@link TargetCells#TANKS}), for two or more keys of a kind of tank it shows (fluids,
+ *       or chemicals of an integration, {@link TargetCells#prepare}): each key's room
  *       no other key of the copy can take ({@link CellRead#rooms}). The first copy into it goes alone and is checked
  *       ({@link #before}, {@link #after}): exactly one copy where the read put the room, and every key's room still
  *       taken whole by a simulation. Then the target is trusted and takes batches of that room; otherwise it is
@@ -43,10 +43,10 @@ final class TankRooms {
         mode = OPAQUE;
     }
 
-    /** Looks at target {@code target} before its next chunk: reads its tanks when the copy's fluid keys share them. */
+    /** Looks at target {@code target} before its next chunk: reads its tanks when the copy's tank keys share them. */
     void look(int target, TargetCells cells, CopyInputs inputs) {
         current = target;
-        mode = modeOf(target, cells.shape(), inputs);
+        mode = modeOf(target, cells, inputs);
         if (mode == READ) {
             read.read(cells, inputs);
             fit(inputs.size());
@@ -54,22 +54,20 @@ final class TankRooms {
         }
     }
 
-    private int modeOf(int target, int shape, CopyInputs inputs) {
+    private int modeOf(int target, TargetCells cells, CopyInputs inputs) {
+        int shape = cells.shape();
         if (shape != TargetCells.TANKS) {
             return shape == TargetCells.OPAQUE ? OPAQUE : shape + 8;
         }
         if ((marks & 1 << target) != 0) {
             return DISTRUSTED;
         }
-        return readable(inputs) ? READ : OPAQUE;
+        return readable(cells, inputs) ? READ : OPAQUE;
     }
 
-    private static boolean readable(CopyInputs inputs) {
-        int fluids = 0;
-        for (int key = 0; key < inputs.size(); key++) {
-            fluids += inputs.key(key) instanceof AEFluidKey ? 1 : 0;
-        }
-        return fluids > 1 && inputs.size() <= Long.SIZE;
+    /** Two tank keys or more ({@link TargetCells#prepare}, which readies the view), and a copy a key mask can hold. */
+    private static boolean readable(TargetCells cells, CopyInputs inputs) {
+        return inputs.size() <= Long.SIZE && cells.prepare(inputs) > 1;
     }
 
     private void fit(int size) {
@@ -85,7 +83,7 @@ final class TankRooms {
 
     /** Whether key {@code key} on target {@code target} goes by the room the tanks show ({@link #room}). */
     boolean reads(int target, int key, CopyInputs inputs) {
-        return current == target && mode == READ && inputs.key(key) instanceof AEFluidKey;
+        return current == target && mode == READ && read.reads(key);
     }
 
     /** The room of key {@code key} no other key of the copy can take, as the last read of the target showed it. */
@@ -142,13 +140,13 @@ final class TankRooms {
         marks |= trusted ? 1 << (TRUSTED + target) : 1 << target;
     }
 
-    /** Whether {@code sim} takes the whole room of every fluid key the check read shows (no budget hidden behind it). */
+    /** Whether {@code sim} takes the whole room of every tank key the check read shows (no budget hidden behind it). */
     private boolean simulated(PatternProviderTarget sim, CopyInputs inputs) {
         fit(inputs.size());
         check.rooms(rooms, inputs);
         for (int key = 0; key < inputs.size(); key++) {
             long room = Math.min(rooms[key], Integer.MAX_VALUE);
-            if (inputs.key(key) instanceof AEFluidKey && room > 0L
+            if (check.reads(key) && room > 0L
                     && sim.insert(inputs.key(key), room, Actionable.SIMULATE) != room) {
                 return false;
             }
