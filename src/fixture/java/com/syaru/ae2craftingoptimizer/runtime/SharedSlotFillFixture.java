@@ -287,7 +287,6 @@ public final class SharedSlotFillFixture {
 
     /** A chunk of {@code copy} into {@code target}, its only target, as a bulk push asks it. */
     private static long chunk(CopyInputs copy, Slots target, long ask, boolean seated) {
-        copy.resetTanks();
         return new TargetFill(copy).chunk(new OnePort(target).cache, 0, ask, seated);
     }
 

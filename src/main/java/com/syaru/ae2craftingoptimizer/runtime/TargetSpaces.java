@@ -40,6 +40,19 @@ public final class TargetSpaces {
         Arrays.fill(blocks, null);
     }
 
+    /**
+     * Whether a block a slot was looked up on was removed since (broken or replaced in this tick): the targets
+     * resolved with it are stale, as AE2's push, which looks up its adapters at each call, would not reach it.
+     */
+    public boolean anyRemoved() {
+        for (BlockEntity block : blocks) {
+            if (block != null && block.isRemoved()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The view of slot {@code slot}, looked up at its first use in the tick; {@link TargetCells#NONE} without one. */
     public TargetCells cells(int slot) {
         if (cells[slot] == null) {

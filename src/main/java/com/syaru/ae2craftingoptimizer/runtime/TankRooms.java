@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.config.Actionable;
+import java.util.Arrays;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 
 /**
@@ -24,22 +25,29 @@ final class TankRooms {
     private static final int OPAQUE = 0;
     private static final int READ = 1;
     private static final int DISTRUSTED = 2;
-    private static final int PENDING = 16;
-    private static final int TRUSTED = 8;
+    /** Per target: distrusted, trusted, its first copy to be checked. */
+    private static final byte DISTRUST = 1;
+    private static final byte TRUST = 2;
+    private static final byte PENDING = 4;
+    /**
+     * The most room of a key a check verifies ({@link #simulated}, which asks a simulation for it): a tank handler that
+     * counts in int cannot show more. A batch goes by no more room than that ({@link #room}), whatever the tanks read.
+     */
+    private static final long VERIFIED = Integer.MAX_VALUE;
     private final CellRead read = new CellRead();
     private final CellRead check = new CellRead();
     private long[] rooms = new long[0];
     /** The target {@link #look} last read; {@link #mode} is its. */
     private int current = -1;
-    /** Per target index: trusted (bit {@code TRUSTED + i}), distrusted (bit i), its first copy checked (bit {@code PENDING + i}). */
-    private int marks;
+    /** Per target index, as many as the push has: {@link #DISTRUST}, {@link #TRUST} and {@link #PENDING} bits. */
+    private byte[] marks = new byte[0];
     /** OPAQUE, READ, DISTRUSTED, or the shape of a STORAGE or INDEPENDENT target, plus 8. */
     private int mode;
 
     /** A new push: nothing read, trusted or distrusted. */
     void reset() {
         current = -1;
-        marks = 0;
+        Arrays.fill(marks, (byte) 0);
         mode = OPAQUE;
     }
 
@@ -59,7 +67,7 @@ final class TankRooms {
         if (shape != TargetCells.TANKS) {
             return shape == TargetCells.OPAQUE ? OPAQUE : shape + 8;
         }
-        if ((marks & 1 << target) != 0) {
+        if (has(target, DISTRUST)) {
             return DISTRUSTED;
         }
         return readable(cells, inputs) ? READ : OPAQUE;
@@ -88,7 +96,7 @@ final class TankRooms {
 
     /** The room of key {@code key} no other key of the copy can take, as the last read of the target showed it. */
     long room(int key) {
-        return rooms[key];
+        return Math.min(rooms[key], VERIFIED);
     }
 
     /** Whether the target's own measure of its first copy ({@link TankSizes}) stands aside for this model. */
@@ -105,14 +113,14 @@ final class TankRooms {
             return joint;
         }
         if (firstCopy(target) && joint > 0L) {
-            marks |= 1 << (PENDING + target);
+            mark(target, PENDING, true);
         }
         return oneAtATime(target, inputs) ? Math.min(joint, 1L) : joint;
     }
 
     /** A read target whose first copy was not checked yet. */
     private boolean firstCopy(int target) {
-        return mode == READ && (marks & 1 << (TRUSTED + target)) == 0;
+        return mode == READ && !has(target, TRUST);
     }
 
     private boolean oneAtATime(int target, CopyInputs inputs) {
@@ -121,7 +129,7 @@ final class TankRooms {
 
     /** Whether the next copy into target {@code target} is its first, to be checked. */
     boolean pending(int target) {
-        return (marks & 1 << (PENDING + target)) != 0;
+        return has(target, PENDING);
     }
 
     /** Reads the target's tanks just before its first copy goes in. */
@@ -136,8 +144,8 @@ final class TankRooms {
     void after(int target, TargetCells cells, PatternProviderTarget sim, CopyInputs inputs) {
         check.read(cells, inputs);
         boolean trusted = read.leadsTo(check, inputs) && simulated(sim, inputs);
-        marks &= ~(1 << (PENDING + target));
-        marks |= trusted ? 1 << (TRUSTED + target) : 1 << target;
+        mark(target, PENDING, false);
+        mark(target, trusted ? TRUST : DISTRUST, true);
     }
 
     /** Whether {@code sim} takes the whole room of every tank key the check read shows (no budget hidden behind it). */
@@ -145,12 +153,23 @@ final class TankRooms {
         fit(inputs.size());
         check.rooms(rooms, inputs);
         for (int key = 0; key < inputs.size(); key++) {
-            long room = Math.min(rooms[key], Integer.MAX_VALUE);
+            long room = Math.min(rooms[key], VERIFIED);
             if (check.reads(key) && room > 0L
                     && sim.insert(inputs.key(key), room, Actionable.SIMULATE) != room) {
                 return false;
             }
         }
         return true;
+    }
+
+    private boolean has(int target, byte bit) {
+        return target < marks.length && (marks[target] & bit) != 0;
+    }
+
+    private void mark(int target, byte bit, boolean on) {
+        if (target >= marks.length) {
+            marks = Arrays.copyOf(marks, Math.max(target + 1, marks.length * 2));
+        }
+        marks[target] = (byte) (on ? marks[target] | bit : marks[target] & ~bit);
     }
 }
