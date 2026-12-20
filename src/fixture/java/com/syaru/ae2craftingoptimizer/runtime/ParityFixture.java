@@ -13,6 +13,7 @@ public final class ParityFixture {
         AuditedMixinsCases.run();
         JobParityCases.run();
         com.syaru.ae2craftingoptimizer.unified.NormalStockCases.run();
+        PushPartsCases.run();
         System.out.println("Parity fixture passed");
     }
 }
