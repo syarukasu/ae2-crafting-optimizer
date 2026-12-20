@@ -53,7 +53,7 @@ final class ClusterDriver implements QuantumJobDriver {
         sink.prepareTurns(host.aco$jobs().engine().activeJobCount() > 1);
         long pushed = runtime.tickJob(jobId, opsBudget, sink, UnifiedJobs.storage(host, slot));
         if (runtime.jobs().get(jobId) == null) {
-            UnifiedJobs.end(host, jobId);
+            endInCpu(jobId);
             return new TickOutcome(pushed, true, true, BigInteger.ZERO, sink.assembled());
         }
         return new TickOutcome(pushed, pushed > 0, false, slot.job().meta().remainingTarget(), sink.assembled());
@@ -73,7 +73,7 @@ final class ClusterDriver implements QuantumJobDriver {
         if (slot != null && slot.job() != null) {
             UnifiedJobs.releaseLive(host, slot);
         }
-        UnifiedJobs.end(host, jobId);
+        endInCpu(jobId);
     }
 
     @Override
@@ -93,5 +93,18 @@ final class ClusterDriver implements QuantumJobDriver {
         } else {
             host.aco$markDirty();
         }
+    }
+
+    /**
+     * The job of {@code jobId} finished or was cancelled on its CPU, which stays: what the network could not take back
+     * stays in the CPU, as AE2's {@code finishJob} leaves it ({@link StandardFront#keepUnstored}), before the job ends
+     * ({@link UnifiedJobs#end}). A broken CPU keeps nothing (its blocks are gone): its job ends at once.
+     */
+    private void endInCpu(UUID jobId) {
+        UnifiedSlot slot = host.aco$jobs().slot(jobId);
+        if (slot != null && slot.front() != null) {
+            slot.front().keepUnstored(slot.tables().leftovers());
+        }
+        UnifiedJobs.end(host, jobId);
     }
 }

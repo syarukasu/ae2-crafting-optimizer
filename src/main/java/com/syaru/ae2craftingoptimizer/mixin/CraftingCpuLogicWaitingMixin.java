@@ -4,13 +4,17 @@ import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
+import appeng.crafting.inv.ListCraftingInventory;
+import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.hooks.ticking.TickHandler;
 import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.runtime.CpuWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.Jobs;
 import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.HeldReturns;
 import com.syaru.ae2craftingoptimizer.unified.OrderWaits;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -21,12 +25,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** M2: mirrors the AE2 CPU's {@code waitingFor} keys into the server-wide waiting mask. */
 @Mixin(value = CraftingCpuLogic.class, remap = false)
-public abstract class CraftingCpuLogicWaitingMixin implements CpuWaitingHost {
+public abstract class CraftingCpuLogicWaitingMixin implements CpuWaitingHost, HeldReturns {
     @Shadow
     private ExecutingCraftingJob job;
 
     @Shadow
     private long lastModifiedOnTick;
+
+    @Shadow
+    @Final
+    private ListCraftingInventory inventory;
+
+    @Shadow
+    @Final
+    CraftingCPUCluster cluster;
 
     @Unique
     private final CpuWaiting aco$waiting = new CpuWaiting();
@@ -70,6 +82,13 @@ public abstract class CraftingCpuLogicWaitingMixin implements CpuWaitingHost {
         if (OrderWaits.changed((FrontLogic) (Object) this)) {
             lastModifiedOnTick = TickHandler.instance().getCurrentTick();
         }
+    }
+
+    /** What a finished or cancelled v3 job could not store stays in the CPU, as AE2's {@code storeItems} leaves it. */
+    @Override
+    public void aco$keepUnstored(AEKey key, long amount) {
+        inventory.insert(key, amount, Actionable.MODULATE);
+        cluster.markDirty();
     }
 
     @Inject(method = "trySubmitJob", at = @At("RETURN"), require = 1)

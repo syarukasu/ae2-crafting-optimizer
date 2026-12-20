@@ -28,7 +28,9 @@ final class JobParityCases {
     static void run() {
         emittedItemsAreAwaited();
         savedJobRestoredWhileOff();
-        System.out.println("  ACO orders await their emitted items; saved jobs restored while their CPU is off");
+        unstoredItemsStayInTheCpu();
+        System.out.println("  ACO orders await their emitted items; saved jobs restored while their CPU is off; what the "
+                + "network cannot take back stays in the CPU");
     }
 
     private static void emittedItemsAreAwaited() {
@@ -69,5 +71,35 @@ final class JobParityCases {
         check(UnifiedJobs.cancel(world.cpu), "a cancel reaches it while its CPU is off");
         check(world.stock(world.leaf).equals(before), "its items are back in the network");
         ReturnStores.detach();
+    }
+
+    /**
+     * What an ended standard craft's network did not take back stays in its AE2 CPU logic's inventory (where AE2's logic
+     * offers it again every tick), up to a long per key; beyond a long, and on a logic that keeps nothing, it stays in
+     * the leftovers (the return store).
+     */
+    private static void unstoredItemsStayInTheCpu() {
+        java.util.Map<appeng.api.stacks.AEKey, Long> kept = new java.util.HashMap<>();
+        com.syaru.ae2craftingoptimizer.unified.FrontLogic logic = (com.syaru.ae2craftingoptimizer.unified.FrontLogic)
+                java.lang.reflect.Proxy.newProxyInstance(JobParityCases.class.getClassLoader(), new Class<?>[] {
+                    com.syaru.ae2craftingoptimizer.unified.FrontLogic.class,
+                    com.syaru.ae2craftingoptimizer.unified.HeldReturns.class}, (p, m, a) -> {
+                        if ("aco$keepUnstored".equals(m.getName())) {
+                            kept.merge((appeng.api.stacks.AEKey) a[0], (Long) a[1], Long::sum);
+                            return null;
+                        }
+                        throw new AssertionError(m.getName());
+                    });
+        UnifiedJobFixture.World world = new UnifiedJobFixture.World();
+        com.syaru.ae2craftingoptimizer.v3.core.BigCountTable leftovers = new com.syaru.ae2craftingoptimizer.v3.core
+                .BigCountTable();
+        int leaf = KeyIndex.GLOBAL.idOf(world.leaf);
+        int sub = KeyIndex.GLOBAL.idOf(world.subA);
+        BigInteger huge = BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.valueOf(9));
+        leftovers.addBig(leaf, BigInteger.valueOf(12));
+        leftovers.addBig(sub, huge);
+        com.syaru.ae2craftingoptimizer.unified.HeldReturnsProbe.keep(logic, leftovers);
+        check(kept.get(world.leaf) == 12L && kept.get(world.subA) == Long.MAX_VALUE, "the CPU keeps up to a long per key");
+        check(leftovers.isZero(leaf) && leftovers.getBig(sub).intValue() == 9, "only what is beyond a long stays over");
     }
 }
