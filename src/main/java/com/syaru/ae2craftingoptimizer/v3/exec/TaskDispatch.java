@@ -31,12 +31,14 @@ final class TaskDispatch {
     private final BatchSink sink;
     private final WaitingBitMask mask;
     private boolean saturated;
+    private final ProviderSkips skips;
 
     TaskDispatch(final BatchExecutor owner, final UnifiedJob job, final BatchSink sink, final WaitingBitMask mask) {
         this.owner = owner;
         this.job = job;
         this.sink = sink;
         this.mask = mask;
+        this.skips = new ProviderSkips(owner, sink);
     }
 
     /** Whether the last {@link #dispatch} found every provider full before pushing all it allowed. */
@@ -47,6 +49,7 @@ final class TaskDispatch {
     /** Pushes up to {@code maxAllowed} executions of the task; returns the executions pushed. */
     long dispatch(final TaskState task, final FlatPattern pattern, final List<ProviderBinding> providers,
             final long maxAllowed) {
+        this.skips.begin();
         final int count = providers.size();
         if (count == 1) {
             long pushed = Math.max(0L, tryProvider(task, providers.get(0), pattern, maxAllowed));
@@ -84,7 +87,7 @@ final class TaskDispatch {
     private long tryProvider(final TaskState task, final ProviderBinding binding, final FlatPattern pattern,
             final long maxBatch) {
         final long pair = binding.pairKey(pattern.patternId());
-        if (skipped(binding, pair)) {
+        if (this.skips.skipped(binding, pair)) {
             Diag.count(Diag.Counter.BATCH_NEGATIVE_SKIPS);
             return -1L;
         }
@@ -92,7 +95,7 @@ final class TaskDispatch {
         while (pushed < maxBatch) {
             final long got = pushOnce(task, binding, pattern, maxBatch - pushed);
             if (got <= 0L) {
-                this.owner.guard().markRejected(pair);
+                this.skips.refused(pattern, pair, fastLane(binding, pattern));
                 break;
             }
             pushed += got;
@@ -102,19 +105,6 @@ final class TaskDispatch {
             }
         }
         return pushed;
-    }
-
-    /** Whether the provider or the pair is skipped for the tick; a busy provider is skipped from now on. */
-    private boolean skipped(final ProviderBinding binding, final long pair) {
-        final TickGuardState guard = this.owner.guard();
-        if (guard.isRejected(binding.busyKey()) || guard.isRejected(pair)) {
-            return true;
-        }
-        if (this.sink.providerBusy(binding)) {
-            guard.markRejected(binding.busyKey());
-            return true;
-        }
-        return false;
     }
 
     private long pushOnce(final TaskState task, final ProviderBinding binding, final FlatPattern pattern,

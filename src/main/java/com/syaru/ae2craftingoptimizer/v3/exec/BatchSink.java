@@ -209,4 +209,13 @@ public interface BatchSink {
      * @return {@code true} if the network paid it in full
      */
     boolean consumeEnergy(FlatPattern pattern, long executedCount);
+
+    /**
+     * Whether the push of {@code pattern} that just returned nothing stopped for the network's energy alone, on the
+     * fast lane or the slow one: AE2's push loop then breaks off the task's providers for the tick, without the
+     * provider having refused anything.
+     */
+    default boolean starved(FlatPattern pattern, boolean fastLane) {
+        return false;
+    }
 }
