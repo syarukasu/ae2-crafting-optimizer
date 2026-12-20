@@ -87,13 +87,22 @@ public final class StandardSubmit {
         return logic.aco$freeBytes() < request.plan().bytes() ? CraftingSubmitResult.CPU_TOO_SMALL : null;
     }
 
-    /** Whether the v3 engine may run the plan for {@code logic}. */
+    /**
+     * Whether the v3 engine may run the plan for {@code logic}. A plan that awaits emitted items runs where the level
+     * emitters that make them see what the CPU awaits ({@link UnifiedHost#aco$reportsOrderWaits}), as they see AE2's
+     * job.
+     */
     static boolean eligible(FrontLogic logic, Request request) {
         return AcoFlags.ENABLE_STANDARD_V3 && !request.plan().patternTimes().isEmpty()
-                && request.plan().emittedItems().isEmpty()
+                && emittedSeen(logic, request.plan())
                 && request.grid().getCraftingService() instanceof CraftingService
                 && !FrontMixins.vetoed(logic.getClass())
                 && standardProviders(request.plan().patternTimes().keySet());
+    }
+
+    /** Whether the plan awaits no emitted items, or awaits them on a CPU whose awaited items the emitters see. */
+    private static boolean emittedSeen(FrontLogic logic, ICraftingPlan plan) {
+        return plan.emittedItems().isEmpty() || logic.aco$host().aco$reportsOrderWaits();
     }
 
     /** The sink selects the lane for each provider. Only missing pattern details prevent admission. */
@@ -119,13 +128,14 @@ public final class StandardSubmit {
         UnifiedHost host = logic.aco$host();
         ClusterJobs jobs = host.aco$jobs();
         UUID craftId = UUID.randomUUID();
-        UnifiedJob job = runtime.submitDirect(craftId, jobs.slotId(), convert(request.plan(), taken),
-                AeUnifiedApi.now());
+        UnifiedPlan plan = convert(request.plan(), taken);
+        UnifiedJob job = runtime.submitDirect(craftId, jobs.slotId(), plan, AeUnifiedApi.now());
         if (!jobs.engine().trySubmit(jobs.reservation(job, BigInteger.ZERO, true))) {
             runtime.jobs().remove(craftId);
             giveBack(request, taken);
             return CraftingSubmitResult.CPU_BUSY;
         }
+        plan.emitted().forEachNonZero(id -> job.expectOutput(id, plan.emitted().getBig(id), runtime.waitingMask()));
         CraftingLink cpuLink = new CraftingLink(
                 CraftingCpuHelper.generateLinkData(craftId, request.requester() == null, false), logic.aco$cpu());
         StandardFront front = new StandardFront(logic,
@@ -157,7 +167,10 @@ public final class StandardSubmit {
         return CraftingSubmitResult.successful(requesterLink);
     }
 
-    /** The plan as a v3 plan: the items taken up front are held, the tasks in AE2's order. */
+    /**
+     * The plan as a v3 plan: the items taken up front are held, the emitted items awaited (as AE2's job puts them in
+     * its {@code waitingFor}), the tasks in AE2's order.
+     */
     static UnifiedPlan convert(ICraftingPlan plan, ListCraftingInventory taken) {
         GenericStack output = plan.finalOutput();
         UnifiedPlanBuilder builder = new UnifiedPlanBuilder(KeyIndex.GLOBAL.idOf(output.what()),
@@ -165,24 +178,36 @@ public final class StandardSubmit {
         for (var held : taken.list) {
             builder.addExtracted(KeyIndex.GLOBAL.idOf(held.getKey()), BigInteger.valueOf(held.getLongValue()));
         }
+        for (var emitted : plan.emittedItems()) {
+            builder.addEmitted(KeyIndex.GLOBAL.idOf(emitted.getKey()), BigInteger.valueOf(emitted.getLongValue()));
+        }
         for (Map.Entry<IPatternDetails, Long> task : plan.patternTimes().entrySet()) {
             builder.addTask(PatternIds.id(task.getKey()), BigInteger.valueOf(task.getValue()));
         }
         return builder.build(BigInteger.valueOf(plan.bytes()), false);
     }
 
-    /** AE2's elapsed-time tracker start: each pattern's outputs times its executions, per key type. */
+    /**
+     * AE2's elapsed-time tracker start: the emitted items, then each pattern's outputs times its executions, per key
+     * type.
+     */
     static CompoundTag started(ICraftingPlan plan) {
         CompoundTag work = new CompoundTag();
+        for (var emitted : plan.emittedItems()) {
+            addWork(work, emitted.getKey().getType().getId().toString(), emitted.getLongValue());
+        }
         for (Map.Entry<IPatternDetails, Long> task : plan.patternTimes().entrySet()) {
             for (GenericStack output : task.getKey().getOutputs()) {
-                String type = output.what().getType().getId().toString();
-                long added = saturatedProduct(output.amount(), task.getValue());
-                long sum = work.getLong(type) + added;
-                work.putLong(type, sum < 0 ? Long.MAX_VALUE : sum);
+                addWork(work, output.what().getType().getId().toString(),
+                        saturatedProduct(output.amount(), task.getValue()));
             }
         }
         return work;
+    }
+
+    private static void addWork(CompoundTag work, String type, long added) {
+        long sum = work.getLong(type) + added;
+        work.putLong(type, sum < 0 ? Long.MAX_VALUE : sum);
     }
 
     private static long saturatedProduct(long a, long b) {

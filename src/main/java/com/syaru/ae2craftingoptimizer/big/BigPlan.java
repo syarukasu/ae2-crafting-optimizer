@@ -19,6 +19,8 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
     public static final int TOO_COMPLEX = 8;
     /** The subset stock snapshot was taken under an older provider generation: plan again on a new one. */
     public static final int STALE = 16;
+    /** The order was cancelled while it was planned (its planner thread was interrupted); no amounts are known. */
+    public static final int CANCELLED = 32;
 
     /**
      * Used, emitted and missing amounts, pattern crafts, and what the requested item's own crafts take
@@ -29,16 +31,28 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
     }
 
     static BigPlan tooComplex(AEKey what, BigInteger amount) {
-        BigCounter none = new BigCounter();
-        return new BigPlan(what, amount, BigInteger.ZERO, 0, TOO_COMPLEX, new Items(none, none, none, Map.of(), none));
+        return unknown(what, amount, TOO_COMPLEX);
+    }
+
+    static BigPlan cancelled(AEKey what, BigInteger amount) {
+        return unknown(what, amount, CANCELLED);
     }
 
     static BigPlan stale(AEKey what, BigInteger amount) {
+        return unknown(what, amount, STALE);
+    }
+
+    private static BigPlan unknown(AEKey what, BigInteger amount, int flag) {
         BigCounter none = new BigCounter();
-        return new BigPlan(what, amount, BigInteger.ZERO, 0, STALE, new Items(none, none, none, Map.of(), none));
+        return new BigPlan(what, amount, BigInteger.ZERO, 0, flag, new Items(none, none, none, Map.of(), none));
     }
 
     public boolean is(int flag) {
         return (flags & flag) != 0;
+    }
+
+    /** Whether the plan's amounts are known: not too complex, not cancelled, not a stale snapshot's mark. */
+    public boolean known() {
+        return (flags & (TOO_COMPLEX | CANCELLED | STALE)) == 0;
     }
 }

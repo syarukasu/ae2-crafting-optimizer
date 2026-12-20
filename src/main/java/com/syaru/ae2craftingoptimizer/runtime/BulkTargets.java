@@ -18,9 +18,12 @@ public final class BulkTargets {
     private boolean machine;
     private final TargetSpaces spaces = new TargetSpaces(SIDES);
 
-    /** Whether these targets were resolved in server tick {@code tick}. */
+    /**
+     * Whether these targets were resolved in server tick {@code tick} and still stand: none of their blocks was removed
+     * since ({@link TargetSpaces#anyRemoved}), else they are resolved again.
+     */
     public boolean resolvedAt(long tick) {
-        return stamp == tick;
+        return stamp == tick && !spaces.anyRemoved();
     }
 
     /** Starts resolving the targets of server tick {@code tick}. */

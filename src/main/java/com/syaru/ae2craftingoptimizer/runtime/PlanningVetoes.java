@@ -16,8 +16,9 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
  * on a {@code CraftingCalculation} AE2's constructor made. So a mixin of another mod on the planning classes is
  * harmless where it only acts on what still runs (constructors, {@code buildCraftingPlan}, the getters it reads), and
  * on {@code CraftingService.beginCraftingCalculation} where it runs at HEAD, before the branch. Anything else the
- * branch would skip keeps AE2's own calculation, unless its source was read and found neutral for the plan (listed
- * below); a mixin that only acts for CPU clusters ACO does not run asks every CPU of the grid to be one ACO knows.
+ * branch would skip keeps AE2's own calculation, unless its source was read and found neutral for the plan and it
+ * still injects exactly what was read ({@link AuditedMixins}); a mixin that only acts for CPU clusters ACO does not
+ * run asks every CPU of the grid to be one ACO knows.
  */
 public final class PlanningVetoes {
     /** Nothing the branch skips is changed by another mod. */
@@ -36,20 +37,6 @@ public final class PlanningVetoes {
     /** What still runs on the branch: AE2's constructors, its plan builder and the getters the builder reads. */
     private static final Set<String> ON_PATH = Set.of("<init>", "buildCraftingPlan", "isSimulation", "getOutput",
             "getMissingItems", "hasMultiplePaths");
-    /**
-     * Read and found neutral for the plan: ExtendedAE Plus only changes how often {@code handlePausing} yields (time
-     * slices); InsaneAE batches {@code CraftingTreeProcess.request} calls AE2 makes one craft at a time, to the same
-     * amounts, and stands down while ACO owns exact calculation.
-     */
-    private static final Set<String> NEUTRAL = Set.of("com.extendedae_plus.mixin.ae2.CraftingCalculationMixin",
-            "jp.main.taikun.insaneae.mixin.crafting.CraftingTreeNodeMixin");
-    /**
-     * Read and found to plan differently only for Thunderbolt's own (time wheel) CPU clusters, which it enables in
-     * {@code beginCraftingCalculation}; with every CPU of the grid one ACO runs, the calculation is AE2's.
-     */
-    private static final Set<String> FOR_UNKNOWN_CPUS = Set.of("com.moakiee.thunderbolt.ae2.mixin.CraftingCalculationMixin",
-            "com.moakiee.thunderbolt.ae2.mixin.ExtendedCraftingCpuServiceMixin");
-
     private PlanningVetoes() {
     }
 
@@ -85,10 +72,11 @@ public final class PlanningVetoes {
 
     private static int mixinVerdict(IMixinInfo info, boolean service) {
         String name = info.getClassName();
-        if (!skipped(info.getClassNode(0), service) || NEUTRAL.contains(name)) {
+        ClassNode node = info.getClassNode(0);
+        if (!skipped(node, service) || AuditedMixins.neutral(name, node)) {
             return CLEAR;
         }
-        int verdict = FOR_UNKNOWN_CPUS.contains(name) ? KNOWN_CPUS : VETOED;
+        int verdict = AuditedMixins.forUnknownCpus(name, node) ? KNOWN_CPUS : VETOED;
         LOG.info("ACO plans normal orders {} because of foreign mixin {}",
                 verdict == VETOED ? "with AE2's calculation" : "on the DAG VM only with known CPUs", name);
         return verdict;
@@ -137,7 +125,8 @@ public final class PlanningVetoes {
         return service ? BEGIN.equals(target) && !atHead : !ON_PATH.contains(target);
     }
 
-    private static boolean injector(String desc) {
+    /** Whether {@code desc} is an injector annotation (Mixin's or MixinExtras'). */
+    static boolean injector(String desc) {
         return desc.startsWith("Lorg/spongepowered/asm/mixin/injection/")
                 || desc.startsWith("Lcom/llamalad7/mixinextras/injector/");
     }

@@ -17,6 +17,8 @@ import appeng.api.storage.AEKeyFilter;
 import appeng.api.config.FuzzyMode;
 import appeng.crafting.CraftingCalculation;
 import appeng.crafting.inv.NetworkCraftingSimulationState;
+import com.syaru.ae2craftingoptimizer.unified.NormalOrders;
+import com.syaru.ae2craftingoptimizer.unified.VmPlans;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
@@ -123,6 +125,37 @@ final class BigWorld {
             }
         }
         return calculation;
+    }
+
+    /**
+     * An order on this network as {@code beginCraftingCalculation} is asked it (VM orders build their plan on it,
+     * {@link VmPlans}): the grid's storage service must not be read, the requester has an action source of its own.
+     */
+    NormalOrders.Request request(AEKey what, long amount) {
+        IStorageService storage = proxy(IStorageService.class, (m, a) -> {
+            throw new AssertionError("a VM plan's calculation reads no storage");
+        });
+        IGrid[] grid = new IGrid[1];
+        IGridNode node = proxy(IGridNode.class, (m, a) -> grid[0]);
+        grid[0] = proxy(IGrid.class, (m, a) -> switch (m.getName()) {
+            case "getStorageService" -> storage;
+            case "getCraftingService" -> service;
+            default -> throw new AssertionError("unexpected grid call " + m.getName());
+        });
+        ICraftingSimulationRequester requester = proxy(ICraftingSimulationRequester.class,
+                (m, a) -> "getGridNode".equals(m.getName()) ? node : source());
+        return new NormalOrders.Request(grid[0], null, requester, new GenericStack(what, amount));
+    }
+
+    private static appeng.api.networking.security.IActionSource source() {
+        return proxy(appeng.api.networking.security.IActionSource.class, (m, a) -> java.util.Optional.empty());
+    }
+
+    /** The VM's plan of an order on this network as AE2's ({@link VmPlans}), asked with or without crafting less. */
+    appeng.crafting.CraftingPlan built(AEKey what, long amount, boolean craftLess,
+            com.syaru.ae2craftingoptimizer.big.BigPlan plan) {
+        return VmPlans.build(request(what, amount),
+                craftLess ? CalculationStrategy.CRAFT_LESS : CalculationStrategy.REPORT_MISSING_ITEMS, plan);
     }
 
     /**

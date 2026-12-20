@@ -112,18 +112,29 @@ final class VmLongPass {
         return true;
     }
 
-    /** The tree's node count (bounded by the requests) and the bytes must fit as well (AE2 notes nodeCount * 8). */
+    /**
+     * Whether the plan's counts all fit a long: its crafts, and its bytes as {@link VmBytes} counts them, 8 per item
+     * divided by each key's amount per byte (rounded up per key, a bound of the exact sum) and one per craft, plus 8 per
+     * node of AE2's tree (bounded by the requests, which bound the VM's own nodes too).
+     */
     private int totals() {
-        long nodes = 0;
+        long requests = 0;
         long crafts = 0;
         long bytes = 0;
+        int[] perByte = dag.nodes().perByte();
         for (int node = 0; node < dag.size(); node++) {
-            nodes = Math.addExact(nodes, table.requests()[node]);
+            requests = Math.addExact(requests, table.requests()[node]);
             crafts = Math.addExact(crafts, table.crafts()[node]);
-            bytes = Math.addExact(bytes, Math.multiplyExact(table.demand()[node], 8));
+            bytes = Math.addExact(bytes, itemBytes(Math.multiplyExact(table.demand()[node], 8), perByte[node]));
         }
-        long total = Math.addExact(Math.multiplyExact(nodes, 16), Math.addExact(crafts, bytes));
+        long total = Math.addExact(Math.multiplyExact(requests, 8), Math.addExact(crafts, bytes));
         return total >= 0 ? EXACT : OVERFLOW;
+    }
+
+    /** {@code items} (8 per item, never negative) divided by {@code perByte}, rounded up. */
+    private static long itemBytes(long items, int perByte) {
+        long per = Math.max(perByte, 1);
+        return items / per + (items % per == 0 ? 0 : 1);
     }
 
     VmLongTable table() {

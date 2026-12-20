@@ -52,6 +52,20 @@ final class SubmitRollback {
         return rollback.failure;
     }
 
+    /**
+     * Undoes the submit of {@code job} whose up-front draw came short ({@link JobDraws#drewShort}): the network gets
+     * back what was drawn, as AE2 puts back a refused job's items; a failure of that undo goes on as thrown.
+     */
+    static void refuse(UnifiedHost host, GridRuntime<?> runtime, UnifiedJob job, BigCountTable owed) {
+        Throwable undo = undo(host, runtime, job, owed);
+        if (undo instanceof RuntimeException runtimeFailure) {
+            throw runtimeFailure;
+        }
+        if (undo instanceof Error error) {
+            throw error;
+        }
+    }
+
     /** Returns {@code amount} of key {@code id} to the network; what it does not store joins the leftovers. */
     private void back(int id, BigInteger amount) {
         AEKey key = KeyIndex.GLOBAL.keyOf(id);

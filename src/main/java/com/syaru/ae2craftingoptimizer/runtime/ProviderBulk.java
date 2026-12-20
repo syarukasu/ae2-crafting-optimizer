@@ -6,20 +6,20 @@ import java.util.function.LongPredicate;
 /**
  * A whole batch of one pattern into one pattern provider in one call, as {@code copies} calls of AE2's
  * {@code pushPattern} would leave it: the provider's targets are resolved once per tick
- * ({@link BulkTargets}); starting at the provider's round robin, each target is given an even share of
- * whole copies, then what is left goes to the targets that still take it ({@link TargetFill}). Should
- * no whole copy fit any more, one more copy goes to the first target that takes some of every key, its
- * remainder queued, as AE2 pushes a copy that does not fit whole. Anything queued leaves the provider
- * busy: the batch stops there, as AE2's next push would be refused. Nothing is lost or doubled: every
- * key of every copy counted as pushed is in a target or in the send list.
+ * ({@link BulkTargets}); starting at the provider's round robin, the copies are dealt over the targets as AE2's push
+ * per copy deals them, a pass of whole rounds at a time, each target's share in one insert ({@link FaceRounds}). Where
+ * the next copy does not fit its target whole, it goes in part into a target that takes some of every key, its
+ * remainder queued, as AE2 pushes a copy that does not fit whole; a target that takes none of some key is passed over.
+ * Anything queued leaves the provider busy: the batch stops there, as AE2's next push would be refused. The provider is
+ * left with AE2's send direction and round robin index after the last copy. Nothing is lost or doubled: every key of
+ * every copy counted as pushed is in a target or in the send list.
  */
 public final class ProviderBulk {
     private final CopyInputs inputs;
     private final TargetFill fill;
-    private BulkTargets targets = new BulkTargets();
-    private int attempted;
-    private int exhausted;
+    private final FaceRounds rounds;
     private final LongPredicate reserve;
+    private BulkTargets targets = new BulkTargets();
 
     /** Bulk pushes of {@code inputs}, a copy its owner fills anew before each push. */
     public ProviderBulk(CopyInputs inputs) {
@@ -30,6 +30,7 @@ public final class ProviderBulk {
     public ProviderBulk(CopyInputs inputs, LongPredicate reserve) {
         this.inputs = inputs;
         this.fill = new TargetFill(inputs);
+        this.rounds = new FaceRounds(fill);
         this.reserve = reserve;
     }
 
@@ -53,30 +54,32 @@ public final class ProviderBulk {
         if (first > 0L) {
             return reservedPush(port, want, first);
         }
-        return fill.acceptsAny(targets.target(0)) ? reservedPush(port, 1L, 1L) : 0L;
+        if (fill.acceptsAny(targets.target(0))) {
+            return reservedPush(port, 1L, 1L);
+        }
+        finish(port, -1, want);
+        return 0L;
     }
 
     private long reservedPush(BulkPort port, long want, long first) {
         return reserve.test(want) ? send(port, want, first) : 0L;
     }
 
-    /** Every input was taken before the first MODULATE. Multiple faces keep the original round robin. */
+    /** Every input was taken before the first MODULATE. Multiple faces keep AE2's round robin. */
     private long send(BulkPort port, long want, long first) {
-        exhausted = 0;
-        int start = Math.floorMod(port.aco$bulkRotation(), targets.count());
+        rounds.begin(targets.count());
         try {
             if (first > 0L) {
-                attempted = 0;
-                fill.insert(port, targets, 0, first);
+                rounds.put(port, targets, 0, first);
             }
             if (pushed() < want) {
-                fillAll(port, start, want);
+                rounds.deal(port, targets, Math.floorMod(port.aco$bulkRotation(), targets.count()), want);
             }
         } catch (RuntimeException | Error failure) {
-            finishInterrupted(port, start, failure);
+            finishInterrupted(port, want, failure);
             throw failure;
         }
-        finish(port, start, fill.completedAt());
+        finish(port, rounds.last(), want);
         return pushed();
     }
 
@@ -99,9 +102,9 @@ public final class ProviderBulk {
     }
 
     /** Earlier chunks are already committed, even if the next insert on the same side failed. */
-    private void finishInterrupted(BulkPort port, int start, Throwable failure) {
+    private void finishInterrupted(BulkPort port, long want, Throwable failure) {
         try {
-            finish(port, start, port.aco$bulkBusy() ? attempted : fill.completedAt());
+            finish(port, port.aco$bulkBusy() ? rounds.attempted() : rounds.last(), want);
         } catch (RuntimeException | Error secondary) {
             if (secondary != failure) {
                 failure.addSuppressed(secondary);
@@ -109,44 +112,18 @@ public final class ProviderBulk {
         }
     }
 
-    private void finish(BulkPort port, int start, int side) {
-        if (pushed() > 0L) {
-            int advance = Math.floorMod(fill.completedAt() - start, targets.count()) + 1;
-            port.aco$bulkPushed(targets.side(side), advance);
-        }
-    }
-
-    private void fillAll(BulkPort port, int start, long want) {
-        round(port, start, 1L + (want - 1L) / targets.count(), want);
-        round(port, start, want, want);
-        if (pushed() < want && !port.aco$bulkBusy()) {
-            partial(port, start);
-        }
-    }
-
-    private void round(BulkPort port, int start, long share, long want) {
+    /**
+     * AE2's state after its last push: send direction on {@code side}, the round robin index it leaves. Where the
+     * provider took fewer than {@code want} copies and is not busy, AE2's next push looked at its targets and found
+     * none: that push reduced the index modulo the target count before it was refused.
+     */
+    private void finish(BulkPort port, int side, long want) {
+        int rotation = port.aco$bulkRotation();
         int count = targets.count();
-        for (int offset = 0; offset < count && pushed() < want && !port.aco$bulkBusy(); offset++) {
-            int index = (start + offset) % count;
-            if ((exhausted & (1 << index)) == 0) {
-                long ask = Math.min(share, want - pushed());
-                attempted = index;
-                if (fill.full(port, targets, index, ask) < ask) {
-                    exhausted |= 1 << index;
-                }
-            }
-        }
-    }
-
-    private void partial(BulkPort port, int start) {
-        int count = targets.count();
-        for (int offset = 0; offset < count; offset++) {
-            int index = (start + offset) % count;
-            if (fill.acceptsAny(targets.target(index))) {
-                attempted = index;
-                fill.insert(port, targets, index, 1L);
-                return;
-            }
+        int after = pushed() > 0L ? rounds.rotation(rotation, count) : rotation;
+        int index = pushed() < want && !port.aco$bulkBusy() ? Math.floorMod(after, count) : after;
+        if (pushed() > 0L || index != rotation) {
+            port.aco$bulkPushed(targets.side(Math.max(side, 0)), index - rotation);
         }
     }
 }

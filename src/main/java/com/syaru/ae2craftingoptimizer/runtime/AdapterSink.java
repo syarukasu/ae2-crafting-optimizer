@@ -32,7 +32,8 @@ final class AdapterSink implements DirectBatchSink {
      * holds items: a fast push never adds to a send list, so it cannot grow however large the operation
      * budget (a quantum computer's) is. The batch is also bounded so that no amount overflows a long.
      * Direct patterns have one key per AE key type ({@link FlatPatterns}), so their keys do not share the
-     * target's space and the per-key probe is exact.
+     * target's space and the per-key probe is exact: the one target whose key types share one budget, an ME interface's
+     * storage (3.0.2's Layer 3), takes direct patterns of a single key only ({@link SinkTargets#takes}).
      */
     @Override
     public long probeMaxBatches(FlatPattern pattern, long limit) {
@@ -74,7 +75,8 @@ final class AdapterSink implements DirectBatchSink {
     /**
      * Inserts {@code copies} copies. {@link InsertOutcome#REFUSED}, with nothing inserted or queued, when
      * the sink is not {@link #ready} or the first key is not taken at all. A remainder, which a successful
-     * probe rules out, joins the send list on this sink's side ({@link InsertOutcome#PARTIAL_QUEUED}).
+     * probe rules out, joins the send list on this sink's side ({@link InsertOutcome#PARTIAL_QUEUED}). The provider is
+     * then left as AE2's push of the last copy leaves it ({@link #pushed}).
      */
     @Override
     public InsertOutcome insertBatches(FlatPattern pattern, long copies) {
@@ -88,7 +90,14 @@ final class AdapterSink implements DirectBatchSink {
         if (inserted == 0) {
             return InsertOutcome.REFUSED;
         }
-        boolean complete = queueRemainder(pattern.inputKey(0), first, inserted);
+        InsertOutcome outcome = rest(pattern, copies, queueRemainder(pattern.inputKey(0), first, inserted));
+        pushed();
+        return outcome;
+    }
+
+    /** The keys after the first; whether every key went whole. */
+    private InsertOutcome rest(FlatPattern pattern, long copies, boolean firstWhole) {
+        boolean complete = firstWhole;
         for (int i = 1; i < pattern.inputCount(); i++) {
             long amount = copies * pattern.inputPerExec(i);
             reached = i + 1;
@@ -96,6 +105,16 @@ final class AdapterSink implements DirectBatchSink {
                     Actionable.MODULATE));
         }
         return complete ? InsertOutcome.COMPLETE : InsertOutcome.PARTIAL_QUEUED;
+    }
+
+    /**
+     * As AE2's {@code pushPattern} after its push of a copy on its only active side: {@code onPushPatternSuccess} (with
+     * crafting locks off, which a direct sink requires, its crafting lock reset), the send direction set to this side
+     * and the send list sent out (a remainder may go at once; an empty list clears the direction), and the round robin
+     * index AE2 leaves on one side: reduced modulo one, plus one.
+     */
+    private void pushed() {
+        PatternProviderPorts.pushed(provider, side, 1 - provider.aco$roundRobin());
     }
 
     /** Set before each key's insert, so that it still names the key in flight should the target throw. */

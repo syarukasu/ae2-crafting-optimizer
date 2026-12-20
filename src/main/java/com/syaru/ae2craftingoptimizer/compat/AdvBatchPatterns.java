@@ -4,6 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AEProcessingPattern;
 import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
+import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
 
 /**
  * The patterns an AdvancedAE provider takes by batch ({@link AdvDirectionalBatch}), as its {@code pushPattern} pushes
@@ -13,14 +14,27 @@ import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
  * {@code adapterAcceptsAll}). Only those classes themselves, whose input push was audited.
  */
 final class AdvBatchPatterns {
+    /** A foreign mixin on a pattern class could change its inputs or outputs: no batch reproduces its push then. */
+    private static final boolean AE_VETOED = ForeignMixins.patternVetoed(AEProcessingPattern.class);
+    private static final boolean ADV_VETOED = ForeignMixins.patternVetoed(AdvProcessingPattern.class);
+
     private AdvBatchPatterns() {
     }
 
+    /**
+     * Whether a batch reproduces the provider's push of {@code details}: a processing pattern that pushes into external
+     * inventories (the provider's push stops before its targets otherwise), of a class no foreign mixin changes, and,
+     * for a directional pattern, whose every key names a face.
+     */
     static boolean batchable(IPatternDetails details) {
+        return details.supportsPushInputsToExternalInventory() && plain(details);
+    }
+
+    private static boolean plain(IPatternDetails details) {
         if (details instanceof AdvProcessingPattern pattern && pattern.getClass() == AdvProcessingPattern.class) {
-            return !pattern.directionalInputsSet() || mapped(pattern);
+            return !ADV_VETOED && (!pattern.directionalInputsSet() || mapped(pattern));
         }
-        return details.getClass() == AEProcessingPattern.class;
+        return details.getClass() == AEProcessingPattern.class && !AE_VETOED;
     }
 
     /** The pattern when its keys go into the faces it names, else null (each key into the default face). */

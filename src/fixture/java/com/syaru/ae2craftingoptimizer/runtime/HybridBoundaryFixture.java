@@ -11,7 +11,6 @@ import appeng.crafting.CraftingPlan;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
-import com.syaru.ae2craftingoptimizer.unified.VmPlans;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.HashMap;
@@ -147,7 +146,7 @@ public final class HybridBoundaryFixture {
                 .run(BigInteger.ONE, false, BUDGET);
         check(!ours.is(BigPlan.TOO_COMPLEX) && ours.is(BigPlan.LONG_SAFE), label + ": ACO plans it");
         ICraftingPlan ae2 = world.ae2(root, 1, false);
-        CraftingPlan built = VmPlans.build(world.calculation(root, 1, false), ours);
+        CraftingPlan built = world.built(root, 1, false, ours);
         check(ae2.simulation() == built.simulation(), label + ": simulation");
         check(map(ae2.usedItems()).equals(map(built.usedItems())), label + ": used " + map(ae2.usedItems()) + " / "
                 + map(built.usedItems()));

@@ -114,7 +114,7 @@ final class IndustrialShapes {
             case "MekOutputsMixin" -> List.of(MEK_OUTPUTS, MEK_FACES);
             case "GtMachineGenMixin", "GtCoverGenMixin" -> List.of(GT_COVER, GT_MACHINE);
             case "GtCapabilitiesMixin" -> GT_RULES;
-            default -> SyncShapes.of(mixin);
+            default -> MekanismShapes.of(mixin);
         };
     }
 }

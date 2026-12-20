@@ -287,7 +287,6 @@ public final class SharedSlotFillFixture {
 
     /** A chunk of {@code copy} into {@code target}, its only target, as a bulk push asks it. */
     private static long chunk(CopyInputs copy, Slots target, long ask, boolean seated) {
-        copy.resetTanks();
         return new TargetFill(copy).chunk(new OnePort(target).cache, 0, ask, seated);
     }
 
@@ -355,6 +354,7 @@ public final class SharedSlotFillFixture {
 
     /** A machine's inventory: item slots (one key each, up to its stack size or the slot limit) and tanks. */
     static class Slots implements PatternProviderTarget, TargetCells {
+        private boolean fluidsRead;
         final AEKey[] slotKey;
         final long[] slotAmount;
         final int slotLimit;
@@ -432,6 +432,22 @@ public final class SharedSlotFillFixture {
         @Override
         public int shape() {
             return TANKS;
+        }
+
+        /** As the platform's fluid view ({@code ForgeTanks}): the copy's fluids are its tank keys, two or more. */
+        @Override
+        public int prepare(CopyInputs inputs) {
+            int fluids = 0;
+            for (int key = 0; key < inputs.size(); key++) {
+                fluids += inputs.key(key) instanceof AEFluidKey ? 1 : 0;
+            }
+            fluidsRead = fluids > 1;
+            return fluidsRead ? fluids : 0;
+        }
+
+        @Override
+        public boolean tankKey(AEKey key) {
+            return fluidsRead && key instanceof AEFluidKey;
         }
 
         @Override

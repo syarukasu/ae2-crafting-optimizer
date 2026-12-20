@@ -1,11 +1,11 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import appeng.api.storage.StorageHelper;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -17,7 +17,8 @@ import net.minecraft.world.level.Level;
 /**
  * A job's network items. At submit the plan's whole network use is owed and drawn at once, as AE2's own
  * submit takes a job's items up front ({@link #drawAll}): up to a long per key, from what the network holds
- * then. Only what that could not take (a key beyond a long, stock that moved since the plan) stays owed: a
+ * then. A submit whose draw comes short is refused ({@link #drewShort}); only the part of a key beyond a long stays
+ * owed: a
  * task short of inputs then draws a few ticks of work for each of its input slots, from the keys the job
  * still owes that the slot accepts (substitutes and fuzzy variants included).
  */
@@ -35,7 +36,9 @@ final class JobDraws {
 
     /**
      * Draws every key {@code owed} lists into {@code held}, as much as the network gives now (up to a long
-     * per key, powered as AE2 extracts); what it does not give stays owed. Cold path: once per submit.
+     * per key); what it does not give stays owed. Cold path: once per submit. As AE2's
+     * {@code CraftingCpuHelper.tryExtractInitialItems}, the network's storage is extracted from directly: taking a
+     * job's items into its CPU costs no energy (AE2 charges energy per pattern pushed, not per item taken).
      */
     static void drawAll(IGrid grid, IActionSource src, BigCountTable owed, BigCountTable held) {
         for (int id = 0; id < owed.capacity(); id++) {
@@ -45,10 +48,24 @@ final class JobDraws {
         }
     }
 
+    /**
+     * Whether the up-front draw ({@link #drawAll}) left a key short of what it had to take: all of a key up to a long,
+     * so a key still owed must have had a whole long drawn (the rest of such a key, which no AE2 job holds, stays owed
+     * by design). AE2's {@code tryExtractInitialItems} refuses a job whose items the network no longer holds in full,
+     * and so does the submit then, instead of starting the job with the gap owed. Cold path: once per submit.
+     */
+    static boolean drewShort(BigCountTable owed, BigCountTable held) {
+        for (int id = 0; id < owed.capacity(); id++) {
+            if (!owed.isZero(id) && held.getLongClamped(id) < Long.MAX_VALUE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static long extract(IGrid grid, IActionSource src, int id, long amount) {
         AEKey key = KeyIndex.GLOBAL.keyOf(id);
-        return key == null ? 0L : StorageHelper.poweredExtraction(grid.getEnergyService(),
-                grid.getStorageService().getInventory(), key, amount, src);
+        return key == null ? 0L : grid.getStorageService().getInventory().extract(key, amount, Actionable.MODULATE, src);
     }
 
     private static void moved(BigCountTable owed, BigCountTable held, int id, long got) {
@@ -120,9 +137,8 @@ final class JobDraws {
         if (key == null || want <= 0) {
             return 0;
         }
-        IGrid grid = context.grid();
-        long got = StorageHelper.poweredExtraction(grid.getEnergyService(), grid.getStorageService().getInventory(),
-                key, want, context.src());
+        long got = context.grid().getStorageService().getInventory().extract(key, want, Actionable.MODULATE,
+                context.src());
         owed.subtractUpToLong(id, got);
         held.addLong(id, got);
         return got;

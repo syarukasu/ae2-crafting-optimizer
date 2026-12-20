@@ -67,13 +67,20 @@ final class PushStep {
         return slow.reserve(copies) ? copies(provider, details, copies, port) : 0L;
     }
 
-    /** An AdvancedAE directional push: the batch first, then AE2's push per copy from where it ended. */
+    /**
+     * An AdvancedAE directional push: the batch first, then AE2's push per copy from where it ended, unless the batch
+     * left the provider closed (a shortfall queued, so its {@code pushPattern} refuses at its gate) or pushed every copy:
+     * a push per copy then hands over nothing, and is not called.
+     */
     private long directionalPush(ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
         if (!slow.reserve(copies)) {
             return 0L;
         }
         if (provider instanceof AdvDirectionalPort adv) {
             directional(adv, details, copies, tick);
+            if (receipt.taken() >= copies || !adv.aco$open(details)) {
+                return receipt.taken();
+            }
         }
         return copies(provider, details, copies, ProviderPort.AE2);
     }

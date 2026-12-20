@@ -14,9 +14,8 @@ public final class UnifiedPlanBuilder {
 
     private final int targetKeyId;
     private final BigInteger requestedAmount;
-    private final BigCountTable extracted;
-    private final BigCountTable missing;
-    private final BigCountTable byproducts;
+    private final PlanTables tables = new PlanTables(new BigCountTable(), new BigCountTable(), new BigCountTable(),
+            new BigCountTable());
     private final List<PlannedTask> tasks;
 
     /**
@@ -29,24 +28,27 @@ public final class UnifiedPlanBuilder {
         this.targetKeyId = targetKeyId;
         this.requestedAmount = AmountMath.requirePositiveWithinLimit(
                 requestedAmount, "requestedAmount");
-        this.extracted = new BigCountTable();
-        this.missing = new BigCountTable();
-        this.byproducts = new BigCountTable();
         this.tasks = new ArrayList<>();
     }
 
     public UnifiedPlanBuilder addExtracted(final int keyId, final BigInteger amount) {
-        this.extracted.addBig(keyId, amount);
+        this.tables.extracted().addBig(keyId, amount);
         return this;
     }
 
     public UnifiedPlanBuilder addMissing(final int keyId, final BigInteger amount) {
-        this.missing.addBig(keyId, amount);
+        this.tables.missing().addBig(keyId, amount);
         return this;
     }
 
     public UnifiedPlanBuilder addByproduct(final int keyId, final BigInteger amount) {
-        this.byproducts.addBig(keyId, amount);
+        this.tables.byproducts().addBig(keyId, amount);
+        return this;
+    }
+
+    /** Adds what a level emitter makes for the plan, awaited by its job (AE2's {@code emittedItems}). */
+    public UnifiedPlanBuilder addEmitted(final int keyId, final BigInteger amount) {
+        this.tables.emitted().addBig(keyId, amount);
         return this;
     }
 
@@ -63,9 +65,9 @@ public final class UnifiedPlanBuilder {
      * @return immutable unified plan
      */
     public UnifiedPlan build(final BigInteger bytesRequired, final boolean simulationOnly) {
-        final boolean incomplete = simulationOnly || this.missing.nonZeroCount() > 0;
+        final boolean incomplete = simulationOnly || this.tables.missing().nonZeroCount() > 0;
         final PlanHeader header = new PlanHeader(
                 this.targetKeyId, this.requestedAmount, bytesRequired, incomplete);
-        return new UnifiedPlan(header, new PlanTables(this.extracted, this.missing, this.byproducts), this.tasks);
+        return new UnifiedPlan(header, this.tables, this.tasks);
     }
 }

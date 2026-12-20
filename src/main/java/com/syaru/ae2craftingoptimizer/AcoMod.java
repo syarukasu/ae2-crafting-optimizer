@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer;
 
+import com.syaru.ae2craftingoptimizer.compat.ChemicalTargets;
 import com.syaru.ae2craftingoptimizer.compat.TileContext;
 import com.syaru.ae2craftingoptimizer.order.OrderNetwork;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
@@ -23,6 +24,7 @@ public final class AcoMod {
 
     public AcoMod() {
         OrderNetwork.register();
+        ChemicalTargets.install();
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(this::onServerTick);
         MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {

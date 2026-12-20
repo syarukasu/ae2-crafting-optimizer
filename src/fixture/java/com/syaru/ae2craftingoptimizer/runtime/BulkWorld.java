@@ -18,8 +18,10 @@ import net.minecraft.core.Direction;
  * Stand-ins for bulk push fixtures: a provider's targets with room per key (dedicated slots) or per key
  * type (keys of a type share the space, as items in one inventory), and a pattern provider that is a
  * {@link BulkPort} and whose own {@code pushPattern} follows AE2's {@code PatternProviderLogic}: the send
- * list must be empty, targets are tried in round robin, blocking skips a target holding pattern inputs,
- * every key must be taken in part, the remainder joins the send list, and a lock mode locks after a push.
+ * list must be empty, the round robin index is reduced modulo the targets, targets are tried in round robin,
+ * blocking skips a target holding pattern inputs, every key must be taken in part, the remainder joins the
+ * send list, the send list is sent out once (the send direction cleared when it empties), and a lock mode
+ * locks after a push. Targets may share one room (faces into one storage).
  */
 final class BulkWorld {
     static final long INFINITE = Long.MAX_VALUE / 4;
@@ -35,13 +37,19 @@ final class BulkWorld {
      */
     static final class Target implements PatternProviderTarget, TargetCells {
         final boolean shared;
-        final Object2LongOpenHashMap<Object> room = new Object2LongOpenHashMap<>();
+        final Object2LongOpenHashMap<Object> room;
         final Object2LongOpenHashMap<AEKey> held = new Object2LongOpenHashMap<>();
         long simulates;
         long modulates;
 
         Target(boolean shared) {
+            this(shared, new Object2LongOpenHashMap<>());
+        }
+
+        /** A target drawing on {@code room}, which other targets may draw on too. */
+        Target(boolean shared, Object2LongOpenHashMap<Object> room) {
             this.shared = shared;
+            this.room = room;
         }
 
         Target room(Object slot, long amount) {
@@ -53,9 +61,9 @@ final class BulkWorld {
             return shared ? key.getType() : key;
         }
 
-        Target copy() {
-            Target copy = new Target(shared);
-            copy.room.putAll(room);
+        /** A copy whose room is the copy of this room in {@code rooms}, so shared rooms stay shared. */
+        Target copy(java.util.Map<Object2LongOpenHashMap<Object>, Object2LongOpenHashMap<Object>> rooms) {
+            Target copy = new Target(shared, rooms.computeIfAbsent(room, Object2LongOpenHashMap::new));
             copy.held.putAll(held);
             return copy;
         }
@@ -112,14 +120,16 @@ final class BulkWorld {
 
         Port copy() {
             Port copy = new Port();
+            java.util.Map<Object2LongOpenHashMap<Object>, Object2LongOpenHashMap<Object>> rooms = new java.util.IdentityHashMap<>();
             for (Target target : targets) {
-                copy.targets.add(target.copy());
+                copy.targets.add(target.copy(rooms));
             }
             copy.sendList.putAll(sendList);
             copy.bulk = bulk;
             copy.blocking = blocking;
             copy.lockAfterPush = lockAfterPush;
             copy.rotation = rotation;
+            copy.sendDirection = sendDirection;
             return copy;
         }
 
@@ -176,7 +186,28 @@ final class BulkWorld {
         public void aco$bulkPushed(Direction side, int advance) {
             bulkPushes++;
             sendDirection = side;
+            sendStacksOut();
             rotation += advance;
+        }
+
+        /** AE2's {@code sendStacksOut}: the send list into the send direction's target, cleared once empty. */
+        private void sendStacksOut() {
+            if (sendDirection == null) {
+                return;
+            }
+            Target target = targets.get(sendDirection.ordinal());
+            for (AEKey key : new ArrayList<>(sendList.keySet())) {
+                long amount = sendList.getLong(key);
+                long inserted = target.insert(key, amount, Actionable.MODULATE);
+                if (inserted >= amount) {
+                    sendList.removeLong(key);
+                } else if (inserted > 0) {
+                    sendList.put(key, amount - inserted);
+                }
+            }
+            if (sendList.isEmpty()) {
+                sendDirection = null;
+            }
         }
 
         @Override
@@ -198,12 +229,14 @@ final class BulkWorld {
             }
             Set<AEKey> keys = keys(inputs);
             int count = targets.size();
-            int start = Math.floorMod(rotation, count);
+            rotation = Math.floorMod(rotation, count);
+            int start = rotation;
             for (int i = 0; i < count; i++) {
                 int index = (start + i) % count;
                 Target target = targets.get(index);
                 if (!(blocking && target.containsPatternInput(keys)) && acceptsAll(target, inputs)) {
                     pushInto(target, SIDES[index], inputs);
+                    sendStacksOut();
                     rotation = start + i + 1;
                     locked = lockAfterPush;
                     return true;

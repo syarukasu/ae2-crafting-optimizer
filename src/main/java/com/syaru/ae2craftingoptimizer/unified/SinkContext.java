@@ -11,6 +11,8 @@ final class SinkContext {
     private UnifiedHost host;
     private WaitingBitMask mask;
     private long tick;
+    /** The last slow push found the provider free and the inputs there, and the energy for no copy. */
+    private boolean starved;
 
     void set(UnifiedHost cpu, WaitingBitMask waitingMask, long serverTick) {
         this.host = cpu;
@@ -24,6 +26,15 @@ final class SinkContext {
 
     Level level() {
         return host == null ? null : host.aco$level();
+    }
+
+    /** Whether the last slow push stopped for energy alone (AE2's push loop breaks off its providers there). */
+    boolean starved() {
+        return starved;
+    }
+
+    void starved(boolean noEnergy) {
+        this.starved = noEnergy;
     }
 
     /** The server tick the job runs in. */

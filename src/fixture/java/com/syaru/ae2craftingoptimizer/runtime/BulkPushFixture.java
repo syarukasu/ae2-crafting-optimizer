@@ -18,8 +18,9 @@ import net.minecraft.world.item.Items;
  * copy. Into one target a bulk push leaves exactly what the copies of AE2's push leave: the copies taken,
  * every key in the target, the remainder of the last copy in the send list; also when keys of one type
  * share the target's space, with a fraction of AE2's insertions. Over several targets every copy counted
- * is in a target or the send list, the share of each target is even, and the send list holds less than
- * a copy. A busy provider is not asked at all, and a provider's targets are resolved once per tick.
+ * is in a target or the send list, and the copies are dealt over the targets as AE2's push deals them, round
+ * robin and send direction included ({@link FaceDealCases}). A busy provider is not asked at all, and a provider's
+ * targets are resolved once per tick.
  */
 public final class BulkPushFixture {
     private static final int CASES = 4_000;
@@ -45,10 +46,11 @@ public final class BulkPushFixture {
                 + "that: " + calls[0]);
         independentBuffer(fluids);
         severalTargets(items, fluids);
+        long[] faces = FaceDealCases.run(random, items, fluids);
         busyAndTickCache(items);
         System.out.println("Bulk push fixture passed (seed " + seed + ", " + CASES + " cases equal to AE2's push per copy; "
-                + calls[0] + " target calls against AE2's " + calls[1] + "; even shares, send list under a copy, "
-                + "targets resolved once per tick)");
+                + calls[0] + " target calls against AE2's " + calls[1] + "; over several targets equal to AE2's deal, "
+                + faces[0] + " target calls against AE2's " + faces[1] + "; targets resolved once per tick)");
     }
 
     private static AEKey[] keys(String name, appeng.api.stacks.AEKeyType type, int count) {
@@ -168,6 +170,7 @@ public final class BulkPushFixture {
                 .add(new BulkWorld.Target(false).room(items[0], 0).room(items[1], 0).room(fluids[0], 0))
                 .add(new BulkWorld.Target(true).room(items[0].getType(), 501).room(fluids[0].getType(), 1_000_000))
                 .add(new BulkWorld.Target(false).room(items[0], 41).room(items[1], 1_000).room(fluids[0], 30_500));
+        BulkWorld.Port ae2 = mixed.copy();
         long pushed = bulk.push(mixed, 1_000_000, 1L);
         long sent = 0;
         for (int i = 0; i < copy.size(); i++) {
@@ -176,7 +179,15 @@ public final class BulkPushFixture {
             sent += mixed.sendList.getLong(copy.key(i));
         }
         check(sent < 2 + 3 + 1000, "the send list holds less than one copy: " + mixed.sendList);
-        check(pushed >= 100 + 20, "the shared target's 100 copies and the third's 20 are taken: " + pushed);
+        long reference = 0;
+        KeyCounter[] slots = counters(copy);
+        while (reference < 1_000_000 && ae2.pushPattern(null, slots)) {
+            reference++;
+        }
+        // Before 3.0.2's round robin batch this asked for 120 copies (the shared target's 100 first, then the third's
+        // 20); AE2 alternates the two and stops at the third target's partial copy.
+        check(pushed == reference && mixed.sendList.equals(ae2.sendList), "the copies and the send list are AE2's: "
+                + pushed + " against " + reference);
         BulkWorld.Port full = new BulkWorld.Port().add(new BulkWorld.Target(false));
         check(bulk.push(full, 1_000, 2L) == 0 && full.sendList.isEmpty() && full.bulkPushes == 0,
                 "a full provider takes nothing, queues nothing and is left as it was");

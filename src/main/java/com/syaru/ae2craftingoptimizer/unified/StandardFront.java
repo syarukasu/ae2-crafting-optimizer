@@ -9,6 +9,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.CraftingJobStatusPacket;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.job.TargetSink;
@@ -79,6 +80,27 @@ public final class StandardFront implements TargetSink {
             logic.aco$touch();
         }
         return BigInteger.valueOf(Math.max(0, taken));
+    }
+
+    /**
+     * As AE2's {@code finishJob} leaves in its CPU what {@code storeItems} could not insert: what the network did not
+     * take back of the ended job ({@code leftovers}) stays in the logic's inventory, up to a long per key, where AE2's
+     * logic offers it to the network again every tick; the rest stays in {@code leftovers}. A logic that keeps nothing
+     * ({@link HeldReturns}) leaves it all there.
+     */
+    void keepUnstored(BigCountTable leftovers) {
+        if (logic instanceof HeldReturns held) {
+            leftovers.forEachNonZero(id -> keep(held, leftovers, id));
+        }
+    }
+
+    private static void keep(HeldReturns held, BigCountTable leftovers, int id) {
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
+        long amount = leftovers.getLongClamped(id);
+        if (key != null && amount > 0L) {
+            held.aco$keepUnstored(key, amount);
+            leftovers.subtractUpToLong(id, amount);
+        }
     }
 
     /** As AE2's {@code finishJob}: the link is done or cancelled, the owner told, the CPU free again. */

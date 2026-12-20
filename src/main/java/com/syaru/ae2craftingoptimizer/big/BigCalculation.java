@@ -138,7 +138,8 @@ public final class BigCalculation {
 
     /**
      * AE2's strategy: the full amount, else (with {@code craftLess}) the largest amount found by
-     * binary search, else a simulation of the full amount. Each attempt may take {@code budget} steps.
+     * binary search, else a simulation of the full amount. Each attempt may take {@code budget} steps; an
+     * interrupted planner thread ends the plan as {@link BigPlan#CANCELLED}, never as too complex.
      */
     public BigPlan run(BigInteger amount, boolean craftLess, long budget) {
         BigPlan compiled = compiled(amount, craftLess);
@@ -160,8 +161,13 @@ public final class BigCalculation {
             BigPlan found = full != null ? full : less;
             return found != null ? found : attempt(true, amount, budget);
         } catch (TooComplex e) {
-            return BigPlan.tooComplex(tree.what(), amount);
+            return abandoned(e, amount);
         }
+    }
+
+    /** The plan of an attempt that did not end: cancelled with its order, or over budget. */
+    private BigPlan abandoned(TooComplex reason, BigInteger amount) {
+        return reason.cancelled() ? BigPlan.cancelled(tree.what(), amount) : BigPlan.tooComplex(tree.what(), amount);
     }
 
     private BigPlan craftLess(BigInteger amount, long budget) throws TooComplex {
