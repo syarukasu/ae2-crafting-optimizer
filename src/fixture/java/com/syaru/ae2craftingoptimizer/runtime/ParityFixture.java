@@ -9,6 +9,7 @@ public final class ParityFixture {
     }
 
     public static void main(String[] args) throws Exception {
+        net.minecraft.SharedConstants.setVersion(net.minecraft.DetectedVersion.BUILT_IN);
         FixtureSupport.markBootstrapped();
         AuditedMixinsCases.run();
         JobParityCases.run();
