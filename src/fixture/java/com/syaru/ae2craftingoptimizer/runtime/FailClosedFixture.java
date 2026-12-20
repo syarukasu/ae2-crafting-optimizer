@@ -130,7 +130,9 @@ public final class FailClosedFixture {
         check(target.modulates == 0L && port.bulkPushes == 0 && port.held(X) == 0L, "a failed debit leaves the provider alone");
         target.room(X, 2L);
         check(bulk.push(port, 4L, 1L) == 1L && debits[0] == 2L && debits[1] == 1L, "a partial copy debits one copy only");
-        check(target.modulates == 1L && target.held.getLong(X) == 2L && port.sendList.getLong(X) == 1L, "one partial insertion queues its exact remainder");
+        // One partial insertion, then AE2's sendStacksOut offers the queued remainder to the full target once more.
+        check(target.modulates == 2L && target.held.getLong(X) == 2L && port.sendList.getLong(X) == 1L,
+                "one partial insertion queues its exact remainder");
         check(port.sendDirection == port.cache.side(0) && port.bulkPushes == 1, "the queue is on its own side");
         check(bulk.push(port, 4L, 1L) == 0L && debits[0] == 2L, "a busy provider needs no debit");
     }
