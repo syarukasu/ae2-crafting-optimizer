@@ -208,14 +208,14 @@ public final class AdvDirectionalBatch {
         return partner < 0 ? null : targets.face(port, index, faces[partner]);
     }
 
-    /** The provider's state after the copies pushed, as after its own push of the last of them. */
+    /** The provider's state as after its own push of the last copy: at a shortfall, the target that fell short. */
     private void finish(AdvDirectionalPort port, IPatternDetails pattern, AdvTargets targets, int rotation) {
         if (delivered <= 0L) {
             return;
         }
         int count = targets.count();
-        int last = (int) ((Math.floorMod(rotation, count) + (delivered - 1L) % count) % count);
-        port.aco$finished(pattern, targets.side(shortAt >= 0 ? shortAt : last), last + 1);
+        int last = shortAt >= 0 ? shortAt : (int) ((Math.floorMod(rotation, count) + (delivered - 1L) % count) % count);
+        port.aco$finished(pattern, targets.side(last), last + 1);
     }
 
     /** Books the copies a throwing face left delivered, keeping the first failure. */

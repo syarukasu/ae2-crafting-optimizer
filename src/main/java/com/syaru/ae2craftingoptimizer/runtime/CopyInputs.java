@@ -22,6 +22,8 @@ public final class CopyInputs {
     private final IntArrayList ids = new IntArrayList();
     private final KeyTypes types = new KeyTypes();
     private long largest;
+    /** A key's amount summed over its slots went past a long: no whole copy can be told, none is pushed in bulk. */
+    private boolean overflow;
 
     /** Forgets the keys of the copy before. */
     public void clear() {
@@ -30,6 +32,7 @@ public final class CopyInputs {
         ids.clear();
         types.clear();
         largest = 0L;
+        overflow = false;
     }
 
     /** Adds {@code amount} (positive) of {@code key} to the copy. */
@@ -52,7 +55,9 @@ public final class CopyInputs {
             largest = Math.max(largest, amount);
             return;
         }
-        long sum = amounts.getLong(index) + amount;
+        long before = amounts.getLong(index);
+        long sum = before > Long.MAX_VALUE - amount ? Long.MAX_VALUE : before + amount;
+        overflow |= sum == Long.MAX_VALUE;
         amounts.set(index, sum);
         largest = Math.max(largest, sum);
     }
@@ -73,9 +78,9 @@ public final class CopyInputs {
         return ids.getInt(index);
     }
 
-    /** The most copies whose every amount still fits a long: a push never asks for more. */
+    /** The most copies whose every amount still fits a long: a push never asks for more; none past a long. */
     public long maxCopies() {
-        return largest <= 0L ? 0L : Long.MAX_VALUE / largest;
+        return largest <= 0L || overflow ? 0L : Long.MAX_VALUE / largest;
     }
 
     /**
