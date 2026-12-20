@@ -102,7 +102,7 @@ public final class AcoV5 {
      */
     public static Optional<AcoPlanView<?>> inspectPlan(Object craftingPlan) {
         if (craftingPlan instanceof BigPlan big) {
-            boolean runnable = !big.is(BigPlan.SIMULATION) && !big.is(BigPlan.TOO_COMPLEX);
+            boolean runnable = big.known() && !big.is(BigPlan.SIMULATION);
             return Optional.of(new AcoPlanView<>(big.bytes(), !runnable, big.items().crafts()));
         }
         if (craftingPlan instanceof ICraftingPlan plan) {

@@ -4,10 +4,13 @@ import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
+import appeng.hooks.ticking.TickHandler;
 import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.runtime.CpuWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.Jobs;
+import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.OrderWaits;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -21,6 +24,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class CraftingCpuLogicWaitingMixin implements CpuWaitingHost {
     @Shadow
     private ExecutingCraftingJob job;
+
+    @Shadow
+    private long lastModifiedOnTick;
 
     @Unique
     private final CpuWaiting aco$waiting = new CpuWaiting();
@@ -52,6 +58,18 @@ public abstract class CraftingCpuLogicWaitingMixin implements CpuWaitingHost {
     @Inject(method = "postChange", at = @At("TAIL"), require = 1)
     private void aco$rowChanged(AEKey what, CallbackInfo ci) {
         aco$waiting.onChange(what, Jobs.waiting(job));
+    }
+
+    /**
+     * As AE2's {@code postChange} marks the logic modified whenever its job's awaited items change, so that the crafting
+     * service recounts what is being crafted (level emitters in crafting mode) in that tick: a change of what the CPU's
+     * v3 jobs await marks it modified when the service reads it ({@link OrderWaits}).
+     */
+    @Inject(method = "getLastModifiedOnTick", at = @At("HEAD"), require = 1)
+    private void aco$v3WaitsChanged(CallbackInfoReturnable<Long> cir) {
+        if (OrderWaits.changed((FrontLogic) (Object) this)) {
+            lastModifiedOnTick = TickHandler.instance().getCurrentTick();
+        }
     }
 
     @Inject(method = "trySubmitJob", at = @At("RETURN"), require = 1)

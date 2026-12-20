@@ -13,18 +13,20 @@ import com.syaru.ae2craftingoptimizer.runtime.PlanningVetoes;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import java.math.BigInteger;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Future;
 import net.minecraft.world.level.Level;
 
 /**
  * A normal order ({@code ICraftingService.beginCraftingCalculation}, at most {@link Integer#MAX_VALUE}) planned on the
  * DAG VM ({@link UnifiedPlanner#calculate}) instead of AE2's paced {@code CraftingCalculation}, where the VM stands for
- * it: AE2's strategy without crafting less, a calculation that plans on the network's cached inventory itself (an
- * action source, no simulated extraction per key), no planner policy registered (contract 4 splits are ACO's own
- * orders' only), and no other mod's mixin that changes what this branch skips ({@link PlanningVetoes}). AE2's
- * constructor still makes the order's {@code CraftingCalculation} (other mods' constructor hooks run): the VM's plan is
- * built on it ({@link VmPlans}), and a plan the VM cannot stand for (too complex, not long-safe) is left to it: it runs
- * as AE2 would have run it, on its own snapshot ({@link NormalPlanFuture}). Any other order is AE2's alone.
+ * it: either of AE2's strategies (CRAFT_LESS by AE2's binary search on the VM), a calculation that plans on the
+ * network's cached inventory itself (an action source, no simulated extraction per key), no planner policy registered
+ * (contract 4 splits are ACO's own orders' only), and no other mod's mixin that changes what this branch skips
+ * ({@link PlanningVetoes}). Nothing of AE2's calculation is made up front: the VM's plan is built on a calculation AE2's
+ * constructor makes without copying the network ({@link VmPlans}), and only a plan the VM cannot stand for (too
+ * complex, not long-safe) makes AE2's own calculation, then, on the stock as it is then ({@link NormalPlanFuture}), as
+ * a stale snapshot makes the VM plan again on a fresh one. Any other order is AE2's alone.
  */
 public final class NormalOrders {
     private NormalOrders() {
@@ -39,23 +41,40 @@ public final class NormalOrders {
         if (!eligible(request, strategy)) {
             return null;
         }
-        CraftingCalculation job = new CraftingCalculation(request.level(), request.grid(), request.requester(),
-                request.output(), strategy);
         CompletableFuture<BigPlan> planning;
         try {
             planning = UnifiedPlanner.calculate(request.grid(), request.output().what(),
-                    BigInteger.valueOf(request.output().amount()));
+                    BigInteger.valueOf(request.output().amount()), strategy == CalculationStrategy.CRAFT_LESS);
         } catch (RuntimeException snapshotFailed) {
             return null;
         }
-        return NormalPlanFuture.start(job, planning);
+        return NormalPlanFuture.start(new Order(request, strategy), planning);
     }
 
     /** Whether the DAG VM stands for AE2's calculation of the order. */
     static boolean eligible(Request request, CalculationStrategy strategy) {
-        return AcoFlags.ENABLE_VM_ORDERS && strategy == CalculationStrategy.REPORT_MISSING_ITEMS
-                && normal(request.output().amount()) && cachedStock(request.requester())
-                && AcoV5.registry().plannerPolicies().isEmpty() && allowed(request.grid());
+        return AcoFlags.ENABLE_VM_ORDERS && strategy != null && normal(request.output().amount())
+                && cachedStock(request.requester()) && AcoV5.registry().plannerPolicies().isEmpty()
+                && allowed(request.grid());
+    }
+
+    /** The order as its future builds or hands it to AE2 on the server thread. */
+    private record Order(Request request, CalculationStrategy strategy) implements NormalOrder {
+        @Override
+        public ICraftingPlan build(BigPlan plan) {
+            return VmPlans.build(request, strategy, plan);
+        }
+
+        @Override
+        public CraftingCalculation ae2() {
+            return new CraftingCalculation(request.level(), request.grid(), request.requester(), request.output(),
+                    strategy);
+        }
+
+        @Override
+        public Executor server() {
+            return UnifiedPlanner.serverThread();
+        }
     }
 
     /** A normal order's amount: 1 to {@link Integer#MAX_VALUE} (beyond it, ACO's own big orders). */

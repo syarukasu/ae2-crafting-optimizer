@@ -47,6 +47,23 @@ public interface UnifiedHost {
         return null;
     }
 
+    /**
+     * Whether {@code stamp} ({@link OrderWaits#stamp}) differs from the one this CPU saw last, which it remembers: a CPU
+     * whose logic reports its ACO orders' awaited items ({@link #aco$reportsOrderWaits}) keeps it.
+     */
+    default boolean aco$waitsChanged(long stamp) {
+        return false;
+    }
+
+    /**
+     * Whether the CPU's own logic reports what its ACO orders await to AE2's crafting service, as AE2's job's
+     * ({@link OrderWaits}): an AE2 crafting CPU. An order that awaits emitted items runs only on such a CPU, where the
+     * level emitters that make them see it.
+     */
+    default boolean aco$reportsOrderWaits() {
+        return false;
+    }
+
     /** How the CPU's saved job writes and reads keys and patterns: AE2's own codecs. */
     default JobCodecs aco$codecs() {
         return JobCodecs.AE2;

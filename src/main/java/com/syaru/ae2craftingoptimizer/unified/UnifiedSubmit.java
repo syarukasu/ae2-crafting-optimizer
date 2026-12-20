@@ -68,7 +68,7 @@ public final class UnifiedSubmit {
         if (!plan.isComplete()) {
             return AcoSubmitResult.rejected(AcoSubmitResult.Status.INCOMPLETE_PLAN);
         }
-        UnifiedHost host = select(grid, plan.header().bytesRequired(), targetSlotId);
+        UnifiedHost host = select(grid, plan, targetSlotId);
         GridRuntime<AEKey> runtime = RuntimeHost.of(grid);
         if (host == null || runtime == null) {
             return AcoSubmitResult.rejected(AcoSubmitResult.Status.NO_AVAILABLE_CPU);
@@ -83,6 +83,8 @@ public final class UnifiedSubmit {
             runtime.jobs().remove(job.meta().jobId());
             throw new IllegalStateException("a CPU chosen for its free storage refused the job");
         }
+        BigCountTable emitted = plan.emitted();
+        emitted.forEachNonZero(id -> job.expectOutput(id, emitted.getBig(id), runtime.waitingMask()));
         take(host, runtime, job, slot.tables().owed());
         slot.bind(job, runtime);
         jobs.add(slot);
@@ -113,12 +115,19 @@ public final class UnifiedSubmit {
         }
     }
 
-    /** The CPU of slot {@code targetSlotId} (or with the most free storage, for -1) that takes {@code bytes}. */
-    private static UnifiedHost select(IGrid grid, BigInteger bytes, int targetSlotId) {
+    /**
+     * The CPU of slot {@code targetSlotId} (or with the most free storage, for -1) that takes the plan's bytes; for a
+     * plan that awaits emitted items, a CPU whose logic reports its awaited items to the level emitters that make them
+     * ({@link UnifiedHost#aco$reportsOrderWaits}), as AE2's own job on that CPU would.
+     */
+    private static UnifiedHost select(IGrid grid, UnifiedPlan plan, int targetSlotId) {
+        BigInteger bytes = plan.header().bytesRequired();
+        boolean emits = plan.emitted().nonZeroCount() > 0;
         UnifiedHost best = null;
         BigInteger bestCapacity = BigInteger.ONE.negate();
         for (UnifiedHost host : hosts(grid)) {
-            BigInteger capacity = candidate(host, bytes, targetSlotId);
+            BigInteger capacity = emits && !host.aco$reportsOrderWaits() ? BigInteger.ONE.negate()
+                    : candidate(host, bytes, targetSlotId);
             if (capacity.compareTo(bestCapacity) > 0) {
                 best = host;
                 bestCapacity = capacity;
