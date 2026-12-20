@@ -37,6 +37,7 @@ import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import net.minecraft.core.BlockPos;
 import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedStorage;
+import com.syaru.ae2craftingoptimizer.unified.OwedProbe;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -81,6 +82,7 @@ public final class UnifiedJobFixture {
         survivesSave();
         cancelReturnsEverything();
         stalePlanTakesNothing();
+        withheldDrawIsRefused();
         insertRouteTakesOnlyAwaited();
         returnsAreBounded();
         System.out.println("Unified job fixture passed (plan, submit, draws as needed, waits without polling, "
@@ -130,8 +132,8 @@ public final class UnifiedJobFixture {
         long acceptPerCall = Long.MAX_VALUE;
         boolean refusePushes;
         /**
-         * The network shows its stock but gives none (a SIMULATE sees it, a MODULATE takes nothing): a job
-         * submitted meanwhile keeps its items owed and draws them as its tasks need them (the fallback).
+         * The network shows its stock but gives none (a SIMULATE sees it, a MODULATE takes nothing): a job submitted
+         * meanwhile is refused and gets nothing, as AE2's {@code tryExtractInitialItems} refuses it.
          */
         boolean withholding;
         /** The network throws on its {@code n}-th MODULATE extract from now (0: never). */
@@ -300,6 +302,12 @@ public final class UnifiedJobFixture {
             return taken;
         }
 
+        /** Moves what the CPU's job holds back to owed and to the network ({@link OwedProbe#oweHeld}). */
+        void oweHeld() {
+            BigCountTable moved = OwedProbe.oweHeld(slot, slot.job());
+            moved.forEachNonZero(id -> stock.merge(KeyIndex.GLOBAL.keyOf(id), moved.getBig(id), BigInteger::add));
+        }
+
         BigInteger stock(AEKey key) {
             return stock.getOrDefault(key, BigInteger.ZERO);
         }
@@ -361,15 +369,14 @@ public final class UnifiedJobFixture {
     }
 
     /**
-     * The fallback: what the network did not give at submit stays owed, and the job draws it as its tasks
+     * What a slot owes (the part of a key beyond a long, or a saved slot's owed counts) the job draws as its tasks
      * need it, a few ticks of inputs at a time, never the whole order.
      */
     private static void drawsAsNeeded() {
         World world = new World();
-        world.withholding = true;
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 100), -1, 0).isAccepted(), "submitted");
-        world.withholding = false;
-        check(world.stock(world.leaf).intValue() == 1000, "withheld at submit: all owed");
+        world.oweHeld();
+        check(world.stock(world.leaf).intValue() == 1000, "all owed");
         int leaf = KeyIndex.GLOBAL.idOf(world.leaf);
         long most = 0;
         for (int tick = 1; tick <= 500 && world.slot.busy(); tick++) {
@@ -395,9 +402,8 @@ public final class UnifiedJobFixture {
      */
     private static void waitsForMaterialsWithoutPolling() {
         World world = new World();
-        world.withholding = true;
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
-        world.withholding = false;
+        world.oweHeld();
         world.stock.put(world.leaf, BigInteger.ZERO);
         world.counters[World.VERSION]++;
         for (int tick = 1; tick <= 5; tick++) {
@@ -424,9 +430,8 @@ public final class UnifiedJobFixture {
      */
     static void drawMarksTheCpuDirty() {
         World world = new World();
-        world.withholding = true;
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
-        world.withholding = false;
+        world.oweHeld();
         world.refusePushes = true;
         long dirty = world.counters[World.DIRTY];
         FixtureTicks.serverTick(1);
@@ -551,6 +556,22 @@ public final class UnifiedJobFixture {
                 == AcoSubmitResult.Status.INSUFFICIENT_NETWORK_STOCK, "a shortfall is refused");
         world.stock.values().removeIf(value -> value.signum() == 0);
         check(world.stock.equals(initial) && !world.slot.busy(), "nothing taken, the CPU is free");
+    }
+
+    /**
+     * A network that shows its stock but gives none at the draw (stock that moved between the check and the draw):
+     * the submit is refused and the network keeps every item, as AE2 refuses a job whose items it cannot take.
+     */
+    private static void withheldDrawIsRefused() {
+        World world = new World();
+        world.withholding = true;
+        Map<AEKey, BigInteger> initial = new HashMap<>(world.stock);
+        check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).status()
+                == AcoSubmitResult.Status.INSUFFICIENT_NETWORK_STOCK, "a draw that comes short is refused");
+        world.withholding = false;
+        world.stock.values().removeIf(value -> value.signum() == 0);
+        check(world.stock.equals(initial) && !world.slot.busy() && world.runtime.jobs().size() == 0,
+                "nothing taken, nothing owed, the CPU is free");
     }
 
     private static void insertRouteTakesOnlyAwaited() {

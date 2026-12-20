@@ -163,12 +163,13 @@ public interface BatchSink {
     }
 
     /**
-     * Whether the job gave up the fast lane: a target threw on a fast push, so what it holds is not known.
-     * Every push of the job then takes the slow lane. The default never does.
+     * Whether the job gave up the fast lane of {@code binding}'s target: it threw on a fast push, so what it holds is
+     * not known. Every push of the job there then takes the slow lane. The default never does.
      *
-     * @return {@code true} once the fast lane was given up
+     * @param binding the provider about to be pushed to
+     * @return {@code true} once the fast lane of that target was given up
      */
-    default boolean fastDemoted() {
+    default boolean fastDemoted(final ProviderBinding binding) {
         return false;
     }
 

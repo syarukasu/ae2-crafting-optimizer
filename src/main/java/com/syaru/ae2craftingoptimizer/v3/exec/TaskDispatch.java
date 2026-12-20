@@ -120,7 +120,7 @@ final class TaskDispatch {
                 && pattern.lane() == DispatchLane.FAST_BATCH
                 && binding.fastBatchCapable()
                 && !binding.overloadPending()
-                && !this.sink.fastDemoted();
+                && !this.sink.fastDemoted(binding);
     }
 
     private long pushFast(final ProviderBinding binding, final FlatPattern pattern, final long maxBatch) {

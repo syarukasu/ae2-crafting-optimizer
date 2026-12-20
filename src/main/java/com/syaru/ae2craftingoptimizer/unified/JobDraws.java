@@ -17,7 +17,8 @@ import net.minecraft.world.level.Level;
 /**
  * A job's network items. At submit the plan's whole network use is owed and drawn at once, as AE2's own
  * submit takes a job's items up front ({@link #drawAll}): up to a long per key, from what the network holds
- * then. Only what that could not take (a key beyond a long, stock that moved since the plan) stays owed: a
+ * then. A submit whose draw comes short is refused ({@link #drewShort}); only the part of a key beyond a long stays
+ * owed: a
  * task short of inputs then draws a few ticks of work for each of its input slots, from the keys the job
  * still owes that the slot accepts (substitutes and fuzzy variants included).
  */
@@ -45,6 +46,21 @@ final class JobDraws {
                 moved(owed, held, id, extract(grid, src, id, owed.getLongClamped(id)));
             }
         }
+    }
+
+    /**
+     * Whether the up-front draw ({@link #drawAll}) left a key short of what it had to take: all of a key up to a long,
+     * so a key still owed must have had a whole long drawn (the rest of such a key, which no AE2 job holds, stays owed
+     * by design). AE2's {@code tryExtractInitialItems} refuses a job whose items the network no longer holds in full,
+     * and so does the submit then, instead of starting the job with the gap owed. Cold path: once per submit.
+     */
+    static boolean drewShort(BigCountTable owed, BigCountTable held) {
+        for (int id = 0; id < owed.capacity(); id++) {
+            if (!owed.isZero(id) && held.getLongClamped(id) < Long.MAX_VALUE) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static long extract(IGrid grid, IActionSource src, int id, long amount) {

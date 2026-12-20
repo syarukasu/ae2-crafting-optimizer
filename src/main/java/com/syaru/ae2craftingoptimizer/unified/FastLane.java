@@ -8,6 +8,8 @@ import com.syaru.ae2craftingoptimizer.runtime.InsertOutcome;
 import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 
@@ -15,15 +17,17 @@ import org.slf4j.Logger;
  * A job's fast lane: whole batches handed to an add-on's contract 3 target ({@link SpiBatches}) or
  * inserted through verified direct sinks, never into a provider whose send list still holds items
  * and never more than its target takes (the probe). Stock or energy found short of the step's booking is
- * counted and logged ({@link #drift}); the lane stays. It is given up for the rest of the job, in memory,
- * only once a target throws, as what it holds is then not known ({@link #demote}): the job's pushes then
- * all take the slow lane, AE2's push per copy.
+ * counted and logged ({@link #drift}); the lane stays. It is given up for the rest of the job, in memory, for the
+ * target that threw alone, as what that target holds is then not known: an adapter's provider, or a direct sink's
+ * target block, whichever provider faces it ({@link #demoted}). Pushes there then take the slow lane, AE2's push per
+ * copy; every other target keeps its fast lane.
  */
 final class FastLane {
     private static final Logger LOG = LogUtils.getLogger();
     private final Bindings bindings;
     private final UnifiedJob job;
-    private boolean demoted;
+    private final ReferenceOpenHashSet<Object> demotedProviders = new ReferenceOpenHashSet<>();
+    private final LongOpenHashSet demotedTargets = new LongOpenHashSet();
     private boolean drifted;
 
     FastLane(Bindings bindings, UnifiedJob job) {
@@ -35,17 +39,39 @@ final class FastLane {
         return bindings;
     }
 
-    boolean demoted() {
-        return demoted;
+    /** Whether the job gave up the fast lane of {@code binding}'s target (a throw there); no lookup while none did. */
+    boolean demoted(ProviderBinding binding) {
+        if (demotedProviders.isEmpty() && demotedTargets.isEmpty()) {
+            return false;
+        }
+        BindingEntry entry = bindings.entry(binding.providerId());
+        DirectBatchSink sink = entry.sink();
+        return demotedProviders.contains(entry.provider()) || sink != null && demotedTargets.contains(sink.targetPos());
     }
 
-    /** Gives up the lane for the rest of the job; the first time is logged and counted. */
-    void demote(String reason) {
-        if (!demoted) {
-            demoted = true;
-            Diag.count(Diag.Counter.BATCH_DEMOTIONS);
-            LOG.warn("ACO: job {} leaves the fast lane for AE2's push per copy: {}", job.meta().jobId(), reason);
+    /** Whether the job gave up the fast lane of any target. */
+    boolean anyDemoted() {
+        return !demotedProviders.isEmpty() || !demotedTargets.isEmpty();
+    }
+
+    /** Gives up the lane of an adapter's {@code provider} for the rest of the job; logged and counted once. */
+    private void demoteProvider(Object provider, String reason) {
+        if (demotedProviders.add(provider)) {
+            logDemotion(reason);
         }
+    }
+
+    /** Gives up the lane into the block at {@code targetPos} for the rest of the job; logged and counted once. */
+    private void demoteTarget(long targetPos, String reason) {
+        if (demotedTargets.add(targetPos)) {
+            logDemotion(reason);
+        }
+    }
+
+    private void logDemotion(String reason) {
+        Diag.count(Diag.Counter.BATCH_DEMOTIONS);
+        LOG.warn("ACO: job {} leaves the fast lane of one target for AE2's push per copy: {}", job.meta().jobId(),
+                reason);
     }
 
     /** Counts a booking found short; the first of the job is logged. The lane stays. */
@@ -108,7 +134,7 @@ final class FastLane {
     /**
      * Contract 3's push ({@link SpiBatches#push}). Should the target throw with no receipt showing its batch
      * committed, nothing was handed over: the inputs the executor took out come back, and the lane is given
-     * up, as the target's state is not known. Should its receipt be unreadable ({@link SpiBatches.UnknownCommit}),
+     * up for that provider, as the target's state is not known. Should its receipt be unreadable ({@link SpiBatches.UnknownCommit}),
      * the batch may have committed: the inputs stay out as stranded (never handed back twice), and the lane is
      * given up. A batch whose receipt shows it committed is never handed back.
      */
@@ -117,11 +143,11 @@ final class FastLane {
             return SpiBatches.push(entry, PatternIds.details(pattern.patternId()), level, batchCount);
         } catch (SpiBatches.UnknownCommit unknown) {
             CpuTakes.stranded(job.cpuInventory(), pattern, pattern.inputCount(), batchCount);
-            demote("a batch target threw and its receipt could not be read");
+            demoteProvider(entry.provider(), "a batch target threw and its receipt could not be read");
             throw unknown;
         } catch (RuntimeException | Error failure) {
             CpuTakes.giveBack(job.cpuInventory(), pattern, batchCount);
-            demote("a batch target threw");
+            demoteProvider(entry.provider(), "a batch target threw");
             throw failure;
         }
     }
@@ -129,7 +155,7 @@ final class FastLane {
     /**
      * Inserts through a direct sink; the executor took the inputs out of the job's inventory before. Should
      * it throw, the keys it began to hand over stay out as stranded inputs ({@link CpuTakes}), the keys it
-     * never reached come back, the lane is given up, and the exception goes on.
+     * never reached come back, the lane into that target is given up, and the exception goes on.
      */
     InsertOutcome insert(DirectBatchSink sink, FlatPattern flat, long copies) {
         boolean returned = false;
@@ -140,7 +166,7 @@ final class FastLane {
         } finally {
             if (!returned) {
                 CpuTakes.stranded(job.cpuInventory(), flat, sink.keysReached(), copies);
-                demote("a direct sink threw");
+                demoteTarget(sink.targetPos(), "a direct sink threw");
             }
         }
     }

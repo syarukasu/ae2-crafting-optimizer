@@ -112,8 +112,8 @@ public final class JobSink implements BatchSink {
     }
 
     @Override
-    public boolean fastDemoted() {
-        return fast.demoted();
+    public boolean fastDemoted(ProviderBinding binding) {
+        return fast.demoted(binding);
     }
 
     @Override
