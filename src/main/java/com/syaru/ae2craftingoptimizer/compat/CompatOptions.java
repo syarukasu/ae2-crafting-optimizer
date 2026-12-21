@@ -20,6 +20,7 @@ import net.minecraftforge.fml.loading.LoadingModList;
  */
 final class CompatOptions {
     private static final String EXTENDED = "expatternprovider";
+    private static final String EXTENDED_PLUS = "extendedae_plus";
     private static final String OVERCLOCK = "ae2_overclocked";
     /**
      * Features that stay off unless the settings turn them on by name: each must first show, in its own
@@ -28,6 +29,9 @@ final class CompatOptions {
     private static final Set<String> OPT_IN = Set.of("MekOutputsMixin");
     /** The factory input answers and the hook that drops them: both or neither. */
     private static final List<String> INPUT_CACHE = List.of("MekInputCacheMixin", "MekRecipeFlushMixin");
+    /** The mixins that apply together or not at all. */
+    private static final List<List<String>> GROUPS = List.of(MatrixShapes.PRE_CACHE_MIXINS, AdvCpuShapes.MIXINS,
+            INPUT_CACHE, InfinityShapes.LEGACY_MIXINS, InfinityShapes.SPLIT_MIXINS);
     private static final Pattern EAE_VERSION =
             Pattern.compile("^(?:1\\.20(?:\\.1)?-)?[vV]?(\\d{1,6})\\.(\\d{1,6})\\.(\\d{1,6})(?:[-+.].*)?$");
     private final Map<String, String> versions;
@@ -91,8 +95,9 @@ final class CompatOptions {
     }
 
     /**
-     * The pre-cache matrix batch mixins apply together, and so do the factory input answers and their flush, and the
-     * AdvancedAE quantum computer's mixins: turning one off turns off all of its group.
+     * The pre-cache matrix batch mixins apply together, and so do the factory input answers and their flush, the
+     * AdvancedAE quantum computer's mixins, and each ExtendedAE Plus pair (1.5.5, 1.6.4): turning one off turns off all
+     * of its group.
      */
     private boolean groupEnabled(String mixin) {
         for (String member : group(mixin)) {
@@ -104,13 +109,12 @@ final class CompatOptions {
     }
 
     private static List<String> group(String mixin) {
-        if (MatrixShapes.PRE_CACHE_MIXINS.contains(mixin)) {
-            return MatrixShapes.PRE_CACHE_MIXINS;
+        for (List<String> group : GROUPS) {
+            if (group.contains(mixin)) {
+                return group;
+            }
         }
-        if (AdvCpuShapes.MIXINS.contains(mixin)) {
-            return AdvCpuShapes.MIXINS;
-        }
-        return INPUT_CACHE.contains(mixin) ? INPUT_CACHE : List.of(mixin);
+        return List.of(mixin);
     }
 
     private String specialCase(String mixin) {
@@ -156,6 +160,8 @@ final class CompatOptions {
             case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin" -> "gtceu";
             case "LdlibPayloadMixin", "LdlibTrackingSendMixin" -> "ldlib";
             case "AdvDirectionalBatchMixin" -> "advanced_ae";
+            case "InfinityCellTrackingMixin", "InfinityStorageManagerGenMixin", "InfinitySplitCellTrackingMixin",
+                    "InfinitySplitStorageManagerGenMixin" -> EXTENDED_PLUS;
             default -> AdvCpuShapes.MIXINS.contains(name) ? "advanced_ae" : "ae2";
         };
     }

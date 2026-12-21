@@ -54,10 +54,17 @@ public final class QuantumWaits {
     public static long requested(IGrid grid, AEKey key) {
         long sum = 0L;
         for (UnifiedHost host : UnifiedTicker.live()) {
-            long more = onCluster(host, grid) ? OrderWaits.orders(host, key) : 0L;
-            sum = sum > Long.MAX_VALUE - more ? Long.MAX_VALUE : sum + more;
+            sum = plus(sum, onCluster(host, grid) ? OrderWaits.orders(host, key) : 0L);
         }
         return sum;
+    }
+
+    /**
+     * {@code base + orders}, held at {@link Long#MAX_VALUE} where the sum does not fit a long (the service's count of a
+     * key, AE2's own and Advanced AE's, plus what the orders await of it). {@code orders} is never negative.
+     */
+    public static long plus(long base, long orders) {
+        return base > Long.MAX_VALUE - orders ? Long.MAX_VALUE : base + orders;
     }
 
     /** Forgets every quantum computer when the server stops. */

@@ -29,7 +29,7 @@ mekanism=auto
 gtceu=auto
 ```
 
-A/B 比較では、Mod 単位のキーを `false` にした構成と既定構成を同じワールドで計測してください。Mod 単位には `expatternprovider`（旧名 `extendedae` も可）、`ae2_overclocked`、`crazyae2addons`、`storagedrawers`、`mbd2`、`mekanism`、`apoex`、`gtceu` を使えます。個別にはログの Mixin 名、機械の直接搬入だけには `mekanism.target`、`gtceu.target` を使えます。数量や並列度の設定はここでは変更しません。
+A/B 比較では、Mod 単位のキーを `false` にした構成と既定構成を同じワールドで計測してください。Mod 単位には `expatternprovider`（旧名 `extendedae` も可）、`extendedae_plus`、`ae2_overclocked`、`crazyae2addons`、`storagedrawers`、`mbd2`、`mekanism`、`apoex`、`gtceu` を使えます。個別にはログの Mixin 名、機械の直接搬入だけには `mekanism.target`、`gtceu.target` を使えます。数量や並列度の設定はここでは変更しません。
 
 ## 3.0.0の変更点
 
@@ -44,11 +44,11 @@ API v5は、クラスタ容量、出力台帳、一括搬入、計画方針の4�
 
 - [Advanced Quantum Engineering](https://github.com/syarukasu/advanced-quantum-engineering) 3.0.0はAPI v5で容量を連携し、3種類の量子コアを1×1×1の単体設置で登録できます。
 - ACO v5連携パッチを含むInsaneAE 1.1.4は、加工パターンプロバイダをContract 3へ登録できます。
-- ExtendedAE PlusのInfinityセルや、対応する追跡可能なストレージは、在庫台帳に変更を反映できます。
+- ExtendedAE PlusのInfinityセルや、対応する追跡可能なストレージは、在庫台帳に変更を反映できます。ExtendedAE Plus 1.5.5（`BigInteger` のマップ 1 つ）と 1.6.4（行を `longAmounts` と `bigAmounts` に分けて保持）には、それぞれ専用の Mixin 2 つを用意しています。1.5.5 は `InfinityCellTrackingMixin` と `InfinityStorageManagerGenMixin`、1.6.4 は `InfinitySplitCellTrackingMixin` と `InfinitySplitStorageManagerGenMixin` です。起動時に対象クラスの形を検査してどちらの組を当てるかを決めます。どちらの形にも合わない版ではどちらも当てず、セルは ExtendedAE Plus 本来の列挙のまま、ゲームは通常どおり起動します。組の一方を `false` にすると 2 つとも止まり、`extendedae_plus=false` で 4 つとも止まります。
 
 ## 導入
 
-Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge 15.4.10以上の1.20.1向けビルド**が必要です。ビルド検証はAE2 15.4.10で行いました。リリースから `aco3.0.2fix_1.20.1.jar` を取得し、`mods/` に入れてください。大口注文画面を使う場合は、サーバーとクライアントに同じ版を入れてください。
+Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge 15.4.10以上の1.20.1向けビルド**が必要です。ビルド検証はAE2 15.4.10で行いました。リリースから `aco3.0.3_1.20.1.jar` を取得し、`mods/` に入れてください。大口注文画面を使う場合は、サーバーとクライアントに同じ版を入れてください。
 
 ## 実測と既知の制限
 
@@ -62,6 +62,6 @@ Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge
 .\gradlew.bat clean check build
 ```
 
-`check` でCheckstyle、PMD、SpotBugs、Mixinターゲットと非起動fixtureを検証します。実パック向けのターゲット検査には、該当するExtendedAE PlusのJARを `libs/` に配置してください。ExtendedAE本体のJAR（`ExtendedAE*.jar`）を置くと、組立マトリックスのバッチ投入の指紋も照合します。配布用JARは `build/distributions/3.0.2fix/aco3.0.2fix_1.20.1.jar` です。
+`check` でCheckstyle、PMD、SpotBugs、Mixinターゲットと非起動fixtureを検証します。実パック向けのターゲット検査には、該当するExtendedAE PlusのJARを `libs/` に配置してください（そのJARの形で選ばれる組だけを照合します）。ExtendedAE本体のJAR（`ExtendedAE*.jar`）を置くと、組立マトリックスのバッチ投入の指紋も照合します。配布用JARは `build/distributions/3.0.3/aco3.0.3_1.20.1.jar` です。
 
 ライセンスは [LGPL-3.0-only](LICENSE) です。第三者への帰属表示は [NOTICE.md](NOTICE.md) に記載しています。

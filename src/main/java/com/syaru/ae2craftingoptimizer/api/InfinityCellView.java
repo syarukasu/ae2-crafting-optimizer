@@ -12,6 +12,6 @@ public interface InfinityCellView {
     /** The stored BigInteger amount, {@link BigInteger#ZERO} when absent. */
     BigInteger aco$exactAmount(AEKey key);
 
-    /** Diagnostics: the rows through the cell's own uncached lookup ({@code getCellStoredMap}). */
+    /** Diagnostics: the rows above 0 through the cell's own lookup, not the cached storage. */
     Map<AEKey, BigInteger> aco$uncachedRows();
 }

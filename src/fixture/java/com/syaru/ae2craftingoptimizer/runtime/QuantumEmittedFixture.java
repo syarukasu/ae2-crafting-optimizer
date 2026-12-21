@@ -35,6 +35,8 @@ import java.util.Set;
  *   <li>the tick the level emitter's item arrives, it is no longer requested;</li>
  *   <li>the order runs on to its end, and in the tick it ends, nothing is requested any more.</li>
  * </ol>
+ * The service's count of a key plus what the orders await of it is held at {@code Long.MAX_VALUE} where it would not
+ * fit a long ({@link QuantumWaits#plus}), so a level emitter never sees it wrap round to a negative count.
  */
 public final class QuantumEmittedFixture {
     private QuantumEmittedFixture() {
@@ -43,9 +45,11 @@ public final class QuantumEmittedFixture {
     public static void main(String[] args) {
         FixtureSupport.markBootstrapped();
         emittedOrderSeenToTheEnd();
+        countHeldAtLongMax();
         System.out.println("Quantum emitted fixture passed (an order awaiting emitted items runs on the quantum computer;"
                 + " the service counts what it awaits in the tick each change happens, the emitted item until it"
-                + " arrives, and nothing once the order ends; no recount without a change)");
+                + " arrives, and nothing once the order ends; no recount without a change; a count past a long is held at"
+                + " Long.MAX_VALUE)");
     }
 
     private static void emittedOrderSeenToTheEnd() {
@@ -92,6 +96,16 @@ public final class QuantumEmittedFixture {
         service.tick(201);
         check(service.recounts == recounts, "and the ended order is not read again");
         ReturnStores.detach();
+    }
+
+    private static void countHeldAtLongMax() {
+        check(QuantumWaits.plus(3L, 4L) == 7L, "a count that fits a long is the plain sum");
+        check(QuantumWaits.plus(Long.MAX_VALUE - 4L, 4L) == Long.MAX_VALUE, "a sum of exactly Long.MAX_VALUE");
+        check(QuantumWaits.plus(Long.MAX_VALUE - 3L, 4L) == Long.MAX_VALUE,
+                "base + orders one past Long.MAX_VALUE is held at Long.MAX_VALUE");
+        check(QuantumWaits.plus(Long.MAX_VALUE, Long.MAX_VALUE) == Long.MAX_VALUE,
+                "Long.MAX_VALUE + Long.MAX_VALUE is held at Long.MAX_VALUE");
+        check(QuantumWaits.plus(Long.MAX_VALUE, 0L) == Long.MAX_VALUE, "nothing awaited adds nothing");
     }
 
     /**

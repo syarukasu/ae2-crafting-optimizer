@@ -330,6 +330,9 @@ def fixtureClasses = [
     // 3.0.2: every compat mixin checked by class structure (no SHA-256 fingerprints left): on with the audited mods'
     // production and development jars, off for a missing class, a changed descriptor or a broken assumption.
     'com.syaru.ae2craftingoptimizer.compat.ShapeCompatFixture': [:],
+    // ExtendedAE Plus 1.5.5 and 1.6.4 listing rules equal to the cells' own getAvailableStacks (0 and negative rows,
+    // Long.MAX_VALUE saturation, long and BigInteger rows mixed); the rows copy holds rows above 0 only.
+    'InfinityRowsFixture': [:],
     // Live-server regressions on PR #265: a draw that throws at submit is undone whole; a cancelled sub-CPU craft of
     // a quantum computer gets no push.
     'SubmitRollbackFixture': [:],
@@ -377,6 +380,8 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
             systemProperty 'aco.compatJars', (configurations.compatProduction.files + eaeJars)*.absolutePath.join(File.pathSeparator)
             systemProperty 'aco.advancedAeDeobfJar', configurations.testRuntimeClasspath.files.find { it.name.startsWith('advancedae-1084104') }?.absolutePath ?: ''
             systemProperty 'aco.eaeJars', fileTree(dir: 'libs', include: 'ExtendedAE*.jar').files*.absolutePath.join(File.pathSeparator)
+            // Every jar in libs/: an ExtendedAE Plus jar there has its infinity cell pair checked as it is (1.5.5 or 1.6.4).
+            systemProperty 'aco.packJars', packJars.files*.absolutePath.join(File.pathSeparator)
             // AE2 release jars as packs load them (SRG names): libs/ and -PacoLocalModsDir (CI's upstream / UELM jar).
             def releaseDirs = ['libs'] + (project.findProperty('acoLocalModsDir') ? [project.findProperty('acoLocalModsDir')] : [])
             systemProperty 'aco.releaseAe2Jars', releaseDirs.collectMany { fileTree(dir: it, include: 'appliedenergistics2-*.jar').files*.absolutePath }.join(File.pathSeparator)

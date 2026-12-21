@@ -51,7 +51,11 @@
     "CompositeCacheMixin",
     "compat.HandlerSlotsMixin",
     "compat.DrawerPeekMixin",
-    "DrawerExtractionMixin"
+    "DrawerExtractionMixin",
+    "InfinityCellTrackingMixin",
+    "InfinityStorageManagerGenMixin",
+    "InfinitySplitCellTrackingMixin",
+    "InfinitySplitStorageManagerGenMixin"
   ],
   "injectors": {
     "defaultRequire": 0

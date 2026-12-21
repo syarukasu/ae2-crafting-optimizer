@@ -45,8 +45,11 @@ import org.objectweb.asm.tree.MethodNode;
 public final class ShapeCompatFixture {
     private static final Pattern VERSION = Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)");
 
-    /** A set of classes to check: its ExtendedAE and AE2 versions where known (null otherwise). */
-    private record Source(String name, Function<String, InputStream> lookup, String eae, String ae2) {
+    /** A set of classes to check: its ExtendedAE, AE2 and ExtendedAE Plus versions where known (null otherwise). */
+    private record Source(String name, Function<String, InputStream> lookup, String eae, String ae2, String eaePlus) {
+        Source(String name, Function<String, InputStream> lookup, String eae, String ae2) {
+            this(name, lookup, eae, ae2, null);
+        }
     }
 
     private ShapeCompatFixture() {
@@ -61,7 +64,7 @@ public final class ShapeCompatFixture {
         Set<String> mutated = new HashSet<>();
         for (String mixin : mixins) {
             for (Source source : sources) {
-                if (!present(mixin, source)) {
+                if (!present(mixin, source) || InfinityModels.unversioned(mixin, source.eaePlus())) {
                     continue;
                 }
                 if (!supported(source) && !"NetworkExtractionMixin".equals(mixin)) {
@@ -73,7 +76,7 @@ public final class ShapeCompatFixture {
                                 + ClassShape.problem(ShapeChecks.of(mixin), source.lookup()));
                 checks++;
                 seen.add(mixin);
-                String kind = mixin + (source.ae2() == null ? " dev" : " production") + source.eae();
+                String kind = mixin + (source.ae2() == null ? " dev" : " production") + source.eae() + source.eaePlus();
                 if (expected && mutated.add(kind)) {
                     broken += mutations(mixin, source);
                 }
@@ -81,6 +84,7 @@ public final class ShapeCompatFixture {
         }
         check(seen.containsAll(mixins), "every mixin checked on a real or model build: " + seen);
         handTested(sources);
+        InfinityModels.packJars(paths("aco.packJars"));
         System.out.println("Shape compat fixture passed (" + mixins.size() + " mixins by structure, no fingerprints; "
                 + checks + " build checks on " + sources.size() + " sources, " + broken
                 + " single breaks all off, unrelated edits on)");
@@ -95,7 +99,7 @@ public final class ShapeCompatFixture {
                 mixins.add(entry.group(1));
             }
         }
-        check(mixins.size() == 42, "the compat mixins: " + mixins);
+        check(mixins.size() == 46, "the compat mixins: " + mixins);
         for (String mixin : mixins) {
             check(!ShapeChecks.of(mixin).isEmpty(), mixin + " has a structural check");
             check(!AcoCompatMixinPlugin.compatible(mixin, name -> null), mixin + " off with its classes missing");
@@ -203,8 +207,14 @@ public final class ShapeCompatFixture {
         return major > 15 || major == 15 && (minor > 4 || minor == 4 && patch >= 10);
     }
 
-    /** The pre-cache matrix before ExtendedAE 1.4.17, the cached one from it; extraction from AE2 15.4.10. */
+    /**
+     * The pre-cache matrix before ExtendedAE 1.4.17, the cached one from it; extraction from AE2 15.4.10; each ExtendedAE
+     * Plus pair on its own build only (none on an unknown one).
+     */
     private static boolean expected(String mixin, Source source) {
+        if (InfinityModels.infinity(mixin)) {
+            return InfinityModels.expected(mixin, source.eaePlus());
+        }
         if (MatrixShapes.PRE_CACHE_MIXINS.contains(mixin) || "MatrixInputsMixin".equals(mixin)) {
             return !CompatOptions.nativeMatrix(source.eae());
         }
@@ -222,6 +232,10 @@ public final class ShapeCompatFixture {
         List<Source> sources = new ArrayList<>();
         sources.add(new Source("development classpath", ClassLoader::getSystemResourceAsStream, null, null));
         sources.add(new Source("ApoEx model", apoEx(), null, null));
+        for (Map.Entry<String, Map<String, byte[]>> model : InfinityModels.models().entrySet()) {
+            sources.add(new Source("ExtendedAE Plus " + model.getKey() + " model", chained(List.of(model.getValue())),
+                    null, null, model.getKey()));
+        }
         List<Map<String, byte[]>> mods = new ArrayList<>();
         List<String> extended = new ArrayList<>();
         for (String path : paths("aco.compatJars")) {
@@ -247,7 +261,7 @@ public final class ShapeCompatFixture {
         return sources;
     }
 
-    private static List<String> paths(String property) {
+    static List<String> paths(String property) {
         List<String> paths = new ArrayList<>();
         for (String path : System.getProperty(property, "").split(java.io.File.pathSeparator)) {
             if (!path.isBlank()) {

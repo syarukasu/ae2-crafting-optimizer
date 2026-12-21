@@ -9,7 +9,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * M3: every change of the ExtendedAE Plus 1.5.5 UUID table ({@code cells} is private and written only
- * by {@code updateCell} and {@code removeCell}) and every new manager invalidates cached storages.
+ * by {@code updateCell} and {@code removeCell}) and every new manager invalidates cached storages. Applied with
+ * {@code InfinityCellTrackingMixin} only where the 1.5.5 shape matches ({@code InfinityShapes}).
  */
 @Pseudo
 @Mixin(targets = "com.extendedae_plus.util.storage.InfinityStorageManager", remap = false)
