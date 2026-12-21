@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.api.ProviderAccess;
@@ -19,12 +20,19 @@ final class AdapterSink implements DirectBatchSink {
     private final Direction side;
     private final long targetPos;
     private int reached;
+    private IPatternDetails details;
 
     AdapterSink(ProviderAccess provider, PatternProviderTarget target, Direction side, long targetPos) {
         this.provider = provider;
         this.target = target;
         this.side = side;
         this.targetPos = targetPos;
+    }
+
+    /** The pattern this sink pushes, which AE2's {@code onPushPatternSuccess} is told of after each push. */
+    AdapterSink pattern(IPatternDetails pushed) {
+        this.details = pushed;
+        return this;
     }
 
     /**
@@ -109,13 +117,13 @@ final class AdapterSink implements DirectBatchSink {
     }
 
     /**
-     * As AE2's {@code pushPattern} after its push of a copy on its only active side: {@code onPushPatternSuccess} (with
-     * crafting locks off, which a direct sink requires, its crafting lock reset), the send direction set to this side
-     * and the send list sent out (a remainder may go at once; an empty list clears the direction), and the round robin
-     * index AE2 leaves on one side: reduced modulo one, plus one.
+     * As AE2's {@code pushPattern} after its push of a copy on its only active side: {@code onPushPatternSuccess} of the
+     * pattern itself (with crafting locks off, which a direct sink requires, it resets the crafting lock), the send
+     * direction set to this side and the send list sent out (a remainder may go at once; an empty list clears the
+     * direction), and the round robin index AE2 leaves on one side: reduced modulo one, plus one.
      */
     private void pushed() {
-        PatternProviderPorts.pushed(provider, side, 1 - provider.aco$roundRobin());
+        PatternProviderPorts.pushed(provider, details, side, 1 - provider.aco$roundRobin());
     }
 
     /** Set before each key's insert, so that it still names the key in flight should the target throw. */

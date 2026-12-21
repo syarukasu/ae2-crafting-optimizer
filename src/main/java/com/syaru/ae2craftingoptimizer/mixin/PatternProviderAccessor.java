@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderLogic;
@@ -58,4 +59,12 @@ public interface PatternProviderAccessor extends ProviderAccess {
     @Override
     @Accessor("roundRobinIndex")
     void aco$setRoundRobin(int index);
+
+    @Override
+    @Invoker("onPushPatternSuccess")
+    void aco$onPushPatternSuccess(IPatternDetails details);
+
+    @Override
+    @Accessor("patternInputs")
+    Set<AEKey> aco$patternInputs();
 }

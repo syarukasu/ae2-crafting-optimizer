@@ -389,6 +389,9 @@ final class CpuWorld {
         int pushCalls;
         /** Whether the provider's grid node is active (powered, with a channel): AE2 pushes only then. */
         boolean active = true;
+        /** AE2's {@code onPushPatternSuccess} calls, and the pattern of the last. */
+        int successes;
+        IPatternDetails succeeded;
 
         Provider(long position, Machine machine) {
             this.position = position;
@@ -493,6 +496,17 @@ final class CpuWorld {
         @Override
         public void aco$setSendDirection(Direction direction) {
             sendDirection = direction;
+        }
+
+        @Override
+        public void aco$onPushPatternSuccess(IPatternDetails details) {
+            successes++;
+            succeeded = details;
+        }
+
+        @Override
+        public Set<AEKey> aco$patternInputs() {
+            return Set.of();
         }
 
         @Override

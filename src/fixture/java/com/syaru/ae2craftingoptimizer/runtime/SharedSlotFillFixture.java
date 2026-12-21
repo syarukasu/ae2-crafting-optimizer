@@ -609,8 +609,13 @@ public final class SharedSlotFillFixture {
         }
 
         @Override
-        public void aco$bulkPushed(Direction side, int advance) {
+        public void aco$bulkPushed(appeng.api.crafting.IPatternDetails details, Direction side, int advance) {
             pushedSides.add(side);
+        }
+
+        @Override
+        public void aco$bulkRotated(int advance) {
+            // the fixture's provider keeps no round robin index
         }
     }
 }

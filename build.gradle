@@ -290,6 +290,9 @@ def fixtureClasses = [
     'SharedInputFixture': ['aco.diag': 'true'],
     // Bulk pushes equal AE2's push per copy; over several targets, AE2's round robin deal (FaceDealCases).
     'BulkPushFixture': [:],
+    // Blocking mode, the crafting lock modes and AE2's assembler beside the provider equal AE2's push per copy; a foreign
+    // crafting machine keeps AE2's push (its counterexample).
+    'ProviderModesFixture': [:],
     // One task over several providers of its pattern equals AE2's sweeps of one copy per provider.
     'com.syaru.ae2craftingoptimizer.v3.fixture.ProviderRoundRobinFixture': [:],
     // A bulk push into slotted inventories never queues more than AE2's push per copy: one slot or tank shared by two

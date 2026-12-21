@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.api;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
@@ -46,4 +47,13 @@ public interface ProviderAccess {
     int aco$roundRobin();
 
     void aco$setRoundRobin(int index);
+
+    /**
+     * AE2's own {@code onPushPatternSuccess}, which its push calls after every copy it hands over: the crafting lock
+     * reset, then set again where the lock mode locks on a push ({@code LOCK_UNTIL_RESULT}, {@code LOCK_UNTIL_PULSE}).
+     */
+    void aco$onPushPatternSuccess(IPatternDetails details);
+
+    /** The inputs of all the provider's patterns: AE2's blocking mode passes over a target that holds one. */
+    Set<AEKey> aco$patternInputs();
 }

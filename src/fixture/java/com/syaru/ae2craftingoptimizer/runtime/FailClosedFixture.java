@@ -250,9 +250,14 @@ public final class FailClosedFixture {
         }
 
         @Override
-        public void aco$bulkPushed(Direction side, int advance) {
+        public void aco$bulkPushed(appeng.api.crafting.IPatternDetails details, Direction side, int advance) {
             this.ended += advance;
             this.side = side;
+        }
+
+        @Override
+        public void aco$bulkRotated(int advance) {
+            this.ended += advance;
         }
     }
 }
