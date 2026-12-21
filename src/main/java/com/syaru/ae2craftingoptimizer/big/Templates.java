@@ -48,7 +48,7 @@ final class Templates {
 
     private static void addValid(ObjectArrayList<Template> templates, IPatternDetails.IInput input, BigNode node,
             Template template) {
-        if (input.isValid(template.what(), node.calc().level())) {
+        if (node.calc().world().valid(input, template.what())) {
             templates.add(template);
         }
     }

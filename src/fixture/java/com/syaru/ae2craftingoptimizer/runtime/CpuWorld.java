@@ -387,6 +387,8 @@ final class CpuWorld {
         Direction sendDirection;
         RuntimeException failure;
         int pushCalls;
+        /** Whether the provider's grid node is active (powered, with a channel): AE2 pushes only then. */
+        boolean active = true;
 
         Provider(long position, Machine machine) {
             this.position = position;
@@ -495,7 +497,14 @@ final class CpuWorld {
 
         @Override
         public appeng.api.networking.IManagedGridNode aco$mainNode() {
-            throw new AssertionError("the fixture classifies lanes itself");
+            return (appeng.api.networking.IManagedGridNode) java.lang.reflect.Proxy.newProxyInstance(
+                    CpuWorld.class.getClassLoader(), new Class<?>[] {appeng.api.networking.IManagedGridNode.class},
+                    (proxy, method, args) -> {
+                        if ("isActive".equals(method.getName())) {
+                            return active;
+                        }
+                        throw new AssertionError("the fixture classifies lanes itself: " + method.getName());
+                    });
         }
 
         @Override

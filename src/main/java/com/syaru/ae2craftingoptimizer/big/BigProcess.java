@@ -21,7 +21,7 @@ final class BigProcess {
     BigProcess(BigNode parent, IPatternDetails details) {
         this.parent = parent;
         this.details = details;
-        this.flags = flags(details);
+        this.flags = flags(parent.calc().world(), details);
         IPatternDetails.IInput[] slots = details.getInputs();
         this.inputs = new BigNode[slots.length];
         this.multipliers = new BigInteger[slots.length];
@@ -36,14 +36,14 @@ final class BigProcess {
     }
 
     /** {@code updateLimitQty}: an output that is also an input, or a container item, crafts one by one. */
-    private static int flags(IPatternDetails details) {
+    private static int flags(PlanWorld world, IPatternDetails details) {
         int flags = 0;
         for (IPatternDetails.IInput input : details.getInputs()) {
             GenericStack primary = input.getPossibleInputs()[0];
             if (isOutput(details, primary)) {
                 flags |= LIMIT_QUANTITY;
             }
-            if (input.getRemainingKey(primary.what()) != null) {
+            if (world.remaining(input, primary.what()) != null) {
                 flags |= LIMIT_QUANTITY | CONTAINERS;
             }
         }

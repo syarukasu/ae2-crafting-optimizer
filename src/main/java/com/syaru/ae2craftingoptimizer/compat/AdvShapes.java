@@ -97,6 +97,6 @@ final class AdvShapes {
     }
 
     static List<ClassShape> of(String mixin) {
-        return "AdvDirectionalBatchMixin".equals(mixin) ? DIRECTIONAL_BATCH : List.of();
+        return "AdvDirectionalBatchMixin".equals(mixin) ? DIRECTIONAL_BATCH : AdvCpuShapes.of(mixin);
     }
 }

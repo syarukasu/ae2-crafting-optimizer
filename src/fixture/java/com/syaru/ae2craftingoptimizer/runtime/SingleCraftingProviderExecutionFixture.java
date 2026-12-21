@@ -31,6 +31,7 @@ public final class SingleCraftingProviderExecutionFixture {
         adapterRemainderGoesToTheSendList();
         remainderNeverWithoutSide();
         pendingSendsBlockFastPushes();
+        inactiveNodeRefusesFastPushes();
         providerFaultPropagates();
         System.out.println("R01 single crafting provider execution fixture passed");
     }
@@ -41,6 +42,25 @@ public final class SingleCraftingProviderExecutionFixture {
 
     private static CpuWorld.Input in(AEKey key, long amount) {
         return new CpuWorld.Input(new GenericStack(key, 1), amount, null);
+    }
+
+    /**
+     * Review item 3: AE2's {@code pushPattern} refuses while the provider's node is not active (no channel, no power),
+     * and {@code getProviders} keeps such a provider; the fast lane refuses it too, untouched, and takes it again
+     * once the node is active.
+     */
+    static void inactiveNodeRefusesFastPushes() {
+        CpuWorld world = new CpuWorld();
+        CpuWorld.Provider provider = world.provider(1);
+        FlatPattern pattern = FlatPatterns.build(world.pattern(out(Z, 1), in(X, 3)));
+        AdapterSink sink = new AdapterSink(provider, provider.machine, provider.side, 7);
+        provider.active = false;
+        check(!sink.ready() && sink.probeMaxBatches(pattern, 5) == 0, "an inactive provider takes no fast batch");
+        check(sink.insertBatches(pattern, 2) == InsertOutcome.REFUSED && provider.machine.contents.isEmpty()
+                && provider.sendList.isEmpty() && provider.sendDirection == null, "and is left untouched");
+        provider.active = true;
+        check(sink.ready() && sink.probeMaxBatches(pattern, 5) > 0, "the active provider takes batches again");
+        System.out.println("  inactive provider node: no fast push, as AE2's pushPattern refuses");
     }
 
     /** A pattern that is not an AE2 processing pattern and a provider that is not AE2's stay slow. */

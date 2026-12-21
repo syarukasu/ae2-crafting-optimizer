@@ -31,7 +31,7 @@ final class DagCompiler {
             return null;
         }
         DagFamilies families = DagFamilies.of(outputs);
-        if (!families.noValidAlternate(nodes, edges, source.level())) {
+        if (!families.noValidAlternate(nodes, edges, source.world())) {
             return null;
         }
         CompiledDag.Index index = new CompiledDag.Index(footprint(nodes, edges, outputs),

@@ -32,7 +32,7 @@ final class RootVm {
         if (dag == null || calc.controlsAny(dag)) {
             return null;
         }
-        BigPlan plan = new RootVm(dag, new VmRootStock(dag, network, calc.level())).run(amount, craftLess);
+        BigPlan plan = new RootVm(dag, new VmRootStock(dag, network, calc.world())).run(amount, craftLess);
         if (plan != null) {
             PlannerStats.PLANS.increment();
         }

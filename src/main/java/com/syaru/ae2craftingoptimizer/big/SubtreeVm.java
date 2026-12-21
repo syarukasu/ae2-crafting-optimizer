@@ -22,7 +22,7 @@ final class SubtreeVm {
         if (trace == null) {
             return false;
         }
-        VmStateStock stock = new VmStateStock(inv, trace.dag().nodes(), calc.level());
+        VmStateStock stock = new VmStateStock(inv, trace.dag().nodes(), calc.world());
         VmPass pass = trace.pass().using(stock);
         long template = node.parentInput().getPossibleInputs()[0].amount();
         if (!pass.run(trace.index(), requested, template, node.parentInput()) || !fits(pass, stock, calc)) {

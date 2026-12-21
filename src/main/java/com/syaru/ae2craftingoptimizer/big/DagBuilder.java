@@ -25,7 +25,8 @@ final class DagBuilder {
             int id = found.atPosition(position);
             keys[position] = found.key(id);
             patterns[position] = found.pattern(id);
-            out[position] = patterns[position] == null ? 0 : DagChecks.pattern(patterns[position], keys[position]);
+            out[position] = patterns[position] == null ? 0
+                    : DagChecks.pattern(found.source().world(), patterns[position], keys[position]);
             perByte[position] = keys[position].getAmountPerByte();
             flags[position] = found.kind(id);
         }

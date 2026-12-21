@@ -34,6 +34,8 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 public final class UnifiedPlanner {
     /** Planner steps allowed per attempt before a plan counts as too complex. */
     public static final long STEP_BUDGET = 2_000_000;
+    /** Runs again after questions the server thread answers ({@link BigCalculation#retry}) before a plan counts as stale. */
+    private static final int MAX_ANSWER_ROUNDS = 256;
     /**
      * The planner threads: one per spare core (at least two), idle ones let go. An order waiting for a thread plans on
      * a snapshot taken when it was asked, so too few threads would make parallel orders wait until their snapshots
@@ -47,7 +49,9 @@ public final class UnifiedPlanner {
 
     /**
      * Snapshots the stock now (server thread), calculates on the planner threads and converts the plan
-     * back on the server thread (the calling thread when no server runs). Never blocks the caller.
+     * back on the server thread (the calling thread when no server runs). Never blocks the caller. The planner threads
+     * ask nothing of the grid's patterns or crafting service themselves: the server thread answers for them
+     * ({@code PlanWorld}), as AE2's calculation asks only while the server thread waits for it.
      */
     public static CompletableFuture<UnifiedPlan> plan(IGrid grid, AEKey what, BigInteger amount) {
         return calculate(grid, what, amount).thenApplyAsync(UnifiedPlanner::convert, serverThread());
@@ -83,10 +87,10 @@ public final class UnifiedPlanner {
     }
 
     private static CompletableFuture<BigPlan> start(IGrid grid, AEKey what, Attempt attempt) {
-        CompletableFuture<BigPlan> first = attempt.run(calculation(grid, what, true, attempt.stock()));
+        CompletableFuture<BigPlan> first = attempt.plan(calculation(grid, what, true, attempt.stock()), 0);
         return attempt.runs().stoppedWith(first.thenCompose(plan -> plan.is(BigPlan.STALE)
                 ? CompletableFuture.supplyAsync(() -> calculation(grid, what, false, attempt.stock()), serverThread())
-                        .thenCompose(attempt::run)
+                        .thenCompose(calculation -> attempt.plan(calculation, 0))
                 : CompletableFuture.completedFuture(plan)));
     }
 
@@ -95,8 +99,16 @@ public final class UnifiedPlanner {
      * {@code stock} is a normal order's, null for ACO's own orders.
      */
     private record Attempt(PlannerRuns runs, BigInteger amount, boolean craftLess, NormalStock stock) {
-        CompletableFuture<BigPlan> run(BigCalculation calculation) {
-            return runs.run(() -> calculation.run(amount, craftLess, STEP_BUDGET));
+        /**
+         * Plans on the planner threads; a run that ended on a question the server thread had not answered yet runs again,
+         * once the server thread has answered it, on the same stock ({@link BigCalculation#retry}).
+         */
+        CompletableFuture<BigPlan> plan(BigCalculation calculation, int round) {
+            return runs.run(() -> calculation.run(amount, craftLess, STEP_BUDGET)).thenCompose(plan ->
+                    calculation.missed() && round < MAX_ANSWER_ROUNDS
+                            ? CompletableFuture.supplyAsync(calculation::retry, serverThread())
+                                    .thenCompose(next -> plan(next, round + 1))
+                            : CompletableFuture.completedFuture(plan));
         }
     }
 

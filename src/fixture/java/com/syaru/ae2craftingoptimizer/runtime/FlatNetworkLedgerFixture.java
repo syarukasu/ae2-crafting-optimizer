@@ -30,6 +30,8 @@ public final class FlatNetworkLedgerFixture {
         cellSwapResyncsImmediately();
         preferredStorageWithoutSimulate();
         saturatedInfinityWakesWaiters();
+        everyKeyCachedBeforeAnyNotice();
+        mergedGridTakesTheCellOver();
         GridTickFixture.runAll();
         CompositeListingFixture.runAll();
         check(Diag.get(Diag.Counter.LEDGER_RECONCILE_ERRORS) == 0, "AE2 listing reconcile errors");
@@ -38,6 +40,63 @@ public final class FlatNetworkLedgerFixture {
         staleCacheIsDetected();
         System.out.println("M3 FlatNetworkLedger fixture passed (reconcile errors 0, BigInteger truth errors 0"
                 + " outside the deliberate stale-cache probe)");
+    }
+
+    /**
+     * Review item 2: as AE2's {@code updateCachedStacks}, the whole cached inventory is up to date before the first
+     * watcher hears of an update: a level emitter with a fuzzy card (or no filter) reads the whole inventory on its
+     * first notification of a tick and ignores the rest.
+     */
+    private static void everyKeyCachedBeforeAnyNotice() throws ReflectiveOperationException {
+        LedgerWorld world = new LedgerWorld();
+        LedgerWorld.Basic basic = new LedgerWorld.Basic();
+        AEKey first = new FixtureSupport.Key("notice-a");
+        AEKey second = new FixtureSupport.Key("notice-b");
+        AEKey third = new FixtureSupport.Key("notice-c");
+        basic.insert(first, 5, Actionable.MODULATE, null);
+        basic.insert(second, 6, Actionable.MODULATE, null);
+        basic.insert(third, 7, Actionable.MODULATE, null);
+        world.network.mount(0, basic);
+        world.step();
+        basic.insert(first, 4, Actionable.MODULATE, null);
+        basic.extract(second, 6, Actionable.MODULATE, null);
+        basic.insert(third, 1, Actionable.MODULATE, null);
+        world.host.atFirstNotice = null;
+        world.step();
+        check(world.host.events.size() == 3, "each changed key notified once: " + world.host.events);
+        check(FixtureSupport.snapshot(world.host.stacks).equals(world.host.atFirstNotice),
+                "the cached inventory is complete when the first watcher hears of the update");
+        System.out.println("  every key cached before the first notification, as AE2's updateCachedStacks");
+    }
+
+    /**
+     * Review item 4: a cell whose grid AE2 merged into another (or dropped) is owned by a binding whose ledger is never
+     * updated again. The grid that mounts the cell now takes it over once that ledger missed a tick, and reads it from
+     * its journal again instead of listing it in full every update.
+     */
+    private static void mergedGridTakesTheCellOver() throws ReflectiveOperationException {
+        LedgerWorld old = new LedgerWorld();
+        LedgerWorld merged = new LedgerWorld();
+        LedgerWorld.Basic basic = new LedgerWorld.Basic();
+        AEKey key = new FixtureSupport.Key("merged");
+        basic.insert(key, 3, Actionable.MODULATE, null);
+        old.network.mount(0, basic);
+        old.step();
+        old.network.unmount(basic);
+        merged.network.mount(0, basic);
+        for (int i = 0; i < 4; i++) {
+            merged.step();
+        }
+        long scans = Diag.get(Diag.Counter.LEDGER_FULL_CELL_SCANS);
+        long journals = Diag.get(Diag.Counter.LEDGER_DIRTY_KEYS);
+        basic.insert(key, 2, Actionable.MODULATE, null);
+        merged.step();
+        merged.step();
+        check(merged.host.stacks.get(key) == 5, "the merged grid publishes the cell");
+        check(Diag.get(Diag.Counter.LEDGER_FULL_CELL_SCANS) == scans, "no full listing once the cell is taken over");
+        check(Diag.get(Diag.Counter.LEDGER_DIRTY_KEYS) > journals, "the change is read from the cell's journal");
+        StoreOwners.clear();
+        System.out.println("  a cell of a merged grid: taken over by the grid that mounts it, read from its journal");
     }
 
     private static void randomizedAgainstAe2() throws ReflectiveOperationException {

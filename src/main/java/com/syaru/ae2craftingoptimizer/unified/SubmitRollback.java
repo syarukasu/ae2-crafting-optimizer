@@ -4,6 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -45,6 +46,7 @@ final class SubmitRollback {
         }
         held.clearAll();
         owed.clearAll();
+        job.release(runtime.waitingMask());
         host.aco$jobs().engine().finish(job.meta().jobId());
         runtime.jobs().remove(job.meta().jobId());
         ReturnStores.active().stash(host.aco$grid(), host.aco$level(), rollback.leftovers);
@@ -63,6 +65,22 @@ final class SubmitRollback {
         }
         if (undo instanceof Error error) {
             throw error;
+        }
+    }
+
+    /**
+     * Returns items taken from the network before a job could hold them (a standard craft whose job was not made): the
+     * network gets them back and the {@link ReturnStore} what it does not take; a failure of that undo is added to
+     * {@code failure}, which goes on.
+     */
+    static void giveBack(UnifiedHost host, KeyCounter taken, Throwable failure) {
+        SubmitRollback rollback = new SubmitRollback(host.aco$grid(), host.aco$src());
+        for (var held : taken) {
+            rollback.back(KeyIndex.GLOBAL.idOf(held.getKey()), BigInteger.valueOf(held.getLongValue()));
+        }
+        ReturnStores.active().stash(host.aco$grid(), host.aco$level(), rollback.leftovers);
+        if (rollback.failure != null) {
+            failure.addSuppressed(rollback.failure);
         }
     }
 

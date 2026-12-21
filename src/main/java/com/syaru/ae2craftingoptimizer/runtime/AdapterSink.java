@@ -29,7 +29,8 @@ final class AdapterSink implements DirectBatchSink {
 
     /**
      * The largest batch whose every key fits the target now, or 0 while the provider's send list still
-     * holds items: a fast push never adds to a send list, so it cannot grow however large the operation
+     * holds items or its node is not active ({@link PatternProviderPorts#idle}, AE2's gates of {@code pushPattern}):
+     * a fast push never adds to a send list, so it cannot grow however large the operation
      * budget (a quantum computer's) is. The batch is also bounded so that no amount overflows a long.
      * Direct patterns have one key per AE key type ({@link FlatPatterns}), so their keys do not share the
      * target's space and the per-key probe is exact: the one target whose key types share one budget, an ME interface's
@@ -37,7 +38,7 @@ final class AdapterSink implements DirectBatchSink {
      */
     @Override
     public long probeMaxBatches(FlatPattern pattern, long limit) {
-        if (provider.aco$sendsPending()) {
+        if (!PatternProviderPorts.idle(provider)) {
             return 0;
         }
         long copies = Math.min(limit, overflowCap(pattern));
@@ -66,10 +67,10 @@ final class AdapterSink implements DirectBatchSink {
         return true;
     }
 
-    /** The sink knows its side and the provider's send list is empty: a batch may start. */
+    /** The sink knows its side and AE2's provider would push now ({@link PatternProviderPorts#idle}). */
     @Override
     public boolean ready() {
-        return side != null && !provider.aco$sendsPending();
+        return side != null && PatternProviderPorts.idle(provider);
     }
 
     /**

@@ -36,8 +36,16 @@ public final class PatternProviderPorts {
     }
 
     private static boolean open(PatternProviderLogic logic, ProviderAccess access, IPatternDetails details) {
-        return Lanes.standard(logic) && configPlain(logic) && !access.aco$sendsPending()
-                && access.aco$mainNode().isActive() && logic.getAvailablePatterns().contains(details);
+        return Lanes.standard(logic) && configPlain(logic) && idle(access) && logic.getAvailablePatterns().contains(details);
+    }
+
+    /**
+     * The first two of AE2's {@code pushPattern} gates, shared by every lane that pushes for the provider: its send list
+     * is empty and its grid node is active (powered, with a channel). AE2's {@code getProviders} keeps a provider that
+     * lost its channel, and its push refuses.
+     */
+    static boolean idle(ProviderAccess access) {
+        return !access.aco$sendsPending() && access.aco$mainNode().isActive();
     }
 
     private static boolean plainPattern(IPatternDetails details) {

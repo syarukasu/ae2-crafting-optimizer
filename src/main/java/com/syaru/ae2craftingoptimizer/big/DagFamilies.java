@@ -5,7 +5,6 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import net.minecraft.world.level.Level;
 
 /**
  * The keys a DAG's crafts put into the simulated stock, by family (primary key): AE2's stock step finds
@@ -51,19 +50,19 @@ final class DagFamilies {
     }
 
     /** Whether no produced key other than a slot's own node is a valid substitute for that slot. */
-    boolean noValidAlternate(DagNodes nodes, DagEdges edges, Level level) {
+    boolean noValidAlternate(DagNodes nodes, DagEdges edges, PlanWorld world) {
         for (int edge = 0; edge < edges.size(); edge++) {
-            if (!slotClean(edges.input()[edge], nodes.keys()[edges.target()[edge]], level)) {
+            if (!slotClean(edges.input()[edge], nodes.keys()[edges.target()[edge]], world)) {
                 return false;
             }
         }
         return true;
     }
 
-    private boolean slotClean(IPatternDetails.IInput input, AEKey node, Level level) {
+    private boolean slotClean(IPatternDetails.IInput input, AEKey node, PlanWorld world) {
         for (GenericStack stack : input.getPossibleInputs()) {
             ObjectArrayList<AEKey> family = byFamily.get(stack.what().getPrimaryKey());
-            if (family != null && validOther(family, input, node, level)) {
+            if (family != null && validOther(family, input, node, world)) {
                 return false;
             }
         }
@@ -71,9 +70,9 @@ final class DagFamilies {
     }
 
     private static boolean validOther(ObjectArrayList<AEKey> family, IPatternDetails.IInput input, AEKey node,
-            Level level) {
+            PlanWorld world) {
         for (AEKey key : family) {
-            if (!key.equals(node) && input.isValid(key, level)) {
+            if (!key.equals(node) && world.valid(input, key)) {
                 return true;
             }
         }

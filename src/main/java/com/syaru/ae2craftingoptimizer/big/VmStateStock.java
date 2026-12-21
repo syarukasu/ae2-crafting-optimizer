@@ -4,7 +4,6 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import java.math.BigInteger;
-import net.minecraft.world.level.Level;
 
 /**
  * A simulation state as a subtree's VM pass reads it, through the same lookups AE2's stock step makes
@@ -14,12 +13,12 @@ import net.minecraft.world.level.Level;
 final class VmStateStock implements VmStock {
     private final BigSimState inv;
     private final DagNodes nodes;
-    private final Level level;
+    private final PlanWorld world;
 
-    VmStateStock(BigSimState inv, DagNodes nodes, Level level) {
+    VmStateStock(BigSimState inv, DagNodes nodes, PlanWorld world) {
         this.inv = inv;
         this.nodes = nodes;
-        this.level = level;
+        this.world = world;
     }
 
     @Override
@@ -32,7 +31,7 @@ final class VmStateStock implements VmStock {
         AEKey own = nodes.keys()[node];
         for (GenericStack stack : input.getPossibleInputs()) {
             for (AEKey key : inv.findFuzzyTemplates(stack.what())) {
-                if (!key.equals(own) && input.isValid(key, level)) {
+                if (!key.equals(own) && world.valid(input, key)) {
                     return true;
                 }
             }

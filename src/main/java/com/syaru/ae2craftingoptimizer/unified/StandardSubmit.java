@@ -1,8 +1,6 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
-import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.features.IPlayerRegistry;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingProvider;
@@ -11,8 +9,6 @@ import appeng.api.networking.crafting.ICraftingSubmitResult;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import appeng.core.sync.packets.CraftingJobStatusPacket;
-import appeng.crafting.CraftingLink;
 import appeng.crafting.execution.CraftingCpuHelper;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.crafting.inv.ListCraftingInventory;
@@ -28,9 +24,6 @@ import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import java.math.BigInteger;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
 
 /**
  * A standard craft (terminal, export bus, interface, any requester) submitted to a CPU logic runs as a
@@ -67,13 +60,29 @@ public final class StandardSubmit {
         if (refused != null) {
             return refused;
         }
+        UnifiedPlan plan = convert(request.plan());
         ListCraftingInventory taken = new ListCraftingInventory(key -> { });
         GenericStack missing = CraftingCpuHelper.tryExtractInitialItems(request.plan(), request.grid(), taken,
                 request.src());
         if (missing != null) {
             return CraftingSubmitResult.missingIngredient(missing);
         }
-        return start(logic, runtime, request, taken);
+        return StandardStart.start(logic, runtime, request, held(host, runtime, plan, taken));
+    }
+
+    /**
+     * The job that holds the items just taken, as AE2's {@code trySubmitJob} puts them straight into the CPU's inventory.
+     * Should the job not come to be, the items go back to the network and what it does not take to the
+     * {@link ReturnStore}: nothing taken is lost.
+     */
+    private static UnifiedJob held(UnifiedHost host, GridRuntime<AEKey> runtime, UnifiedPlan plan,
+            ListCraftingInventory taken) {
+        try {
+            return runtime.submitDirect(UUID.randomUUID(), host.aco$jobs().slotId(), plan, AeUnifiedApi.now());
+        } catch (RuntimeException | Error failure) {
+            SubmitRollback.giveBack(host, taken.list, failure);
+            throw failure;
+        }
     }
 
     /** AE2's CPU checks in {@code trySubmitJob}'s order: busy, offline, too small; null if none fails. */
@@ -123,59 +132,16 @@ public final class StandardSubmit {
                 || AcoV5.registry().findBatchTarget(provider, details, null).isPresent();
     }
 
-    private static ICraftingSubmitResult start(FrontLogic logic, GridRuntime<AEKey> runtime, Request request,
-            ListCraftingInventory taken) {
-        UnifiedHost host = logic.aco$host();
-        ClusterJobs jobs = host.aco$jobs();
-        UUID craftId = UUID.randomUUID();
-        UnifiedPlan plan = convert(request.plan(), taken);
-        UnifiedJob job = runtime.submitDirect(craftId, jobs.slotId(), plan, AeUnifiedApi.now());
-        if (!jobs.engine().trySubmit(jobs.reservation(job, BigInteger.ZERO, true))) {
-            runtime.jobs().remove(craftId);
-            giveBack(request, taken);
-            return CraftingSubmitResult.CPU_BUSY;
-        }
-        plan.emitted().forEachNonZero(id -> job.expectOutput(id, plan.emitted().getBig(id), runtime.waitingMask()));
-        CraftingLink cpuLink = new CraftingLink(
-                CraftingCpuHelper.generateLinkData(craftId, request.requester() == null, false), logic.aco$cpu());
-        StandardFront front = new StandardFront(logic,
-                new FrontInfo(cpuLink, playerId(request.src()), request.plan().finalOutput(), started(request.plan())));
-        front.attach(job);
-        UnifiedSlot slot = new UnifiedSlot();
-        slot.bind(job, runtime);
-        slot.front(front);
-        jobs.add(slot);
-        logic.aco$front(front);
-        host.aco$capacityChanged();
-        UnifiedTicker.register(host);
-        logic.aco$updateOutput(request.plan().finalOutput());
-        logic.aco$touch();
-        front.notifyOwner(CraftingJobStatusPacket.Status.STARTED);
-        return link(request, craftId, cpuLink);
-    }
-
-    /** The requester's link, both links registered with the grid's crafting service; none if standalone. */
-    private static ICraftingSubmitResult link(Request request, UUID craftId, CraftingLink cpuLink) {
-        if (request.requester() == null) {
-            return CraftingSubmitResult.successful(null);
-        }
-        CraftingLink requesterLink = new CraftingLink(CraftingCpuHelper.generateLinkData(craftId, false, true),
-                request.requester());
-        CraftingService crafting = (CraftingService) request.grid().getCraftingService();
-        crafting.addLink(cpuLink);
-        crafting.addLink(requesterLink);
-        return CraftingSubmitResult.successful(requesterLink);
-    }
-
     /**
-     * The plan as a v3 plan: the items taken up front are held, the emitted items awaited (as AE2's job puts them in
-     * its {@code waitingFor}), the tasks in AE2's order.
+     * The plan as a v3 plan, made before anything is taken, so that a pattern a long cannot run throws with nothing
+     * taken yet: the items AE2 takes up front ({@code usedItems}, all of them or none) are held, the emitted items
+     * awaited (as AE2's job puts them in its {@code waitingFor}), the tasks in AE2's order.
      */
-    static UnifiedPlan convert(ICraftingPlan plan, ListCraftingInventory taken) {
+    static UnifiedPlan convert(ICraftingPlan plan) {
         GenericStack output = plan.finalOutput();
         UnifiedPlanBuilder builder = new UnifiedPlanBuilder(KeyIndex.GLOBAL.idOf(output.what()),
                 BigInteger.valueOf(output.amount()));
-        for (var held : taken.list) {
+        for (var held : plan.usedItems()) {
             builder.addExtracted(KeyIndex.GLOBAL.idOf(held.getKey()), BigInteger.valueOf(held.getLongValue()));
         }
         for (var emitted : plan.emittedItems()) {
@@ -185,47 +151,5 @@ public final class StandardSubmit {
             builder.addTask(PatternIds.id(task.getKey()), BigInteger.valueOf(task.getValue()));
         }
         return builder.build(BigInteger.valueOf(plan.bytes()), false);
-    }
-
-    /**
-     * AE2's elapsed-time tracker start: the emitted items, then each pattern's outputs times its executions, per key
-     * type.
-     */
-    static CompoundTag started(ICraftingPlan plan) {
-        CompoundTag work = new CompoundTag();
-        for (var emitted : plan.emittedItems()) {
-            addWork(work, emitted.getKey().getType().getId().toString(), emitted.getLongValue());
-        }
-        for (Map.Entry<IPatternDetails, Long> task : plan.patternTimes().entrySet()) {
-            for (GenericStack output : task.getKey().getOutputs()) {
-                addWork(work, output.what().getType().getId().toString(),
-                        saturatedProduct(output.amount(), task.getValue()));
-            }
-        }
-        return work;
-    }
-
-    private static void addWork(CompoundTag work, String type, long added) {
-        long sum = work.getLong(type) + added;
-        work.putLong(type, sum < 0 ? Long.MAX_VALUE : sum);
-    }
-
-    private static long saturatedProduct(long a, long b) {
-        long high = Math.multiplyHigh(a, b);
-        long low = a * b;
-        return high != 0 || low < 0 ? Long.MAX_VALUE : low;
-    }
-
-    private static int playerId(IActionSource src) {
-        Player player = src.player().orElse(null);
-        return player instanceof ServerPlayer serverPlayer ? IPlayerRegistry.getPlayerId(serverPlayer) : -1;
-    }
-
-    /** A job the engine refused after its items were taken: they go back to the network. */
-    private static void giveBack(Request request, ListCraftingInventory taken) {
-        var storage = request.grid().getStorageService().getInventory();
-        for (var held : taken.list) {
-            storage.insert(held.getKey(), held.getLongValue(), Actionable.MODULATE, request.src());
-        }
     }
 }

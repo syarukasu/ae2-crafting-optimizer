@@ -36,10 +36,10 @@ final class MountLedger {
         return feed;
     }
 
-    /** The ledger of the next occurrence of the same inventory. */
-    MountLedger duplicate() {
+    /** The ledger of the next occurrence of the same inventory, made in server tick {@code tick} when new. */
+    MountLedger duplicate(long tick) {
         if (next == null) {
-            next = new MountLedger(storage, CellBinding.bind(storage));
+            next = new MountLedger(storage, CellBinding.bind(storage, tick));
         }
         return next;
     }
@@ -55,7 +55,7 @@ final class MountLedger {
             refreshPolled(totals, scratch, forceFull);
             return;
         }
-        int mode = forceFull ? CellBinding.FULL : cell.mode(this, storage);
+        int mode = forceFull ? CellBinding.FULL : cell.mode(this, storage, scratch.tick());
         if (mode == CellBinding.UNCHANGED) {
             diag(Diag.Counter.LEDGER_CELL_SKIPS, 1);
         } else if (mode == CellBinding.JOURNAL) {
