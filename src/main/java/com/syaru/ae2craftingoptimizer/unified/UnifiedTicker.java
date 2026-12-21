@@ -9,9 +9,10 @@ import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
  * <ol>
  *   <li>a CPU's logic {@code tickCraftingLogic} (HEAD) runs its CPU's jobs ({@link #tickHost}), in AE2's
  *       own CPU order and at the place AE2 would run the CPU's own job;</li>
+ *   <li>a quantum computer with no sub-CPU job runs where Advanced AE ticks its sub-CPUs in the crafting
+ *       service's tick, before the service recounts what is being crafted ({@link QuantumWaits#tick});</li>
  *   <li>at the end of the crafting service's tick ({@code onServerEndTick} TAIL) the CPUs of that grid
- *       whose logic was not ticked (a quantum computer with no sub-CPU job, a CPU no logic reached) catch up
- *       ({@link #catchUp});</li>
+ *       whose logic was not ticked (a CPU no logic reached) catch up ({@link #catchUp});</li>
  *   <li>{@link ClusterJobs#tryClaimTick} lets each CPU run at most once per tick, whichever comes first.</li>
  * </ol>
  * A CPU on no grid of ACO's, or taken apart, is only parked or dropped ({@link #sweep}); it runs nothing.
@@ -61,13 +62,21 @@ public final class UnifiedTicker {
      * {@code serverTick} run now.
      */
     public static void catchUp(IGrid grid, long serverTick) {
+        catchUp(grid, serverTick, false);
+    }
+
+    /**
+     * {@link #catchUp(IGrid, long)}, of only the quantum computers ({@link UnifiedHost#aco$ordersOnCluster}) when
+     * {@code clustersOnly}: where Advanced AE ticks its sub-CPUs in the service's tick ({@link QuantumWaits#tick}).
+     */
+    static void catchUp(IGrid grid, long serverTick, boolean clustersOnly) {
         if (HOSTS.isEmpty() || grid == null) {
             return;
         }
         ObjectArrayList<UnifiedHost> due = borrow();
         try {
             for (UnifiedHost host : HOSTS) {
-                if (behind(host, grid, serverTick)) {
+                if (behind(host, grid, serverTick, clustersOnly)) {
                     due.add(host);
                 }
             }
@@ -79,8 +88,14 @@ public final class UnifiedTicker {
         }
     }
 
-    private static boolean behind(UnifiedHost host, IGrid grid, long serverTick) {
-        return !host.aco$jobs().tickedIn(serverTick) && host.aco$grid() == grid;
+    private static boolean behind(UnifiedHost host, IGrid grid, long serverTick, boolean clustersOnly) {
+        return !host.aco$jobs().tickedIn(serverTick) && host.aco$grid() == grid
+                && (!clustersOnly || host.aco$ordersOnCluster());
+    }
+
+    /** The CPUs with v3 work, in registration order (live: read it, never change it, while iterating). */
+    static Iterable<UnifiedHost> live() {
+        return HOSTS;
     }
 
     /**
@@ -150,6 +165,7 @@ public final class UnifiedTicker {
     /** Forgets every CPU when the server stops. */
     public static void clear() {
         HOSTS.clear();
+        QuantumWaits.clear();
         SCRATCH.clear();
         scanning = false;
     }

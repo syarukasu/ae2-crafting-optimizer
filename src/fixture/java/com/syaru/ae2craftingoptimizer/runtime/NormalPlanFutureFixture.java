@@ -40,9 +40,11 @@ public final class NormalPlanFutureFixture {
         cancelledPlanRunsNoAe2();
         ae2MadeOnlyWhenLeftToIt();
         errorEndsTheFuture();
+        burstIsBounded();
         System.out.println("Normal plan future fixture passed (cancel reaches the VM's planning and stops its run; "
                 + "an interrupted attempt ends as cancelled, never as too complex, and starts no AE2 calculation; "
-                + "AE2's calculation is made only for a plan left to it; an Error of AE2's run ends the future)");
+                + "AE2's calculation is made only for a plan left to it; an Error of AE2's run ends the future; a burst of AE2 "
+                + "runs runs at most " + PlanFutureProbe.maxRuns() + " at once, and every run ends)");
     }
 
     /** Cancelling the order cancels the VM's planning it waits on. */
@@ -175,5 +177,49 @@ public final class NormalPlanFutureFixture {
         } catch (java.util.concurrent.TimeoutException hung) {
             check(false, "the order hangs after AE2's run threw an Error");
         }
+    }
+
+    /**
+     * A burst of orders left to AE2, beyond the most AE2 runs at once: as many run at once as the bound, no more, the
+     * rest wait for a thread, and every order ends with its run's plan once the runs go on.
+     */
+    private static void burstIsBounded() throws Exception {
+        BigWorld world = new BigWorld();
+        AEKey what = new BigWorld.Key("b", BigWorld.ITEMS, null, 5, 0);
+        ICraftingPlan built = BigWorld.proxy(ICraftingPlan.class, (m, a) -> null);
+        int bound = PlanFutureProbe.maxRuns();
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger running = new AtomicInteger();
+        AtomicInteger peak = new AtomicInteger();
+        java.util.List<Future<ICraftingPlan>> orders = new java.util.ArrayList<>();
+        for (int i = 0; i < bound + 8; i++) {
+            CompletableFuture<BigPlan> planning = new CompletableFuture<>();
+            orders.add(PlanFutureProbe.start(world.calculation(what, () -> held(running, peak, release, built)),
+                    planning));
+            planning.completeExceptionally(new IllegalStateException("left to AE2"));
+        }
+        for (int wait = 0; wait < 1000 && running.get() < bound; wait++) {
+            Thread.sleep(10);
+        }
+        Thread.sleep(100);
+        check(running.get() == bound && peak.get() == bound, "at most " + bound + " AE2 runs at once: " + peak.get());
+        release.countDown();
+        for (Future<ICraftingPlan> order : orders) {
+            check(order.get(10, TimeUnit.SECONDS) == built, "every order of the burst ends with its run's plan");
+        }
+        check(peak.get() == bound, "never more than " + bound + " at once: " + peak.get());
+    }
+
+    private static ICraftingPlan held(AtomicInteger running, AtomicInteger peak, CountDownLatch release,
+            ICraftingPlan plan) {
+        peak.accumulateAndGet(running.incrementAndGet(), Math::max);
+        try {
+            check(release.await(30, TimeUnit.SECONDS), "the burst is released");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } finally {
+            running.decrementAndGet();
+        }
+        return plan;
     }
 }

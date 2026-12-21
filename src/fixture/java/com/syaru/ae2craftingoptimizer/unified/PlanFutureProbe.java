@@ -14,6 +14,11 @@ public final class PlanFutureProbe {
     private PlanFutureProbe() {
     }
 
+    /** The most AE2 runs of normal orders at once. */
+    public static int maxRuns() {
+        return NormalPlanFuture.MAX_RUNS;
+    }
+
     /** An order whose VM plan is never built and whose AE2 calculation is {@code job}. */
     public static Future<ICraftingPlan> start(CraftingCalculation job, CompletableFuture<BigPlan> planning) {
         return start(plan -> null, job, planning, new AtomicInteger());

@@ -4,23 +4,26 @@ import java.util.List;
 
 /**
  * Structural checks of the AdvancedAE quantum computer hooks ({@link ClassShape}): every member their mixins shadow,
- * access or inject into, on the CPU logic, the sub-CPU, the cluster, the core block entity and the executing job. The
- * nine mixins apply together or not at all ({@link CompatOptions}): with any member changed in another AdvancedAE
- * build they all stay off, and the quantum computer keeps AdvancedAE's own crafting, never half hooked and never a
- * failed start. Audited against AdvancedAE 1.3.5 and 1.3.6 (the same members).
+ * access or inject into, on the CPU logic, the sub-CPU, the cluster, the core block entity and the executing job, and
+ * on AE2's crafting service, where the quantum computer's ACO orders are reported as AdvancedAE reports its sub-CPUs'
+ * jobs ({@code CraftingServiceQuantumWaitsMixin}). The ten mixins apply together or not at all ({@link
+ * CompatOptions}): with any member changed in another AdvancedAE (or AE2) build they all stay off, and the quantum
+ * computer keeps AdvancedAE's own crafting, never half hooked and never a failed start. Audited against AdvancedAE
+ * 1.3.5 and 1.3.6 (the same members).
  */
 final class AdvCpuShapes {
     /** The quantum computer's mixins, one group. */
     static final List<String> MIXINS = List.of("AdvCraftingBlockEntityBreakMixin", "AdvCraftingCpuClusterAccessor",
             "AdvCraftingCpuClusterUnifiedMixin", "AdvCraftingCpuLogicCancelMixin", "AdvCraftingCpuLogicFrontMixin",
             "AdvCraftingCpuLogicOwnerMixin", "AdvCraftingCpuLogicWaitingMixin", "AdvExecutingCraftingJobAccessor",
-            "AdvTaskProgressAccessor");
+            "AdvTaskProgressAccessor", "CraftingServiceQuantumWaitsMixin");
     private static final String AAE = "net/pedroksl/advanced_ae/common/";
     private static final String LOGIC = AAE + "logic/AdvCraftingCPULogic";
     private static final String CPU = AAE + "cluster/AdvCraftingCPU";
     private static final String CLUSTER = AAE + "cluster/AdvCraftingCPUCluster";
     private static final String JOB = AAE + "logic/ExecutingCraftingJob";
     private static final String NBT = "(Lnet/minecraft/nbt/CompoundTag;)V";
+    private static final String SERVICE = "appeng/me/service/CraftingService";
 
     /** The logic: its front (submit, tick, the status answers, saving), its cancel and its waiting report. */
     private static final ClassShape LOGIC_SHAPE = new ClassShape(LOGIC)
@@ -80,8 +83,20 @@ final class AdvCpuShapes {
             .field("playerId", "Ljava/lang/Integer;")
             .field("timeTracker", "L" + AAE + "logic/ElapsedTimeTracker;");
     private static final ClassShape PROGRESS_SHAPE = new ClassShape(JOB + "$TaskProgress").field("value", "J");
+    /**
+     * AE2's crafting service: its tick reads the last processed change, then recounts what is being crafted before
+     * its watchers hear of it; its count of a key returns a long.
+     */
+    private static final ClassShape SERVICE_SHAPE = new ClassShape(SERVICE)
+            .field("grid", "Lappeng/api/networking/IGrid;")
+            .field("currentlyCrafting", "Ljava/util/Set;")
+            .field("lastProcessedCraftingLogicChangeTick", "J")
+            .field("interests", "Lcom/google/common/collect/Multimap;")
+            .method("onServerEndTick", "()V", Need.before(Need.reads(SERVICE, "lastProcessedCraftingLogicChangeTick"),
+                    Need.reads(SERVICE, "interests")))
+            .method("getRequestedAmount", "(Lappeng/api/stacks/AEKey;)J");
     private static final List<ClassShape> GROUP = List.of(LOGIC_SHAPE, CPU_SHAPE, CLUSTER_SHAPE, CORE_SHAPE, JOB_SHAPE,
-            PROGRESS_SHAPE);
+            PROGRESS_SHAPE, SERVICE_SHAPE);
 
     private AdvCpuShapes() {
     }

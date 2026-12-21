@@ -12,6 +12,7 @@ import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.math.BigInteger;
 import java.util.Set;
+import java.util.function.IntConsumer;
 
 /**
  * A v3 job read as AE2's CPU logic reads its own job for menus and the crafting service: stored items
@@ -86,6 +87,11 @@ final class FrontView {
         if (job != null) {
             job.waitingFor().forEachNonZero(id -> addIfKnown(out, id));
         }
+    }
+
+    /** Adds the key of each id it is given to {@code out}: made once per call, for every job it reads. */
+    static IntConsumer adder(Set<AEKey> out) {
+        return id -> addIfKnown(out, id);
     }
 
     private static void addIfKnown(Set<AEKey> out, int id) {

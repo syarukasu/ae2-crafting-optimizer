@@ -148,6 +148,10 @@ public final class UnifiedJobFixture {
         boolean gridless;
         /** The CPU's logic reports its ACO orders' awaited items to the crafting service (an AE2 CPU). */
         boolean reportsWaits = true;
+        /** The CPU runs its ACO orders itself, on no logic (an Advanced AE quantum computer). */
+        boolean onCluster;
+        /** The stamp of what the CPU's v3 jobs await that the crafting service read last ({@code aco$waitsChanged}). */
+        long waitStamp;
         BigPlan lastPlan;
         int pushes;
         /** The CPU logic fronts by job id ({@code aco$frontOf}): none unless a fixture fronts a job. */
@@ -234,13 +238,21 @@ public final class UnifiedJobFixture {
                         case "aco$coProcessors" -> 7;
                         case "aco$frontOf" -> fronts.apply(a[0]);
                         case "aco$reportsOrderWaits" -> reportsWaits;
-                        case "aco$waitsChanged" -> false;
+                        case "aco$ordersOnCluster" -> onCluster;
+                        case "aco$waitsChanged" -> waitsChanged((Long) a[0]);
                         case "aco$freeBytes" -> Math.max(0L, freeBytes
                                 - cpuSlot.engine().accounting().reservedTotal().min(LONG_MAX).longValue());
                         case "hashCode" -> System.identityHashCode(p);
                         case "equals" -> p == a[0];
                         default -> throw new AssertionError(m.getName());
                     });
+        }
+
+        /** As the CPUs remember the stamp the crafting service read last: whether {@code stamp} differs from it. */
+        private boolean waitsChanged(long stamp) {
+            boolean changed = stamp != waitStamp;
+            waitStamp = stamp;
+            return changed;
         }
 
         /** The CPU AE2 re-forms on reload replaces the world's own in the crafting service. */

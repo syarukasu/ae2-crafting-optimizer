@@ -257,6 +257,7 @@ def fixtureClasses = [
     'HybridBoundaryFixture': [:],
     'UnifiedJobFixture': [:],
     'QuantumUnifiedFixture': [:],
+    'QuantumEmittedFixture': [:],
     'QuantumTurnFixture': [:],
     'RecipeTurnFixture': [:],
     'LiveStorageFixture': [:],

@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.compat;
 
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.util.Objects;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
 import mekanism.api.chemical.Chemical;
@@ -16,13 +17,13 @@ import net.minecraftforge.common.util.LazyOptional;
  * handler's validity check is made once and kept per key (eight at most), so a read allocates nothing.
  */
 final class ChemicalTanks<C extends Chemical<C>, S extends ChemicalStack<C>> {
-    private static final int PROBES = 8;
+    /** The most keys whose stacks are kept at once. */
+    static final int PROBES = 256;
     private final Capability<? extends IChemicalHandler<C, S>> capability;
     private final Class<S> stacks;
-    private final MekanismKey[] probeKeys = new MekanismKey[PROBES];
-    private final Object[] probes = new Object[PROBES];
+    /** The validity check's stack of each key seen (the key's one unit), made once. */
+    private final Object2ObjectOpenHashMap<MekanismKey, Object> probes = new Object2ObjectOpenHashMap<>();
     private IChemicalHandler<C, S> handler;
-    private int next;
 
     ChemicalTanks(Capability<? extends IChemicalHandler<C, S>> capability, Class<S> stacks) {
         this.capability = capability;
@@ -59,17 +60,21 @@ final class ChemicalTanks<C extends Chemical<C>, S extends ChemicalStack<C>> {
         return stacks.isInstance(probe) && handler.isValid(tank, stacks.cast(probe));
     }
 
-    /** One unit of the key's chemical, made once per key. */
+    /** One unit of the key's chemical, made once per key (equal keys share it). */
     private Object probe(MekanismKey key) {
-        for (int i = 0; i < PROBES; i++) {
-            if (probeKeys[i] == key) {
-                return probes[i];
+        Object probe = probes.get(key);
+        if (probe == null) {
+            if (probes.size() >= PROBES) {
+                probes.clear();
             }
+            probe = key.withAmount(1L);
+            probes.put(key, probe);
         }
-        int slot = next;
-        next = (next + 1) % PROBES;
-        probeKeys[slot] = key;
-        probes[slot] = key.withAmount(1L);
-        return probes[slot];
+        return probe;
+    }
+
+    /** How many keys' stacks are kept (for fixtures). */
+    int kept() {
+        return probes.size();
     }
 }

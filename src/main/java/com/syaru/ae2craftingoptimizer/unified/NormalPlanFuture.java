@@ -7,8 +7,9 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -16,16 +17,19 @@ import java.util.concurrent.TimeoutException;
  * The plan of a normal order ({@link NormalOrders}): the DAG VM's, built as AE2's ({@link VmPlans}), or, when the VM
  * cannot stand for AE2 (too complex, not long-safe, or the build fails), AE2's own calculation of the order, made then
  * and run as AE2 runs it ({@code CraftingCalculation.run}, paced by the server tick) on threads like AE2's crafting
- * pool, which starts every calculation at once as AE2's does. A cancelled order is over: neither its VM plan nor AE2's
+ * pool, which starts every calculation at once as AE2's does, up to {@link #MAX_RUNS} at once (a run beyond them waits
+ * for a thread, and AE2's pace starts only when it runs). A cancelled order is over: neither its VM plan nor AE2's
  * calculation is made, and AE2's run in progress is cancelled as cancelling AE2's own future does (its thread is
  * interrupted).
  */
 final class NormalPlanFuture implements Future<ICraftingPlan> {
-    private static final ExecutorService AE2_RUNS = Executors.newCachedThreadPool(runnable -> {
-        Thread thread = new Thread(runnable, "ACO AE2 Crafting Calculator");
-        thread.setDaemon(true);
-        return thread;
-    });
+    /**
+     * The most AE2 runs at once: far beyond what the server can pace in a tick (each run AE2 paces takes its share of
+     * every tick), so that AE2's own pace bounds them first, while a burst never grows without bound.
+     */
+    static final int MAX_RUNS = Math.max(32, Runtime.getRuntime().availableProcessors() * 4);
+    /** Threads like AE2's crafting pool's (daemons, made as needed, gone after a minute idle), at most {@link #MAX_RUNS}. */
+    private static final ExecutorService AE2_RUNS = pool();
     private final CompletableFuture<ICraftingPlan> result = new CompletableFuture<>();
     private final NormalOrder order;
     /** The DAG VM's plan of the order: cancelled with the order, so that its planner run stops ({@link PlannerRuns}). */
@@ -36,6 +40,17 @@ final class NormalPlanFuture implements Future<ICraftingPlan> {
     private NormalPlanFuture(NormalOrder order, CompletableFuture<BigPlan> planning) {
         this.order = order;
         this.planning = planning;
+    }
+
+    private static ExecutorService pool() {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(MAX_RUNS, MAX_RUNS, 60L, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(), runnable -> {
+                    Thread thread = new Thread(runnable, "ACO AE2 Crafting Calculator");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
     }
 
     /** The plan of {@code order}, from {@code planning} when it can stand for AE2's. */

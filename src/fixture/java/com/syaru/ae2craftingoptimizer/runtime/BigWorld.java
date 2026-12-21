@@ -166,6 +166,13 @@ final class BigWorld {
      * {@code StackOverflowError} (Part A of 3.0.2: the order's future must end, not hang).
      */
     CraftingCalculation failing(AEKey what, Error failure) {
+        return calculation(what, () -> {
+            throw failure;
+        });
+    }
+
+    /** An AE2 calculation of {@code what} whose run is {@code run}. */
+    CraftingCalculation calculation(AEKey what, java.util.function.Supplier<ICraftingPlan> run) {
         IGrid[] grid = new IGrid[1];
         IStorageService storage = proxy(IStorageService.class, (m, a) -> null);
         grid[0] = proxy(IGrid.class, (m, a) -> "getStorageService".equals(m.getName()) ? storage : service);
@@ -174,7 +181,7 @@ final class BigWorld {
                 CalculationStrategy.REPORT_MISSING_ITEMS) {
             @Override
             public ICraftingPlan run() {
-                throw failure;
+                return run.get();
             }
         };
     }

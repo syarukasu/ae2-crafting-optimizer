@@ -23,6 +23,7 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
@@ -30,8 +31,8 @@ import org.objectweb.asm.tree.TypeInsnNode;
 /**
  * Every mixin of the config is checked against the target classes on the fixture classpath (the
  * same AE2, Advanced AE, GTCEu, Mekanism and Minecraft builds the mod is compiled against): injector
- * method selectors and {@code require} counts, injection points (HEAD, RETURN, TAIL, INVOKE target and
- * ordinal), handler signatures, {@code @Shadow}, {@code @Accessor} and {@code @Invoker} members, and SRG
+ * method selectors and {@code require} counts, injection points (HEAD, RETURN, TAIL, INVOKE and FIELD target,
+ * opcode and ordinal), handler signatures, {@code @Shadow}, {@code @Accessor} and {@code @Invoker} members, and SRG
  * aliases against the official names through the Forge SRG map. A {@code @Pseudo} target that is not on
  * the classpath cannot be checked here and is reported with the members it relies on.
  *
@@ -262,7 +263,7 @@ public final class MixinTargetFixture {
     }
 
     /** The target methods named by an injector's selectors; SRG aliases must map to a listed official name. */
-    private List<MethodNode> selected(ClassNode target, List<Object> selectors, String where) {
+    private List<MethodNode> selected(ClassNode target, List<?> selectors, String where) {
         List<MethodNode> matched = new ArrayList<>();
         List<String> official = new ArrayList<>();
         for (Object selector : selectors) {
@@ -363,6 +364,12 @@ public final class MixinTargetFixture {
                 check(invocations(method, targetDesc).size() > (ordinal == null ? 0 : ordinal),
                         where + ": " + targetDesc + " ordinal " + ordinal + " in " + method.name);
             }
+            case "FIELD" -> {
+                String field = (String) value(at, "target");
+                Integer ordinal = (Integer) value(at, "ordinal");
+                check(fieldAccesses(method, field, (Integer) value(at, "opcode")) > (ordinal == null ? 0 : ordinal),
+                        where + ": " + field + " ordinal " + ordinal + " in " + method.name);
+            }
             case "NEW" -> {
                 String type = (String) value(at, "target");
                 Integer ordinal = (Integer) value(at, "ordinal");
@@ -420,6 +427,22 @@ public final class MixinTargetFixture {
         int count = 0;
         for (AbstractInsnNode insn : method.instructions) {
             if (insn instanceof TypeInsnNode alloc && alloc.getOpcode() == Opcodes.NEW && alloc.desc.equals(type)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** The accesses of {@code fieldDesc} ({@code Lowner;name:desc}) in the method, by {@code opcode} if given. */
+    private static int fieldAccesses(MethodNode method, String fieldDesc, Integer opcode) {
+        String owner = fieldDesc.substring(1, fieldDesc.indexOf(';'));
+        String rest = fieldDesc.substring(fieldDesc.indexOf(';') + 1);
+        String name = rest.substring(0, rest.indexOf(':'));
+        String desc = rest.substring(rest.indexOf(':') + 1);
+        int count = 0;
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn instanceof FieldInsnNode access && access.owner.equals(owner) && access.name.equals(name)
+                    && access.desc.equals(desc) && (opcode == null || access.getOpcode() == opcode)) {
                 count++;
             }
         }
@@ -489,9 +512,8 @@ public final class MixinTargetFixture {
         return null;
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Object> list(Object value) {
-        return value == null ? List.of() : value instanceof List<?> values ? (List<Object>) values : List.of(value);
+    private static List<?> list(Object value) {
+        return value == null ? List.of() : value instanceof List<?> values ? values : List.of(value);
     }
 
     private static String uncapitalize(String name) {

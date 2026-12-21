@@ -3,14 +3,13 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
+import appeng.api.networking.IGridNode;
 import appeng.api.networking.IStackWatcher;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageWatcherNode;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
-import appeng.me.helpers.InterestManager;
-import appeng.me.helpers.StackWatcher;
 import appeng.me.service.StorageService;
 import appeng.me.storage.NetworkStorage;
 import com.syaru.ae2craftingoptimizer.api.InfinityCellView;
@@ -23,6 +22,7 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
 
@@ -58,12 +59,7 @@ final class LedgerWorld {
         Field storage = StorageService.class.getDeclaredField("storage");
         storage.setAccessible(true);
         storage.set(reference, network);
-        Field interests = StorageService.class.getDeclaredField("interestManager");
-        interests.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        InterestManager<StackWatcher<IStorageWatcherNode>> manager =
-                (InterestManager<StackWatcher<IStorageWatcherNode>>) interests.get(reference);
-        new StackWatcher<IStorageWatcherNode>(manager, new Recorder(referenceEvents)).setWatchAll(true);
+        reference.addNode(watcherNode(new Recorder(referenceEvents)), null);
         referenceUpdate = StorageService.class.getDeclaredMethod("updateCachedStacks");
         referenceUpdate.setAccessible(true);
     }
@@ -181,10 +177,26 @@ final class LedgerWorld {
     record Event(AEKey key, long amount) {
     }
 
+    /**
+     * A grid node whose only service is {@code watcher}: AE2's {@code StorageService.addNode} makes its watcher of the
+     * service's interests and hands it over ({@link Recorder#updateWatcher}).
+     */
+    private static IGridNode watcherNode(IStorageWatcherNode watcher) {
+        return (IGridNode) Proxy.newProxyInstance(LedgerWorld.class.getClassLoader(), new Class<?>[] {IGridNode.class},
+                (self, method, args) -> switch (method.getName()) {
+                    case "getService" -> args[0] == IStorageWatcherNode.class ? watcher : null;
+                    case "hashCode" -> System.identityHashCode(self);
+                    case "equals" -> self == args[0];
+                    case "toString" -> "watcher node";
+                    default -> throw new AssertionError(method.getName());
+                });
+    }
+
     private record Recorder(List<Event> events) implements IStorageWatcherNode {
+        /** AE2 hands over the watcher it made for this node: it watches every stack. */
         @Override
         public void updateWatcher(IStackWatcher newWatcher) {
-            // the watcher is created by the fixture itself
+            newWatcher.setWatchAll(true);
         }
 
         @Override
@@ -196,9 +208,18 @@ final class LedgerWorld {
     /** NetworkStorage with the mount table and ledger binding the NetworkStorage mixin exposes. */
     static final class Network extends NetworkStorage implements MountTable {
         int mountReads;
+        /**
+         * AE2's mount table ({@code priorityInventory}, highest priority first, as its {@code PRIORITY_SORTER}), made
+         * here and handed to the storage, so the mount table view reads it with its type.
+         */
+        private final NavigableMap<Integer, List<MEStorage>> mounts = new TreeMap<>((a, b) -> Integer.compare(b, a));
         private int generation;
         private LedgerHost ledgerHost;
         private int listingDepth;
+
+        Network() {
+            write("priorityInventory", mounts);
+        }
 
         @Override
         public void aco$ledgerListing(int depth) {
@@ -239,10 +260,9 @@ final class LedgerWorld {
         }
 
         @Override
-        @SuppressWarnings("unchecked")
         public NavigableMap<Integer, List<MEStorage>> aco$mounts() {
             mountReads++;
-            return (NavigableMap<Integer, List<MEStorage>>) read("priorityInventory");
+            return mounts;
         }
 
         @Override
