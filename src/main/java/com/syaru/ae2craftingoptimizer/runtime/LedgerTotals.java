@@ -141,8 +141,11 @@ final class LedgerTotals {
     }
 
     /**
-     * Publishes every dirty key whose clamped value differs from the cached inventory, in two phases
-     * like AE2: keys that are present first, withdrawn keys second; each key is notified once. Every
+     * Publishes every dirty key whose clamped value differs from the cached inventory as AE2's
+     * {@code updateCachedStacks} does: the whole cached inventory is brought up to date first, then the watchers
+     * are notified, keys that are present first, withdrawn keys second, each changed key once. A watcher that reads
+     * the whole inventory on its first notification of a tick (a level emitter with a fuzzy card or no filter) so
+     * reads it complete. Every
      * dirty key (its true sum changed, published or not) moves its version in {@code clock} and enters
      * {@code journal}, so the storage buses of other grids that read this ledger see a sum beyond
      * {@code Long.MAX_VALUE} change while its published value stays saturated.
@@ -177,28 +180,42 @@ final class LedgerTotals {
         drained[drainedCount++] = id;
     }
 
-    /** Compact withdrawals into the already consumed prefix, keeping the two notification orders. */
+    /**
+     * Writes every changed key into the cached inventory, keeping the changed ones in the already consumed prefix of
+     * {@code drained} (a withdrawn key as its complement), then notifies them in AE2's two orders.
+     */
     private void publish(LedgerHost host) {
-        int withdrawn = 0;
+        int changed = 0;
         for (int i = 0; i < drainedCount; i++) {
             int id = drained[i];
             long value = published(id);
-            if (value == 0L) {
-                drained[withdrawn++] = id;
-            } else {
-                publishOne(host, index.keyOf(id), value);
+            if (cache(host, index.keyOf(id), value)) {
+                drained[changed++] = value == 0L ? ~id : id;
             }
         }
-        for (int i = 0; i < withdrawn; i++) {
-            publishOne(host, index.keyOf(drained[i]), 0L);
+        notifyChanged(host, changed);
+    }
+
+    /** Notifies the first {@code changed} keys of {@code drained}: present keys first, withdrawn keys second. */
+    private void notifyChanged(LedgerHost host, int changed) {
+        for (int i = 0; i < changed; i++) {
+            if (drained[i] >= 0) {
+                host.aco$post(index.keyOf(drained[i]), published(drained[i]));
+            }
+        }
+        for (int i = 0; i < changed; i++) {
+            if (drained[i] < 0) {
+                host.aco$post(index.keyOf(~drained[i]), 0L);
+            }
         }
     }
 
-    private static void publishOne(LedgerHost host, AEKey key, long value) {
+    /** Writes {@code value} of {@code key} into the cached inventory; whether it changed. */
+    private static boolean cache(LedgerHost host, AEKey key, long value) {
         Object2LongMap<AEKey> previous = host.aco$cachedAmounts();
         long old = value == 0L ? previous.removeLong(key) : previous.put(key, value);
         if (old == value) {
-            return;
+            return false;
         }
         try {
             updateStack(host.aco$cachedStacks(), key, value);
@@ -210,7 +227,7 @@ final class LedgerTotals {
             }
             throw failure;
         }
-        host.aco$post(key, value);
+        return true;
     }
 
     private static void updateStack(KeyCounter stacks, AEKey key, long value) {

@@ -9,7 +9,6 @@ import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.math.BigInteger;
-import net.minecraft.world.level.Level;
 
 /**
  * The network stock a plan starts from ({@code NetworkCraftingSimulationState}). Built from AE2's
@@ -86,13 +85,18 @@ public final class BigStock extends BigSimState {
     }
 
     /** Whether the snapshot holds a key other than {@code node} that {@code input} accepts. */
-    boolean alternate(AEKey node, IPatternDetails.IInput input, Level level) {
+    boolean alternate(AEKey node, IPatternDetails.IInput input, PlanWorld world) {
         for (GenericStack stack : input.getPossibleInputs()) {
-            if (list.anyOther(stack.what(), node, key -> input.isValid(key, level))) {
+            if (list.anyOther(stack.what(), node, key -> world.valid(input, key))) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** The snapshot's keys of {@code key}'s family, in AE2's order. */
+    Iterable<AEKey> family(AEKey key) {
+        return list.fuzzy(key);
     }
 
     /** Whether a key of {@code key}'s family holds an amount beyond a long (AE2 would cache it wide). */

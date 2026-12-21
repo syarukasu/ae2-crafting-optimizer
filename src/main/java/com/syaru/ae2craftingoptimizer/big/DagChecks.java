@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.big;
 
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 
@@ -19,9 +18,9 @@ final class DagChecks {
      * an output that is also an input or a container item ({@code updateLimitQty}), an input without a
      * whole primary template, or another possible input of the primary input's own family.
      */
-    static long pattern(IPatternDetails details, AEKey key) {
+    static long pattern(PlanWorld world, IPatternDetails details, AEKey key) {
         for (IPatternDetails.IInput input : details.getInputs()) {
-            if (!slot(details, input)) {
+            if (!slot(world, details, input)) {
                 return 0;
             }
         }
@@ -34,13 +33,13 @@ final class DagChecks {
         return Math.max(total, 0);
     }
 
-    private static boolean slot(IPatternDetails details, IPatternDetails.IInput input) {
+    private static boolean slot(PlanWorld world, IPatternDetails details, IPatternDetails.IInput input) {
         GenericStack[] possible = input.getPossibleInputs();
         if (possible.length == 0 || possible[0].amount() < 1 || input.getMultiplier() < 1) {
             return false;
         }
         AEKey primary = possible[0].what();
-        return !isOutput(details, primary) && input.getRemainingKey(primary) == null && ownFamilyOnce(possible);
+        return !isOutput(details, primary) && world.remaining(input, primary) == null && ownFamilyOnce(possible);
     }
 
     private static boolean isOutput(IPatternDetails details, AEKey primary) {
@@ -71,19 +70,17 @@ final class DagChecks {
     static boolean edge(DagSource source, IPatternDetails.IInput input) {
         GenericStack[] possible = input.getPossibleInputs();
         AEKey primary = possible[0].what();
-        if (!input.isValid(primary, source.level())) {
+        PlanWorld world = source.world();
+        if (!world.valid(input, primary)) {
             return false;
         }
-        ICraftingService service = source.service();
-        return service.canEmitFor(primary) || !service.getCraftingFor(primary).isEmpty() || noFuzzyCraft(source, input);
+        return world.emits(primary) || !world.patterns(primary).isEmpty() || noFuzzyCraft(world, input);
     }
 
-    private static boolean noFuzzyCraft(DagSource source, IPatternDetails.IInput input) {
+    private static boolean noFuzzyCraft(PlanWorld world, IPatternDetails.IInput input) {
         GenericStack[] possible = input.getPossibleInputs();
-        ICraftingService service = source.service();
         for (GenericStack stack : possible) {
-            if (stack.amount() == possible[0].amount()
-                    && service.getFuzzyCraftable(stack.what(), key -> input.isValid(key, source.level())) != null) {
+            if (stack.amount() == possible[0].amount() && world.fuzzyCraftable(stack.what(), input) != null) {
                 return false;
             }
         }

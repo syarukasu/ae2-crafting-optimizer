@@ -4,7 +4,6 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import net.minecraft.world.level.Level;
 
 /**
  * Where a calculation gets its compiled DAGs: the per-grid cache while the service reports a provider
@@ -13,21 +12,20 @@ import net.minecraft.world.level.Level;
  */
 final class DagSource {
     private static final Object NONE = new Object();
-    private final ICraftingService service;
-    private final Level level;
+    private final PlanWorld world;
     private final Object2ObjectOpenHashMap<Object, Object> local = new Object2ObjectOpenHashMap<>();
 
-    DagSource(ICraftingService service, Level level) {
-        this.service = service;
-        this.level = level;
+    DagSource(PlanWorld world) {
+        this.world = world;
     }
 
     ICraftingService service() {
-        return service;
+        return world.service();
     }
 
-    Level level() {
-        return level;
+    /** What the calculation asks of its grid ({@link PlanWorld}). */
+    PlanWorld world() {
+        return world;
     }
 
     /** The DAG of {@code key} with its own patterns, or null when it does not qualify. */
@@ -45,14 +43,23 @@ final class DagSource {
      * either (every reason a DAG fails holds as well in a DAG that contains it).
      */
     boolean failed(AEKey key) {
-        long generation = DagCache.generation(service);
-        return generation >= 0 ? DagCache.failed(service, generation, key) : local.get(key) == NONE;
+        long generation = shared();
+        return generation >= 0 ? DagCache.failed(service(), generation, key) : local.get(key) == NONE;
+    }
+
+    /**
+     * The generation whose shared DAGs this calculation may read and add to: its world's, while that is still the
+     * service's own (DAGs compiled from older answers stay in the local map); -1 otherwise.
+     */
+    private long shared() {
+        long generation = world.generation();
+        return generation >= 0 && generation == DagCache.generation(service()) ? generation : -1L;
     }
 
     private CompiledDag get(Object cacheKey, AEKey key, IPatternDetails details) {
-        long generation = DagCache.generation(service);
+        long generation = shared();
         if (generation >= 0) {
-            return DagCache.get(service, generation, cacheKey, () -> DagCompiler.compile(this, key, details));
+            return DagCache.get(service(), generation, cacheKey, () -> DagCompiler.compile(this, key, details));
         }
         Object found = local.get(cacheKey);
         if (found == null) {

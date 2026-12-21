@@ -37,7 +37,7 @@ final class Gallop {
         if (dag == null || touchesAbove(dag, branch.process().parentNode())) {
             return false;
         }
-        return noAlternate(dag, new VmStateStock(branch.inv(), dag.nodes(), calc.level()));
+        return noAlternate(dag, new VmStateStock(branch.inv(), dag.nodes(), calc.world()));
     }
 
     /** The branch's DAG when galloping is on and it is deterministic, else null. */

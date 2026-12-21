@@ -92,6 +92,7 @@ public final class FlatNetworkLedger {
             reset(host);
         }
         long pass = pulse.nextPass();
+        scratch.at(tick);
         refreshMounts(table, startResync(tick), pass);
         if (PullCascade.cyclicAt(pulse.depth())) {
             return false;

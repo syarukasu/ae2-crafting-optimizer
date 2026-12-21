@@ -91,8 +91,8 @@ final class CompatOptions {
     }
 
     /**
-     * The pre-cache matrix batch mixins apply together, and so do the factory input answers and their flush: turning
-     * one off turns off all of its group.
+     * The pre-cache matrix batch mixins apply together, and so do the factory input answers and their flush, and the
+     * AdvancedAE quantum computer's mixins: turning one off turns off all of its group.
      */
     private boolean groupEnabled(String mixin) {
         for (String member : group(mixin)) {
@@ -106,6 +106,9 @@ final class CompatOptions {
     private static List<String> group(String mixin) {
         if (MatrixShapes.PRE_CACHE_MIXINS.contains(mixin)) {
             return MatrixShapes.PRE_CACHE_MIXINS;
+        }
+        if (AdvCpuShapes.MIXINS.contains(mixin)) {
+            return AdvCpuShapes.MIXINS;
         }
         return INPUT_CACHE.contains(mixin) ? INPUT_CACHE : List.of(mixin);
     }
@@ -153,7 +156,7 @@ final class CompatOptions {
             case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin" -> "gtceu";
             case "LdlibPayloadMixin", "LdlibTrackingSendMixin" -> "ldlib";
             case "AdvDirectionalBatchMixin" -> "advanced_ae";
-            default -> "ae2";
+            default -> AdvCpuShapes.MIXINS.contains(name) ? "advanced_ae" : "ae2";
         };
     }
 

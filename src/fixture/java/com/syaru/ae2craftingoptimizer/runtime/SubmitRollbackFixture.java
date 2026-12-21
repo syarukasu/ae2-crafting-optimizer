@@ -1,7 +1,9 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
+import com.syaru.ae2craftingoptimizer.unified.SubmitProbe;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
 import java.math.BigInteger;
@@ -25,6 +27,7 @@ public final class SubmitRollbackFixture {
         backToTheNetwork();
         refusedToTheReturnStore();
         thrownBackToTheReturnStore();
+        takenBeforeTheJobGoesBack();
         System.out.println("Submit rollback fixture passed (a draw that throws on its second key: every drawn item "
                 + "back to the network or the return store, no orphan job, no reservation left, the CPU reusable)");
     }
@@ -62,6 +65,31 @@ public final class SubmitRollbackFixture {
                 "the return's failure is reported beside the draw's: " + thrown);
         conserved(world, pending);
         noLeak(world);
+    }
+
+    /**
+     * Review item 5: a standard craft's items taken from the network before its job exists go back when the job cannot
+     * be made: what the network takes back, the rest to the return store; the job's failure goes on, the undo's failure
+     * beside it.
+     */
+    private static void takenBeforeTheJobGoesBack() {
+        UnifiedJobFixture.World world = new UnifiedJobFixture.World();
+        BigInteger[] pending = pending(world);
+        KeyCounter taken = new KeyCounter();
+        taken.add(world.leaf, 60);
+        taken.add(world.subB, 10);
+        world.stock.merge(world.leaf, BigInteger.valueOf(-60), BigInteger::add);
+        world.stock.merge(world.subB, BigInteger.valueOf(-10), BigInteger::add);
+        world.acceptPerCall = 25L;
+        IllegalStateException failure = new IllegalStateException("job not made");
+        SubmitProbe.giveBack(world.cpu, taken, failure);
+        world.acceptPerCall = Long.MAX_VALUE;
+        BigInteger leaf = stored(world, world.leaf, pending[0]);
+        BigInteger subB = stored(world, world.subB, pending[1]);
+        check(world.stock(world.leaf).add(leaf).intValue() == 1000 && world.stock(world.subB).add(subB).intValue() == 100,
+                "nothing taken is lost: leaf " + world.stock(world.leaf) + "+" + leaf + ", subB " + world.stock(world.subB)
+                        + "+" + subB);
+        check(leaf.intValue() == 35 && failure.getSuppressed().length == 0, "the rest of the first key went to the store");
     }
 
     /** A submit whose network throws on its second MODULATE extract; returns what it threw. */

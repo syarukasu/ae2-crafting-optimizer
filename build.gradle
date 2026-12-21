@@ -243,6 +243,9 @@ def fixtureClasses = [
     'SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
+    // Review item 1: plans made on a planner thread that asks nothing of the patterns or the crafting service equal the
+    // same plans made on the server thread (questions answered there between runs).
+    'PlanWorldFixture': [:],
     // ACO v3 planner engines: compiled DAG VM, subtree VM and galloping branches equal to the tree planner.
     'PlannerVmFixture': [:],
     // 3.0.2fix item 1: normal orders planned on the DAG VM and built by AE2's own plan builder equal AE2's calculation

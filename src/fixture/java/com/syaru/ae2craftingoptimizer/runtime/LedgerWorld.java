@@ -285,6 +285,8 @@ final class LedgerWorld {
         /** Every notification since the last step compared, including updates another grid pulled. */
         final List<Event> sinceCompare = new ArrayList<>();
         final FlatNetworkLedger ledger = new FlatNetworkLedger();
+        /** The cached inventory when the first notification since it was cleared came. */
+        Map<AEKey, Long> atFirstNotice;
         private final Network network;
 
         Host(Network network) {
@@ -308,6 +310,9 @@ final class LedgerWorld {
 
         @Override
         public void aco$post(AEKey what, long amount) {
+            if (atFirstNotice == null) {
+                atFirstNotice = FixtureSupport.snapshot(stacks);
+            }
             events.add(new Event(what, amount));
             sinceCompare.add(new Event(what, amount));
         }

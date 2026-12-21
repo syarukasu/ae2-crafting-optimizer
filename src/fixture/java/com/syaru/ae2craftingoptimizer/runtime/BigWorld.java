@@ -46,6 +46,8 @@ import net.minecraft.world.level.Level;
 final class BigWorld {
     static final AEKeyType ITEMS = new Type("big_items", 8);
     static final AEKeyType FLUIDS = new Type("big_fluids", 8000);
+    /** A thread that must never ask the crafting service or a pattern input ({@link PlanWorldFixture}); null: none. */
+    static volatile Thread forbidden;
 
     final Map<AEKey, List<IPatternDetails>> patterns = new LinkedHashMap<>();
     final Set<AEKey> emitters = new HashSet<>();
@@ -61,6 +63,7 @@ final class BigWorld {
     }
 
     private Object service(Method method, Object[] args) {
+        notAsked("the crafting service");
         return switch (method.getName()) {
             case "getCraftingFor" -> patterns.getOrDefault((AEKey) args[0], List.of());
             case "canEmitFor" -> emitters.contains((AEKey) args[0]);
@@ -196,6 +199,13 @@ final class BigWorld {
         return type.cast(Proxy.newProxyInstance(BigWorld.class.getClassLoader(), new Class<?>[] {type}, invocation));
     }
 
+    /** Fails when the {@link #forbidden} thread asks. */
+    static void notAsked(String what) {
+        if (Thread.currentThread() == forbidden) {
+            throw new AssertionError(what + " asked from the planner thread");
+        }
+    }
+
     /** A pattern input: its substitutes, multiplier, container item and whether variants are accepted. */
     record Input(GenericStack[] possible, long multiplier, AEKey remaining, boolean variants)
             implements IPatternDetails.IInput {
@@ -211,6 +221,7 @@ final class BigWorld {
 
         @Override
         public boolean isValid(AEKey key, Level level) {
+            notAsked("isValid");
             for (GenericStack stack : possible) {
                 if (stack.what() == key || variants && stack.what().getPrimaryKey() == key.getPrimaryKey()) {
                     return true;
@@ -221,6 +232,7 @@ final class BigWorld {
 
         @Override
         public AEKey getRemainingKey(AEKey template) {
+            notAsked("getRemainingKey");
             return remaining;
         }
     }
