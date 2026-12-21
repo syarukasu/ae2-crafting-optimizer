@@ -4,6 +4,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.QuantumWaits;
 import com.syaru.ae2craftingoptimizer.unified.StandardFront;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
@@ -29,13 +30,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * its remaining storage (and what AE2 sees free) leaves them out. Its cancels cancel the v3 jobs too and
  * then run on, so Advanced AE's own sub-CPU cleanup is never skipped;
  * the jobs are saved with the cluster. A standard craft keeps Advanced AE's sub-CPU as its face (its
- * logic fronts the v3 job), so the sub-CPU counts its storage and shows it in Advanced AE's menus.
+ * logic fronts the v3 job), so the sub-CPU counts its storage and shows it in Advanced AE's menus. What its ACO
+ * orders await reaches the crafting service where Advanced AE reports its sub-CPUs' jobs ({@link QuantumWaits}), so an
+ * order that awaits emitted items runs here too.
  */
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPUCluster", remap = false)
 public abstract class AdvCraftingCpuClusterUnifiedMixin implements UnifiedHost {
     @Unique
     private final ClusterJobs aco$jobs = ClusterJobs.quantum();
+
+    @Unique
+    private long aco$waitStamp;
 
     @Shadow
     private long remainingStorage;
@@ -173,5 +179,22 @@ public abstract class AdvCraftingCpuClusterUnifiedMixin implements UnifiedHost {
     @Override
     public void aco$capacityChanged() {
         recalculateRemainingStorage();
+    }
+
+    @Override
+    public boolean aco$waitsChanged(long stamp) {
+        boolean changed = stamp != aco$waitStamp;
+        aco$waitStamp = stamp;
+        return changed;
+    }
+
+    @Override
+    public boolean aco$reportsOrderWaits() {
+        return true;
+    }
+
+    @Override
+    public boolean aco$ordersOnCluster() {
+        return true;
     }
 }

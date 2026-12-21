@@ -4,6 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.CopyTargets;
 import net.minecraft.core.Direction;
 import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
 
@@ -12,9 +13,9 @@ import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
  * its {@code pushPattern} would go while each copy fits whole: copy {@code j} goes to target
  * {@code (rotation + j) mod count} of its round robin list, each key of a directional AdvancedAE pattern
  * ({@code AdvProcessingPattern}) into the face its pattern names, each key of any other processing pattern (AE2's, or
- * AdvancedAE's without directions) into the target's default face, as the provider's own push does for it. Per pass
- * the batch takes the copies every target in turn surely takes whole
- * ({@link CopyInputs#jointCopies}; one copy per target in the first pass, which measures the tanks keys share),
+ * AdvancedAE's without directions) into the target's default face, as the provider's own push does for it. Per pass the
+ * batch takes the copies every target in turn surely takes whole ({@link CopyTargets#jointCopies}; one copy per target
+ * in the first pass, which measures the tanks keys share),
  * inserts each target's share of each key in one call, and passes again on what is left; it stops when no whole
  * copy is sure to fit, and the step pushes on per copy, as the provider's own push. The provider then holds what
  * its push per copy leaves: the same amounts per face, its round robin index, its send side and direction map after
@@ -22,7 +23,7 @@ import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
  * queued on that target's side, as the provider's push queues a remainder, and the batch stops: nothing is lost.
  */
 public final class AdvDirectionalBatch {
-    private final CopyInputs inputs;
+    private final CopyTargets measures;
     private Direction[] faces = new Direction[0];
     private long delivered;
     private long stranded;
@@ -31,7 +32,7 @@ public final class AdvDirectionalBatch {
 
     /** Batches of {@code inputs}, the copy its step chose. */
     public AdvDirectionalBatch(CopyInputs inputs) {
-        this.inputs = inputs;
+        this.measures = new CopyTargets(inputs);
     }
 
     /**
@@ -40,8 +41,7 @@ public final class AdvDirectionalBatch {
      * open, unlocked and not blocking, no foreign mixin on the classes whose push this reproduces. Resolves no target.
      */
     public static boolean ready(AdvDirectionalPort port, IPatternDetails details) {
-        return AdvBatchPatterns.batchable(details) && port.aco$open(details) && port.aco$plain()
-                && AdvDirectionalVetoes.CLEAR;
+        return AdvBatchPatterns.batchable(details) && port.aco$open(details) && port.aco$plain() && AdvDirectionalVetoes.CLEAR;
     }
 
     /** Pushes up to {@code copies} whole copies of {@code details} into {@code port}; returns the copies pushed. */
@@ -50,14 +50,14 @@ public final class AdvDirectionalBatch {
         stranded = 0L;
         reached = 0;
         shortAt = -1;
-        inputs.resetTanks();
+        measures.reset();
         AdvTargets targets = port.aco$targets().resolve(port, tick);
         if (!faced(details) || targets.machine() || targets.count() == 0) {
             return 0L;
         }
         int rotation = port.aco$rotation();
         try {
-            passes(port, targets, rotation, Math.min(copies, inputs.maxCopies()));
+            passes(port, targets, rotation, Math.min(copies, inputs().maxCopies()));
         } catch (RuntimeException | Error failure) {
             quietly(() -> finish(port, details, targets, rotation), failure);
             throw failure;
@@ -71,12 +71,12 @@ public final class AdvDirectionalBatch {
      * (false if one names none), else the default face (null) for each.
      */
     private boolean faced(IPatternDetails details) {
-        if (faces.length != inputs.size()) {
-            faces = new Direction[inputs.size()];
+        if (faces.length != inputs().size()) {
+            faces = new Direction[inputs().size()];
         }
         AdvProcessingPattern pattern = AdvBatchPatterns.directional(details);
         for (int i = 0; i < faces.length; i++) {
-            faces[i] = pattern == null ? null : pattern.getDirectionSideForInputKey(inputs.key(i));
+            faces[i] = pattern == null ? null : pattern.getDirectionSideForInputKey(inputs().key(i));
             if (pattern != null && faces[i] == null) {
                 return false;
             }
@@ -126,22 +126,22 @@ public final class AdvDirectionalBatch {
 
     /**
      * The whole copies target {@code index} is sure to take into its faces: each key's share of what fits beside
-     * the other keys of its type ({@link CopyInputs#jointCopies}), its keys seated once it took a copy; none once
+     * the other keys of its type ({@link CopyTargets#jointCopies}), its keys seated once it took a copy; none once
      * that copy showed tanks of a size not seen (the provider's push per copy goes on from there).
      */
     private long joint(AdvDirectionalPort port, AdvTargets targets, int index, long ask) {
-        inputs.space(index, AdvSpaces.of(port, targets, index, faces));
+        measures.space(index, AdvSpaces.of(port, targets, index, faces));
         long joint = ask;
         boolean seated = seated(port, targets.count(), index);
         for (int i = 0; i < faces.length && joint > 0L; i++) {
             PatternProviderTarget face = targets.face(port, index, faces[i]);
-            if (face == null || seated && inputs.unseen(index, i)) {
+            if (face == null || seated && measures.unseen(index, i)) {
                 return 0L;
             }
-            long fit = face.insert(inputs.key(i), inputs.request(i, ask), Actionable.SIMULATE);
-            joint = Math.min(joint, inputs.jointCopies(index, i, fit, seated));
+            long fit = face.insert(inputs().key(i), inputs().request(i, ask), Actionable.SIMULATE);
+            joint = Math.min(joint, measures.jointCopies(index, i, fit, seated));
         }
-        return inputs.capped(index, Math.max(joint, 0L));
+        return measures.capped(index, Math.max(joint, 0L));
     }
 
     /** Whether target {@code index} took a whole copy: copy j goes to (rotation + j) mod count; a shortfall stops. */
@@ -168,17 +168,17 @@ public final class AdvDirectionalBatch {
 
     /**
      * Each key's share into its face; what a face does not take is queued. Whether a face took less. A target's
-     * first copy measures the tanks its keys share ({@link CopyInputs#measured}, on the partner key's face); a target
-     * whose tanks were read has its first copy checked against the read ({@link CopyInputs#afterCopy}).
+     * first copy measures the tanks its keys share ({@link CopyTargets#measured}, on the partner key's face); a target
+     * whose tanks were read has its first copy checked against the read ({@link CopyTargets#afterCopy}).
      */
     private boolean insert(AdvDirectionalPort port, AdvTargets targets, int index, long share) {
-        boolean checked = share == 1L && inputs.verifying(index);
+        boolean checked = share == 1L && measures.verifying(index);
         if (checked) {
-            inputs.beforeCopy(targets.cells(port, index, faces[0]));
+            measures.beforeCopy(targets.cells(port, index, faces[0]));
         }
         boolean shortfall = intoFaces(port, targets, index, share);
         if (checked) {
-            inputs.afterCopy(index, targets.cells(port, index, faces[0]), targets.face(port, index, faces[0]));
+            measures.afterCopy(index, targets.cells(port, index, faces[0]), targets.face(port, index, faces[0]));
         }
         return shortfall;
     }
@@ -189,13 +189,13 @@ public final class AdvDirectionalBatch {
         boolean shortfall = false;
         for (int i = 0; i < faces.length; i++) {
             reached = i + 1;
-            long amount = share * inputs.amount(i);
+            long amount = share * inputs().amount(i);
             PatternProviderTarget partner = probe ? partnerFace(port, targets, index, i) : null;
-            long before = inputs.partnerFit(i, partner);
-            long inserted = targets.face(port, index, faces[i]).insert(inputs.key(i), amount, Actionable.MODULATE);
-            inputs.measured(index, i, before, partner);
+            long before = inputs().partnerFit(i, partner);
+            long inserted = targets.face(port, index, faces[i]).insert(inputs().key(i), amount, Actionable.MODULATE);
+            measures.measured(index, i, before, partner);
             if (inserted < amount) {
-                port.aco$queue(inputs.key(i), amount - Math.max(inserted, 0L));
+                port.aco$queue(inputs().key(i), amount - Math.max(inserted, 0L));
                 shortfall = true;
             }
         }
@@ -204,18 +204,18 @@ public final class AdvDirectionalBatch {
 
     /** The face of target {@code index} the partner key of key {@code key} goes into, or null. */
     private PatternProviderTarget partnerFace(AdvDirectionalPort port, AdvTargets targets, int index, int key) {
-        int partner = inputs.partner(key);
+        int partner = inputs().partner(key);
         return partner < 0 ? null : targets.face(port, index, faces[partner]);
     }
 
-    /** The provider's state after the copies pushed, as after its own push of the last of them. */
+    /** The provider's state as after its own push of the last copy: at a shortfall, the target that fell short. */
     private void finish(AdvDirectionalPort port, IPatternDetails pattern, AdvTargets targets, int rotation) {
         if (delivered <= 0L) {
             return;
         }
         int count = targets.count();
-        int last = (int) ((Math.floorMod(rotation, count) + (delivered - 1L) % count) % count);
-        port.aco$finished(pattern, targets.side(shortAt >= 0 ? shortAt : last), last + 1);
+        int last = shortAt >= 0 ? shortAt : (int) ((Math.floorMod(rotation, count) + (delivered - 1L) % count) % count);
+        port.aco$finished(pattern, targets.side(last), last + 1);
     }
 
     /** Books the copies a throwing face left delivered, keeping the first failure. */
@@ -242,5 +242,9 @@ public final class AdvDirectionalBatch {
     /** How many keys of the {@link #stranded} copies the throwing insert began, in key order. */
     public int reached() {
         return reached;
+    }
+
+    private CopyInputs inputs() {
+        return measures.inputs();
     }
 }

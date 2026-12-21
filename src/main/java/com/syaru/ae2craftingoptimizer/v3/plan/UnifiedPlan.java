@@ -44,6 +44,11 @@ public final class UnifiedPlan {
         return this.tables.byproducts();
     }
 
+    /** What level emitters make for the plan (AE2's {@code emittedItems}): its job awaits them. */
+    public BigCountTable emitted() {
+        return this.tables.emitted();
+    }
+
     public List<PlannedTask> tasks() {
         return this.tasks;
     }

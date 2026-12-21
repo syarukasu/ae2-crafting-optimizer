@@ -17,6 +17,8 @@ import appeng.api.storage.AEKeyFilter;
 import appeng.api.config.FuzzyMode;
 import appeng.crafting.CraftingCalculation;
 import appeng.crafting.inv.NetworkCraftingSimulationState;
+import com.syaru.ae2craftingoptimizer.unified.NormalOrders;
+import com.syaru.ae2craftingoptimizer.unified.VmPlans;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
@@ -44,6 +46,8 @@ import net.minecraft.world.level.Level;
 final class BigWorld {
     static final AEKeyType ITEMS = new Type("big_items", 8);
     static final AEKeyType FLUIDS = new Type("big_fluids", 8000);
+    /** A thread that must never ask the crafting service or a pattern input ({@link PlanWorldFixture}); null: none. */
+    static volatile Thread forbidden;
 
     final Map<AEKey, List<IPatternDetails>> patterns = new LinkedHashMap<>();
     final Set<AEKey> emitters = new HashSet<>();
@@ -59,6 +63,7 @@ final class BigWorld {
     }
 
     private Object service(Method method, Object[] args) {
+        notAsked("the crafting service");
         return switch (method.getName()) {
             case "getCraftingFor" -> patterns.getOrDefault((AEKey) args[0], List.of());
             case "canEmitFor" -> emitters.contains((AEKey) args[0]);
@@ -126,10 +131,48 @@ final class BigWorld {
     }
 
     /**
+     * An order on this network as {@code beginCraftingCalculation} is asked it (VM orders build their plan on it,
+     * {@link VmPlans}): the grid's storage service must not be read, the requester has an action source of its own.
+     */
+    NormalOrders.Request request(AEKey what, long amount) {
+        IStorageService storage = proxy(IStorageService.class, (m, a) -> {
+            throw new AssertionError("a VM plan's calculation reads no storage");
+        });
+        IGrid[] grid = new IGrid[1];
+        IGridNode node = proxy(IGridNode.class, (m, a) -> grid[0]);
+        grid[0] = proxy(IGrid.class, (m, a) -> switch (m.getName()) {
+            case "getStorageService" -> storage;
+            case "getCraftingService" -> service;
+            default -> throw new AssertionError("unexpected grid call " + m.getName());
+        });
+        ICraftingSimulationRequester requester = proxy(ICraftingSimulationRequester.class,
+                (m, a) -> "getGridNode".equals(m.getName()) ? node : source());
+        return new NormalOrders.Request(grid[0], null, requester, new GenericStack(what, amount));
+    }
+
+    private static appeng.api.networking.security.IActionSource source() {
+        return proxy(appeng.api.networking.security.IActionSource.class, (m, a) -> java.util.Optional.empty());
+    }
+
+    /** The VM's plan of an order on this network as AE2's ({@link VmPlans}), asked with or without crafting less. */
+    appeng.crafting.CraftingPlan built(AEKey what, long amount, boolean craftLess,
+            com.syaru.ae2craftingoptimizer.big.BigPlan plan) {
+        return VmPlans.build(request(what, amount),
+                craftLess ? CalculationStrategy.CRAFT_LESS : CalculationStrategy.REPORT_MISSING_ITEMS, plan);
+    }
+
+    /**
      * An order's calculation on this network whose own run throws {@code failure}, as AE2's tree recursion may throw a
      * {@code StackOverflowError} (Part A of 3.0.2: the order's future must end, not hang).
      */
     CraftingCalculation failing(AEKey what, Error failure) {
+        return calculation(what, () -> {
+            throw failure;
+        });
+    }
+
+    /** An AE2 calculation of {@code what} whose run is {@code run}. */
+    CraftingCalculation calculation(AEKey what, java.util.function.Supplier<ICraftingPlan> run) {
         IGrid[] grid = new IGrid[1];
         IStorageService storage = proxy(IStorageService.class, (m, a) -> null);
         grid[0] = proxy(IGrid.class, (m, a) -> "getStorageService".equals(m.getName()) ? storage : service);
@@ -138,7 +181,7 @@ final class BigWorld {
                 CalculationStrategy.REPORT_MISSING_ITEMS) {
             @Override
             public ICraftingPlan run() {
-                throw failure;
+                return run.get();
             }
         };
     }
@@ -163,6 +206,13 @@ final class BigWorld {
         return type.cast(Proxy.newProxyInstance(BigWorld.class.getClassLoader(), new Class<?>[] {type}, invocation));
     }
 
+    /** Fails when the {@link #forbidden} thread asks. */
+    static void notAsked(String what) {
+        if (Thread.currentThread() == forbidden) {
+            throw new AssertionError(what + " asked from the planner thread");
+        }
+    }
+
     /** A pattern input: its substitutes, multiplier, container item and whether variants are accepted. */
     record Input(GenericStack[] possible, long multiplier, AEKey remaining, boolean variants)
             implements IPatternDetails.IInput {
@@ -178,6 +228,7 @@ final class BigWorld {
 
         @Override
         public boolean isValid(AEKey key, Level level) {
+            notAsked("isValid");
             for (GenericStack stack : possible) {
                 if (stack.what() == key || variants && stack.what().getPrimaryKey() == key.getPrimaryKey()) {
                     return true;
@@ -188,6 +239,7 @@ final class BigWorld {
 
         @Override
         public AEKey getRemainingKey(AEKey template) {
+            notAsked("getRemainingKey");
             return remaining;
         }
     }

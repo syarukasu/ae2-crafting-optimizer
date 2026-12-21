@@ -28,6 +28,11 @@ final class AdvFaces {
         looked = 0L;
     }
 
+    /** Whether a block a face was looked up on was removed since ({@link TargetSpaces#anyRemoved}). */
+    boolean anyRemoved() {
+        return spaces.anyRemoved();
+    }
+
     boolean looked(int slot) {
         return (looked & 1L << slot) != 0L;
     }

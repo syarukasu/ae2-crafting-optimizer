@@ -36,12 +36,16 @@ final class Guard {
     }
 
     /**
-     * One more node or process request; past the budget, or once the planner thread was interrupted (its order was
-     * cancelled, as AE2's {@code handlePausing} stops on an interrupt), the attempt is abandoned.
+     * One more node or process request. Once the planner thread was interrupted (its order was cancelled, as AE2's
+     * {@code handlePausing} stops on an interrupt) the attempt ends as cancelled, before the budget is looked at, so
+     * that a cancelled order never reads as too complex; past the budget it ends as too complex.
      */
     void step() throws TooComplex {
         steps++;
-        if (steps > limit || Thread.currentThread().isInterrupted()) {
+        if (Thread.currentThread().isInterrupted()) {
+            throw TooComplex.CANCELLED;
+        }
+        if (steps > limit) {
             throw TooComplex.INSTANCE;
         }
     }

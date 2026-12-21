@@ -387,6 +387,11 @@ final class CpuWorld {
         Direction sendDirection;
         RuntimeException failure;
         int pushCalls;
+        /** Whether the provider's grid node is active (powered, with a channel): AE2 pushes only then. */
+        boolean active = true;
+        /** AE2's {@code onPushPatternSuccess} calls, and the pattern of the last. */
+        int successes;
+        IPatternDetails succeeded;
 
         Provider(long position, Machine machine) {
             this.position = position;
@@ -494,8 +499,19 @@ final class CpuWorld {
         }
 
         @Override
+        public void aco$onPushPatternSuccess(IPatternDetails details) {
+            successes++;
+            succeeded = details;
+        }
+
+        @Override
+        public Set<AEKey> aco$patternInputs() {
+            return Set.of();
+        }
+
+        @Override
         public appeng.api.networking.IManagedGridNode aco$mainNode() {
-            throw new AssertionError("the fixture classifies lanes itself");
+            return new FixtureNode(() -> active);
         }
 
         @Override

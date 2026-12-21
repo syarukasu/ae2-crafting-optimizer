@@ -20,9 +20,9 @@ public final class AdvTargets {
     private int count;
     private boolean machine;
 
-    /** These targets for server tick {@code tick}, resolved now if they are older. */
+    /** These targets for server tick {@code tick}, resolved now if they are older or one of their blocks was removed. */
     public AdvTargets resolve(AdvDirectionalPort port, long tick) {
-        if (stamp == tick) {
+        if (stamp == tick && !faces.anyRemoved()) {
             return this;
         }
         stamp = tick;

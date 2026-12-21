@@ -41,6 +41,6 @@ public final class FastLaneProbe {
     }
 
     public boolean demoted() {
-        return lane.demoted();
+        return lane.anyDemoted();
     }
 }

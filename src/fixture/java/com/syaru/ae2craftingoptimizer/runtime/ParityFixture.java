@@ -1,0 +1,20 @@
+package com.syaru.ae2craftingoptimizer.runtime;
+
+/**
+ * 3.0.3 AE2 parity without needless fallbacks: the audited foreign planning mixins pass only as read, ACO orders
+ * plan, run and report their emitted items as AE2's job does, and the push, power and return paths equal AE2's.
+ */
+public final class ParityFixture {
+    private ParityFixture() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        net.minecraft.SharedConstants.setVersion(net.minecraft.DetectedVersion.BUILT_IN);
+        FixtureSupport.markBootstrapped();
+        AuditedMixinsCases.run();
+        JobParityCases.run();
+        com.syaru.ae2craftingoptimizer.unified.NormalStockCases.run();
+        PushPartsCases.run();
+        System.out.println("Parity fixture passed");
+    }
+}

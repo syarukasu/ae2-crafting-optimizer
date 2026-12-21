@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.config.Actionable;
 import appeng.api.config.FuzzyMode;
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.CraftingCalculation;
@@ -19,20 +20,24 @@ import java.util.Map;
 /**
  * A long-safe plan of the DAG VM ({@link BigPlan}) as AE2's {@code CraftingPlan} of a normal order: built by AE2's own
  * {@code CraftingSimulationState.buildCraftingPlan} from a state holding the plan's used, emitted and crafted amounts
- * and AE2's byte count, on the {@code CraftingCalculation} AE2's constructor made for the order, holding the plan's
- * missing amounts. Other mods' changes to the plan builder (ExtendedAE Plus' pattern scaling) thus apply as to AE2's
- * own plans. The builder reads the simulation and multiple path flags from a calculation that ran; the VM's flags,
- * which equal AE2's, are set on the record.
+ * and AE2's byte count, on a {@code CraftingCalculation} AE2's constructor makes for the order ({@link VmCalculation}),
+ * holding the plan's missing amounts and reading the plan's simulation and multiple path flags (which equal AE2's).
+ * Other mods' changes to the plan builder (ExtendedAE Plus' pattern scaling) thus apply as to AE2's own plans, and see
+ * the flags of the plan they change. Built on the server thread, as AE2's constructor reads the grid's services.
  */
 public final class VmPlans {
     private VmPlans() {
     }
 
     /**
-     * The plan of {@code job} (not run); every amount of {@code plan} fits a long ({@link BigPlan#LONG_SAFE}), else
-     * {@link ArithmeticException}.
+     * The plan of the order {@code request} asked with {@code strategy}; every amount of {@code plan} fits a long
+     * ({@link BigPlan#LONG_SAFE}), else {@link ArithmeticException}.
      */
-    public static CraftingPlan build(CraftingCalculation job, BigPlan plan) {
+    public static CraftingPlan build(NormalOrders.Request request, CalculationStrategy strategy, BigPlan plan) {
+        return build(new VmCalculation(request, strategy, plan), plan);
+    }
+
+    private static CraftingPlan build(CraftingCalculation job, BigPlan plan) {
         BigPlan.Items items = plan.items();
         PlanState state = new PlanState(items.used());
         state.takeAll();
@@ -47,17 +52,7 @@ public final class VmPlans {
         for (Object2ObjectMap.Entry<AEKey, BigInteger> entry : items.missing().entries()) {
             missing.add(entry.getKey(), entry.getValue().longValueExact());
         }
-        return flags(CraftingSimulationState.buildCraftingPlan(state, job, plan.amount().longValueExact()), plan);
-    }
-
-    private static CraftingPlan flags(CraftingPlan built, BigPlan plan) {
-        boolean simulation = plan.is(BigPlan.SIMULATION);
-        boolean paths = plan.is(BigPlan.MULTIPLE_PATHS);
-        if (built.simulation() == simulation && built.multiplePaths() == paths) {
-            return built;
-        }
-        return new CraftingPlan(built.finalOutput(), built.bytes(), simulation, paths, built.usedItems(),
-                built.emittedItems(), built.missingItems(), built.patternTimes());
+        return CraftingSimulationState.buildCraftingPlan(state, job, plan.amount().longValueExact());
     }
 
     /**

@@ -66,6 +66,14 @@ repositories {
         url = 'https://api.modrinth.com/maven'
         content { includeGroup 'maven.modrinth' }
     }
+    // Applied Mekanistics has no Maven artifact: its release jar from GitHub Releases, for the structural checks only.
+    ivy {
+        name = 'AppliedMekanisticsReleases'
+        url = 'https://github.com/'
+        patternLayout { artifact '[organisation]/[module]/releases/download/[revision]/[module]-[revision].[ext]' }
+        metadataSources { artifact() }
+        content { includeModule 'AppliedEnergistics', 'Applied-Mekanistics' }
+    }
 }
 
 // Jars of the installed pack that have no Maven source (for example ExtendedAE Plus) may be dropped
@@ -106,10 +114,13 @@ dependencies {
     compatProduction 'maven.modrinth:multiblocked2:mc1.20.1-1.0.40-forge'
     compatProduction 'maven.modrinth:crazy-ae2-addons:3.2.5'
     compatProduction 'maven.modrinth:storagedrawers:8raubcF4' // 1.20.1-12.14.3, Forge (by version id: the Fabric build shares the number)
+    compatProduction 'AppliedEnergistics:Applied-Mekanistics:1.4.3' // release jar, sha256 e1aafd9c...7d2c (MekTanksMixin)
     compileOnly sourceSets.stubs.output
     testCompileOnly sourceSets.stubs.output
     stubsCompileOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.10')
     stubsCompileOnly 'it.unimi.dsi:fastutil:8.5.9'
+    // Applied Mekanistics' key signatures name Mekanism's chemical stacks.
+    stubsCompileOnly fg.deobf('mekanism:Mekanism:1.20.1-10.4.16.80')
     testRuntimeOnly packJars
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
@@ -232,6 +243,9 @@ def fixtureClasses = [
     'SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
+    // Review item 1: plans made on a planner thread that asks nothing of the patterns or the crafting service equal the
+    // same plans made on the server thread (questions answered there between runs).
+    'PlanWorldFixture': [:],
     // ACO v3 planner engines: compiled DAG VM, subtree VM and galloping branches equal to the tree planner.
     'PlannerVmFixture': [:],
     // 3.0.2fix item 1: normal orders planned on the DAG VM and built by AE2's own plan builder equal AE2's calculation
@@ -243,6 +257,7 @@ def fixtureClasses = [
     'HybridBoundaryFixture': [:],
     'UnifiedJobFixture': [:],
     'QuantumUnifiedFixture': [:],
+    'QuantumEmittedFixture': [:],
     'QuantumTurnFixture': [:],
     'RecipeTurnFixture': [:],
     'LiveStorageFixture': [:],
@@ -274,8 +289,13 @@ def fixtureClasses = [
     // the job gives up its fast lane.
     'FailClosedFixture': ['aco.diag': 'true'],
     'SharedInputFixture': ['aco.diag': 'true'],
-    // Bulk pushes into a pattern provider equal AE2's push per copy; even shares; per-tick target cache.
+    // Bulk pushes equal AE2's push per copy; over several targets, AE2's round robin deal (FaceDealCases).
     'BulkPushFixture': [:],
+    // Blocking mode, the crafting lock modes and AE2's assembler beside the provider equal AE2's push per copy; a foreign
+    // crafting machine keeps AE2's push (its counterexample).
+    'ProviderModesFixture': [:],
+    // One task over several providers of its pattern equals AE2's sweeps of one copy per provider.
+    'com.syaru.ae2craftingoptimizer.v3.fixture.ProviderRoundRobinFixture': [:],
     // A bulk push into slotted inventories never queues more than AE2's push per copy: one slot or tank shared by two
     // keys of one type takes one copy; real item stack sizes; random slotted targets equal to AE2's push per copy.
     'SharedSlotFillFixture': [:],
@@ -317,6 +337,14 @@ def fixtureClasses = [
     // An Advanced AE sub-CPU's cancel (status screen, cluster cancel by job id, cancel all) ends its fronted v3 job
     // once: items back once, link cancelled, logic freed, storage freed, the other craft unharmed.
     'CancelPropagationFixture': [:],
+    // 3.0.3 AE2 parity: audited planning mixins as read, emitted items of ACO orders, power, returns, pushes.
+    'ParityFixture': [:],
+    // 3.0.3 Part 1-A: chemical tanks read for the capacity model (two gases, two forms, a merged tank, a lying handler,
+    // tanks of two kinds, random targets), each push equal to AE2's push per copy.
+    'com.syaru.ae2craftingoptimizer.compat.MekanismTanksFixture': [:],
+    // 3.0.3 Part 1-B and 2-A: the three Mekanism switches, the factory input answers (plain stacks, voided by a reload)
+    // and the idle ejection skip (never where Mekanism's gathering would emit).
+    'com.syaru.ae2craftingoptimizer.compat.MekanismCompatFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]

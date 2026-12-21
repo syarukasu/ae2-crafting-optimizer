@@ -104,11 +104,11 @@ final class DagDiscovery {
         return forced == null && !keys.isEmpty() && source.failed(key);
     }
 
-    private static boolean qualifies(IPatternDetails pattern, AEKey key) {
+    private boolean qualifies(IPatternDetails pattern, AEKey key) {
         if (pattern == MANY) {
             return false;
         }
-        return pattern == null || pattern == EMITTED || DagChecks.pattern(pattern, key) > 0;
+        return pattern == null || pattern == EMITTED || DagChecks.pattern(source.world(), pattern, key) > 0;
     }
 
     private static int kind(IPatternDetails pattern) {
@@ -120,10 +120,10 @@ final class DagDiscovery {
 
     /** The single pattern of {@code key}: null for a leaf, {@link #EMITTED}, or {@link #MANY} for several. */
     private IPatternDetails pattern(AEKey key) {
-        if (source.service().canEmitFor(key)) {
+        if (source.world().emits(key)) {
             return EMITTED;
         }
-        Collection<IPatternDetails> found = source.service().getCraftingFor(key);
+        Collection<IPatternDetails> found = source.world().patterns(key);
         if (found.size() > 1) {
             return MANY;
         }

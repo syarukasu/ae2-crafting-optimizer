@@ -14,7 +14,7 @@ import net.minecraft.core.Direction;
  * push queues a remainder; the provider is then busy and takes nothing more.
  */
 final class TargetFill {
-    private final CopyInputs inputs;
+    private final CopyTargets measures;
     private long delivered;
     private int completedAt;
     private long stranded;
@@ -23,7 +23,7 @@ final class TargetFill {
     private int seated;
 
     TargetFill(CopyInputs inputs) {
-        this.inputs = inputs;
+        this.measures = new CopyTargets(inputs);
     }
 
     /** No insert in flight: {@link #stranded} is 0. */
@@ -33,10 +33,10 @@ final class TargetFill {
         stranded = 0L;
         reached = 0;
         seated = 0;
-        inputs.resetTanks();
+        measures.reset();
     }
 
-    /** Whether target {@code index} took one whole copy in this push ({@link CopyInputs#jointCopies}). */
+    /** Whether target {@code index} took one whole copy in this push ({@link CopyTargets#jointCopies}). */
     boolean seated(int index) {
         return (seated & (1 << index)) != 0;
     }
@@ -75,29 +75,29 @@ final class TargetFill {
 
     /**
      * The copies that fit jointly: each key's share of what fits beside the other keys of its type
-     * ({@link CopyInputs#jointCopies}, {@code keysSeated} once the target took one whole copy in this push), after the
-     * target's space was looked at once ({@link CopyInputs#space}) and capped where it may take one copy at a time
-     * ({@link CopyInputs#capped}); when that is none but one whole copy of every key fits alone, one copy, as AE2's push
+     * ({@link CopyTargets#jointCopies}, {@code keysSeated} once the target took one whole copy in this push), after the
+     * target's space was looked at once ({@link CopyTargets#space}) and capped where it may take one copy at a time
+     * ({@link CopyTargets#capped}); when that is none but one whole copy of every key fits alone, one copy, as AE2's push
      * per copy.
      */
     long chunk(BulkTargets targets, int index, long ask, boolean keysSeated) {
         PatternProviderTarget target = targets.target(index);
-        inputs.space(index, targets.cells(index));
+        measures.space(index, targets.cells(index));
         long joint = ask;
         long single = ask;
-        for (int i = 0; i < inputs.size() && single > 0L; i++) {
-            long fit = target.insert(inputs.key(i), inputs.request(i, ask), Actionable.SIMULATE);
-            single = Math.min(single, Math.max(fit, 0L) / inputs.amount(i));
-            joint = Math.min(joint, inputs.jointCopies(index, i, fit, keysSeated));
+        for (int i = 0; i < inputs().size() && single > 0L; i++) {
+            long fit = target.insert(inputs().key(i), inputs().request(i, ask), Actionable.SIMULATE);
+            single = Math.min(single, Math.max(fit, 0L) / inputs().amount(i));
+            joint = Math.min(joint, measures.jointCopies(index, i, fit, keysSeated));
         }
-        joint = inputs.capped(index, Math.max(joint, 0L));
+        joint = measures.capped(index, Math.max(joint, 0L));
         return joint > 0L || single <= 0L ? joint : 1L;
     }
 
     /** AE2's {@code adapterAcceptsAll} for one copy: the target takes some of every key. */
     boolean acceptsAny(PatternProviderTarget target) {
-        for (int i = 0; i < inputs.size(); i++) {
-            if (target.insert(inputs.key(i), inputs.amount(i), Actionable.SIMULATE) <= 0L) {
+        for (int i = 0; i < inputs().size(); i++) {
+            if (target.insert(inputs().key(i), inputs().amount(i), Actionable.SIMULATE) <= 0L) {
                 return false;
             }
         }
@@ -106,19 +106,19 @@ final class TargetFill {
 
     /**
      * Inserts {@code copies} copies on side {@code index}. Any excess joins the send list on that side. The first
-     * copy into a target measures whether keys sharing it share one budget ({@link CopyInputs#measured}); a target whose
-     * tanks were read has its first copy checked against the read ({@link CopyInputs#afterCopy}).
+     * copy into a target measures whether keys sharing it share one budget ({@link CopyTargets#measured}); a target whose
+     * tanks were read has its first copy checked against the read ({@link CopyTargets#afterCopy}).
      * Should the target or the send list throw, the copies and the keys begun stay known ({@link #stranded}).
      */
     void insert(BulkPort port, BulkTargets targets, int index, long copies) {
         PatternProviderTarget target = targets.target(index);
-        boolean checked = copies == 1L && inputs.verifying(index);
+        boolean checked = copies == 1L && measures.verifying(index);
         if (checked) {
-            inputs.beforeCopy(targets.cells(index));
+            measures.beforeCopy(targets.cells(index));
         }
         boolean whole = each(port, targets, index, copies);
         if (checked) {
-            inputs.afterCopy(index, targets.cells(index), target);
+            measures.afterCopy(index, targets.cells(index), target);
         }
         seated |= whole ? 1 << index : 0;
         stranded = 0L;
@@ -134,17 +134,21 @@ final class TargetFill {
         stranded = copies;
         boolean whole = true;
         PatternProviderTarget probe = copies == 1L && !seated(index) ? target : null;
-        for (int i = 0; i < inputs.size(); i++) {
+        for (int i = 0; i < inputs().size(); i++) {
             reached = i + 1;
-            long amount = copies * inputs.amount(i);
-            long before = inputs.partnerFit(i, probe);
-            long inserted = target.insert(inputs.key(i), amount, Actionable.MODULATE);
-            inputs.measured(index, i, before, probe);
+            long amount = copies * inputs().amount(i);
+            long before = inputs().partnerFit(i, probe);
+            long inserted = target.insert(inputs().key(i), amount, Actionable.MODULATE);
+            measures.measured(index, i, before, probe);
             if (inserted < amount) {
-                port.aco$bulkQueue(inputs.key(i), amount - Math.max(inserted, 0L), side);
+                port.aco$bulkQueue(inputs().key(i), amount - Math.max(inserted, 0L), side);
                 whole = false;
             }
         }
         return whole;
+    }
+
+    private CopyInputs inputs() {
+        return measures.inputs();
     }
 }

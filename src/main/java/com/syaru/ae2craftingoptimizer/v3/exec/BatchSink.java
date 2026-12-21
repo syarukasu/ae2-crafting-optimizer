@@ -163,12 +163,13 @@ public interface BatchSink {
     }
 
     /**
-     * Whether the job gave up the fast lane: a target threw on a fast push, so what it holds is not known.
-     * Every push of the job then takes the slow lane. The default never does.
+     * Whether the job gave up the fast lane of {@code binding}'s target: it threw on a fast push, so what it holds is
+     * not known. Every push of the job there then takes the slow lane. The default never does.
      *
-     * @return {@code true} once the fast lane was given up
+     * @param binding the provider about to be pushed to
+     * @return {@code true} once the fast lane of that target was given up
      */
-    default boolean fastDemoted() {
+    default boolean fastDemoted(final ProviderBinding binding) {
         return false;
     }
 
@@ -209,4 +210,13 @@ public interface BatchSink {
      * @return {@code true} if the network paid it in full
      */
     boolean consumeEnergy(FlatPattern pattern, long executedCount);
+
+    /**
+     * Whether the push of {@code pattern} that just returned nothing stopped for the network's energy alone, on the
+     * fast lane or the slow one: AE2's push loop then breaks off the task's providers for the tick, without the
+     * provider having refused anything.
+     */
+    default boolean starved(FlatPattern pattern, boolean fastLane) {
+        return false;
+    }
 }

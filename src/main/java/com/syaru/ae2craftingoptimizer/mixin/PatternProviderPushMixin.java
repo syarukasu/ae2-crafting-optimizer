@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderLogic;
+import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.api.BulkPort;
 import com.syaru.ae2craftingoptimizer.api.TargetVerdictHolder;
 import com.syaru.ae2craftingoptimizer.runtime.BulkTargets;
@@ -62,7 +63,27 @@ public abstract class PatternProviderPushMixin implements TargetVerdictHolder, B
     }
 
     @Override
-    public void aco$bulkPushed(Direction side, int advance) {
-        PatternProviderPorts.pushed(this, side, advance);
+    public void aco$bulkPushed(IPatternDetails details, Direction side, int advance) {
+        PatternProviderPorts.pushed(this, details, side, advance);
+    }
+
+    @Override
+    public void aco$bulkRotated(int advance) {
+        PatternProviderPorts.rotated(this, advance);
+    }
+
+    @Override
+    public long aco$bulkLimit() {
+        return PatternProviderPorts.limit(this);
+    }
+
+    @Override
+    public boolean aco$bulkBlocking() {
+        return PatternProviderPorts.blocking(this);
+    }
+
+    @Override
+    public boolean aco$bulkHolds(PatternProviderTarget target) {
+        return PatternProviderPorts.holds(this, target);
     }
 }

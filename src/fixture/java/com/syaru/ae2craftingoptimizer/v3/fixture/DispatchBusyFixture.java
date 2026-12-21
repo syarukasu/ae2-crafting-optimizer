@@ -20,7 +20,8 @@ import java.util.UUID;
  * A provider that a partial push leaves busy (a remainder in its send list) is skipped at once for the
  * rest of the tick, as a whole: it is not asked a second time, not for this pattern and not for another,
  * while the next provider still takes the rest. A push that took everything asked never asks whether the
- * provider is busy; a partial push that left it free asks it again as before.
+ * provider is busy; a partial push that left it free asks it again as before. Two providers that take
+ * everything share the step as AE2's sweeps of one copy per provider share it: half each, one call each.
  */
 public final class DispatchBusyFixture {
     private static final int FIRST = 50;
@@ -147,17 +148,17 @@ public final class DispatchBusyFixture {
     private static void fullPushNeverAsksBusy() {
         final Sink sink = new Sink(Long.MAX_VALUE, true);
         final long pushed = run(sink, false);
-        FixtureAssert.checkEquals(10L, pushed, "one provider takes the whole step");
-        FixtureAssert.checkEquals(1, sink.pushes[0], "one call");
+        FixtureAssert.checkEquals(10L, pushed, "the two providers take the whole step");
+        FixtureAssert.checkEquals(1, sink.pushes[0], "one call for the first provider's 5");
+        FixtureAssert.checkEquals(1, sink.pushes[1], "one call for the second provider's 5, as AE2's sweeps alternate");
         FixtureAssert.checkEquals(1, sink.busyAsks[0], "a push that took all it was asked is not followed by a busy ask");
-        FixtureAssert.checkEquals(0, sink.pushes[1], "the next provider is not needed");
     }
 
     private static void partialPushOnAFreeProviderAsksAgain() {
         final Sink sink = new Sink(3L, false);
         final long pushed = run(sink, false);
-        FixtureAssert.checkEquals(10L, pushed, "a free provider that takes 3 per call takes the whole step");
-        FixtureAssert.checkEquals(4, sink.pushes[0], "3 + 3 + 3 + 1: asked again while it takes");
-        FixtureAssert.checkEquals(0, sink.pushes[1], "the next provider is not needed");
+        FixtureAssert.checkEquals(10L, pushed, "a free provider that takes 3 per call takes its share of the step");
+        FixtureAssert.checkEquals(2, sink.pushes[0], "3 + 2 of its 5: asked again while it takes");
+        FixtureAssert.checkEquals(1, sink.pushes[1], "the second provider takes its 5 in one call");
     }
 }

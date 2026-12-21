@@ -19,6 +19,17 @@ final class LedgerScratch {
     private final Reference2ObjectOpenHashMap<MEStorage, MountLedger> mounts = new Reference2ObjectOpenHashMap<>();
     private final ObjectArrayList<MountLedger> order = new ObjectArrayList<>();
     private MountTable bound;
+    private long tick;
+
+    /** The server tick of the update in progress. */
+    long tick() {
+        return tick;
+    }
+
+    /** Starts an update in server tick {@code now}. */
+    void at(long now) {
+        tick = now;
+    }
 
     /** The order includes every occurrence, even for repeated references to the same inventory. */
     boolean rebuild(MountTable table, boolean moved) {
@@ -49,11 +60,11 @@ final class LedgerScratch {
     private MountLedger occurrence(MEStorage storage, long pass) {
         MountLedger ledger = mounts.get(storage);
         if (ledger == null) {
-            ledger = new MountLedger(storage, CellBinding.bind(storage));
+            ledger = new MountLedger(storage, CellBinding.bind(storage, tick));
             mounts.put(storage, ledger);
         }
         while (ledger.pass() == pass) {
-            ledger = ledger.duplicate();
+            ledger = ledger.duplicate(tick);
         }
         return ledger;
     }

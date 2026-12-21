@@ -75,8 +75,7 @@ public final class UnifiedCommand {
             return;
         }
         if (!unified.isComplete()) {
-            fail(source, "missing items: " + plan.items().missing().entries().size() + " kind(s), "
-                    + (plan.items().emitted().isEmpty() ? "" : "or emitted items, ") + "nothing submitted");
+            fail(source, "missing items: " + plan.items().missing().entries().size() + " kind(s), nothing submitted");
             return;
         }
         report(source, plan, UnifiedSubmit.submit(grid, unified, -1, AeUnifiedApi.now()));
@@ -86,7 +85,7 @@ public final class UnifiedCommand {
         if (plan == null) {
             return "planning failed";
         }
-        return plan.is(BigPlan.TOO_COMPLEX) ? "the plan is too complex" : null;
+        return plan.known() ? null : "the plan is too complex";
     }
 
     /** The plan over v3 ids, or null when an amount is beyond {@code 10^1024}. */

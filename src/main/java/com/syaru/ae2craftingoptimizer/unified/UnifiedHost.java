@@ -47,6 +47,33 @@ public interface UnifiedHost {
         return null;
     }
 
+    /**
+     * Whether {@code stamp} ({@link OrderWaits#stamp}) differs from the one this CPU saw last, which it remembers: a CPU
+     * whose logic reports its ACO orders' awaited items ({@link #aco$reportsOrderWaits}) keeps it.
+     */
+    default boolean aco$waitsChanged(long stamp) {
+        return false;
+    }
+
+    /**
+     * Whether what the CPU's ACO orders await reaches AE2's crafting service, as an AE2 job's on that CPU would
+     * ({@link OrderWaits}): an AE2 crafting CPU, through its logic, and an Advanced AE quantum computer, through the
+     * service's own hook ({@link #aco$ordersOnCluster}). An order that awaits emitted items runs only on such a CPU,
+     * where the level emitters that make them see it.
+     */
+    default boolean aco$reportsOrderWaits() {
+        return false;
+    }
+
+    /**
+     * Whether the CPU's ACO orders run on the CPU itself, on no logic of its own: an Advanced AE quantum computer,
+     * whose sub-CPUs each front one standard craft. The crafting service then hears of what they await from ACO's
+     * hook in its tick ({@link QuantumWaits}), where Advanced AE reports its sub-CPUs' jobs.
+     */
+    default boolean aco$ordersOnCluster() {
+        return false;
+    }
+
     /** How the CPU's saved job writes and reads keys and patterns: AE2's own codecs. */
     default JobCodecs aco$codecs() {
         return JobCodecs.AE2;

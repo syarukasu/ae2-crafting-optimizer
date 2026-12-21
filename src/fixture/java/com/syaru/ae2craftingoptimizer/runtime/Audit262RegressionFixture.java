@@ -204,9 +204,9 @@ public final class Audit262RegressionFixture {
         CompoundTag data = new CompoundTag();
         world.slot.write(data, new UnifiedJobFixture.Codecs(world));
         world.slot.read(data);
-        world.offline = true;
+        world.gridless = true;
         check(world.slot.busy() && world.slot.job() == null, "the CPU holds a saved, unrestored job");
-        check(!UnifiedJobs.cancel(world.cpu) && world.slot.busy(), "a cancel leaves a saved job saved");
+        check(!UnifiedJobs.cancel(world.cpu) && world.slot.busy(), "a cancel off the grid leaves a saved job saved");
         world.acceptPerCall = 0;
         Map<AEKey, Long> dropped = new HashMap<>();
         UnifiedJobs.onClusterBroken(world.cpu, all(dropped));

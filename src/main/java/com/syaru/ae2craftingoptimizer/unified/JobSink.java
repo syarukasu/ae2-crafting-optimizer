@@ -112,8 +112,8 @@ public final class JobSink implements BatchSink {
     }
 
     @Override
-    public boolean fastDemoted() {
-        return fast.demoted();
+    public boolean fastDemoted(ProviderBinding binding) {
+        return fast.demoted(binding);
     }
 
     @Override
@@ -163,6 +163,7 @@ public final class JobSink implements BatchSink {
         if (entry.couldUpgrade()) {
             fast.bindings().invalidate(pattern.patternId());
         }
+        context.starved(false);
         long limit = details == null || entry.provider().isBusy() ? 0L
                 : slow.covering(pattern.patternId(), details, context.level(), max);
         if (limit <= 0L) {
@@ -170,6 +171,7 @@ public final class JobSink implements BatchSink {
         }
         double perCopy = slow.resolution().power();
         long copies = JobEnergy.affordable(energy(), perCopy, limit);
+        context.starved(copies <= 0L);
         if (copies > 0L) {
             try {
                 push.push(entry.provider(), details, copies, context.tick());
@@ -212,6 +214,12 @@ public final class JobSink implements BatchSink {
         } else {
             job.expectOutput(id, BigInteger.valueOf(perCopy).multiply(BigInteger.valueOf(copies)), context.mask());
         }
+    }
+
+    /** Whether the last push stopped for energy alone: the slow lane's provider free, inputs there; the fast lane's. */
+    @Override
+    public boolean starved(FlatPattern pattern, boolean fastLane) {
+        return fastLane ? boundByEnergy(pattern, 1L) <= 0L : context.starved();
     }
 
     /** The slow lane checks and draws energy per push itself; the fast lane is bounded here. */

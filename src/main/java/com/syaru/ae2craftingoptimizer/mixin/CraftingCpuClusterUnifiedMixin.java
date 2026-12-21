@@ -34,6 +34,9 @@ public abstract class CraftingCpuClusterUnifiedMixin implements UnifiedHost {
     @Unique
     private final ClusterJobs aco$jobs = ClusterJobs.cpu();
 
+    @Unique
+    private long aco$waitStamp;
+
     @Shadow
     @Final
     public CraftingCpuLogic craftingLogic;
@@ -142,5 +145,17 @@ public abstract class CraftingCpuClusterUnifiedMixin implements UnifiedHost {
     @Override
     public StandardFront aco$frontOf(UUID jobId) {
         return Fronts.frontOf(craftingLogic, jobId);
+    }
+
+    @Override
+    public boolean aco$waitsChanged(long stamp) {
+        boolean changed = stamp != aco$waitStamp;
+        aco$waitStamp = stamp;
+        return changed;
+    }
+
+    @Override
+    public boolean aco$reportsOrderWaits() {
+        return true;
     }
 }

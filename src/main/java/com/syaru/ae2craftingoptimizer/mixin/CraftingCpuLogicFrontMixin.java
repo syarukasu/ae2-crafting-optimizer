@@ -16,6 +16,7 @@ import appeng.me.service.CraftingService;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
 import com.syaru.ae2craftingoptimizer.unified.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.OrderWaits;
 import com.syaru.ae2craftingoptimizer.unified.OwnJob;
 import com.syaru.ae2craftingoptimizer.unified.OwnJobs;
 import com.syaru.ae2craftingoptimizer.unified.StandardFront;
@@ -40,15 +41,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The logic of an AE2 crafting CPU fronts its standard craft running as a v3 job ({@link FrontLogic}):
- * {@code trySubmitJob} starts the job on the v3 engine (or leaves it to the logic, see
- * {@link StandardSubmit}), and while it runs the logic holds no job of its own and answers AE2, its menus
- * and the crafting service from the v3 job. No call inside the logic is redirected: each hook returns
- * early at HEAD only while the logic fronts a job, so the logic's own jobs run exactly as compiled. A job
- * the logic runs itself (read from an older save) moves to the v3 engine at the start of its tick
- * ({@link OwnJobs}). The tick then runs the CPU's v3 jobs, once per server tick
- * ({@link UnifiedTicker#tickHost}), where AE2 would run the logic's own job, and open menus then hear of
- * that tick's changes.
+ * The logic of an AE2 crafting CPU fronts its standard craft running as a v3 job ({@link FrontLogic}): {@code
+ * trySubmitJob} starts the job on the v3 engine (or leaves it to the logic, see {@link StandardSubmit}), and while it
+ * runs the logic holds no job of its own and answers AE2, its menus and the crafting service from the v3 job. No call
+ * inside the logic is redirected: each hook returns early at HEAD only while the logic fronts a job, so the logic's
+ * own jobs run exactly as compiled. A job the logic runs itself (read from an older save) moves to the v3 engine at
+ * the start of its tick ({@link OwnJobs}). The tick then runs the CPU's v3 jobs, once per server tick ({@link
+ * UnifiedTicker#tickHost}), where AE2 would run the logic's own job, and open menus then hear of that tick's changes.
+ * What the v3 jobs await, ACO orders' included, is reported to the crafting service ({@link OrderWaits}).
  */
 @Mixin(value = CraftingCpuLogic.class, remap = false)
 public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
@@ -76,16 +76,14 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
     @Inject(method = "trySubmitJob", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$submitV3(IGrid grid, ICraftingPlan plan, IActionSource src, ICraftingRequester requester,
             CallbackInfoReturnable<ICraftingSubmitResult> cir) {
-        ICraftingSubmitResult result = StandardSubmit.submit(this,
-                new StandardSubmit.Request(grid, plan, src, requester));
+        ICraftingSubmitResult result = StandardSubmit.submit(this, new StandardSubmit.Request(grid, plan, src, requester));
         if (result != null) {
             cir.setReturnValue(result);
         }
     }
 
     @Inject(method = "tickCraftingLogic", at = @At("HEAD"), require = 1)
-    private void aco$tickFront(IEnergyService energy, CraftingService crafting,
-            CallbackInfo ci) {
+    private void aco$tickFront(IEnergyService energy, CraftingService crafting, CallbackInfo ci) {
         OwnJobs.adopt(this);
         Fronts.tick(this);
         UnifiedTicker.tickHost(aco$host(), TickHandler.instance().getCurrentTick());
@@ -129,8 +127,9 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
 
     @Inject(method = "getWaitingFor", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$frontWaiting(AEKey key, CallbackInfoReturnable<Long> cir) {
-        if (aco$front != null) {
-            cir.setReturnValue(Fronts.waiting(this, key));
+        long waiting = OrderWaits.waiting(this, key);
+        if (waiting != OrderWaits.AE2) {
+            cir.setReturnValue(waiting);
         }
     }
 
@@ -151,8 +150,7 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
 
     @Inject(method = "getAllWaitingFor", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$frontAllWaiting(Set<AEKey> out, CallbackInfo ci) {
-        if (aco$front != null) {
-            Fronts.allWaiting(this, out);
+        if (OrderWaits.addAll(this, out)) {
             ci.cancel();
         }
     }

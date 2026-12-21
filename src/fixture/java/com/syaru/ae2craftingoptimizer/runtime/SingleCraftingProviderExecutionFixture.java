@@ -31,6 +31,8 @@ public final class SingleCraftingProviderExecutionFixture {
         adapterRemainderGoesToTheSendList();
         remainderNeverWithoutSide();
         pendingSendsBlockFastPushes();
+        inactiveNodeRefusesFastPushes();
+        fastPushTellsTheProvider();
         providerFaultPropagates();
         System.out.println("R01 single crafting provider execution fixture passed");
     }
@@ -41,6 +43,44 @@ public final class SingleCraftingProviderExecutionFixture {
 
     private static CpuWorld.Input in(AEKey key, long amount) {
         return new CpuWorld.Input(new GenericStack(key, 1), amount, null);
+    }
+
+    /**
+     * Review item 3: AE2's {@code pushPattern} refuses while the provider's node is not active (no channel, no power),
+     * and {@code getProviders} keeps such a provider; the fast lane refuses it too, untouched, and takes it again
+     * once the node is active.
+     */
+    static void inactiveNodeRefusesFastPushes() {
+        CpuWorld world = new CpuWorld();
+        CpuWorld.Provider provider = world.provider(1);
+        FlatPattern pattern = FlatPatterns.build(world.pattern(out(Z, 1), in(X, 3)));
+        AdapterSink sink = new AdapterSink(provider, provider.machine, provider.side, 7);
+        provider.active = false;
+        check(!sink.ready() && sink.probeMaxBatches(pattern, 5) == 0, "an inactive provider takes no fast batch");
+        check(sink.insertBatches(pattern, 2) == InsertOutcome.REFUSED && provider.machine.contents.isEmpty()
+                && provider.sendList.isEmpty() && provider.sendDirection == null, "and is left untouched");
+        provider.active = true;
+        check(sink.ready() && sink.probeMaxBatches(pattern, 5) > 0, "the active provider takes batches again");
+        System.out.println("  inactive provider node: no fast push, as AE2's pushPattern refuses");
+    }
+
+    /**
+     * AE2's push calls {@code onPushPatternSuccess} with the pattern it pushed, which resets the crafting lock and sets
+     * it again in a lock mode that locks on a push; a fast batch tells the provider once, with its pattern, and a refused
+     * batch does not tell it at all.
+     */
+    static void fastPushTellsTheProvider() {
+        CpuWorld world = new CpuWorld();
+        CpuWorld.Provider provider = world.provider(1);
+        CpuWorld.Pattern details = world.pattern(out(Z, 1), in(X, 3));
+        FlatPattern pattern = FlatPatterns.build(details);
+        AdapterSink sink = new AdapterSink(provider, provider.machine, provider.side, 7).pattern(details);
+        check(sink.insertBatches(pattern, 4) == InsertOutcome.COMPLETE && provider.successes == 1
+                && provider.succeeded == details, "a batch of 4 copies calls onPushPatternSuccess once, with its pattern");
+        provider.active = false;
+        check(sink.insertBatches(pattern, 4) == InsertOutcome.REFUSED && provider.successes == 1,
+                "a refused batch does not call it");
+        System.out.println("  onPushPatternSuccess: once per fast batch, with the pattern pushed");
     }
 
     /** A pattern that is not an AE2 processing pattern and a provider that is not AE2's stay slow. */

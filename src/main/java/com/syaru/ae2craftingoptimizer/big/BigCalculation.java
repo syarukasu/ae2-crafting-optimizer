@@ -30,10 +30,35 @@ public final class BigCalculation {
     private Attempt attempt;
     private int engines = ALL_ENGINES;
 
+    /**
+     * A calculation of {@code output} on {@code network}, made on the thread that may ask {@code service} and its
+     * patterns (the server thread): what the planner will ask of them is asked now ({@link PlanWorld}).
+     */
     public BigCalculation(ICraftingService service, Level level, BigStock network, AEKey output) {
-        this.dags = new DagSource(service, level);
+        this(PlanWorld.of(service, level, network, output), network, output);
+    }
+
+    private BigCalculation(PlanWorld world, BigStock network, AEKey output) {
+        this.dags = new DagSource(world);
         this.network = network;
         this.tree = new BigNode(this, new GenericStack(output, 1), null, null);
+    }
+
+    /** Whether the last {@link #run} ended on a question the server thread had not answered yet. */
+    public boolean missed() {
+        return dags.world().missed();
+    }
+
+    /**
+     * The calculation again from the start after {@link #missed} (server thread): the question answered, the same stock,
+     * world, policy sessions and engines.
+     */
+    public BigCalculation retry() {
+        dags.world().answerMissed();
+        BigCalculation again = new BigCalculation(dags.world(), network, tree.what());
+        again.sessions = sessions;
+        again.engines = engines;
+        return again;
     }
 
     /**
@@ -53,8 +78,8 @@ public final class BigCalculation {
         return dags.service();
     }
 
-    Level level() {
-        return dags.level();
+    PlanWorld world() {
+        return dags.world();
     }
 
     DagSource dags() {
@@ -138,11 +163,17 @@ public final class BigCalculation {
 
     /**
      * AE2's strategy: the full amount, else (with {@code craftLess}) the largest amount found by
-     * binary search, else a simulation of the full amount. Each attempt may take {@code budget} steps.
+     * binary search, else a simulation of the full amount. Each attempt may take {@code budget} steps; an
+     * interrupted planner thread ends the plan as {@link BigPlan#CANCELLED}, never as too complex. A question the server
+     * thread has not answered yet ends the plan as {@link BigPlan#STALE} with {@link #missed} set.
      */
     public BigPlan run(BigInteger amount, boolean craftLess, long budget) {
-        BigPlan compiled = compiled(amount, craftLess);
-        return compiled != null ? compiled : tree(amount, craftLess, budget);
+        try {
+            BigPlan compiled = compiled(amount, craftLess);
+            return compiled != null ? compiled : tree(amount, craftLess, budget);
+        } catch (WorldMiss miss) {
+            return BigPlan.stale(tree.what(), amount);
+        }
     }
 
     /** A stale subset snapshot's mark, or the plan of the DAG VM, or null for the tree planner. */
@@ -160,8 +191,13 @@ public final class BigCalculation {
             BigPlan found = full != null ? full : less;
             return found != null ? found : attempt(true, amount, budget);
         } catch (TooComplex e) {
-            return BigPlan.tooComplex(tree.what(), amount);
+            return abandoned(e, amount);
         }
+    }
+
+    /** The plan of an attempt that did not end: cancelled with its order, or over budget. */
+    private BigPlan abandoned(TooComplex reason, BigInteger amount) {
+        return reason.cancelled() ? BigPlan.cancelled(tree.what(), amount) : BigPlan.tooComplex(tree.what(), amount);
     }
 
     private BigPlan craftLess(BigInteger amount, long budget) throws TooComplex {

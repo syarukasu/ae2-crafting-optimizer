@@ -2,7 +2,6 @@ package com.syaru.ae2craftingoptimizer.big;
 
 import appeng.api.crafting.IPatternDetails;
 import java.math.BigInteger;
-import net.minecraft.world.level.Level;
 
 /**
  * The network snapshot as a whole plan's VM passes read it: the stock of every node (none for the root,
@@ -16,15 +15,15 @@ final class VmRootStock implements VmStock {
 
     private final CompiledDag dag;
     private final BigStock network;
-    private final Level level;
+    private final PlanWorld world;
     private final BigInteger[] have;
     private final BigInteger[] outputStock;
     private final byte[] alternates;
 
-    VmRootStock(CompiledDag dag, BigStock network, Level level) {
+    VmRootStock(CompiledDag dag, BigStock network, PlanWorld world) {
         this.dag = dag;
         this.network = network;
-        this.level = level;
+        this.world = world;
         this.have = new BigInteger[dag.size()];
         for (int node = 0; node < have.length; node++) {
             have[node] = node == 0 ? BigInteger.ZERO : network.amount(dag.nodes().keys()[node]);
@@ -56,13 +55,13 @@ final class VmRootStock implements VmStock {
 
     @Override
     public boolean alternate(int node, int edge, IPatternDetails.IInput input) {
-        return edge < 0 ? network.alternate(dag.nodes().keys()[node], input, level) : alternate(edge);
+        return edge < 0 ? network.alternate(dag.nodes().keys()[node], input, world) : alternate(edge);
     }
 
     boolean alternate(int edge) {
         if (alternates[edge] == UNKNOWN) {
             int node = dag.edges().target()[edge];
-            boolean active = network.alternate(dag.nodes().keys()[node], dag.edges().input()[edge], level);
+            boolean active = network.alternate(dag.nodes().keys()[node], dag.edges().input()[edge], world);
             alternates[edge] = active ? ACTIVE : CLEAN;
         }
         return alternates[edge] == ACTIVE;

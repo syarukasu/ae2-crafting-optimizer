@@ -17,6 +17,8 @@ final class RootVm {
     private final VmRootStock stock;
     private final VmPass exact;
     private final VmLongPass fast;
+    /** The amount {@link #exact} last planned in full, its tables still holding that plan; null when none does. */
+    private BigInteger exactAt;
 
     private RootVm(CompiledDag dag, VmRootStock stock) {
         this.stock = stock;
@@ -30,7 +32,7 @@ final class RootVm {
         if (dag == null || calc.controlsAny(dag)) {
             return null;
         }
-        BigPlan plan = new RootVm(dag, new VmRootStock(dag, network, calc.level())).run(amount, craftLess);
+        BigPlan plan = new RootVm(dag, new VmRootStock(dag, network, calc.world())).run(amount, craftLess);
         if (plan != null) {
             PlannerStats.PLANS.increment();
         }
@@ -74,7 +76,7 @@ final class RootVm {
         if (result == VmLongPass.EXACT) {
             return outcome(fast.missing());
         }
-        if (result == VmLongPass.OVERFLOW && exact.run(0, amount, 1, null)) {
+        if (result == VmLongPass.OVERFLOW && exact(amount)) {
             return outcome(VmTotals.missing(exact));
         }
         return FALLBACK;
@@ -84,7 +86,19 @@ final class RootVm {
         return missing ? FAILED : SUCCESS;
     }
 
+    /**
+     * The plan of {@code amount}, from the exact pass: the pass an attempt beyond a long already ran for that amount is
+     * used as it stands (its tables depend on the amount and the read-only stock alone), else the pass runs now.
+     */
     private BigPlan build(BigInteger amount, boolean simulate) {
-        return exact.run(0, amount, 1, null) ? VmPlan.build(exact, stock, amount, simulate) : null;
+        boolean ready = amount.equals(exactAt) || exact(amount);
+        return ready ? VmPlan.build(exact, stock, amount, simulate) : null;
+    }
+
+    /** Runs the exact pass for {@code amount}; whether it planned it in full. */
+    private boolean exact(BigInteger amount) {
+        boolean planned = exact.run(0, amount, 1, null);
+        exactAt = planned ? amount : null;
+        return planned;
     }
 }

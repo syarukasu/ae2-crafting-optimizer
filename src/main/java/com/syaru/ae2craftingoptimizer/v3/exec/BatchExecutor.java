@@ -26,6 +26,8 @@ public final class BatchExecutor {
     private long lastTaskVisits;
     /** Only primitive work buffers, never the previous job, sink, or mask. */
     private ActiveTasks idle;
+    /** The deal of one task over its providers, its buffers kept across ticks ({@link TaskDispatch}). */
+    private final ProviderRounds rounds = new ProviderRounds();
 
     /**
      * Creates a batch executor.
@@ -108,5 +110,9 @@ public final class BatchExecutor {
 
     TickGuardState guard() {
         return this.guard;
+    }
+
+    ProviderRounds rounds() {
+        return this.rounds;
     }
 }

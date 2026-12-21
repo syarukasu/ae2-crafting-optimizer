@@ -10,20 +10,18 @@ import com.syaru.ae2craftingoptimizer.api.TrackedCell;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectSet;
-import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 
 /**
  * The link between one mounted inventory and the tracked cell it lists unchanged. A binding is
  * trusted only after a full listing of the mount matched the cell's per-key answer row by row, and
- * only while it owns the cell's backing store: a store listed by two mounts (duplicate mounts, copied
- * cells) is listed in full by every mount but the owner. A store replaced under the cell (an infinity
+ * only while it owns the cell's backing store ({@link StoreOwners}): a store listed by two mounts (duplicate
+ * mounts, copied cells) is listed in full by every mount but the owner. A store replaced under the cell (an infinity
  * cell emptied or created) is claimed again and listed in full once.
  */
 final class CellBinding {
     static final int UNCHANGED = 0;
     static final int JOURNAL = 1;
     static final int FULL = 2;
-    private static final ReferenceOpenHashSet<Object> BOUND_STORES = new ReferenceOpenHashSet<>();
     private static final String TRACKING_STORAGE = "net.oktawia.crazyae2addons.tracking.TrackingMEStorage";
     private static final String STORAGE_BUS_HANDLER = "appeng.parts.storagebus.StorageBusPart$StorageBusInventory";
     static final int MAX_UNWRAP_DEPTH = 6;
@@ -31,7 +29,7 @@ final class CellBinding {
     private final TrackedCell cell;
     private final ExcessRows excess = new ExcessRows();
     private Object store;
-    private boolean owner;
+    private long seenAt = Long.MIN_VALUE;
     private long seenVersion;
     private boolean trusted;
 
@@ -39,14 +37,15 @@ final class CellBinding {
         this.cell = cell;
     }
 
-    /** A binding for {@code mount}, or null when the mount must be listed every update. */
-    static CellBinding bind(MEStorage mount) {
+    /** A binding for {@code mount}, made in server tick {@code tick}, or null when the mount must be listed every update. */
+    static CellBinding bind(MEStorage mount, long tick) {
         TrackedCell tracked = trackedCell(mount);
         if (tracked == null || ForeignMixins.ledgerVetoed(tracked.getClass())) {
             return null;
         }
         CellBinding binding = new CellBinding(tracked);
-        binding.claim(tracked.aco$storeIdentity());
+        binding.seenAt = tick;
+        binding.claim(tracked.aco$storeIdentity(), tick);
         return binding;
     }
 
@@ -92,13 +91,16 @@ final class CellBinding {
         return !filters && handler instanceof DelegateView view ? view.aco$delegate() : null;
     }
 
-    private void claim(Object now) {
-        if (owner) {
-            BOUND_STORES.remove(store);
-        }
+    private void claim(Object now, long tick) {
+        StoreOwners.release(store, this);
         store = now;
-        owner = now != null && BOUND_STORES.add(now);
         trusted = false;
+        StoreOwners.take(now, this, tick);
+    }
+
+    /** The server tick the binding's ledger last brought it up to date in. */
+    long seenAt() {
+        return seenAt;
     }
 
     /** The cell this binding reads, when {@code mount} still lists it. */
@@ -106,9 +108,10 @@ final class CellBinding {
         return trackedCell(mount) == cell ? cell : null;
     }
 
-    /** How {@code reader}, the ledger of {@code mount}, must bring its rows up to date. */
-    int mode(Object reader, MEStorage mount) {
-        if (!ownsStore()) {
+    /** How {@code reader}, the ledger of {@code mount}, must bring its rows up to date in server tick {@code tick}. */
+    int mode(Object reader, MEStorage mount, long tick) {
+        seenAt = tick;
+        if (!ownsStore(tick)) {
             return FULL;
         }
         TrackedCellState state = cell.aco$trackState();
@@ -119,14 +122,14 @@ final class CellBinding {
     }
 
     /** Whether this binding owns the cell's current store; claims it otherwise (a full listing follows). */
-    private boolean ownsStore() {
+    private boolean ownsStore(long tick) {
         Object now = cell.aco$storeIdentity();
         if (now != store) {
-            claim(now);
+            claim(now, tick);
             return false;
         }
-        if (!owner) {
-            owner = BOUND_STORES.add(store);
+        if (!StoreOwners.owns(store, this)) {
+            StoreOwners.take(store, this, tick);
             return false;
         }
         return true;
@@ -156,7 +159,7 @@ final class CellBinding {
     /** After a full listing of the mount: trust the journal only if every row matches the cell. */
     void afterFullListing(Object reader, Object2LongMap<AEKey> rows) {
         TrackedCellState state = cell.aco$trackState();
-        trusted = owner && cell.aco$storeIdentity() == store;
+        trusted = StoreOwners.owns(store, this) && cell.aco$storeIdentity() == store;
         for (Object2LongMap.Entry<AEKey> row : rows.object2LongEntrySet()) {
             if (!trusted || cell.aco$listedAmount(row.getKey()) != row.getLongValue()) {
                 trusted = false;
@@ -173,9 +176,6 @@ final class CellBinding {
     void unbind(Object reader, LedgerTotals totals) {
         excess.withdraw(totals);
         cell.aco$trackState().release(reader);
-        if (owner) {
-            BOUND_STORES.remove(store);
-            owner = false;
-        }
+        StoreOwners.release(store, this);
     }
 }

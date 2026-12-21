@@ -59,7 +59,7 @@ final class PushStep {
         receipt.reset();
         ProviderPort port = ProviderPort.slow(provider, details, tick);
         if (port == ProviderPort.BULK && provider instanceof BulkPort bulkPort) {
-            return bulk(bulkPort, copies, tick);
+            return bulk(bulkPort, details, copies, tick);
         }
         if (port == ProviderPort.ADV_DIRECTIONAL) {
             return directionalPush(provider, details, copies, tick);
@@ -67,13 +67,20 @@ final class PushStep {
         return slow.reserve(copies) ? copies(provider, details, copies, port) : 0L;
     }
 
-    /** An AdvancedAE directional push: the batch first, then AE2's push per copy from where it ended. */
+    /**
+     * An AdvancedAE directional push: the batch first, then AE2's push per copy from where it ended, unless the batch
+     * left the provider closed (a shortfall queued, so its {@code pushPattern} refuses at its gate) or pushed every copy:
+     * a push per copy then hands over nothing, and is not called.
+     */
     private long directionalPush(ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
         if (!slow.reserve(copies)) {
             return 0L;
         }
         if (provider instanceof AdvDirectionalPort adv) {
             directional(adv, details, copies, tick);
+            if (receipt.taken() >= copies || !adv.aco$open(details)) {
+                return receipt.taken();
+            }
         }
         return copies(provider, details, copies, ProviderPort.AE2);
     }
@@ -97,11 +104,11 @@ final class PushStep {
     }
 
     /** A read-only bulk probe may reject the offer; every real handover follows its reservation. */
-    private long bulk(BulkPort port, long copies, long tick) {
+    private long bulk(BulkPort port, IPatternDetails details, long copies, long tick) {
         slow.resolution().resolveContainers();
         Diag.count(Diag.Counter.BULK_PUSHES);
         try {
-            return bulk.push(port, copies, tick);
+            return bulk.push(port, details, copies, tick);
         } finally {
             receipt.bulk(bulk.pushed(), bulk.strandedCopies(), bulk.strandedKeys());
         }

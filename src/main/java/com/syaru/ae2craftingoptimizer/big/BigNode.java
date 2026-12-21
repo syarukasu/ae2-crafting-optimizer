@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.big;
 
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -21,19 +20,19 @@ final class BigNode {
         this.calc = calc;
         this.parent = parent;
         this.parentInput = parentInput;
-        ICraftingService service = calc.service();
-        this.template = new Template(crafted(service, stack.what()), BigInteger.valueOf(stack.amount()),
-                service.canEmitFor(stack.what()));
+        PlanWorld world = calc.world();
+        this.template = new Template(crafted(world, stack.what()), BigInteger.valueOf(stack.amount()),
+                world.emits(stack.what()));
     }
 
     /** {@code findCraftedStack}: a fuzzy craftable substitute when nothing makes the encoded input. */
-    private AEKey crafted(ICraftingService service, AEKey what) {
-        if (service.canEmitFor(what) || parentInput == null || !service.getCraftingFor(what).isEmpty()) {
+    private AEKey crafted(PlanWorld world, AEKey what) {
+        if (world.emits(what) || parentInput == null || !world.patterns(what).isEmpty()) {
             return what;
         }
         GenericStack[] possible = parentInput.getPossibleInputs();
         for (GenericStack input : possible) {
-            AEKey fuzzy = substitute(service, input, possible[0].amount());
+            AEKey fuzzy = substitute(world, input, possible[0].amount());
             if (fuzzy != null) {
                 return fuzzy;
             }
@@ -41,11 +40,11 @@ final class BigNode {
         return what;
     }
 
-    private AEKey substitute(ICraftingService service, GenericStack input, long amount) {
+    private AEKey substitute(PlanWorld world, GenericStack input, long amount) {
         if (input.amount() != amount) {
             return null;
         }
-        return service.getFuzzyCraftable(input.what(), key -> parentInput.isValid(key, calc.level()));
+        return world.fuzzyCraftable(input.what(), parentInput);
     }
 
     AEKey what() {
@@ -89,7 +88,7 @@ final class BigNode {
 
     void addContainers(AEKey key, BigInteger multiplier, BigCounter containers) {
         if (containers != null) {
-            AEKey container = parentInput.getRemainingKey(key);
+            AEKey container = calc.world().remaining(parentInput, key);
             if (container != null) {
                 containers.add(container, multiplier);
             }
@@ -131,7 +130,7 @@ final class BigNode {
         }
         if (children == null) {
             children = new ObjectArrayList<>();
-            for (IPatternDetails details : calc.service().getCraftingFor(template.what())) {
+            for (IPatternDetails details : calc.world().patterns(template.what())) {
                 addChild(details);
             }
             passTrace();

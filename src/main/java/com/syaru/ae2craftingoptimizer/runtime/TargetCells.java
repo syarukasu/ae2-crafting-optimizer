@@ -6,7 +6,9 @@ import appeng.api.stacks.AEKey;
  * What a bulk push may know of one target's space besides what a simulated insert shows ({@link TargetSpaces}):
  * nothing ({@link #OPAQUE}); that it is an ME storage, whose keys of every type may share one byte budget
  * ({@link #STORAGE}); that the target declares room of its own for every key ({@link #INDEPENDENT}, API v5
- * {@code AcoTargetCapacity}); or its fluid tanks, read as the platform's fluid handler shows them ({@link #TANKS}).
+ * {@code AcoTargetCapacity}); or its tanks ({@link #TANKS}), read as the handlers AE2's external storage fills show
+ * them: the platform's fluid handler, and the handlers of other tanks an optional integration adds
+ * ({@link ExtraTanks}, {@link TankGroups}).
  */
 public interface TargetCells {
     int OPAQUE = 0;
@@ -44,6 +46,29 @@ public interface TargetCells {
 
     /** Whether tank {@code tank} would take {@code key} were it empty (the handler's validity check). */
     default boolean tankAccepts(int tank, AEKey key) {
+        return false;
+    }
+
+    /**
+     * Readies the tanks to read for the copy {@code inputs} and answers how many of its keys they are for (its tank
+     * keys, {@link #tankKey}); fewer than two: nothing to read. A view counts only the keys of a kind of tank it shows
+     * two or more of in the copy, so a lone key of its kind keeps the target to itself as before.
+     */
+    default int prepare(CopyInputs inputs) {
+        return 0;
+    }
+
+    /** Whether {@code key} is one of the copy's keys the readied tanks ({@link #prepare}) are for. */
+    default boolean tankKey(AEKey key) {
+        return false;
+    }
+
+    /**
+     * Whether an empty tank shown may be the very storage an empty tank of another handler shown is (one tank that
+     * takes one kind of content at a time, shown by each handler): every empty tank then counts as one another key
+     * may take first.
+     */
+    default boolean emptiesShared() {
         return false;
     }
 
