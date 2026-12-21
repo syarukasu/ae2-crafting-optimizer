@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * them changed in this tick), in the recount before the watchers hear of it (where Advanced AE adds its sub-CPUs'
  * awaited keys), and in the service's count of a key (where Advanced AE adds its sub-CPUs'). Priority 1100 applies it
  * after Advanced AE's mixin (1000), so each hook runs after Advanced AE's at the same place and the count adds to its
- * result. One of the quantum computer's mixins: it applies with them or not at all ({@code AdvCpuShapes}).
+ * result, held at {@code Long.MAX_VALUE} where it would not fit a long. One of the quantum computer's mixins: it applies with them or not at all ({@code AdvCpuShapes}).
  */
 @Mixin(value = CraftingService.class, remap = false, priority = 1100)
 public abstract class CraftingServiceQuantumWaitsMixin {
@@ -55,7 +55,7 @@ public abstract class CraftingServiceQuantumWaitsMixin {
     private void aco$quantumRequested(AEKey what, CallbackInfoReturnable<Long> cir) {
         long orders = QuantumWaits.requested(grid, what);
         if (orders != 0L) {
-            cir.setReturnValue(cir.getReturnValue() + orders);
+            cir.setReturnValue(QuantumWaits.plus(cir.getReturnValue(), orders));
         }
     }
 }

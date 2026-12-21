@@ -1,9 +1,9 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import com.mojang.logging.LogUtils;
-import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.slf4j.Logger;
@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
  * wrappers) changes nothing for it; its hooks still run for the jobs left to the logic itself. A logic
  * class with any other foreign mixin (one that hooks submission, insertion, saving or the getters the
  * v3 job answers) keeps every job on the logic, unless it is known to act only on jobs of its own mod
- * ({@link #OWN_JOBS_ONLY}).
+ * ({@link #OWN_JOBS_ONLY}). The answers are a concurrent map read by any thread; a lookup allocates nothing.
  */
 public final class FrontMixins {
     private static final Logger LOG = LogUtils.getLogger();
@@ -32,21 +32,27 @@ public final class FrontMixins {
      */
     private static final Set<String> OWN_JOBS_ONLY = Set.of(
             "com.syaru.advancedquantumengineering.mixin.AdvCraftingExactLogicMixin");
-    private static final Object2BooleanOpenHashMap<String> CACHE = new Object2BooleanOpenHashMap<>();
+    private static final ConcurrentHashMap<String, Boolean> CACHE = new ConcurrentHashMap<>();
 
     private FrontMixins() {
     }
 
-    /** Whether the CPU logic class {@code type} must keep its standard crafts. */
+    /**
+     * Whether the CPU logic class {@code type} must keep its standard crafts. A class not answered yet is scanned
+     * outside the map's locks, and the first answer stored wins (two threads at once reach the same answer).
+     */
     public static boolean vetoed(Class<?> type) {
-        String name = type.getName();
         if (!ForeignMixins.serviceRunning()) {
             return false;
         }
-        if (!CACHE.containsKey(name)) {
-            CACHE.put(name, scan(name));
+        String name = type.getName();
+        Boolean known = CACHE.get(name);
+        if (known != null) {
+            return known;
         }
-        return CACHE.getBoolean(name);
+        Boolean found = scan(name);
+        Boolean first = CACHE.putIfAbsent(name, found);
+        return first != null ? first : found;
     }
 
     private static boolean scan(String className) {

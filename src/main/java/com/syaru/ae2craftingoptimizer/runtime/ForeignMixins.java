@@ -2,8 +2,8 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import com.mojang.logging.LogUtils;
 import cpw.mods.modlauncher.Launcher;
-import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.objectweb.asm.Opcodes;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Mixins;
@@ -15,6 +15,10 @@ import org.spongepowered.asm.service.ServiceNotAvailableError;
  * Fail-closed guard against unknown mixins of other mods on the classes whose semantics a fast path
  * reproduces. Only mixins whose source was read and found compatible are listed; accessor-only
  * (interface) mixins never change behaviour. A class with any other foreign mixin keeps vanilla.
+ *
+ * <p>Each set of allowed mixins is a {@link Gate} with its own answers, so a class asked about under two sets is
+ * scanned once for each and neither answer stands for the other. The answers are a concurrent map read by any thread
+ * (the server thread, the planning threads, mixin plugins at class load); a lookup allocates nothing.
  */
 public final class ForeignMixins {
     private static final Logger LOG = LogUtils.getLogger();
@@ -26,25 +30,26 @@ public final class ForeignMixins {
      * and with the executeCrafting gate: their push wrappers keep the vanilla call, their batch
      * dispatch serves only their own batch providers, and replays require no pending overload.
      */
-    private static final Set<String> WAITING = Set.of(
+    private static final Gate WAITING = new Gate(Set.of(
             "net.pedroksl.advanced_ae.mixins.cpu.MixinCraftingService",
             "com.syaru.advancedquantumengineering.mixin.CraftingServiceAqeClustersMixin",
             TB + "ExtendedCraftingCpuServiceMixin", TB + "CraftingCpuLogicMixin", TB + "CraftingCpuLogicBatchMixin",
             TB + "AdvCraftingCpuLogicMixin", TB + "AdvCraftingCpuLogicBatchMixin",
-            LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin");
+            LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin"));
     /** Compatible with the network ledger: pattern migration refunds touch insert and mounting only. */
-    private static final Set<String> LEDGER = Set.of(
-            LT + "PatternMigrationRefundMixin", LT + "PatternMigrationStorageMountMixin");
+    private static final Gate LEDGER = new Gate(Set.of(
+            LT + "PatternMigrationRefundMixin", LT + "PatternMigrationStorageMountMixin"));
     /** Compatible with batch replay of a pattern provider: pattern decoding and returned stacks only. */
-    private static final Set<String> PROVIDER = Set.of(
-            LT + "PatternProviderLogicMixin", LT + "PatternMigrationProviderBatchMixin");
+    private static final Gate PROVIDER = new Gate(Set.of(
+            LT + "PatternProviderLogicMixin", LT + "PatternMigrationProviderBatchMixin"));
     /**
      * Compatible with the directional batch of an AdvancedAE provider: AppFlux's upgrades and energy hook its
      * constructor, NBT, drops and clearing only, and add their own methods; none touches a push.
      */
-    private static final Set<String> ADV_PROVIDER = Set.of(
-            "net.pedroksl.advanced_ae.mixins.appflux.MixinAdvPatternProviderLogic");
-    private static final Object2BooleanOpenHashMap<String> CACHE = new Object2BooleanOpenHashMap<>();
+    private static final Gate ADV_PROVIDER = new Gate(Set.of(
+            "net.pedroksl.advanced_ae.mixins.appflux.MixinAdvPatternProviderLogic"));
+    /** No foreign mixin allowed but accessors. */
+    private static final Gate NONE = new Gate(Set.of());
     /** Without a mixin service (plain JVM fixtures) no class can carry any mixin at all. */
     private static final boolean SERVICE = serviceAvailable();
 
@@ -73,7 +78,7 @@ public final class ForeignMixins {
 
     /** Whether {@code mixinClass} is a mixin of another mod read and found compatible with the CPU gates. */
     static boolean knownCpuMixin(String mixinClass) {
-        return mixinClass.startsWith(OWN) || WAITING.contains(mixinClass);
+        return mixinClass.startsWith(OWN) || WAITING.allowed.contains(mixinClass);
     }
 
     /** Whether a mixin service is running (never in plain JVM fixtures). */
@@ -83,7 +88,7 @@ public final class ForeignMixins {
 
     /** Whether a pattern class carries a mixin that could change its inputs or outputs. */
     public static boolean patternVetoed(Class<?> type) {
-        return vetoed(type.getName(), Set.of());
+        return vetoed(type.getName(), NONE);
     }
 
     /** Whether the AdvancedAE provider class named {@code className} carries a mixin that could change a push. */
@@ -93,7 +98,7 @@ public final class ForeignMixins {
 
     /** Whether the class named {@code className} (loaded or not) carries a mixin of another mod. */
     public static boolean classVetoed(String className) {
-        return vetoed(className, Set.of());
+        return vetoed(className, NONE);
     }
 
     /** Cold path for add-ons. A foreign injection may make an otherwise constant predicate dynamic. */
@@ -110,8 +115,8 @@ public final class ForeignMixins {
 
     /** Whether the extraction helper or the CPU inventory carry a foreign mixin. */
     static boolean gateVetoed() {
-        return vetoed("appeng.crafting.execution.CraftingCpuHelper", Set.of())
-                | vetoed("appeng.crafting.inv.ListCraftingInventory", Set.of());
+        return vetoed("appeng.crafting.execution.CraftingCpuHelper", NONE)
+                | vetoed("appeng.crafting.inv.ListCraftingInventory", NONE);
     }
 
     private static boolean serviceAvailable() {
@@ -122,16 +127,8 @@ public final class ForeignMixins {
         }
     }
 
-    private static boolean vetoed(String className, Set<String> allowed) {
-        if (!SERVICE) {
-            return false;
-        }
-        if (CACHE.containsKey(className)) {
-            return CACHE.getBoolean(className);
-        }
-        boolean veto = scan(className, allowed);
-        CACHE.put(className, veto);
-        return veto;
+    private static boolean vetoed(String className, Gate gate) {
+        return SERVICE && gate.vetoed(className);
     }
 
     private static boolean scan(String className, Set<String> allowed) {
@@ -148,5 +145,29 @@ public final class ForeignMixins {
 
     static boolean accessorOnly(IMixinInfo info) {
         return (info.getClassNode(0).access & Opcodes.ACC_INTERFACE) != 0;
+    }
+
+    /**
+     * One set of allowed foreign mixins and what it answered for each class name. A class not answered yet is scanned
+     * outside the map's locks (a scan may load classes whose own checks ask again), and the first answer stored wins;
+     * two threads that scan the same class at once reach the same answer.
+     */
+    private static final class Gate {
+        private final Set<String> allowed;
+        private final ConcurrentHashMap<String, Boolean> answers = new ConcurrentHashMap<>();
+
+        Gate(Set<String> allowed) {
+            this.allowed = allowed;
+        }
+
+        boolean vetoed(String className) {
+            Boolean known = answers.get(className);
+            if (known != null) {
+                return known;
+            }
+            Boolean found = scan(className, allowed);
+            Boolean first = answers.putIfAbsent(className, found);
+            return first != null ? first : found;
+        }
     }
 }
