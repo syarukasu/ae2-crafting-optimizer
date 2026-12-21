@@ -26,9 +26,9 @@ public final class PatternProviderPorts {
     }
 
     /**
-     * AE2's gates of {@code pushPattern} (empty send list, active node, the pattern listed, no crafting
-     * lock), and what a bulk push needs beyond them: a class that keeps AE2's push, blocking mode off, a
-     * lock mode that never locks on a push, and AE2's processing pattern, whose external push is plain.
+     * AE2's gates of {@code pushPattern} before its crafting lock (empty send list, active node, the pattern listed), and
+     * what a bulk push needs beyond them: a class that keeps AE2's push and AE2's processing pattern, whose external push
+     * is plain. The crafting lock and blocking mode are the push's own ({@link #limit}, {@link #blocking}).
      */
     public static boolean ready(Object provider, IPatternDetails details) {
         return provider instanceof PatternProviderLogic logic && provider instanceof ProviderAccess access
@@ -36,7 +36,7 @@ public final class PatternProviderPorts {
     }
 
     private static boolean open(PatternProviderLogic logic, ProviderAccess access, IPatternDetails details) {
-        return Lanes.standard(logic) && configPlain(logic) && idle(access) && logic.getAvailablePatterns().contains(details);
+        return Lanes.standard(logic) && idle(access) && logic.getAvailablePatterns().contains(details);
     }
 
     /**
@@ -53,14 +53,39 @@ public final class PatternProviderPorts {
                 && details.supportsPushInputsToExternalInventory();
     }
 
+    /** Blocking mode off and no crafting lock: a direct sink, which pushes on one side with no checks of its own. */
     static boolean configPlain(PatternProviderLogic logic) {
         return !logic.isBlocking() && logic.getCraftingLockedReason() == LockCraftingMode.NONE
                 && logic.getConfigManager().getSetting(Settings.LOCK_CRAFTING_MODE) == LockCraftingMode.NONE;
     }
 
-    /** Whether the tick's targets may take a bulk push: some target, and no crafting machine beside. */
+    /**
+     * The copies one push may take by the provider's crafting lock, as AE2's push per copy: none while
+     * {@code getCraftingLockedReason} names a lock, one where the lock mode locks on a push ({@code onPushPatternSuccess}
+     * sets {@code LOCK_UNTIL_RESULT} or {@code LOCK_UNTIL_PULSE} after the copy, and the next copy is refused), else any.
+     * {@code LOCK_WHILE_HIGH} and {@code LOCK_WHILE_LOW} only gate the push: a push changes no redstone signal.
+     */
+    public static long limit(Object provider) {
+        if (!(provider instanceof PatternProviderLogic logic) || logic.getCraftingLockedReason() != LockCraftingMode.NONE) {
+            return 0L;
+        }
+        LockCraftingMode mode = logic.getConfigManager().getSetting(Settings.LOCK_CRAFTING_MODE);
+        return mode == LockCraftingMode.LOCK_UNTIL_RESULT || mode == LockCraftingMode.LOCK_UNTIL_PULSE ? 1L : Long.MAX_VALUE;
+    }
+
+    /** Whether the provider is in blocking mode. */
+    public static boolean blocking(Object provider) {
+        return provider instanceof PatternProviderLogic logic && logic.isBlocking();
+    }
+
+    /** AE2's blocking check of a target: whether it holds an input of one of the provider's patterns. */
+    public static boolean holds(Object provider, PatternProviderTarget target) {
+        return provider instanceof ProviderAccess access && target.containsPatternInput(access.aco$patternInputs());
+    }
+
+    /** Whether the tick's targets may take a bulk push: some target, and no machine beside but AE2's assembler. */
     public static boolean pushable(BulkTargets targets) {
-        return targets.count() > 0 && !targets.hasMachine();
+        return targets.count() > 0 && !targets.hasForeignMachine();
     }
 
     /** The provider's targets of server tick {@code tick}, resolved into {@code cache} once in it. */
@@ -71,7 +96,10 @@ public final class PatternProviderPorts {
         return cache;
     }
 
-    /** As AE2's push walks the active sides: a crafting machine beside, else the side's adapter. */
+    /**
+     * As AE2's push walks the active sides: a crafting machine beside that accepts plans is asked first and, when it
+     * refuses, passed over; any other side is pushed into through its adapter.
+     */
     private static void resolve(ProviderAccess access, BulkTargets cache, long tick) {
         cache.begin(tick);
         BlockEntity host = access.aco$host().getBlockEntity();
@@ -82,10 +110,8 @@ public final class PatternProviderPorts {
         for (Direction side : access.aco$activeSides()) {
             BlockPos pos = host.getBlockPos().relative(side);
             BlockEntity beside = level.getBlockEntity(pos);
-            if (ICraftingMachine.of(level, pos, side.getOpposite(), beside) != null) {
-                cache.markMachine();
-            }
-            PatternProviderTarget target = access.aco$findAdapter(side);
+            ICraftingMachine machine = ICraftingMachine.of(level, pos, side.getOpposite(), beside);
+            PatternProviderTarget target = machine != null && cache.machine(machine) ? null : access.aco$findAdapter(side);
             if (target != null) {
                 cache.add(side, target, beside, side.getOpposite());
             }
@@ -109,12 +135,24 @@ public final class PatternProviderPorts {
         }
     }
 
-    /** What AE2 does after each push into a target, once for the whole batch. */
-    public static void pushed(Object provider, Direction side, int advance) {
-        if (provider instanceof PatternProviderLogic logic && provider instanceof ProviderAccess access) {
-            logic.resetCraftingLock();
+    /**
+     * What AE2 does after each push into a target, once for the whole batch: {@code onPushPatternSuccess(details)}, the
+     * send direction, the send list sent out, the round robin index moved {@code advance} on. With no crafting lock
+     * that locks on a push, {@code onPushPatternSuccess} only resets the lock, which a second call leaves as it is; a
+     * lock mode that locks on a push lets a push take one copy ({@link #limit}).
+     */
+    public static void pushed(Object provider, IPatternDetails details, Direction side, int advance) {
+        if (provider instanceof ProviderAccess access) {
+            access.aco$onPushPatternSuccess(details);
             access.aco$setSendDirection(side);
             access.aco$sendStacksOut();
+            access.aco$setRoundRobin(access.aco$roundRobin() + advance);
+        }
+    }
+
+    /** A push that took nothing: AE2's push only reduced the round robin index. */
+    public static void rotated(Object provider, int advance) {
+        if (provider instanceof ProviderAccess access) {
             access.aco$setRoundRobin(access.aco$roundRobin() + advance);
         }
     }

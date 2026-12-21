@@ -59,7 +59,7 @@ final class PushStep {
         receipt.reset();
         ProviderPort port = ProviderPort.slow(provider, details, tick);
         if (port == ProviderPort.BULK && provider instanceof BulkPort bulkPort) {
-            return bulk(bulkPort, copies, tick);
+            return bulk(bulkPort, details, copies, tick);
         }
         if (port == ProviderPort.ADV_DIRECTIONAL) {
             return directionalPush(provider, details, copies, tick);
@@ -104,11 +104,11 @@ final class PushStep {
     }
 
     /** A read-only bulk probe may reject the offer; every real handover follows its reservation. */
-    private long bulk(BulkPort port, long copies, long tick) {
+    private long bulk(BulkPort port, IPatternDetails details, long copies, long tick) {
         slow.resolution().resolveContainers();
         Diag.count(Diag.Counter.BULK_PUSHES);
         try {
-            return bulk.push(port, copies, tick);
+            return bulk.push(port, details, copies, tick);
         } finally {
             receipt.bulk(bulk.pushed(), bulk.strandedCopies(), bulk.strandedKeys());
         }

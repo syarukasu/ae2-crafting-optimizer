@@ -31,7 +31,8 @@ public final class Lanes {
      */
     public static DirectBatchSink fastSink(Object provider, IPatternDetails details) {
         FlatPattern flat = FlatPatterns.of(details);
-        return flat != null && configPlain(provider) ? sink((PatternProviderLogic) provider, flat) : null;
+        AdapterSink sink = flat != null && configPlain(provider) ? sink((PatternProviderLogic) provider, flat) : null;
+        return sink == null ? null : sink.pattern(details);
     }
 
     /** A provider inheriting AE2's actual push logic, with blocking and crafting locks off. */
@@ -60,7 +61,7 @@ public final class Lanes {
         return provider instanceof ProviderAccess access ? access.aco$host().getBlockEntity().getLevel() : null;
     }
 
-    private static DirectBatchSink sink(PatternProviderLogic logic, FlatPattern flat) {
+    private static AdapterSink sink(PatternProviderLogic logic, FlatPattern flat) {
         if (!(logic instanceof ProviderAccess access) || !(logic instanceof TargetVerdictHolder holder)) {
             return null;
         }
@@ -68,7 +69,7 @@ public final class Lanes {
         return sides.size() == 1 ? sink(access, holder, flat, sides.iterator().next()) : null;
     }
 
-    private static DirectBatchSink sink(ProviderAccess access, TargetVerdictHolder holder, FlatPattern flat,
+    private static AdapterSink sink(ProviderAccess access, TargetVerdictHolder holder, FlatPattern flat,
             Direction side) {
         BlockEntity host = access.aco$host().getBlockEntity();
         int kind = holder.aco$verdict().kind(host.getLevel(), host.getBlockPos(), side);

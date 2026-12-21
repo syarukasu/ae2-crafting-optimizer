@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.api;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
+import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.runtime.BulkTargets;
 import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
 import net.minecraft.core.Direction;
@@ -14,10 +15,11 @@ import net.minecraft.core.Direction;
  */
 public interface BulkPort {
     /**
-     * Whether a bulk push of {@code details} may start: everything AE2's {@code pushPattern} requires
-     * (empty send list, active node, the pattern listed, no crafting lock), blocking mode off, a lock
-     * mode that never locks on a push, no crafting machine beside it, and a pattern whose external push
-     * is AE2's plain one. Otherwise the provider keeps AE2's own push.
+     * Whether a bulk push of {@code details} may start: everything AE2's {@code pushPattern} requires before it looks
+     * at a crafting lock (empty send list, active node, the pattern listed), a pattern whose external push is AE2's
+     * plain one, and no crafting machine beside it whose answers could change while the copies go in. Its lock and
+     * blocking mode are the push's own ({@link #aco$bulkLimit}, {@link #aco$bulkBlocking}). Otherwise the provider
+     * keeps AE2's own push.
      */
     boolean aco$bulkReady(IPatternDetails details, long tick);
 
@@ -34,8 +36,31 @@ public interface BulkPort {
     void aco$bulkQueue(AEKey what, long amount, Direction side);
 
     /**
-     * Ends a bulk push as AE2 ends each push: crafting lock reset, send direction set to the last target
-     * pushed, send list sent out, and the round robin moved {@code advance} targets on.
+     * Ends a bulk push as AE2 ends each push: {@code onPushPatternSuccess(details)} (crafting lock reset, and set again
+     * by a lock mode that locks on a push), send direction set to the last target pushed, send list sent out, and the
+     * round robin moved {@code advance} targets on.
      */
-    void aco$bulkPushed(Direction side, int advance);
+    void aco$bulkPushed(IPatternDetails details, Direction side, int advance);
+
+    /** A push that found no target took nothing; AE2's push still reduced the round robin index: it moves {@code advance}. */
+    void aco$bulkRotated(int advance);
+
+    /**
+     * The copies the provider's crafting lock lets one push take, as AE2's push per copy would: none while it is
+     * locked, one where its lock mode locks on a push ({@code onPushPatternSuccess} locks it after that copy), else
+     * any number.
+     */
+    default long aco$bulkLimit() {
+        return Long.MAX_VALUE;
+    }
+
+    /** Whether the provider is in blocking mode: AE2's push passes over a target that holds a pattern input. */
+    default boolean aco$bulkBlocking() {
+        return false;
+    }
+
+    /** Whether {@code target} holds an input of one of the provider's patterns (AE2's {@code containsPatternInput}). */
+    default boolean aco$bulkHolds(PatternProviderTarget target) {
+        return false;
+    }
 }

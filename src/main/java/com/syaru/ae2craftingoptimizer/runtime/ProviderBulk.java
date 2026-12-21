@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import appeng.api.crafting.IPatternDetails;
 import com.syaru.ae2craftingoptimizer.api.BulkPort;
 import java.util.function.LongPredicate;
 
@@ -11,8 +12,11 @@ import java.util.function.LongPredicate;
  * the next copy does not fit its target whole, it goes in part into a target that takes some of every key, its
  * remainder queued, as AE2 pushes a copy that does not fit whole; a target that takes none of some key is passed over.
  * Anything queued leaves the provider busy: the batch stops there, as AE2's next push would be refused. The provider is
- * left with AE2's send direction and round robin index after the last copy. Nothing is lost or doubled: every key of
- * every copy counted as pushed is in a target or in the send list.
+ * left with AE2's send direction and round robin index after the last copy, and AE2's {@code onPushPatternSuccess}.
+ * A crafting lock bounds the copies ({@link BulkPort#aco$bulkLimit}: none while locked, one where a push locks it). In
+ * blocking mode a target holding a pattern input is passed over, asked before each copy as AE2 asks
+ * ({@link #blocking}). Nothing is lost or doubled: every key of every copy counted as pushed is in a target or in the
+ * send list.
  */
 public final class ProviderBulk {
     private final CopyInputs inputs;
@@ -20,6 +24,7 @@ public final class ProviderBulk {
     private final FaceRounds rounds;
     private final LongPredicate reserve;
     private BulkTargets targets = new BulkTargets();
+    private IPatternDetails details;
 
     /** Bulk pushes of {@code inputs}, a copy its owner fills anew before each push. */
     public ProviderBulk(CopyInputs inputs) {
@@ -34,18 +39,63 @@ public final class ProviderBulk {
         this.reserve = reserve;
     }
 
-    /** Pushes up to {@code copies} copies of the inputs into {@code port}; returns the copies pushed. */
+    /** Pushes up to {@code copies} copies of the inputs into {@code port}, a pattern no port's lock looks at. */
     public long push(BulkPort port, long copies, long tick) {
+        return push(port, null, copies, tick);
+    }
+
+    /** Pushes up to {@code copies} copies of {@code pattern}'s inputs into {@code port}; returns the copies pushed. */
+    public long push(BulkPort port, IPatternDetails pattern, long copies, long tick) {
         fill.reset();
-        long want = Math.min(copies, inputs.maxCopies());
+        details = pattern;
+        long want = Math.min(Math.min(copies, inputs.maxCopies()), port.aco$bulkLimit());
         if (want <= 0L || port.aco$bulkBusy()) {
             return 0L;
         }
         targets = port.aco$bulkTargets(tick);
-        if (targets.count() == 0) {
-            return 0L;
+        return targets.count() == 0 ? 0L : route(port, want);
+    }
+
+    /** Blocking mode per copy; else one target with its first SIMULATE, or the round robin deal over several. */
+    private long route(BulkPort port, long want) {
+        if (port.aco$bulkBlocking()) {
+            return reserve.test(want) ? blocking(port, want) : 0L;
         }
         return targets.count() == 1 ? single(port, want) : reservedPush(port, want, 0L);
+    }
+
+    /**
+     * Blocking mode: AE2's push per copy, each from the round robin index over the targets, passing over a target that
+     * holds a pattern input. A target that took a copy holds one, so a push takes a copy per target at most, unless a
+     * target shows none of what it took; two faces into one inventory are both passed over after one copy, as each is
+     * asked before each copy. Each copy ends as AE2's push ends it.
+     */
+    private long blocking(BulkPort port, long want) {
+        boolean took = true;
+        while (took && pushed() < want && !port.aco$bulkBusy()) {
+            took = blockingCopy(port);
+        }
+        return pushed();
+    }
+
+    /** One copy of AE2's push in blocking mode; whether a target took it. */
+    private boolean blockingCopy(BulkPort port) {
+        int count = targets.count();
+        int rotation = port.aco$bulkRotation();
+        int start = Math.floorMod(rotation, count);
+        for (int i = 0; i < count; i++) {
+            int index = (start + i) % count;
+            if (!port.aco$bulkHolds(targets.target(index)) && fill.acceptsAny(targets.target(index))) {
+                fill.chunk(targets, index, 1L, fill.seated(index));
+                fill.insert(port, targets, index, 1L);
+                port.aco$bulkPushed(details, targets.side(index), start + i + 1 - rotation);
+                return true;
+            }
+        }
+        if (start != rotation) {
+            port.aco$bulkRotated(start - rotation);
+        }
+        return false;
     }
 
     /** The usual first SIMULATE. A partial copy ends this push even if the target opens during MODULATE. */
@@ -113,17 +163,20 @@ public final class ProviderBulk {
     }
 
     /**
-     * AE2's state after its last push: send direction on {@code side}, the round robin index it leaves. Where the
-     * provider took fewer than {@code want} copies and is not busy, AE2's next push looked at its targets and found
-     * none: that push reduced the index modulo the target count before it was refused.
+     * AE2's state after its last push: {@code onPushPatternSuccess}, send direction on {@code side}, the round robin
+     * index it leaves. Where the provider took fewer than {@code want} copies and is not busy, AE2's next push looked at
+     * its targets and found none: that push reduced the index modulo the target count before it was refused, and did
+     * nothing else.
      */
     private void finish(BulkPort port, int side, long want) {
         int rotation = port.aco$bulkRotation();
         int count = targets.count();
         int after = pushed() > 0L ? rounds.rotation(rotation, count) : rotation;
         int index = pushed() < want && !port.aco$bulkBusy() ? Math.floorMod(after, count) : after;
-        if (pushed() > 0L || index != rotation) {
-            port.aco$bulkPushed(targets.side(Math.max(side, 0)), index - rotation);
+        if (pushed() > 0L) {
+            port.aco$bulkPushed(details, targets.side(Math.max(side, 0)), index - rotation);
+        } else if (index != rotation) {
+            port.aco$bulkRotated(index - rotation);
         }
     }
 }

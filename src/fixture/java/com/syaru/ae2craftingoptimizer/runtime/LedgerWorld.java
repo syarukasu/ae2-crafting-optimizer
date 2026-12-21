@@ -3,7 +3,6 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;
-import appeng.api.networking.IGridNode;
 import appeng.api.networking.IStackWatcher;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageWatcherNode;
@@ -22,7 +21,6 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -59,7 +57,7 @@ final class LedgerWorld {
         Field storage = StorageService.class.getDeclaredField("storage");
         storage.setAccessible(true);
         storage.set(reference, network);
-        reference.addNode(watcherNode(new Recorder(referenceEvents)), null);
+        reference.addNode(new WatcherNode(new Recorder(referenceEvents)), null);
         referenceUpdate = StorageService.class.getDeclaredMethod("updateCachedStacks");
         referenceUpdate.setAccessible(true);
     }
@@ -175,21 +173,6 @@ final class LedgerWorld {
     }
 
     record Event(AEKey key, long amount) {
-    }
-
-    /**
-     * A grid node whose only service is {@code watcher}: AE2's {@code StorageService.addNode} makes its watcher of the
-     * service's interests and hands it over ({@link Recorder#updateWatcher}).
-     */
-    private static IGridNode watcherNode(IStorageWatcherNode watcher) {
-        return (IGridNode) Proxy.newProxyInstance(LedgerWorld.class.getClassLoader(), new Class<?>[] {IGridNode.class},
-                (self, method, args) -> switch (method.getName()) {
-                    case "getService" -> args[0] == IStorageWatcherNode.class ? watcher : null;
-                    case "hashCode" -> System.identityHashCode(self);
-                    case "equals" -> self == args[0];
-                    case "toString" -> "watcher node";
-                    default -> throw new AssertionError(method.getName());
-                });
     }
 
     private record Recorder(List<Event> events) implements IStorageWatcherNode {
