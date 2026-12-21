@@ -26,10 +26,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * M3: ExtendedAE Plus 1.5.5 infinity cells journal the keys their MODULATE insert and extract moved,
- * and keep the {@code InfinityDataStorage} their UUID resolves to. The cell's own lookup
- * ({@code getExistingCellStorage}: NBT UUID read, {@code hasUUID}, {@code getOrCreateCell}) runs again
- * only when the registry generation, the stack's tag object, or the cell's own UUID changed.
+ * M3: ExtendedAE Plus 1.5.5 infinity cells (one BigInteger map, {@code amounts}) journal the keys their MODULATE
+ * insert and extract moved, and keep the {@code InfinityDataStorage} their UUID resolves to. The cell's own lookup
+ * ({@code getExistingCellStorage}: NBT UUID read, {@code hasUUID}, {@code getOrCreateCell}) runs again only when the
+ * registry generation, the stack's tag object, or the cell's own UUID changed, or when the cell moved a key while it
+ * held no storage. Applied with {@code InfinityStorageManagerGenMixin} only where the 1.5.5 shape matches
+ * ({@code InfinityShapes}); the 1.6.4 build gets {@code InfinitySplitCellTrackingMixin} instead.
  */
 @Pseudo
 @Mixin(targets = "com.extendedae_plus.api.storage.InfinityBigIntegerCellInventory", remap = false)
@@ -113,7 +115,16 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
     private void aco$moved(AEKey what, long amount, Actionable mode, IActionSource source,
             CallbackInfoReturnable<Long> cir) {
         if (mode == Actionable.MODULATE && cir.getReturnValue() > 0) {
+            aco$lookAgainIfEmpty();
             aco$state.onMutation(what);
+        }
+    }
+
+    /** The cell created its storage with this move: the lookup runs again whatever the generation says. */
+    @Unique
+    private void aco$lookAgainIfEmpty() {
+        if (aco$data == null) {
+            aco$dataGeneration = InfinityStores.UNSEEN;
         }
     }
 

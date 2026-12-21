@@ -19,8 +19,6 @@
     "CraftingServiceWaitingMixin",
     "DelegatingInventoryViewMixin",
     "ExecutingCraftingJobAccessor",
-    "InfinityCellTrackingMixin",
-    "InfinityStorageManagerGenMixin",
     "InscriberWorkMixin",
     "InternalInventoryProbeMixin",
     "InternalInventoryStacksAccessor",

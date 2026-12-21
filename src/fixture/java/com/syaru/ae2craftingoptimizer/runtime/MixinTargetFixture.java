@@ -86,11 +86,15 @@ public final class MixinTargetFixture {
         check(json.get("package").equals(compat.get("package")), "shared mixin root");
         Path pkg = classes.resolve(json.get("package").getAsString().replace('.', '/'));
         List<String> names = new ArrayList<>();
+        List<String> optionalNames = new ArrayList<>();
         for (var file : List.of(json, compat)) {
             for (String section : List.of("mixins", "client")) {
                 if (file.has(section)) {
                     for (JsonElement name : file.getAsJsonArray(section)) {
                         names.add(name.getAsString().replace('.', '/'));
+                        if (file == compat) {
+                            optionalNames.add(name.getAsString());
+                        }
                     }
                 }
             }
@@ -103,9 +107,23 @@ public final class MixinTargetFixture {
                     "every compiled mixin is listed in the config and nothing else: " + compiled + " vs " + names);
         }
         for (String name : names) {
+            if (optionalNames.contains(name.replace('/', '.')) && !shapeOn(name)) {
+                unverified.add(simple(name) + ": off by its structural check on this classpath, as the plugin leaves it");
+                continue;
+            }
             checkMixin(read(Files.readAllBytes(pkg.resolve(name + ".class"))));
         }
         return names.size();
+    }
+
+    /**
+     * Whether the compat plugin would apply {@code name} to the classes on this classpath. An ExtendedAE Plus jar in
+     * {@code libs/} is one build: the other build's pair (1.5.5 or 1.6.4) is never applied to it, so its targets are
+     * not checked against it.
+     */
+    private static boolean shapeOn(String name) {
+        return com.syaru.ae2craftingoptimizer.compat.AcoCompatMixinPlugin.compatible(simple(name),
+                ClassLoader::getSystemResourceAsStream);
     }
 
     private void loadSrg(Path path) throws IOException {
