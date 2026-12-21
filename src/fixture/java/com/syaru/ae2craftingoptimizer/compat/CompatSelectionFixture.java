@@ -28,6 +28,7 @@ public final class CompatSelectionFixture {
     public static void main(String[] args) throws Exception {
         versions();
         features();
+        extendedAePlus();
         members();
         directions();
         gtReplacement();
@@ -67,6 +68,40 @@ public final class CompatSelectionFixture {
             check(toggled.disabled("MekanismConfigGenMixin").isEmpty(), "independent");
             check(!toggled.disabled("GtMachineGenMixin").isEmpty() && !toggled.disabled("GtCoverGenMixin").isEmpty(),
                     "both hooks off");
+        } finally {
+            Files.deleteIfExists(config);
+        }
+    }
+
+    /**
+     * ExtendedAE Plus: each pair (1.5.5, 1.6.4) switches as one by configuration, the mod key turns off all four, and
+     * without the mod none applies. Which pair a build gets is its shape's choice ({@code ShapeCompatFixture}).
+     */
+    static void extendedAePlus() throws Exception {
+        Path config = Files.createTempFile("aco-compat", ".properties");
+        try {
+            Map<String, String> mods = Map.of("extendedae_plus", "1.6.4");
+            List<String> all = List.of("InfinityCellTrackingMixin", "InfinityStorageManagerGenMixin",
+                    "InfinitySplitCellTrackingMixin", "InfinitySplitStorageManagerGenMixin");
+            for (String mixin : all) {
+                check(CompatOptions.read(config, mods).disabled(mixin).isEmpty(), mixin + " on by configuration");
+                check("not installed".equals(CompatOptions.read(config, Map.of()).disabled(mixin)), mixin + " absent");
+                check(CompatOptions.read(config, mods).label(mixin).equals("extendedae_plus@1.6.4"), mixin + " label");
+            }
+            Files.writeString(config, "InfinitySplitCellTrackingMixin=false\n");
+            CompatOptions split = CompatOptions.read(config, mods);
+            check("configuration".equals(split.disabled("InfinitySplitCellTrackingMixin"))
+                    && "configuration".equals(split.disabled("InfinitySplitStorageManagerGenMixin")), "1.6.4 pair off as one");
+            check(split.disabled("InfinityCellTrackingMixin").isEmpty()
+                    && split.disabled("InfinityStorageManagerGenMixin").isEmpty(), "1.5.5 pair independent");
+            Files.writeString(config, "InfinityStorageManagerGenMixin=false\n");
+            CompatOptions legacy = CompatOptions.read(config, mods);
+            check("configuration".equals(legacy.disabled("InfinityCellTrackingMixin"))
+                    && legacy.disabled("InfinitySplitCellTrackingMixin").isEmpty(), "1.5.5 pair off as one");
+            Files.writeString(config, "extendedae_plus=false\n");
+            for (String mixin : all) {
+                check("configuration".equals(CompatOptions.read(config, mods).disabled(mixin)), mixin + " off by mod key");
+            }
         } finally {
             Files.deleteIfExists(config);
         }

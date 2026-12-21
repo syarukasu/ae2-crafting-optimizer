@@ -2,8 +2,8 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 /**
  * Generation of the ExtendedAE Plus storage registry. The UUID to {@code InfinityDataStorage} table
- * changes only through {@code updateCell}, {@code removeCell} and a new manager; each bumps this
- * counter, so a storage cached by a cell stays valid exactly while the generation is unchanged.
+ * changes only through {@code updateCell}, {@code removeCell}, (1.6.4) {@code getOrCreateCell} and a new manager;
+ * each bumps this counter, so a storage cached by a cell stays valid exactly while the generation is unchanged.
  */
 public final class InfinityStores {
     /** A generation no cache ever saw. */
