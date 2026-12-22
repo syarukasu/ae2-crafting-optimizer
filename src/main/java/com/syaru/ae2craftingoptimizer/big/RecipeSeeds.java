@@ -1,10 +1,14 @@
 package com.syaru.ae2craftingoptimizer.big;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+
 /**
- * What crafts of a process need of a node below them, each key below crafted by its first usable process, no stock
- * counted ({@link #need}); the seed of a byproduct ({@link RecipeByproducts}) is what one craft of the giving process
- * needs of the gift's node, 0 when it needs none. A pass gives a gift that goes round only what the loop can take back
- * ({@link RecipePass}), so a catalyst, or a container that goes round, is in stock or crafted before the crafts that
+ * What crafts of a process need of a node below them, at most ({@link #need}): each key below asked of every usable
+ * process of it as if that one made all of it (whichever a pass chooses), and of every process below that gives it as a
+ * byproduct as if that one gave all of it, no stock counted. The seed of a byproduct
+ * ({@link RecipeByproducts}) is what one craft of the giving process needs of the gift's node so, 0 when no choice
+ * below needs it. A pass gives a gift that goes round only what the loop can take back
+ * * ({@link RecipeSupply}), so a catalyst, or a container that goes round, is in stock or crafted before the crafts that
  * give it back. The walks that fill the seeds are bounded in total ({@link #MAX_WORK}); past the bound a seed is the
  * largest long.
  */
@@ -12,11 +16,28 @@ final class RecipeSeeds {
     static final long MAX_WORK = 4_000_000L;
     private final RecipeGraph graph;
     private final long[] need;
+    private final IntArrayList[] givers;
+    private int origin;
     private long work;
 
     RecipeSeeds(RecipeGraph graph) {
         this.graph = graph;
         this.need = new long[graph.size()];
+        this.givers = givers(graph);
+    }
+
+    /** The gifts that reach each node. */
+    private static IntArrayList[] givers(RecipeGraph graph) {
+        IntArrayList[] givers = new IntArrayList[graph.size()];
+        RecipeByproducts gifts = graph.gifts();
+        for (int gift = 0; gift < gifts.targets().size(); gift++) {
+            int target = gifts.target(gift);
+            if (givers[target] == null) {
+                givers[target] = new IntArrayList();
+            }
+            givers[target].add(gift);
+        }
+        return givers;
     }
 
     /** Sets the seed of every gift of {@code graph}. */
@@ -38,6 +59,7 @@ final class RecipeSeeds {
     /** What {@code crafts} crafts of {@code proc} need of {@code target} below them (saturated at the largest long). */
     long need(int proc, int target, long crafts) {
         java.util.Arrays.fill(need, 0L);
+        origin = proc;
         request(proc, crafts);
         int[] order = graph.order();
         for (int position = graph.position()[graph.procs().owner(proc)] + 1; position < order.length; position++) {
@@ -50,12 +72,58 @@ final class RecipeSeeds {
         return need[target];
     }
 
+    /**
+     * Requests what each usable process of {@code node} would take to make all of its need alone, and what each process
+     * below that gives {@code node} as a byproduct would take to give it all.
+     */
     private void expand(int node) {
-        int proc = RecipeChoice.first(graph, node);
-        if (proc >= 0 && graph.nodes().kind(node) == RecipeNodes.CRAFT) {
-            long made = graph.procs().made(proc);
-            request(proc, need[node] / made + (need[node] % made == 0 ? 0 : 1));
+        given(node);
+        if (graph.nodes().kind(node) != RecipeNodes.CRAFT) {
+            return;
         }
+        RecipeNodes nodes = graph.nodes();
+        for (int proc = nodes.procFrom().getInt(node); proc < nodes.procTo().getInt(node); proc++) {
+            if (graph.procs().usable(proc)) {
+                request(proc, crafts(need[node], graph.net(proc)));
+            }
+        }
+    }
+
+    private void given(int node) {
+        IntArrayList gifts = givers[node];
+        for (int i = 0; gifts != null && i < gifts.size(); i++) {
+            int giver = giverOf(gifts.getInt(i));
+            long amount = graph.gifts().amount(gifts.getInt(i));
+            if (below(giver) && amount > 0) {
+                request(giver, crafts(need[node], amount));
+            }
+        }
+    }
+
+    /** Whether {@code giver} is another process than the walk's, below it. */
+    private boolean below(int giver) {
+        RecipeProcs procs = graph.procs();
+        return giver != origin && graph.position()[procs.owner(giver)] > graph.position()[procs.owner(origin)];
+    }
+
+    private static long crafts(long items, long each) {
+        return items / each + (items % each == 0 ? 0 : 1);
+    }
+
+    /** The process that gives {@code gift}. */
+    private int giverOf(int gift) {
+        RecipeByproducts gifts = graph.gifts();
+        int low = 0;
+        int high = graph.procs().size() - 1;
+        while (low < high) {
+            int middle = (low + high + 1) >>> 1;
+            if (gifts.from(middle) <= gift) {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        return low;
     }
 
     private void request(int proc, long crafts) {

@@ -25,15 +25,15 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
 /**
- * Plans with ACO's exact port of AE2's planner ({@link BigCalculation}) on a snapshot of the grid's
+ * Plans with ACO's planner ({@link BigCalculation}, exact amounts) on a snapshot of the grid's
  * stock, then emits the {@link UnifiedPlan} directly: used items become the network extraction,
  * crafts become tasks in AE2's own order (the planner's insertion-ordered craft map). The calculation
  * may run off the server thread, as AE2's does; ids are assigned on the server thread only. Items the plan
  * relies on level emitters for are part of the plan, as AE2's {@code emittedItems}: the job awaits them.
  */
 public final class UnifiedPlanner {
-    /** Planner steps allowed per attempt before a plan counts as too complex. */
-    public static final long STEP_BUDGET = 2_000_000;
+    /** Node visits a plan may take over all its passes before it counts as too complex (a safety bound). */
+    public static final long STEP_BUDGET = 50_000_000;
     /** Runs again after questions the server thread answers ({@link BigCalculation#retry}) before a plan counts as stale. */
     private static final int MAX_ANSWER_ROUNDS = 256;
     /**
@@ -114,8 +114,8 @@ public final class UnifiedPlanner {
 
     /**
      * The calculation on a snapshot of the grid's stock (server thread): AE2's cached inventory read
-     * directly (no intermediate copy), or a normal order's {@link NormalStock}, and only the families a cached compiled
-     * DAG of {@code what} reads when {@code subset} allows it and no planner policy takes part. ACO's own orders open
+     * directly (no intermediate copy), or a normal order's {@link NormalStock}, and only the families a cached recipe
+     * graph of {@code what} reads when {@code subset} allows it and no planner policy takes part. ACO's own orders open
      * the registered planner policies' sessions; a normal order none.
      */
     private static BigCalculation calculation(IGrid grid, AEKey what, boolean subset, NormalStock normal) {

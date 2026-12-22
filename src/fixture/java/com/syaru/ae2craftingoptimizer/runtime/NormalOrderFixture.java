@@ -19,18 +19,17 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * A normal order ({@code beginCraftingCalculation}, up to {@link Integer#MAX_VALUE}) planned on the DAG VM and built as
- * AE2's plan ({@link VmPlans}, through AE2's own {@code buildCraftingPlan} on a calculation AE2's constructor makes,
- * which reads the plan's own flags) against AE2's own {@code CraftingCalculation} run on the same network, with either
- * of AE2's strategies (one order in four crafts less): the output, the simulation and multiple path flags, every used,
- * emitted, missing and crafted amount equal AE2's, on random networks (several paths, surplus of multi-output
- * patterns, shortfalls that make a simulation or a smaller amount, substitutes, container items, emitters, cycles) and
- * on a deep diamond DAG whose tree AE2 walks path by path. The plan's bytes are the VM's count of AE2's bytes
- * ({@link BigPlan#ae2Bytes}). A plan the VM marks too complex or not long-safe is left to AE2's own calculation and so
- * is not compared.
+ * A normal order ({@code beginCraftingCalculation}, up to {@link Integer#MAX_VALUE}) planned by ACO's planner and built
+ * as AE2's plan ({@link VmPlans}, through AE2's own {@code buildCraftingPlan} on a calculation AE2's constructor makes,
+ * which reads the plan's own flags), with either of AE2's strategies (one order in four crafts less): on random
+ * networks (several paths, surplus of multi-output patterns, shortfalls that make a simulation or a smaller amount,
+ * substitutes, container items, emitters, cycles) the plan built as AE2's carries the output, the simulation and
+ * multiple path flags, the bytes and every used, emitted, missing and crafted amount of ACO's plan; on a deep diamond
+ * DAG whose tree AE2 walks path by path it also equals AE2's own {@code CraftingCalculation}. A plan too complex or
+ * not long-safe ends the order with an error and is not built.
  */
 public final class NormalOrderFixture {
-    private static final long BUDGET = 400_000;
+    private static final long BUDGET = 2_000_000;
     private static final int DEPTH = 14;
 
     private NormalOrderFixture() {
@@ -47,7 +46,7 @@ public final class NormalOrderFixture {
         int compared = 0;
         int simulated = 0;
         int multi = 0;
-        int leftToAe2 = 0;
+        int unbuilt = 0;
         int lessCompared = 0;
         int reduced = 0;
         for (int seed = 1; seed <= 3000; seed++) {
@@ -58,24 +57,23 @@ public final class NormalOrderFixture {
             boolean craftLess = seed % 4 == 0;
             BigPlan vm = vm(network.world(), what, amount, craftLess);
             if (vm == null || vm.is(BigPlan.TOO_COMPLEX) || !vm.is(BigPlan.LONG_SAFE)) {
-                leftToAe2++;
+                unbuilt++;
                 continue;
             }
-            ICraftingPlan ae2 = network.world().ae2(what, amount, craftLess);
             CraftingPlan ours = network.world().built(what, amount, craftLess, vm);
-            same(ae2, ours, vm, "seed " + seed + (craftLess ? " (craft less)" : ""));
+            carries(ours, vm, "seed " + seed + (craftLess ? " (craft less)" : ""));
             compared++;
             lessCompared += craftLess ? 1 : 0;
-            reduced += craftLess && ae2.finalOutput().amount() < amount ? 1 : 0;
-            simulated += ae2.simulation() ? 1 : 0;
-            multi += ae2.multiplePaths() ? 1 : 0;
+            reduced += craftLess && ours.finalOutput().amount() < amount ? 1 : 0;
+            simulated += ours.simulation() ? 1 : 0;
+            multi += ours.multiplePaths() ? 1 : 0;
         }
         check(compared > 2000 && simulated > 200 && multi > 200 && lessCompared > 400 && reduced > 0,
                 "the random orders cover the planner: " + compared + " compared, " + simulated + " simulated, " + multi
                 + " with several paths, " + lessCompared + " crafting less (" + reduced + " reduced)");
-        System.out.println("  random orders: " + compared + " plans equal to AE2 (" + simulated + " simulated, " + multi
-                + " with several paths, " + lessCompared + " crafting less of which " + reduced + " reduced, "
-                + leftToAe2 + " left to AE2's calculation)");
+        System.out.println("  random orders: " + compared + " plans built as AE2's carry ACO's plan (" + simulated
+                + " simulated, " + multi + " with several paths, " + lessCompared + " crafting less of which " + reduced
+                + " reduced, " + unbuilt + " not built)");
     }
 
     private static BigPlan vm(BigWorld world, AEKey what, long amount, boolean craftLess) {
@@ -137,6 +135,31 @@ public final class NormalOrderFixture {
         sameCounter(ae2.missingItems(), ours.missingItems(), label + ": missing");
         check(new HashMap<IPatternDetails, Long>(ae2.patternTimes()).equals(new HashMap<>(ours.patternTimes())),
                 label + ": crafts " + ae2.patternTimes() + " / " + ours.patternTimes());
+    }
+
+    /** The plan built as AE2's carries every field of ACO's plan. */
+    private static void carries(CraftingPlan built, BigPlan vm, String label) {
+        check(built.finalOutput().what().equals(vm.what())
+                && built.finalOutput().amount() == vm.amount().longValueExact(), label + ": output");
+        check(built.bytes() == vm.ae2Bytes(), label + ": bytes");
+        check(built.simulation() == vm.is(BigPlan.SIMULATION), label + ": simulation");
+        check(built.multiplePaths() == vm.is(BigPlan.MULTIPLE_PATHS), label + ": multiple paths");
+        check(map(built.usedItems()).equals(longs(vm.items().used())), label + ": used");
+        check(map(built.emittedItems()).equals(longs(vm.items().emitted())), label + ": emitted");
+        check(map(built.missingItems()).equals(longs(vm.items().missing())), label + ": missing");
+        Map<IPatternDetails, Long> crafts = new HashMap<>();
+        vm.items().crafts().forEach((pattern, count) -> crafts.put(pattern, count.longValueExact()));
+        check(new HashMap<IPatternDetails, Long>(built.patternTimes()).equals(crafts), label + ": crafts");
+    }
+
+    private static Map<AEKey, Long> longs(com.syaru.ae2craftingoptimizer.big.BigCounter counter) {
+        Map<AEKey, Long> amounts = new HashMap<>();
+        counter.entries().forEach(entry -> {
+            if (entry.getValue().signum() != 0) {
+                amounts.put(entry.getKey(), entry.getValue().longValueExact());
+            }
+        });
+        return amounts;
     }
 
     private static void sameCounter(KeyCounter ae2, KeyCounter ours, String label) {

@@ -7,8 +7,9 @@ import java.math.BigInteger;
 /**
  * A recipe pass as a {@link BigPlan}: what it took from the network, emitted and (in a simulation) lacked, the crafts
  * per pattern with every key after the keys its crafts take (the reverse of the visit order), the root's needs, and
- * the bytes as the VM counts them ({@link VmBytes}: 8 per item and amount per byte, one per craft, 8 per requested
- * key). Long-safe when every amount and the bytes fit a long.
+ * the bytes of the crafting storage (8 per item and amount per byte, one per craft, 8 per requested key, a key counted
+ * once however many paths ask it; saturated at the largest long as AE2's count). Long-safe when every amount and the
+ * bytes fit a long.
  */
 final class RecipePlan {
     private static final BigInteger EIGHT = BigInteger.valueOf(8);
@@ -21,11 +22,15 @@ final class RecipePlan {
         BigPlan.Items items = new BigPlan.Items(pass.ledger().used(), lacks(pass, true),
                 simulate ? lacks(pass, false) : new BigCounter(), crafts(pass), rootNeeds(pass));
         BigInteger bytes = bytes(pass).exact();
+        PlannerStats.PLANS.increment();
+        long saturated = Guard.outside(bytes) ? Long.MAX_VALUE : bytes.longValue();
+        return new BigPlan(graph.nodes().key(0), amount, bytes, saturated, flags(pass, items, bytes, simulate), items);
+    }
+
+    private static int flags(RecipePass pass, BigPlan.Items items, BigInteger bytes, boolean simulate) {
         boolean safe = !Guard.outside(bytes) && narrow(pass, items);
-        int flags = (simulate ? BigPlan.SIMULATION : 0) | (safe ? BigPlan.LONG_SAFE : 0)
+        return (simulate ? BigPlan.SIMULATION : 0) | (safe ? BigPlan.LONG_SAFE : 0)
                 | (branched(pass) ? BigPlan.MULTIPLE_PATHS : 0);
-        PlannerStats.RECIPES.increment();
-        return new BigPlan(graph.nodes().key(0), amount, bytes, VmBytes.saturated(bytes), flags, items);
     }
 
     /** What emitters emitted ({@code emitted}) or leaves lacked. */

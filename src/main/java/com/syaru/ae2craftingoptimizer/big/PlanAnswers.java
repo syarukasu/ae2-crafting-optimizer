@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.world.level.Level;
 
 /**
- * The crafting service's and the patterns' answers of one provider generation ({@link DagCache#generation}), put to
+ * The crafting service's and the patterns' answers of one provider generation ({@link RecipeCache#generation}), put to
  * them on the server thread only and read by the planner threads ({@link PlanWorld}). AE2 asks these questions only
  * while the server thread waits for its calculation: a pattern's {@code isValid} and {@code getRemainingKey} fill a
  * test frame the pattern shares and cache the answer in it, and the crafting service sorts a key's patterns on lookup
@@ -46,7 +46,7 @@ final class PlanAnswers {
 
     /** The answers of {@code service}'s current provider generation (server thread). */
     static PlanAnswers of(ICraftingService service) {
-        long generation = DagCache.generation(service);
+        long generation = RecipeCache.generation(service);
         if (generation < 0) {
             return new PlanAnswers();
         }

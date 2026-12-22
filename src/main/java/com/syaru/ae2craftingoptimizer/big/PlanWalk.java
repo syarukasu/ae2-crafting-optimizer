@@ -10,12 +10,12 @@ import java.util.ArrayDeque;
 
 /**
  * The questions a calculation of a key will ask, put ahead on the server thread ({@link PlanWorld}), once per
- * provider generation and key. AE2's tree ({@code CraftingTreeNode}, {@code CraftingTreeProcess}) makes a node for
- * each slot's primary input or for a fuzzy craftable the slot takes ({@code findCraftedStack}), expands the patterns
- * of every node the network does not emit, and takes a slot's templates from every key of its possible inputs'
- * families that the stock holds, that a pattern makes or that a slot leaves as a container
- * ({@code getValidItemTemplates}). The walk asks the same questions of each such node, pattern and slot. A question it
- * leaves out (a key the stock gains later) is answered when an attempt meets it.
+ * provider generation and key. The recipe graph ({@link RecipeDiscovery}) makes a node for each slot's primary input
+ * or for a fuzzy craftable the slot takes ({@code findCraftedStack}), expands the patterns of every node the network
+ * does not emit, and takes a slot's substitutes from every key of its possible inputs' families that the stock holds,
+ * that a pattern makes or that a slot leaves as a container ({@link RecipeLedger}). The walk asks the same questions
+ * of each such node, pattern and slot. A question it leaves out (a key the stock gains later) is answered when a
+ * plan meets it.
  */
 final class PlanWalk {
     private final PlanWorld world;
@@ -91,7 +91,7 @@ final class PlanWalk {
         }
     }
 
-    /** The slot's templates: each possible input and every key of its family the stock holds or the tree makes. */
+    /** The slot's templates: each possible input and every key of its family the stock holds or a pattern makes. */
     private void templates(IPatternDetails.IInput input) {
         for (GenericStack stack : input.getPossibleInputs()) {
             world.askTemplates(input, stack.what());

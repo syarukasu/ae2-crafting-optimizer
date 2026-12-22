@@ -9,7 +9,6 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
-import java.util.function.Predicate;
 
 /**
  * A {@link KeyCounter} with exact amounts. The keys live in a real KeyCounter as well, so presence and
@@ -47,30 +46,9 @@ public final class BigCounter {
         return found;
     }
 
-    /**
-     * Whether a key of {@code key}'s family other than {@code except} passes {@code filter}: every key
-     * present counts, zero amounts included, as AE2's fuzzy lookup lists them.
-     */
-    boolean anyOther(AEKey key, AEKey except, Predicate<AEKey> filter) {
-        for (Object2LongMap.Entry<AEKey> entry : keys.findFuzzy(key, FuzzyMode.IGNORE_ALL)) {
-            if (!entry.getKey().equals(except) && filter.test(entry.getKey())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Whether a key of {@code key}'s family holds an amount beyond a long. */
-    boolean wideFamily(AEKey key) {
-        if (!wide) {
-            return false;
-        }
-        for (Object2LongMap.Entry<AEKey> entry : keys.findFuzzy(key, FuzzyMode.IGNORE_ALL)) {
-            if (Guard.outside(get(entry.getKey()))) {
-                return true;
-            }
-        }
-        return false;
+    /** Whether {@code key} is present (set at least once, zero included). */
+    boolean holds(AEKey key) {
+        return values.containsKey(key);
     }
 
     public boolean noFuzzy(AEKey key) {

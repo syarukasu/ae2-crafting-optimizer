@@ -9,8 +9,8 @@ import java.util.BitSet;
 /**
  * The processes of a recipe graph: one per pattern of a key, in the service's order (the order AE2 tries them in):
  * the node it makes, how many of the node's key one craft makes, and its range of input edges ({@link RecipeEdges}).
- * A process is excluded where AE2 would not expand it: a slot takes a key above it on the walk (AE2's
- * {@code notRecursive}), or it makes none of its key.
+ * A process is excluded where it makes none of its key net: no output of the key, or slots that take back at least
+ * as much of the key as a craft makes ({@link RecipeGraph#net}).
  */
 record RecipeProcs(ObjectArrayList<IPatternDetails> patterns, IntArrayList owners, IntArrayList edgeFrom,
         IntArrayList edgeTo, LongArrayList made, BitSet excluded) {
@@ -45,15 +45,5 @@ record RecipeProcs(ObjectArrayList<IPatternDetails> patterns, IntArrayList owner
 
     boolean usable(int proc) {
         return !excluded.get(proc);
-    }
-
-    /** The process of {@code node} whose edges hold {@code edge}. */
-    int holding(RecipeNodes nodes, int node, int edge) {
-        for (int proc = nodes.procFrom().getInt(node); proc < nodes.procTo().getInt(node); proc++) {
-            if (edge >= from(proc) && edge < to(proc)) {
-                return proc;
-            }
-        }
-        return -1;
     }
 }

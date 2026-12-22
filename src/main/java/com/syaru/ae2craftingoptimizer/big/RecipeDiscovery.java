@@ -9,10 +9,14 @@ import java.util.List;
 /**
  * Walks the keys reachable from a root over every pattern of every key (depth first, in slot order, iteratively), each
  * key registered once with all its processes and their slots. A slot that reaches a key still on the walk (grey) closes
- * a cycle: it is stock only, and its process is excluded unless the key is the process's own ({@link RecipeProcs}).
- * Returns false past {@link DagDiscovery#MAX_NODES} keys or {@link DagDiscovery#MAX_EDGES} slots.
+ * a cycle: it is a back slot ({@link RecipeEdges}). Returns false past {@link #MAX_NODES} keys or {@link #MAX_EDGES}
+ * slots.
  */
 final class RecipeDiscovery {
+    /** Keys a recipe graph holds at most. */
+    static final int MAX_NODES = 65_536;
+    /** Slots a recipe graph holds at most. */
+    static final int MAX_EDGES = 262_144;
     private static final int GRAY = 1;
     private static final int BLACK = 2;
     private final PlanWorld world;
@@ -52,7 +56,7 @@ final class RecipeDiscovery {
             return true;
         }
         cursor.push(edge + 1);
-        return follow(stack, cursor, node, edge);
+        return follow(stack, cursor, edge);
     }
 
     private boolean push(IntArrayList stack, IntArrayList cursor, int node) {
@@ -64,7 +68,7 @@ final class RecipeDiscovery {
         return true;
     }
 
-    private boolean follow(IntArrayList stack, IntArrayList cursor, int node, int edge) {
+    private boolean follow(IntArrayList stack, IntArrayList cursor, int edge) {
         AEKey key = edges.keys().get(edge);
         int id = nodes.id(key);
         if (id < 0) {
@@ -74,10 +78,7 @@ final class RecipeDiscovery {
         }
         edges.targets().set(edge, id);
         if (colours.getInt(id) == GRAY) {
-            edges.stockOnly().set(edge);
-            if (id != node) {
-                procs.excluded().set(procs.holding(nodes, node, edge));
-            }
+            edges.back().set(edge);
         }
         return true;
     }
@@ -94,7 +95,7 @@ final class RecipeDiscovery {
 
     /** Registers {@code key} with its processes and slots; -1 past the size bounds. */
     private int register(AEKey key) {
-        if (nodes.size() >= DagDiscovery.MAX_NODES || edges.size() >= DagDiscovery.MAX_EDGES) {
+        if (nodes.size() >= MAX_NODES || edges.size() >= MAX_EDGES) {
             return -1;
         }
         boolean emits = world.emits(key);
@@ -164,12 +165,13 @@ final class RecipeDiscovery {
         return total;
     }
 
-    /** The graph walked, ordered ({@link RecipeOrder}), with its byproducts. */
+    /** The graph walked, ordered ({@link RecipeOrder}), with its byproducts; processes that make none of their key net excluded. */
     RecipeGraph graph() {
         RecipeGraph walked = new RecipeGraph(nodes, procs, edges, RecipeByproducts.empty(), null, null);
         RecipeByproducts gifts = RecipeByproducts.of(world, walked);
         int[] order = RecipeOrder.of(new RecipeGraph(nodes, procs, edges, gifts, null, null), postorder);
         RecipeGraph graph = new RecipeGraph(nodes, procs, edges, gifts, order, RecipeOrder.positions(order));
+        graph.excludeBarren();
         RecipeSeeds.fill(graph);
         return graph;
     }

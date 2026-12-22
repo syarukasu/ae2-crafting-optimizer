@@ -109,7 +109,7 @@ public final class NormalPlanFutureFixture {
         Thread.currentThread().interrupt();
         BigPlan plan;
         try {
-            plan = new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(0)
+            plan = new BigCalculation(world.service, null, BigStock.of(world.stock), what)
                     .run(BigInteger.TEN, false, 1_000_000);
         } finally {
             Thread.interrupted();
@@ -130,7 +130,7 @@ public final class NormalPlanFutureFixture {
         BigWorld.Input input = new BigWorld.Input(new GenericStack[] {new GenericStack(part, 1)}, 1, null, false);
         world.add(new BigWorld.Pattern("w", new GenericStack[] {new GenericStack(what, 1)},
                 new BigWorld.Input[] {input}));
-        return new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(0)
+        return new BigCalculation(world.service, null, BigStock.of(world.stock), what)
                 .run(BigInteger.TEN, false, 1);
     }
 
@@ -141,7 +141,7 @@ public final class NormalPlanFutureFixture {
         Thread.currentThread().interrupt();
         BigPlan cancelled;
         try {
-            cancelled = new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(0)
+            cancelled = new BigCalculation(world.service, null, BigStock.of(world.stock), what)
                     .run(BigInteger.ONE, false, 1_000_000);
         } finally {
             Thread.interrupted();
@@ -191,7 +191,7 @@ public final class NormalPlanFutureFixture {
         BigWorld world = new BigWorld();
         AEKey what = key("s", 9);
         world.stock.add(what, 4);
-        BigPlan planned = new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(0)
+        BigPlan planned = new BigCalculation(world.service, null, BigStock.of(world.stock), what)
                 .run(BigInteger.ONE, false, 1_000_000);
         Future<ICraftingPlan> thrown = PlanFutureProbe.start(plan -> {
             throw new StackOverflowError("deep");
@@ -327,7 +327,7 @@ public final class NormalPlanFutureFixture {
     private static BigPlan completed(AEKey what) {
         BigWorld world = new BigWorld();
         world.stock.add(what, 4);
-        return new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(0)
+        return new BigCalculation(world.service, null, BigStock.of(world.stock), what)
                 .run(BigInteger.ONE, false, 1_000_000);
     }
 }

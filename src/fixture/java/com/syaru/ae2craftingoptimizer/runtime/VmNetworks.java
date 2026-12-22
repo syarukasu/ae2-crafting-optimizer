@@ -1,29 +1,17 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import com.syaru.ae2craftingoptimizer.big.BigCalculation;
-import com.syaru.ae2craftingoptimizer.big.BigCounter;
-import com.syaru.ae2craftingoptimizer.big.BigPlan;
-import com.syaru.ae2craftingoptimizer.big.BigStock;
-import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 
 /**
- * Random crafting DAGs for the planner engines: shared sub-DAGs (diamonds), outputs above one, partial
- * stock, emitters, byproducts, substitutes with and without stock, template amounts above one, keys
- * requested in several template amounts, several patterns per key, container items and cycles. The
- * engines' plan is compared field by field (crafts in order, AE2's byte count, root needs) with the tree
- * planner's (engines off).
+ * Random crafting networks for the planner: shared sub-DAGs (diamonds), outputs above one, partial stock, emitters,
+ * byproducts, substitutes with and without stock, template amounts above one, keys requested in several template
+ * amounts, several patterns per key, container items and cycles.
  */
 final class VmNetworks {
-    static final long BUDGET = 400_000;
-
     private VmNetworks() {
     }
 
@@ -83,66 +71,5 @@ final class VmNetworks {
             inputs[x] = new BigWorld.Input(possible, multiplier, remaining, random.nextInt(12) == 0);
         }
         return new BigWorld.Pattern(name, outputs.toArray(GenericStack[]::new), inputs);
-    }
-
-    /** The plan with the given engines, or null if the planner threw. */
-    static BigPlan plan(BigWorld world, AEKey what, BigInteger amount, boolean craftLess, int engines) {
-        try {
-            return new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(engines)
-                    .run(amount, craftLess, BUDGET);
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    /**
-     * Equality of every planned amount, field by field: what and amount, the flags (simulation, several
-     * paths, long-safe, too complex), used, emitted, missing and root needs, and crafts pattern by pattern.
-     * The byte count and the order of the crafts are the plan's storage estimate and listing order, not
-     * amounts ({@link #bytesDifference} compares them where the tree planner planned).
-     */
-    static String difference(BigPlan expected, BigPlan actual) {
-        if (expected.what() != actual.what() || !expected.amount().equals(actual.amount())) {
-            return "what/amount";
-        }
-        if (expected.flags() != actual.flags()) {
-            return "flags " + expected.flags() + " vs " + actual.flags();
-        }
-        String counters = counters(expected.items(), actual.items());
-        if (counters != null) {
-            return counters;
-        }
-        Map<IPatternDetails, BigInteger> a = new HashMap<>(expected.items().crafts());
-        Map<IPatternDetails, BigInteger> b = new HashMap<>(actual.items().crafts());
-        return a.equals(b) ? null : "crafts " + a + " vs " + b;
-    }
-
-    /** The byte counts and the crafts' order (equal wherever both plans come from the tree planner). */
-    static String bytesDifference(BigPlan expected, BigPlan actual) {
-        if (!expected.bytes().equals(actual.bytes()) || expected.ae2Bytes() != actual.ae2Bytes()) {
-            return "bytes " + expected.bytes() + "/" + expected.ae2Bytes() + " vs " + actual.bytes() + "/"
-                    + actual.ae2Bytes();
-        }
-        List<Map.Entry<IPatternDetails, BigInteger>> a = new ArrayList<>(expected.items().crafts().entrySet());
-        List<Map.Entry<IPatternDetails, BigInteger>> b = new ArrayList<>(actual.items().crafts().entrySet());
-        return a.equals(b) ? null : "crafts order " + a + " vs " + b;
-    }
-
-    private static String counters(BigPlan.Items a, BigPlan.Items b) {
-        String[] names = {"used", "emitted", "missing", "rootNeeds"};
-        BigCounter[] left = {a.used(), a.emitted(), a.missing(), a.rootNeeds()};
-        BigCounter[] right = {b.used(), b.emitted(), b.missing(), b.rootNeeds()};
-        for (int i = 0; i < names.length; i++) {
-            if (!map(left[i]).equals(map(right[i]))) {
-                return names[i] + " " + map(left[i]) + " vs " + map(right[i]);
-            }
-        }
-        return null;
-    }
-
-    static Map<AEKey, BigInteger> map(BigCounter counter) {
-        Map<AEKey, BigInteger> map = new HashMap<>();
-        counter.entries().forEach(entry -> map.put(entry.getKey(), entry.getValue()));
-        return map;
     }
 }

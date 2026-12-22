@@ -19,9 +19,9 @@ import java.util.concurrent.Future;
 import net.minecraft.world.level.Level;
 
 /**
- * A normal order ({@code ICraftingService.beginCraftingCalculation}, at most {@link Integer#MAX_VALUE}) planned on the
- * DAG VM ({@link UnifiedPlanner#calculate}) instead of AE2's paced {@code CraftingCalculation}, where the VM stands for
- * it: either of AE2's strategies (CRAFT_LESS by AE2's binary search on the VM), on the stock AE2's calculation reads
+ * A normal order ({@code ICraftingService.beginCraftingCalculation}, at most {@link Integer#MAX_VALUE}) planned by
+ * ACO's planner ({@link UnifiedPlanner#calculate}) instead of AE2's paced {@code CraftingCalculation}, where it stands
+ * for it: either of AE2's strategies (CRAFT_LESS by binary search in the planner), on the stock AE2's calculation reads
  * for the requester ({@link NormalStock}: the cached inventory, a simulated extraction per key, or nothing without an
  * action source), with no planner policy (contract 4 splits are ACO's own orders' only), and no other mod's mixin that
  * changes what this branch skips ({@link PlanningVetoes}). The plan is built on a calculation AE2's constructor makes
@@ -53,7 +53,7 @@ public final class NormalOrders {
         return NormalPlanFuture.start(order, planning);
     }
 
-    /** Whether the DAG VM stands for AE2's calculation of the order. */
+    /** Whether ACO's planner stands for AE2's calculation of the order. */
     static boolean eligible(Request request, CalculationStrategy strategy) {
         return AcoFlags.ENABLE_VM_ORDERS && strategy != null && request.requester() != null
                 && normal(request.output().amount()) && allowed(request.grid());

@@ -11,11 +11,12 @@ import java.util.BitSet;
  * The input slots of a recipe graph's processes: the node the slot requests (its primary input, or the fuzzy craftable
  * substitute AE2's {@code findCraftedStack} picks), how many templates one craft requests (the slot's multiplier) and
  * the primary template's amount. A slot that closes a cycle (it takes a key on the walk above it, or the process's own
- * key) is stock only: it takes what the network has left of its key and never crafts it, as AE2's tree cuts the
- * recursion there.
+ * key) is a back slot: that key's crafts are already decided when the slot asks, so it takes what the key's pool holds
+ * (the surplus and products of its crafts), then the network's stock, and lacks the rest; it never crafts the key
+ * again, so a cycle never loops.
  */
 record RecipeEdges(ObjectArrayList<AEKey> keys, IntArrayList targets, LongArrayList units, LongArrayList templates,
-        ObjectArrayList<IPatternDetails.IInput> inputs, BitSet stockOnly) {
+        ObjectArrayList<IPatternDetails.IInput> inputs, BitSet back) {
     static RecipeEdges empty() {
         return new RecipeEdges(new ObjectArrayList<>(), new IntArrayList(), new LongArrayList(), new LongArrayList(),
                 new ObjectArrayList<>(), new BitSet());
@@ -42,7 +43,7 @@ record RecipeEdges(ObjectArrayList<AEKey> keys, IntArrayList targets, LongArrayL
     }
 
     boolean forward(int edge) {
-        return !stockOnly.get(edge);
+        return !back.get(edge);
     }
 
     void add(AEKey key, IPatternDetails.IInput input, long template) {

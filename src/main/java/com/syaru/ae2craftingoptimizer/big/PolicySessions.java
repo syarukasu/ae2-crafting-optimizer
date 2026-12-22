@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * The planner sessions other mods' policies opened for a calculation (contract 4, {@link AcoPlannerSession}): which
- * outputs they control, and how they split the demand of one between its patterns. Only the tree planner honours them.
+ * outputs they control, and how they split the demand of one between its patterns ({@link RecipePolicies}).
  */
 final class PolicySessions {
     private final List<AcoPlannerSession> sessions;
@@ -21,17 +21,7 @@ final class PolicySessions {
         return !sessions.isEmpty();
     }
 
-    /** Whether a planner session controls the output of a crafted node of {@code dag}. */
-    boolean controlsAny(CompiledDag dag) {
-        for (int node = 0; any() && node < dag.size(); node++) {
-            if (dag.nodes().is(node, DagNodes.CRAFT) && controls(dag.nodes().keys()[node])) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean controls(AEKey key) {
+    boolean controls(AEKey key) {
         for (AcoPlannerSession session : sessions) {
             if (session.isControlledOutput(key)) {
                 return true;

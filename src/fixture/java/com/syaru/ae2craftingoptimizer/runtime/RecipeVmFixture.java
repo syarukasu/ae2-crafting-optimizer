@@ -14,17 +14,16 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * The recipe VM (3.0.3): the plans AE2's tree cannot finish in time, planned on ACO's own planner instead of being
- * handed to AE2. Each case plans on the recipe VM alone, and every plan must run as a job runs it ({@link
- * PlanExecution}: no key counted twice, none taken that is neither in stock nor made, a catalyst's or a container's
- * seed there before it goes round): a craft that makes more than a slot takes, slots that take a key in different
- * templates, a byproduct another branch consumes (in either request order), a catalyst and a container that come back,
- * a substitute in stock, a key with two patterns whose first runs short over a deep diamond, and cycles. Then random
- * networks, among them those AE2's tree cannot plan within its budget.
+ * ACO's single planner (3.0.3): every pattern element on one recipe graph, no other planner before or after it. Every
+ * plan must run as a job runs it ({@link PlanExecution}: no key counted twice, none taken that is neither in stock nor
+ * made, a catalyst's or a container's seed there before it goes round): a craft that makes more than a slot takes,
+ * slots that take a key in different templates, a byproduct another branch consumes (in either request order), a
+ * catalyst that comes back (100 crafts, one catalyst) and a container that goes round, a substitute in stock, a key whose
+ * first pattern runs short or fails over a 64-level diamond, a seed that multiplies, cycles; then the cases of
+ * {@link GraphPlannerCases} (CRAFT_LESS, simulation, planner policies, the graph cache) and random networks.
  */
 public final class RecipeVmFixture {
-    private static final long BUDGET = 2_000_000;
-    private static final int RECIPE = BigCalculation.RECIPE_VM | BigCalculation.RECIPE_FIRST;
+    static final long BUDGET = 2_000_000;
     private static int ids = 9000;
 
     private RecipeVmFixture() {
@@ -41,19 +40,23 @@ public final class RecipeVmFixture {
         containerLoop();
         substitute();
         twoPatternsOverDiamond();
+        firstPatternFails();
+        seedLoop();
         cycle();
         cycleWithWayOut();
+        GraphPlannerCases.run();
         randomNetworks();
-        System.out.println("Recipe VM fixture passed (remainders, mixed templates, byproducts in both orders, "
-                + "catalysts, containers that go round, substitutes, two patterns over a deep diamond, cycles; random "
-                + "networks: every plan runs as a job)");
+        System.out.println("Graph planner fixture passed (remainders, mixed templates, byproducts in both orders, "
+                + "catalysts, containers that go round, substitutes, two patterns over a deep diamond, seeds that "
+                + "multiply, cycles, CRAFT_LESS, simulations, policies, the graph cache; random networks: every plan "
+                + "runs as a job)");
     }
 
-    private static AEKey key(String name) {
+    static AEKey key(String name) {
         return new BigWorld.Key(name, BigWorld.ITEMS, null, ids++, 0);
     }
 
-    private static BigWorld.Input in(AEKey key, long template) {
+    static BigWorld.Input in(AEKey key, long template) {
         return new BigWorld.Input(new GenericStack[] {new GenericStack(key, template)}, 1, null, false);
     }
 
@@ -61,11 +64,11 @@ public final class RecipeVmFixture {
         return new BigWorld.Input(new GenericStack[] {new GenericStack(key, template)}, multiplier, remaining, false);
     }
 
-    private static void add(BigWorld world, String name, GenericStack[] outputs, BigWorld.Input... inputs) {
+    static void add(BigWorld world, String name, GenericStack[] outputs, BigWorld.Input... inputs) {
         world.add(new BigWorld.Pattern(name, outputs, inputs));
     }
 
-    private static GenericStack[] out(AEKey key, long amount) {
+    static GenericStack[] out(AEKey key, long amount) {
         return new GenericStack[] {new GenericStack(key, amount)};
     }
 
@@ -73,9 +76,9 @@ public final class RecipeVmFixture {
         return new GenericStack[] {new GenericStack(key, amount), new GenericStack(second, secondAmount)};
     }
 
-    /** The plan on the recipe VM alone; it runs as a job, and is no simulation unless {@code simulation}. */
-    private static BigPlan plan(BigWorld world, AEKey root, long amount, boolean simulation, String label) {
-        BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), root).engines(RECIPE)
+    /** The plan; it runs as a job, and is no simulation unless {@code simulation}. */
+    static BigPlan plan(BigWorld world, AEKey root, long amount, boolean simulation, String label) {
+        BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), root)
                 .run(BigInteger.valueOf(amount), false, BUDGET);
         check(plan.known(), label + ": planned");
         check(plan.is(BigPlan.SIMULATION) == simulation, label + ": simulation " + plan.is(BigPlan.SIMULATION)
@@ -85,7 +88,7 @@ public final class RecipeVmFixture {
         return plan;
     }
 
-    private static long crafts(BigPlan plan, String name) {
+    static long crafts(BigPlan plan, String name) {
         long total = 0;
         for (Map.Entry<IPatternDetails, BigInteger> entry : plan.items().crafts().entrySet()) {
             total += entry.getKey().toString().equals(name) ? entry.getValue().longValueExact() : 0L;
@@ -93,7 +96,7 @@ public final class RecipeVmFixture {
         return total;
     }
 
-    private static long used(BigPlan plan, AEKey key) {
+    static long used(BigPlan plan, AEKey key) {
         return plan.items().used().get(key).longValueExact();
     }
 
@@ -147,7 +150,7 @@ public final class RecipeVmFixture {
         check(crafts(plan, "z") == 0 && crafts(plan, "b") == 3, "B's Z feeds A: " + plan.items().crafts());
     }
 
-    /** A catalyst slot that leaves its own key: 10 crafts need one T, crafted once from S. */
+    /** A catalyst slot that leaves its own key (remaining == primary): 100 crafts need one T, crafted once from S. */
     private static void catalyst() {
         BigWorld world = new BigWorld();
         AEKey r = key("r");
@@ -156,10 +159,10 @@ public final class RecipeVmFixture {
         AEKey s = key("s");
         add(world, "r", out(r, 1), in(t, 1, 1, t), in(c, 1));
         add(world, "t", out(t, 1), in(s, 1));
-        world.stock.add(c, 10);
-        world.stock.add(s, 10);
-        BigPlan plan = plan(world, r, 10, false, "catalyst");
-        check(crafts(plan, "t") == 1 && used(plan, s) == 1, "one catalyst for 10 crafts: " + plan.items().crafts());
+        world.stock.add(c, 100);
+        world.stock.add(s, 100);
+        BigPlan plan = plan(world, r, 100, false, "catalyst");
+        check(crafts(plan, "t") == 1 && used(plan, s) == 1, "one catalyst for 100 crafts: " + plan.items().crafts());
     }
 
     /** A catalyst that is also an output: one T in stock serves 10 crafts. */
@@ -208,42 +211,77 @@ public final class RecipeVmFixture {
     }
 
     /**
-     * M has two patterns: from C (2 in stock) and from D, D at the top of a 24-level diamond. 5 M: 2 by the first, 3 by
-     * the second, nothing missing; the tree would walk 2^24 paths, the recipe VM plans it at once (also as the default
-     * engines plan it, after the tree gives up).
+     * M has two patterns: from C (2 in stock) and from X0, the top of a 64-level diamond (X(i) of A(i) and B(i), each of
+     * one X(i + 1); 2^64 paths to the leaf). 5 M: 2 by the first, 3 by the second, nothing missing, in milliseconds.
      */
     private static void twoPatternsOverDiamond() {
         BigWorld world = new BigWorld();
         AEKey r = key("r");
         AEKey m = key("m");
         AEKey c = key("c");
-        AEKey[] level = new AEKey[25];
-        for (int i = 0; i < level.length; i++) {
-            level[i] = key("d" + i);
-        }
+        AEKey[] diamond = diamond(world, "d", 64);
         add(world, "r", out(r, 1), in(m, 5));
         add(world, "m1", out(m, 1), in(c, 1));
-        add(world, "m2", out(m, 1), in(level[0], 1));
-        for (int i = 0; i + 1 < level.length; i++) {
-            add(world, "d" + i, out(level[i], 1), in(level[i + 1], 1), new BigWorld.Input(new GenericStack[] {
-                new GenericStack(level[i + 1], 1)}, 1, null, false));
-        }
+        add(world, "m2", out(m, 1), in(diamond[0], 1));
         world.stock.add(c, 2);
-        world.stock.add(level[24], 3L << 24);
+        world.stock.add(diamond[1], 6);
         long start = System.nanoTime();
         BigPlan plan = plan(world, r, 1, false, "two patterns over a diamond");
-        long recipe = (System.nanoTime() - start) / 1_000_000;
+        long millis = (System.nanoTime() - start) / 1_000_000;
         check(crafts(plan, "m1") == 2 && crafts(plan, "m2") == 3, "2 by the first pattern, 3 by the second: "
                 + crafts(plan, "m1") + "/" + crafts(plan, "m2"));
-        start = System.nanoTime();
-        BigPlan whole = new BigCalculation(world.service, null, BigStock.of(world.stock), r)
-                .run(BigInteger.ONE, false, BUDGET);
-        long defaults = (System.nanoTime() - start) / 1_000_000;
-        check(whole.known() && !whole.is(BigPlan.SIMULATION), "the default engines plan it: " + whole.flags());
-        check(recipe < 5_000 && defaults < 20_000, "planned at once: recipe VM " + recipe + " ms, defaults "
-                + defaults + " ms");
-        System.out.println("  two patterns over a 24-level diamond: recipe VM " + recipe + " ms, default engines "
-                + defaults + " ms");
+        check(millis < 2_000, "planned at once: " + millis + " ms");
+        System.out.println("  two patterns over a 64-level diamond: " + millis + " ms");
+    }
+
+    /** {top, leaf} of a diamond of {@code depth} levels; X(i), i >= 1, makes 2 per craft, so each level crafts alike. */
+    static AEKey[] diamond(BigWorld world, String name, int depth) {
+        AEKey[] levels = new AEKey[depth + 1];
+        for (int i = 0; i <= depth; i++) {
+            levels[i] = key(name + "x" + i);
+        }
+        for (int i = 0; i < depth; i++) {
+            AEKey left = key(name + "a" + i);
+            AEKey right = key(name + "b" + i);
+            add(world, name + "x" + i, out(levels[i], i == 0 ? 1 : 2), in(left, 1), in(right, 1));
+            add(world, name + "a" + i, out(left, 1), in(levels[i + 1], 1));
+            add(world, name + "b" + i, out(right, 1), in(levels[i + 1], 1));
+        }
+        return new AEKey[] {levels[0], levels[depth]};
+    }
+
+    /** M's first pattern takes C, of which there is none and no pattern: the second (over a diamond) makes all. */
+    private static void firstPatternFails() {
+        BigWorld world = new BigWorld();
+        AEKey r = key("r");
+        AEKey m = key("m");
+        AEKey[] diamond = diamond(world, "f", 64);
+        add(world, "r", out(r, 1), in(m, 4));
+        add(world, "fm1", out(m, 1), in(key("c"), 1));
+        add(world, "fm2", out(m, 1), in(diamond[0], 1));
+        world.stock.add(diamond[1], 8);
+        BigPlan plan = plan(world, r, 1, false, "first pattern fails");
+        check(crafts(plan, "fm1") == 0 && crafts(plan, "fm2") == 4, "the second pattern makes all: "
+                + crafts(plan, "fm1") + "/" + crafts(plan, "fm2"));
+    }
+
+    /**
+     * A seed that multiplies (A + X makes 2 A): each craft makes one A net, the first craft's A from stock. With one A in
+     * stock 10 A take 10 crafts; with none the seed goes missing (no other pattern or stock gives it).
+     */
+    private static void seedLoop() {
+        BigWorld world = new BigWorld();
+        AEKey a = key("a");
+        AEKey x = key("x");
+        add(world, "grow", out(a, 2), in(a, 1), in(x, 1));
+        world.stock.add(x, 100);
+        BigPlan missing = plan(world, a, 10, true, "seed loop without a seed");
+        check(missing.items().missing().get(a).longValueExact() == 1, "the seed goes missing: "
+                + missing.items().missing().entries());
+        world.stock.add(a, 1);
+        BigPlan plan = plan(world, a, 10, false, "seed loop");
+        check(crafts(plan, "grow") == 10 && used(plan, x) == 10 && used(plan, a) == 1, "10 crafts on one seed: "
+                + plan.items().crafts() + " " + plan.items().used().entries());
     }
 
     /** A from B, B from A: the cycle is cut, B comes from stock, the plan ends. */
@@ -259,7 +297,8 @@ public final class RecipeVmFixture {
         BigPlan plan = plan(world, r, 2, false, "cycle");
         check(used(plan, b) == 2 && crafts(plan, "b") == 0, "B from stock: " + plan.items().crafts());
         BigPlan shortPlan = plan(world, r, 5, true, "cycle, short");
-        check(shortPlan.items().missing().get(b).longValueExact() == 2, "the 2 B stock lacks go missing");
+        BigInteger lacking = shortPlan.items().missing().get(a).add(shortPlan.items().missing().get(b));
+        check(lacking.longValueExact() == 2, "the cycle is cut, 2 go missing: " + shortPlan.items().missing().entries());
     }
 
     /** B has a pattern from A (a cycle) and one from E: the cycle's pattern is left, E's crafts B. */
@@ -279,12 +318,11 @@ public final class RecipeVmFixture {
     }
 
     /**
-     * Random networks (byproducts, containers, substitutes, emitters, cycles, several patterns): every recipe VM plan
-     * runs as a job; those AE2's tree cannot plan within its budget are planned too.
+     * Random networks (byproducts, containers, substitutes, emitters, cycles, several patterns): every plan is known and
+     * every plan with nothing missing runs as a job.
      */
     private static void randomNetworks() {
         int planned = 0;
-        int treeless = 0;
         int executed = 0;
         PlannerStats.reset();
         long start = System.nanoTime();
@@ -293,21 +331,19 @@ public final class RecipeVmFixture {
             VmNetworks.Generated network = VmNetworks.generate(random);
             AEKey what = network.keys().get(random.nextInt(Math.min(3, network.keys().size())));
             BigInteger amount = BigInteger.valueOf(1 + random.nextInt(200));
-            BigPlan recipe = new BigCalculation(network.world().service, null, BigStock.of(network.world().stock), what)
-                    .engines(RECIPE).run(amount, random.nextInt(4) == 0, BUDGET);
-            check(recipe.known(), "seed " + seed + ": the recipe VM plans it");
+            BigPlan plan = new BigCalculation(network.world().service, null, BigStock.of(network.world().stock), what)
+                    .run(amount, random.nextInt(4) == 0, BUDGET);
+            check(plan.known(), "seed " + seed + ": planned");
             planned++;
-            BigPlan tree = VmNetworks.plan(network.world(), what, amount, false, 0);
-            treeless += tree == null || tree.is(BigPlan.TOO_COMPLEX) ? 1 : 0;
-            if (!recipe.is(BigPlan.SIMULATION) && total(recipe).compareTo(BigInteger.valueOf(200_000)) < 0) {
-                String run = PlanExecution.check(recipe, what, recipe.amount());
+            if (!plan.is(BigPlan.SIMULATION) && total(plan).compareTo(BigInteger.valueOf(200_000)) < 0) {
+                String run = PlanExecution.check(plan, what, plan.amount());
                 check(run == null, "seed " + seed + " (" + amount + "): " + run);
                 executed++;
             }
         }
         long ms = (System.nanoTime() - start) / 1_000_000;
-        System.out.println("  random networks: " + planned + " planned on the recipe VM (" + treeless
-                + " beyond the tree's budget), " + executed + " run as jobs, " + ms + " ms with the tree's references");
+        check(PlannerStats.PLANS.sum() == planned, "every plan is the graph planner's");
+        System.out.println("  random networks: " + planned + " planned, " + executed + " run as jobs, " + ms + " ms");
     }
 
     private static BigInteger total(BigPlan plan) {

@@ -5,11 +5,13 @@ import java.util.BitSet;
 
 /**
  * One pass of the recipe VM over the graph in its visit order ({@link RecipeOrder}): each node's demand is whole when
- * it is visited, and is met from the byproducts given to it, then the network's stock, then by emitting, crafting or
- * as missing. A key's requests share one pool (stock, byproducts and the surplus of its crafts), so a template that
- * does not divide a craft, or that differs per consumer, crafts what the pool lacks and no more. A key with several
- * usable patterns gives all to the first in a greedy pass (and in a simulation, as AE2's tree does), while a careful pass
- * gives each pattern in turn the most crafts it can make without anything going missing ({@link RecipeChoice}).
+ * it is visited (every path's requests of the key added up), and is met from the key's pool (the products crafts gave
+ * it), then the network's stock, then by crafting, or else lacks (missing for a leaf, emitted for an emitter). A
+ * process crafts what its node lacks over what one craft makes of the key net of what its slots take of it,
+ * {@code ceil(rest / net)}; what the crafts make beyond the demand goes to the key's pool, and so does every other
+ * product of a craft ({@link RecipeSupply}). A key with several usable patterns gives all to the first in a greedy
+ * pass, while a careful pass gives each pattern in turn the most crafts it can make without anything going missing
+ * ({@link RecipeChoice}); a planner policy that controls the key splits it as it says ({@link RecipePolicies}).
  */
 final class RecipePass {
     static final int GREEDY = 0;
@@ -50,132 +52,80 @@ final class RecipePass {
 
     private void visit(int node) throws TooComplex {
         run.step();
-        RecipeNodes nodes = run.graph().nodes();
         BigInteger need = RecipeTable.get(table.demand(), node);
-        need = need.subtract(table.useCredit(node, need));
-        need = need.subtract(ledger.take(nodes.key(node), need));
-        if (need.signum() == 0) {
+        BigInteger pooled = table.fromPool(node, need);
+        BigInteger stocked = ledger.take(run.graph().nodes().key(node), need.subtract(pooled));
+        BigInteger rest = need.subtract(pooled).subtract(stocked);
+        if (rest.signum() == 0) {
             return;
         }
-        int usable = run.graph().usable(node);
-        if (nodes.kind(node) == RecipeNodes.CRAFT && usable > 0) {
-            craft(node, need, usable);
+        if (run.graph().nodes().kind(node) == RecipeNodes.CRAFT && run.graph().usable(node) > 0) {
+            craft(node, new RecipeWant(rest, stocked));
         } else {
-            RecipeTable.add(table.lack(), node, need);
+            RecipeTable.add(table.lack(), node, rest);
         }
     }
 
-    private void craft(int node, BigInteger need, int usable) throws TooComplex {
-        if (usable == 1 || mode == GREEDY) {
-            allot(RecipeChoice.first(run.graph(), node), need);
+    private void craft(int node, RecipeWant want) throws TooComplex {
+        BigInteger open = RecipePolicies.distribute(this, node, want);
+        if (open != null) {
+            RecipeTable.add(table.lack(), node, open);
+        } else if (mode == GREEDY || !run.chooses(node)) {
+            allot(RecipeChoice.first(run, node), want);
         } else {
-            RecipeChoice.split(this, node, need);
+            RecipeChoice.split(this, node, want);
         }
     }
 
-    /** Crafts {@code items} of its key by {@code proc}: as many crafts as cover them. */
-    void allot(int proc, BigInteger items) {
-        BigInteger made = BigInteger.valueOf(run.graph().procs().made(proc));
-        apply(proc, VmTable.ceilDiv(items, made));
+    /** Crafts {@code want}'s items by {@code proc}: as many crafts as cover them net. */
+    void allot(int proc, RecipeWant want) {
+        apply(proc, crafts(proc, want.items()), want);
     }
 
-    /** {@code crafts} crafts of {@code proc}: their slots requested, their byproducts given. */
-    void apply(int proc, BigInteger crafts) {
+    /** The crafts of {@code proc} that cover {@code items} of its key net. */
+    BigInteger crafts(int proc, BigInteger items) {
+        return Exact.ceilDiv(items, BigInteger.valueOf(run.graph().net(proc)));
+    }
+
+    /**
+     * {@code crafts} crafts of {@code proc} toward {@code want}: what they make beyond the items they deliver goes to the
+     * key's pool, their other products are given, their slots requested, and the first craft's own key, where a slot
+     * takes it back, comes from what the node holds, else the network's stock, else it lacks.
+     */
+    void apply(int proc, BigInteger crafts, RecipeWant want) {
         if (crafts.signum() <= 0) {
             return;
         }
-        RecipeProcs procs = run.graph().procs();
-        RecipeTable.add(table.crafts(), proc, crafts);
-        for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
-            request(edge, crafts);
-        }
-        RecipeByproducts gifts = run.graph().gifts();
-        for (int gift = gifts.from(proc); gift < gifts.to(proc); gift++) {
-            give(proc, gift, crafts);
-        }
-    }
-
-    private void request(int edge, BigInteger crafts) {
-        RecipeEdges edges = run.graph().edges();
-        int target = edges.target(edge);
-        BigInteger units = crafts.multiply(BigInteger.valueOf(edges.units(edge)));
-        units = ledger.substitutes(edges.input(edge), run.graph().nodes().key(target), units, edges.template(edge));
-        BigInteger items = units.multiply(BigInteger.valueOf(edges.template(edge)));
-        if (edges.forward(edge)) {
-            RecipeTable.add(table.demand(), target, items);
-        } else {
-            BigInteger got = ledger.take(run.graph().nodes().key(target), items);
-            RecipeTable.add(table.lack(), target, items.subtract(got));
-        }
-    }
-
-    /**
-     * A byproduct reaches only a node not visited yet; the gifts of one process to one node count as one (an output and
-     * a container of the same key), and one that goes round gives only what its loop can take back.
-     */
-    private void give(int proc, int gift, BigInteger crafts) {
         RecipeGraph graph = run.graph();
-        int target = graph.gifts().target(gift);
-        if (graph.position()[target] <= graph.position()[graph.procs().owner(proc)] || !firstTo(proc, gift)) {
-            return;
-        }
-        long amount = together(proc, gift);
-        long seed = graph.gifts().seed(gift);
-        BigInteger given = seed > 0 ? loop(proc, gift, crafts, amount) : crafts.multiply(BigInteger.valueOf(amount));
-        RecipeTable.add(table.credit(), target, given);
-        if (seed > 0) {
-            RecipeTable.add(table.floor(), target, BigInteger.valueOf(seed));
-        }
+        int owner = graph.procs().owner(proc);
+        BigInteger net = crafts.multiply(BigInteger.valueOf(graph.net(proc)));
+        BigInteger made = crafts.multiply(BigInteger.valueOf(graph.procs().made(proc)));
+        RecipeTable.add(table.crafts(), proc, crafts);
+        RecipeTable.add(table.pool(), owner, made.subtract(net.min(want.items())));
+        seed(proc, owner, want.held());
+        RecipeSupply.give(this, proc, crafts);
+        RecipeSupply.request(this, proc, crafts);
     }
 
-    /** Whether no earlier gift of {@code proc} goes to the same node as {@code gift}. */
-    private boolean firstTo(int proc, int gift) {
-        RecipeByproducts gifts = run.graph().gifts();
-        for (int other = gifts.from(proc); other < gift; other++) {
-            if (gifts.target(other) == gifts.target(gift)) {
-                return false;
-            }
+    /** The first craft's take of its own key beyond what the node holds: from the network's stock, else it lacks. */
+    private void seed(int proc, int owner, BigInteger held) {
+        BigInteger self = BigInteger.valueOf(run.graph().selfUse(proc));
+        BigInteger open = self.subtract(held);
+        if (open.signum() > 0) {
+            BigInteger lent = ledger.lend(run.graph().nodes().key(owner), open);
+            RecipeTable.add(table.lack(), owner, open.subtract(lent));
+            RecipeTable.add(table.pool(), owner, lent);
         }
-        return true;
-    }
-
-    /** What every gift of {@code proc} to the node of {@code gift} gives per craft. */
-    private long together(int proc, int gift) {
-        RecipeByproducts gifts = run.graph().gifts();
-        long total = 0;
-        for (int other = gift; other < gifts.to(proc); other++) {
-            total = gifts.target(other) == gifts.target(gift) ? Exact.add(total, gifts.amount(other)) : total;
-        }
-        return total < 0 ? Long.MAX_VALUE : total;
     }
 
     /**
-     * What a gift that goes round may give: its node is needed below the process, one craft needing {@code seed} of it
-     * and every craft at most that much, so the crafts run in turn need the seed, then each at most
-     * {@code seed - amount} more than the one before gave back, from elsewhere; of what the crafts need in all
-     * ({@link RecipeSeeds#need}) only the rest may come back, at most what the crafts after the first give of their
-     * own need, and nothing for crafts beyond a long. The seed itself stays the node's floor: never met by byproducts.
+     * What a leaf would lack in total if {@code crafts} crafts of {@code proc} were added now toward {@code want} and the
+     * nodes below it visited greedily: a probe on copies, this pass unchanged.
      */
-    private BigInteger loop(int proc, int gift, BigInteger crafts, long amount) {
-        if (Guard.outside(crafts)) {
-            return BigInteger.ZERO;
-        }
-        RecipeByproducts gifts = run.graph().gifts();
-        long seed = gifts.seed(gift);
-        BigInteger need = BigInteger.valueOf(run.seeds().need(proc, gifts.target(gift), crafts.longValue()));
-        BigInteger outside = BigInteger.valueOf(seed).add(crafts.subtract(BigInteger.ONE)
-                .multiply(BigInteger.valueOf(Math.max(seed - amount, 0L))));
-        BigInteger back = crafts.subtract(BigInteger.ONE).multiply(BigInteger.valueOf(Math.min(seed, amount)));
-        return need.subtract(outside).max(BigInteger.ZERO).min(back);
-    }
-
-    /**
-     * What a leaf would lack in total if {@code crafts} crafts of {@code proc} were added now and the nodes below it
-     * visited greedily: a probe on copies, this pass unchanged.
-     */
-    BigInteger probe(int proc, BigInteger crafts) throws TooComplex {
+    BigInteger probe(int proc, BigInteger crafts, RecipeWant want) throws TooComplex {
+        run.fork();
         RecipePass copy = new RecipePass(run, table.fork(), ledger.fork(), GREEDY);
-        copy.apply(proc, crafts);
+        copy.apply(proc, crafts, want);
         int owner = run.graph().procs().owner(proc);
         copy.visitFrom(run.graph().position()[owner] + 1, run.below(proc));
         return copy.lacking();
