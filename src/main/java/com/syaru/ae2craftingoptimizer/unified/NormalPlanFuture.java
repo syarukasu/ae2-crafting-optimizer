@@ -69,7 +69,7 @@ final class NormalPlanFuture implements Future<ICraftingPlan> {
             result.cancel(false);
             return;
         }
-        ICraftingPlan built = error == null ? built(plan) : null;
+        ICraftingPlan built = error == null ? built(plan) : failedPlanning(error);
         if (built != null) {
             result.complete(built);
         } else {
@@ -83,16 +83,27 @@ final class NormalPlanFuture implements Future<ICraftingPlan> {
                 || error != null && error.getCause() instanceof CancellationException;
     }
 
-    /** The VM's plan as AE2's, or null when the VM does not stand for AE2's calculation of the order. */
+    /**
+     * The VM's plan as AE2's, or null when the VM does not stand for AE2's calculation of the order (the reason is
+     * logged, {@link PlanFallbacks}): a build that throws, an {@link Error} too, is logged as one line, never silently.
+     */
     private ICraftingPlan built(BigPlan plan) {
         if (plan == null || !plan.known() || !plan.is(BigPlan.LONG_SAFE)) {
+            PlanFallbacks.declined(plan);
             return null;
         }
         try {
             return order.build(plan);
         } catch (RuntimeException | Error failed) {
+            PlanFallbacks.failed(plan, failed);
             return null;
         }
+    }
+
+    /** The VM's planning failed with {@code error} (not a cancel): logged, and AE2 plans the order. */
+    private static ICraftingPlan failedPlanning(Throwable error) {
+        PlanFallbacks.planningFailed(error);
+        return null;
     }
 
     /** AE2's own calculation of the order, made now and run; nothing once the order was cancelled. */

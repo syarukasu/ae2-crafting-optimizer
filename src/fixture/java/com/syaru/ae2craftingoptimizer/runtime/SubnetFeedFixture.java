@@ -47,6 +47,7 @@ public final class SubnetFeedFixture {
         filteredSubnetIsFed();
         subnetChangesAreFedInTheSameUpdate();
         pullLeavesNoticesToTheSubnet();
+        carriedChangesSurviveZeroAndReset();
         mixedNestedAndEmptySubnets();
         subnetAgainstAe2Randomized();
         saturatedSubnetSums();
@@ -266,6 +267,57 @@ public final class SubnetFeedFixture {
         check(child.host.events.isEmpty(), "nothing carried is notified twice: " + child.host.events);
         step(parent, child);
         check(child.host.events.isEmpty() && parent.host.events.isEmpty(), "an idle subnet notifies nothing");
+    }
+
+    /**
+     * 3.0.3 audit of the carried changes ({@link LedgerTotals#carry}, {@link DrainedIds}): a key a pull takes to 0, then
+     * back up and to 0 again in later pulls (carried several times), a key that appears only between pulls, and a
+     * subnet ledger that starts again from scratch (reset) inside a pull with changes still carried. The subnet's own
+     * next update leaves its cached inventory equal to AE2's listing of the same mounts, notifies each change once as
+     * AE2's own update does, and leaves nothing behind for the update after it.
+     */
+    private static void carriedChangesSurviveZeroAndReset() throws ReflectiveOperationException {
+        LedgerWorld parent = new LedgerWorld();
+        LedgerWorld child = new LedgerWorld();
+        LedgerWorld.Basic basic = new LedgerWorld.Basic();
+        AEKey a = new FixtureSupport.Key("carry_a");
+        AEKey b = new FixtureSupport.Key("carry_b");
+        AEKey d = new FixtureSupport.Key("carry_d");
+        basic.insert(a, 10, Actionable.MODULATE, null);
+        basic.insert(b, 4, Actionable.MODULATE, null);
+        child.network.mount(0, basic);
+        link(parent, 0, child.network);
+        step(child, parent);
+
+        basic.extract(a, 10, Actionable.MODULATE, null);
+        step(parent);
+        basic.insert(a, 3, Actionable.MODULATE, null);
+        step(parent);
+        basic.extract(a, 3, Actionable.MODULATE, null);
+        basic.insert(d, 5, Actionable.MODULATE, null);
+        step(parent);
+        check(child.host.stacks.get(a) == 10 && child.host.stacks.get(d) == 0 && parent.host.stacks.get(a) == 0
+                && parent.host.stacks.get(d) == 5, "pulls carry a to 0 three times and d once, the subnet's cache waits");
+        step(child);
+        check(child.host.stacks.get(a) == 0 && child.host.stacks.get(d) == 5 && !child.host.amounts.containsKey(a),
+                "the subnet's own update withdraws a and publishes d, as AE2's listing");
+        step(child);
+        check(child.host.events.isEmpty(), "nothing carried stays for the next update: " + child.host.events);
+
+        basic.insert(a, 7, Actionable.MODULATE, null);
+        basic.extract(d, 5, Actionable.MODULATE, null);
+        step(parent);
+        child.ledger.invalidate();
+        basic.insert(b, 2, Actionable.MODULATE, null);
+        step(parent);
+        check(parent.host.stacks.get(a) == 7 && parent.host.stacks.get(d) == 0 && parent.host.stacks.get(b) == 6,
+                "a pull that starts the subnet's ledger again reads its whole truth");
+        step(child);
+        check(child.host.stacks.get(a) == 7 && child.host.stacks.get(d) == 0 && child.host.stacks.get(b) == 6
+                && !child.host.amounts.containsKey(d), "changes carried before the reset are published after it");
+        step(child, parent);
+        check(child.host.events.isEmpty() && parent.host.events.isEmpty(), "an idle subnet notifies nothing after it");
+        System.out.println("  carried changes: zero, re-increase, repeated carries and a reset inside a pull equal AE2");
     }
 
     private static void subnetChangesAreFedInTheSameUpdate() throws ReflectiveOperationException {

@@ -251,6 +251,9 @@ def fixtureClasses = [
     // 3.0.2fix item 1: normal orders planned on the DAG VM and built by AE2's own plan builder equal AE2's calculation
     // (several paths, surplus, shortfalls, simulations, a deep diamond DAG).
     'NormalOrderFixture': [:],
+    // 3.0.3: a diamond whose tree paths overflow a long while every amount fits plans whole on the DAG VM, long-safe,
+    // and its plan is built on AE2's calculation without walking the patterns.
+    'DeepDiamondPlanFixture': [:],
     // 3.0.2 Part A: cancelling a normal order stops its planner run; an Error of AE2's run ends its future.
     'NormalPlanFutureFixture': [:],
     // 3.0.2 Part C: where AE2's plan depends on its request order, ACO's planner still equals it.
