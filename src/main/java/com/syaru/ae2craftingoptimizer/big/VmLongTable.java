@@ -3,9 +3,9 @@ package com.syaru.ae2craftingoptimizer.big;
 import java.util.Arrays;
 
 /** {@link VmTable} in longs, reused by every attempt of one plan (the zero-allocation fast path). */
-record VmLongTable(long[] demand, long[] taken, long[] rest, long[] crafts, long[] requests) {
+record VmLongTable(long[] demand, long[] taken, long[] rest, long[] crafts) {
     static VmLongTable of(int size) {
-        return new VmLongTable(new long[size], new long[size], new long[size], new long[size], new long[size]);
+        return new VmLongTable(new long[size], new long[size], new long[size], new long[size]);
     }
 
     void clear() {
@@ -13,7 +13,6 @@ record VmLongTable(long[] demand, long[] taken, long[] rest, long[] crafts, long
         Arrays.fill(taken, 0);
         Arrays.fill(rest, 0);
         Arrays.fill(crafts, 0);
-        Arrays.fill(requests, 0);
     }
 
     static long ceilDiv(long a, long b) {

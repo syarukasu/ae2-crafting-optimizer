@@ -15,15 +15,15 @@ final class VmPlan {
 
     /**
      * The plan of the last pass, or null when its long-safety is not decided: an amount AE2 might note beyond
-     * a long only in some request order, or a byte count AE2's tree might take beyond a long.
+     * a long only in some request order. The bytes are the VM's, 8 per node of the DAG ({@link VmBytes}): the
+     * number of paths of AE2's tree (beyond a long on a deep diamond whose amounts all fit) decides nothing.
      */
     static BigPlan build(VmPass pass, VmRootStock stock, BigInteger amount, boolean simulate) {
         int wide = VmWide.plan(pass, stock, amount, simulate);
-        BigInteger exact = VmBytes.exact(pass, VmTotals.nodes(pass).shiftLeft(3)).exact();
-        BigInteger tree = VmBytes.exact(pass, VmTotals.treeNodes(pass).shiftLeft(3)).exact();
-        if (wide == VmWide.UNDECIDED || Guard.outside(exact) != Guard.outside(tree)) {
+        if (wide == VmWide.UNDECIDED) {
             return null;
         }
+        BigInteger exact = VmBytes.exact(pass, VmTotals.nodes(pass).shiftLeft(3)).exact();
         boolean safe = wide == VmWide.NARROW && !Guard.outside(exact);
         return new BigPlan(pass.dag().nodes().keys()[0], amount, exact, VmBytes.saturated(exact), flags(simulate, safe),
                 items(pass, simulate));

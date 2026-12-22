@@ -32,7 +32,6 @@ final class VmLongPass {
         produced = 0;
         missing = false;
         table.demand()[0] = amount;
-        table.requests()[0] = 1;
         try {
             for (int node = 0; node < dag.size(); node++) {
                 if (table.demand()[node] > 0 && !visit(node)) {
@@ -98,7 +97,6 @@ final class VmLongPass {
 
     private boolean propagate(int node, long crafts) {
         DagEdges edges = dag.edges();
-        long requests = table.requests()[node];
         for (int edge = edges.from(node); edge < edges.to(node); edge++) {
             if (stock.alternate(edge)) {
                 return false;
@@ -107,7 +105,6 @@ final class VmLongPass {
             long units = Math.multiplyExact(edges.mult()[edge], crafts);
             long items = Math.multiplyExact(units, edges.template()[edge]);
             table.demand()[child] = Math.addExact(table.demand()[child], items);
-            table.requests()[child] = Math.addExact(table.requests()[child], requests);
         }
         return true;
     }
@@ -115,19 +112,19 @@ final class VmLongPass {
     /**
      * Whether the plan's counts all fit a long: its crafts, and its bytes as {@link VmBytes} counts them, 8 per item
      * divided by each key's amount per byte (rounded up per key, a bound of the exact sum) and one per craft, plus 8 per
-     * node of AE2's tree (bounded by the requests, which bound the VM's own nodes too).
+     * node of the plan (each requested key once, as {@link VmTotals#nodes} counts them).
      */
     private int totals() {
-        long requests = 0;
+        long nodes = 0;
         long crafts = 0;
         long bytes = 0;
         int[] perByte = dag.nodes().perByte();
         for (int node = 0; node < dag.size(); node++) {
-            requests = Math.addExact(requests, table.requests()[node]);
+            nodes += table.demand()[node] > 0 ? 1 : 0;
             crafts = Math.addExact(crafts, table.crafts()[node]);
             bytes = Math.addExact(bytes, itemBytes(Math.multiplyExact(table.demand()[node], 8), perByte[node]));
         }
-        long total = Math.addExact(Math.multiplyExact(requests, 8), Math.addExact(crafts, bytes));
+        long total = Math.addExact(Math.multiplyExact(nodes, 8), Math.addExact(crafts, bytes));
         return total >= 0 ? EXACT : OVERFLOW;
     }
 

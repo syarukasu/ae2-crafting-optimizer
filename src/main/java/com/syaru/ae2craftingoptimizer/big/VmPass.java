@@ -93,7 +93,7 @@ final class VmPass {
 
     /**
      * The crafts' demand on each input, and an upper bound of the tree requests of each input (every
-     * request of a crafted key taken as crafting; AE2's tree node count is at most their sum).
+     * request of a crafted key taken as crafting), read only as whether a key is requested once.
      */
     private boolean propagate(int node, BigInteger crafts) {
         DagEdges edges = dag.edges();

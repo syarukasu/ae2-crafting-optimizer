@@ -9,7 +9,8 @@ import java.math.BigInteger;
  * requests once, and totals it accumulates (emitted, missing, byproducts made, stock it caches), are
  * values it certainly computes; per-request amounts of a key requested several times are only bounded
  * by their aggregate. A plan is long-safe when every bound fits, wide when a certain value does not,
- * and undecided otherwise (left to the tree planner).
+ * and undecided otherwise (left to the tree planner). Only amounts decide it: the plan's bytes count the
+ * DAG's nodes, not the paths of AE2's tree, so the tree's size (exponential on a diamond) never does.
  */
 final class VmWide {
     static final int NARROW = 0;
@@ -29,7 +30,6 @@ final class VmWide {
         VmWide scan = new VmWide(true);
         scan.note(amount, true);
         scan.note(VmTotals.nodes(pass).shiftLeft(3), true);
-        scan.note(VmTotals.treeNodes(pass).shiftLeft(3), false);
         Object2ObjectOpenHashMap<AEKey, BigInteger> made = new Object2ObjectOpenHashMap<>();
         for (int node = 0; node < pass.dag().size(); node++) {
             if (pass.table().requested(node)) {

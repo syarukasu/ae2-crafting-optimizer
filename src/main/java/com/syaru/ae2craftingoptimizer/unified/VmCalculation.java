@@ -12,7 +12,10 @@ import com.syaru.ae2craftingoptimizer.big.BigPlan;
  * The calculation a normal order's VM plan is built on ({@link VmPlans}): made by AE2's own constructor (other mods'
  * constructor hooks run as for AE2's), and reading, as a calculation that ran, the simulation and multiple path flags
  * of the plan, so that AE2's {@code buildCraftingPlan} and every hook on it see the flags of the plan being built. It
- * is never run: its requester has no action source, so AE2's constructor copies no network inventory into it.
+ * is never run: its requester has no action source, so AE2's constructor copies no network inventory into it. Making
+ * it is O(1) however deep the order's patterns go: AE2's constructor (15.4.10) makes the root node of its tree alone,
+ * asking the crafting service about the output key only, and a node makes its children only when the tree is
+ * requested, which a calculation that is never run never is.
  */
 final class VmCalculation extends CraftingCalculation {
     private final boolean simulation;

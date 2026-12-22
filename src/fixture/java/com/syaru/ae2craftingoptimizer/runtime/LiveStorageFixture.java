@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Random;
+import java.util.function.Consumer;
 import java.util.TreeMap;
 import net.minecraft.network.chat.Component;
 
@@ -33,7 +34,9 @@ public final class LiveStorageFixture {
         diffListings();
         compareWithAe2();
         changesDuringExtract();
-        System.out.println("Live storage fixture passed (4000 signed diffs, 2000 AE2 comparisons, removal and retry)");
+        mountChangesAroundExtract();
+        System.out.println("Live storage fixture passed (4000 signed diffs, 2000 AE2 comparisons, removal and retry,"
+                + " mount changes around an extraction)");
     }
 
     private static void diffListings() {
@@ -140,11 +143,149 @@ public final class LiveStorageFixture {
         check(order.extract(KEY, 9, Actionable.SIMULATE, null) == 6L, "retry sees live state");
     }
 
+    /**
+     * 3.0.3 audit: the extraction order is rebuilt after every mount and unmount, AE2's own and the queued ones AE2
+     * applies once an extraction ends ({@code flushQueuedOperations} calls {@code mount} and {@code unmount}, where the
+     * order is forgotten), so no mount is skipped: one mounted and one unmounted during an extraction, a priority
+     * change, and the mount added back. {@link OrderedNetwork} does what {@code NetworkExtractionMixin} does in-game;
+     * every extraction equals AE2's own {@code NetworkStorage} in amount and in the calls made to each storage.
+     */
+    private static void mountChangesAroundExtract() {
+        List<String> trace = new ArrayList<>();
+        NetworkStorage reference = new NetworkStorage();
+        OrderedNetwork ours = new OrderedNetwork();
+        Endpoint high = new Endpoint(1, trace);
+        Endpoint low = new Endpoint(2, trace);
+        Endpoint added = new Endpoint(3, trace);
+        high.limit = 2;
+        low.limit = 4;
+        added.limit = 8;
+        both(reference, ours, network -> network.mount(5, high));
+        both(reference, ours, network -> network.mount(1, low));
+        compare(reference, ours, trace, 3, "before any change");
+        high.onExtract = network -> {
+            network.mount(9, added);
+            network.unmount(low);
+        };
+        compare(reference, ours, trace, 20, "a mount and an unmount queued during the extraction");
+        high.onExtract = null;
+        compare(reference, ours, trace, 20, "the queued mount and unmount applied after it");
+        both(reference, ours, network -> network.unmount(high));
+        both(reference, ours, network -> network.mount(-3, high));
+        compare(reference, ours, trace, 20, "a priority change");
+        both(reference, ours, network -> network.mount(1, low));
+        compare(reference, ours, trace, 30, "the unmounted storage mounted again");
+        System.out.println("  mount changes around an extraction: queued and direct, equal to AE2");
+    }
+
+    private static void both(NetworkStorage reference, OrderedNetwork ours, Consumer<NetworkStorage> change) {
+        change.accept(reference);
+        change.accept(ours);
+    }
+
+    private static void compare(NetworkStorage reference, OrderedNetwork ours, List<String> trace, long ask,
+            String label) {
+        trace.clear();
+        Endpoint.current = reference;
+        long expected = reference.extract(KEY, ask, Actionable.SIMULATE, null);
+        List<String> control = List.copyOf(trace);
+        trace.clear();
+        Endpoint.current = ours;
+        long actual = ours.extract(KEY, ask, Actionable.SIMULATE, null);
+        check(ours.ordered && actual == expected && trace.equals(control), label + ": " + actual + " " + trace
+                + " vs AE2's " + expected + " " + control);
+    }
+
+    /** AE2's network storage with {@code NetworkExtractionMixin}'s behaviour: the cached extraction order. */
+    private static final class OrderedNetwork extends NetworkStorage {
+        private ExtractionOrder order;
+        boolean ordered;
+
+        @Override
+        public void mount(int priority, MEStorage inventory) {
+            super.mount(priority, inventory);
+            order = null;
+        }
+
+        @Override
+        public void unmount(MEStorage inventory) {
+            super.unmount(inventory);
+            order = null;
+        }
+
+        @Override
+        public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
+            try {
+                return ordered(what, amount, mode, source);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        private long ordered(AEKey what, long amount, Actionable mode, IActionSource source)
+                throws ReflectiveOperationException {
+            ordered = !(Boolean) field("mountsInUse").get(this);
+            if (!ordered) {
+                return super.extract(what, amount, mode, source);
+            }
+            if (order == null) {
+                order = new ExtractionOrder(groups(), this::queued);
+            }
+            field("mountsInUse").setBoolean(this, true);
+            long extracted;
+            try {
+                extracted = order.extract(what, amount, mode, source);
+            } finally {
+                field("mountsInUse").setBoolean(this, false);
+            }
+            call("flushQueuedOperations").invoke(this);
+            return extracted;
+        }
+
+        /** AE2's priority groups as they stand, in AE2's extraction order (highest key first). */
+        private NavigableMap<Integer, List<MEStorage>> groups() throws ReflectiveOperationException {
+            NavigableMap<?, ?> live = (NavigableMap<?, ?>) field("priorityInventory").get(this);
+            NavigableMap<Integer, List<MEStorage>> groups = new TreeMap<>();
+            int rank = live.size();
+            for (Object group : live.descendingMap().values()) {
+                List<MEStorage> storages = new ArrayList<>();
+                for (Object storage : (List<?>) group) {
+                    storages.add((MEStorage) storage);
+                }
+                groups.put(rank--, storages);
+            }
+            return groups;
+        }
+
+        private boolean queued(MEStorage storage) {
+            try {
+                return (Boolean) call("isQueuedForRemoval", MEStorage.class).invoke(this, storage);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        private static java.lang.reflect.Field field(String name) throws ReflectiveOperationException {
+            java.lang.reflect.Field field = NetworkStorage.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        }
+
+        private static java.lang.reflect.Method call(String name, Class<?>... types) throws ReflectiveOperationException {
+            java.lang.reflect.Method method = NetworkStorage.class.getDeclaredMethod(name, types);
+            method.setAccessible(true);
+            return method;
+        }
+    }
+
     private static final class Endpoint implements MEStorage {
         final int index;
         final List<String> trace;
+        /** The network an extraction runs on, for {@link #onExtract}. */
+        static NetworkStorage current;
         int limit;
         Runnable sideEffect;
+        Consumer<NetworkStorage> onExtract;
 
         Endpoint(int index, List<String> trace) {
             this.index = index;
@@ -155,6 +296,9 @@ public final class LiveStorageFixture {
         public long extract(AEKey key, long amount, Actionable mode, IActionSource source) {
             if (sideEffect != null) {
                 sideEffect.run();
+            }
+            if (onExtract != null) {
+                onExtract.accept(current);
             }
             trace.add(index + " " + amount + " " + mode);
             return key == KEY ? Math.min(amount, limit) : 0;
