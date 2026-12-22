@@ -99,23 +99,45 @@ final class RecipeSupply {
         }
     }
 
-    /** A slot whose key is not visited yet: its substitutes in stock first, the rest asked of the key. */
+    /**
+     * A slot whose key is not visited yet: its substitutes in stock first, the rest asked of the key. A slot the stock
+     * holds no substitute of asks its key all its units, so it walks nothing ({@link RecipeRun#plain}).
+     */
     private static void forward(RecipePass pass, int edge, BigInteger units) {
         RecipeGraph graph = pass.run().graph();
         RecipeEdges edges = graph.edges();
         int target = edges.target(edge);
-        ForwardSlot slot = new ForwardSlot(pass, target, BigInteger.valueOf(edges.template(edge)));
-        pass.reclaims().asked(target);
+        BigInteger template = BigInteger.valueOf(edges.template(edge));
+        if (pass.run().plain(edge, pass.ledger())) {
+            pass.table().add(RecipeTable.DEMAND, target, units.multiply(template));
+            return;
+        }
+        ForwardSlot slot = new ForwardSlot(pass, target, template);
         RecipeSlotWalk walk = new RecipeSlotWalk(pass.ledger(), edges.input(edge), graph.nodes().key(target), slot)
                 .walk(units);
-        pass.table().add(RecipeTable.DEMAND, target, walk.open().add(walk.covered()).multiply(slot.template()));
+        BigInteger demand = walk.open().add(walk.covered()).multiply(template);
+        pass.table().add(RecipeTable.DEMAND, target, demand);
+        if (slot.took) {
+            pass.reclaims().asked(target, demand);
+        }
     }
 
     /**
      * A forward slot's own key: counted in whole templates of the stock (its node takes it when visited); substitutes
      * met after its place are recorded, given back where the node is crafted ({@link RecipeReclaims}).
      */
-    private record ForwardSlot(RecipePass pass, int target, BigInteger template) implements RecipeSlotWalk.Own {
+    private static final class ForwardSlot implements RecipeSlotWalk.Own {
+        private final RecipePass pass;
+        private final int target;
+        private final BigInteger template;
+        private boolean took;
+
+        ForwardSlot(RecipePass pass, int target, BigInteger template) {
+            this.pass = pass;
+            this.target = target;
+            this.template = template;
+        }
+
         @Override
         public BigInteger own(BigInteger open) {
             return pass.ledger().left(pass.run().graph().nodes().key(target)).divide(template).min(open);
@@ -123,6 +145,7 @@ final class RecipeSupply {
 
         @Override
         public void after(AEKey key, BigInteger amount, BigInteger units) {
+            took = true;
             pass.reclaims().add(target, key, amount, units.multiply(template));
         }
     }
@@ -137,9 +160,10 @@ final class RecipeSupply {
         RecipeEdges edges = graph.edges();
         int target = edges.target(edge);
         BackSlot slot = new BackSlot(pass, target, BigInteger.valueOf(edges.template(edge)), target == owner);
-        RecipeSlotWalk walk = new RecipeSlotWalk(pass.ledger(), edges.input(edge), graph.nodes().key(target), slot)
-                .walk(units);
-        pass.table().add(RecipeTable.LACK, target, walk.open().multiply(slot.template()));
+        BigInteger open = pass.run().plain(edge, pass.ledger()) ? units.subtract(slot.own(units))
+                : new RecipeSlotWalk(pass.ledger(), edges.input(edge), graph.nodes().key(target), slot).walk(units)
+                        .open();
+        pass.table().add(RecipeTable.LACK, target, open.multiply(slot.template()));
     }
 
     /** A back slot's own key: whole templates from its pool (only where it is the process's own key), then stock. */

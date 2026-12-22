@@ -7,9 +7,10 @@ import java.util.BitSet;
  * ACO's planner: the whole recipe graph of the order (every pattern of every key, its slots with their substitutes,
  * every product of a craft, emitters, cycles) planned on whole-key pools ({@link RecipePass}): the full amount, else
  * (with {@code craftLess}) the binary search for the largest amount that plans with nothing missing, else a simulation
- * of the full amount that records what is missing (the full amount's own pass, whole). An attempt is a greedy pass, and,
- * where something went missing and a key has several patterns, a careful pass that shares the demand between them
- * ({@link RecipeChoice}). A key's
+ * of the full amount that records what is missing. An attempt is a greedy pass (each key's first pattern), and, where
+ * something went missing and a key has several patterns, a careful pass that shares the demand between them
+ * ({@link RecipeChoice}), unless no choice can plan it ({@link RecipeBound}). The simulation is the greedy pass, each
+ * key's first pattern with what it lacks, as AE2 simulates an order it cannot plan. A key's
  * requests from every path are one demand, so a diamond of any depth plans in one visit per key, never one per path.
  */
 final class RecipeVm {
@@ -47,24 +48,26 @@ final class RecipeVm {
     }
 
     private BigPlan run(BigInteger amount, boolean craftLess) throws PlanCancelled {
-        RecipePass full = attempt(amount, craftLess);
-        if (!full.missing()) {
-            return RecipePlan.build(full, amount, false);
+        RecipePass greedy = pass(RecipePass.GREEDY);
+        if (greedy.plan(amount)) {
+            return RecipePlan.build(greedy, amount, false);
         }
-        BigPlan less = craftLess ? search(amount) : null;
-        if (less != null) {
-            return less;
+        RecipeBound bound = new RecipeBound(run, ledger(), greedy);
+        RecipePass careful = careful(amount, bound);
+        if (careful != null && !careful.missing()) {
+            return RecipePlan.build(careful, amount, false);
         }
-        return RecipePlan.build(craftLess ? attempt(amount, false) : full, amount, true);
+        BigPlan less = craftLess ? search(amount, bound) : null;
+        return less != null ? less : RecipePlan.build(greedy, amount, true);
     }
 
     /** The binary search for the largest amount below {@code amount} that plans with nothing missing. */
-    private BigPlan search(BigInteger amount) throws PlanCancelled {
+    private BigPlan search(BigInteger amount, RecipeBound bound) throws PlanCancelled {
         BigInteger success = BigInteger.ZERO;
         RecipePass found = null;
         for (int bit = amount.bitLength() - 1; bit >= 0; bit--) {
             BigInteger test = success.setBit(bit);
-            RecipePass pass = test.compareTo(amount) < 0 ? attempt(test, true) : null;
+            RecipePass pass = test.compareTo(amount) < 0 ? attempt(test, bound) : null;
             if (pass != null && !pass.missing()) {
                 success = test;
                 found = pass;
@@ -73,23 +76,34 @@ final class RecipeVm {
         return found == null ? null : RecipePlan.build(found, success, false);
     }
 
-    /**
-     * The pass of {@code amount}: the greedy pass when nothing goes missing in it or no key has two usable patterns, else
-     * the careful pass, which shares the demand between patterns; what goes missing in it is the simulation's.
-     * {@code quick}: only whether nothing goes missing is wanted, so a pass ends at the first thing that does.
-     */
-    private RecipePass attempt(BigInteger amount, boolean quick) throws PlanCancelled {
-        boolean branches = run.graph().branches();
-        RecipePass greedy = pass(RecipePass.GREEDY | (quick || branches ? RecipePass.QUICK : 0));
-        if (greedy.plan(amount) || !branches) {
+    /** A pass of {@code amount} that ends at the first thing that goes missing: greedy, else careful. */
+    private RecipePass attempt(BigInteger amount, RecipeBound bound) throws PlanCancelled {
+        RecipePass greedy = pass(RecipePass.GREEDY | RecipePass.QUICK);
+        if (greedy.plan(amount)) {
             return greedy;
         }
-        RecipePass careful = pass(RecipePass.CAREFUL | (quick ? RecipePass.QUICK : 0));
+        RecipePass careful = careful(amount, bound);
+        return careful == null ? greedy : careful;
+    }
+
+    /**
+     * The careful pass of {@code amount}, ended at the first thing that goes missing, or null where no key has two usable
+     * patterns or no choice can plan it with nothing missing ({@link RecipeBound}).
+     */
+    private RecipePass careful(BigInteger amount, RecipeBound bound) throws PlanCancelled {
+        if (!run.graph().branches() || bound.rules(amount)) {
+            return null;
+        }
+        RecipePass careful = pass(RecipePass.CAREFUL | RecipePass.QUICK);
         careful.plan(amount);
         return careful;
     }
 
+    private RecipeLedger ledger() {
+        return new RecipeLedger(network, run.graph().nodes().key(0), world);
+    }
+
     private RecipePass pass(int mode) {
-        return new RecipePass(run, new RecipeLedger(network, run.graph().nodes().key(0), world), mode);
+        return new RecipePass(run, ledger(), mode);
     }
 }

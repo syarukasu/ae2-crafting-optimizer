@@ -1,5 +1,8 @@
 package com.syaru.ae2craftingoptimizer.big;
 
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import java.util.BitSet;
 
 /**
@@ -12,12 +15,39 @@ final class RecipeRun {
     private final PolicySessions policies;
     private final RecipeSeeds seeds;
     private final BitSet running;
+    /** Per slot: 0 not read yet, 1 the stock holds no substitute of it, 2 it does ({@link #plain}). */
+    private final byte[] slots;
 
     RecipeRun(RecipeGraph graph, PolicySessions policies, BitSet running) {
         this.graph = graph;
         this.policies = policies;
         this.seeds = new RecipeSeeds(graph);
         this.running = running;
+        this.slots = new byte[graph.edges().size()];
+    }
+
+    /**
+     * Whether the stock holds no key a slot takes besides its node's key (no possible input's family holds another key
+     * the slot accepts), read once per slot: such a slot asks its node all its units, in any order of the job's.
+     */
+    boolean plain(int edge, RecipeLedger ledger) {
+        if (slots[edge] == 0) {
+            slots[edge] = substitutes(edge, ledger) ? (byte) 2 : (byte) 1;
+        }
+        return slots[edge] == 1;
+    }
+
+    private boolean substitutes(int edge, RecipeLedger ledger) {
+        AEKey node = graph.nodes().key(graph.edges().target(edge));
+        IPatternDetails.IInput input = graph.edges().input(edge);
+        for (GenericStack stack : input.getPossibleInputs()) {
+            for (AEKey key : ledger.family(stack.what())) {
+                if (!key.equals(node) && ledger.valid(input, key)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

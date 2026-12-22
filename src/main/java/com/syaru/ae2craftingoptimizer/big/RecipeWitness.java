@@ -86,6 +86,9 @@ final class RecipeWitness {
     private BigInteger substitutes(int edge, BigInteger units) {
         RecipeEdges edges = pass.run().graph().edges();
         BigInteger covered = BigInteger.ZERO;
+        if (pass.run().plain(edge, pass.ledger())) {
+            return covered;
+        }
         for (GenericStack stack : edges.input(edge).getPossibleInputs()) {
             covered = covered.add(family(edge, stack, units.subtract(covered)));
         }

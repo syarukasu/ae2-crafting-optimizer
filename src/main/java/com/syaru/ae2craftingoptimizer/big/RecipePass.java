@@ -57,7 +57,7 @@ final class RecipePass {
             return;
         }
         if (run.graph().nodes().kind(node) == RecipeNodes.CRAFT && run.graph().usable(node) > 0) {
-            craft(node, new RecipeWant(rest.add(reclaims.reclaim(node, ledger)), stocked));
+            craft(node, new RecipeWant(rest.add(reclaims.reclaim(node, need, ledger)), stocked));
         } else {
             table.add(RecipeTable.LACK, node, rest);
         }
