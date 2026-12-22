@@ -38,7 +38,7 @@ final class RecipePlan {
         BigCounter lacks = new BigCounter();
         RecipeNodes nodes = pass.run().graph().nodes();
         for (int node = 0; node < nodes.size(); node++) {
-            BigInteger lack = RecipeTable.get(pass.table().lack(), node);
+            BigInteger lack = pass.table().get(RecipeTable.LACK, node);
             if (lack.signum() > 0 && (nodes.kind(node) == RecipeNodes.EMIT) == emitted) {
                 lacks.add(nodes.key(node), lack);
             }
@@ -52,7 +52,7 @@ final class RecipePlan {
         for (int position = graph.size() - 1; position >= 0; position--) {
             int node = graph.order()[position];
             for (int proc = graph.nodes().procFrom().getInt(node); proc < graph.nodes().procTo().getInt(node); proc++) {
-                BigInteger count = RecipeTable.get(pass.table().crafts(), proc);
+                BigInteger count = pass.table().get(RecipeTable.CRAFTS, proc);
                 if (count.signum() > 0) {
                     crafts.merge(graph.procs().pattern(proc), count, BigInteger::add);
                 }
@@ -66,7 +66,7 @@ final class RecipePlan {
         BigCounter needs = new BigCounter();
         RecipeGraph graph = pass.run().graph();
         for (int proc = graph.nodes().procFrom().getInt(0); proc < graph.nodes().procTo().getInt(0); proc++) {
-            BigInteger count = RecipeTable.get(pass.table().crafts(), proc);
+            BigInteger count = pass.table().get(RecipeTable.CRAFTS, proc);
             for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc) && count.signum() > 0; edge++) {
                 needs.add(graph.nodes().key(graph.edges().target(edge)),
                         count.multiply(BigInteger.valueOf(graph.edges().units(edge))));
@@ -80,20 +80,20 @@ final class RecipePlan {
         RecipeNodes nodes = pass.run().graph().nodes();
         long requested = 0;
         for (int node = 0; node < nodes.size(); node++) {
-            BigInteger demand = RecipeTable.get(pass.table().demand(), node);
+            BigInteger demand = pass.table().get(RecipeTable.DEMAND, node);
             if (demand.signum() > 0) {
                 bytes.addNumerator(nodes.key(node).getType().getAmountPerByte(), demand.multiply(EIGHT));
                 requested++;
             }
         }
-        bytes.addExactPlain(total(pass.table().crafts()).add(BigInteger.valueOf(requested).shiftLeft(3)));
+        bytes.addExactPlain(totalCrafts(pass).add(BigInteger.valueOf(requested).shiftLeft(3)));
         return bytes;
     }
 
-    private static BigInteger total(BigInteger[] values) {
+    private static BigInteger totalCrafts(RecipePass pass) {
         BigInteger total = BigInteger.ZERO;
-        for (BigInteger value : values) {
-            total = value == null ? total : total.add(value);
+        for (int proc = 0; proc < pass.run().graph().procs().size(); proc++) {
+            total = total.add(pass.table().get(RecipeTable.CRAFTS, proc));
         }
         return total;
     }
@@ -104,8 +104,8 @@ final class RecipePlan {
         for (BigInteger count : items.crafts().values()) {
             narrow &= !Guard.outside(count);
         }
-        for (BigInteger demand : pass.table().demand()) {
-            narrow &= demand == null || !Guard.outside(demand);
+        for (int node = 0; node < pass.run().graph().size(); node++) {
+            narrow &= !Guard.outside(pass.table().get(RecipeTable.DEMAND, node));
         }
         return narrow;
     }
@@ -114,7 +114,7 @@ final class RecipePlan {
     private static boolean branched(RecipePass pass) {
         RecipeGraph graph = pass.run().graph();
         for (int node = 0; node < graph.size(); node++) {
-            if (RecipeTable.get(pass.table().demand(), node).signum() > 0 && graph.usable(node) > 1) {
+            if (pass.table().get(RecipeTable.DEMAND, node).signum() > 0 && graph.usable(node) > 1) {
                 return true;
             }
         }

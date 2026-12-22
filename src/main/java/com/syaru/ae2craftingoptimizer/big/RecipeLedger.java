@@ -15,32 +15,37 @@ final class RecipeLedger {
     private final BigStock network;
     private final AEKey root;
     private final PlanWorld world;
-    private final Object2ObjectLinkedOpenHashMap<AEKey, BigInteger> taken;
+    private final RecipeLedger parent;
+    private final Object2ObjectLinkedOpenHashMap<AEKey, BigInteger> taken = new Object2ObjectLinkedOpenHashMap<>();
 
     RecipeLedger(BigStock network, AEKey root, PlanWorld world) {
-        this(network, root, world, new Object2ObjectLinkedOpenHashMap<>());
+        this(network, root, world, null);
     }
 
-    private RecipeLedger(BigStock network, AEKey root, PlanWorld world,
-            Object2ObjectLinkedOpenHashMap<AEKey, BigInteger> taken) {
+    private RecipeLedger(BigStock network, AEKey root, PlanWorld world, RecipeLedger parent) {
         this.network = network;
         this.root = root;
         this.world = world;
-        this.taken = taken;
+        this.parent = parent;
     }
 
-    /** A copy a speculative pass may take from without touching this one. */
-    RecipeLedger fork() {
-        return new RecipeLedger(network, root, world, new Object2ObjectLinkedOpenHashMap<>(taken));
+    /**
+     * A ledger over this one for a probe: it reads what this one left and keeps only its own takes, so it costs the keys
+     * the probe takes, never a copy of this one's.
+     */
+    RecipeLedger overlay() {
+        return new RecipeLedger(network, root, world, this);
     }
 
     /** What the network still holds of {@code key} for this pass. */
     BigInteger left(AEKey key) {
-        if (key.equals(root)) {
-            return BigInteger.ZERO;
-        }
+        return key.equals(root) ? BigInteger.ZERO : available(key);
+    }
+
+    /** What is left of {@code key}, the root's own key too. */
+    private BigInteger available(AEKey key) {
+        BigInteger amount = parent == null ? network.amount(key) : parent.available(key);
         BigInteger used = taken.get(key);
-        BigInteger amount = network.amount(key);
         return used == null ? amount : amount.subtract(used);
     }
 
@@ -54,13 +59,17 @@ final class RecipeLedger {
         if (max.signum() <= 0) {
             return BigInteger.ZERO;
         }
-        BigInteger used = taken.get(key);
-        BigInteger amount = (used == null ? network.amount(key) : network.amount(key).subtract(used)).min(max);
+        BigInteger amount = available(key).min(max);
         if (amount.signum() > 0) {
             taken.merge(key, amount, BigInteger::add);
             return amount;
         }
         return BigInteger.ZERO;
+    }
+
+    /** Gives back {@code amount} of {@code key} this ledger took. */
+    void giveBack(AEKey key, BigInteger amount) {
+        taken.computeIfPresent(key, (ignored, used) -> used.subtract(amount));
     }
 
     /** Whether the snapshot lists {@code key} (a family walk meets it). */

@@ -19,7 +19,7 @@ import java.util.concurrent.Future;
 import net.minecraft.world.level.Level;
 
 /**
- * A normal order ({@code ICraftingService.beginCraftingCalculation}, at most {@link Integer#MAX_VALUE}) planned by
+ * A normal order ({@code ICraftingService.beginCraftingCalculation}, any positive long) planned by
  * ACO's planner ({@link UnifiedPlanner#calculate}) instead of AE2's paced {@code CraftingCalculation}, where it stands
  * for it: either of AE2's strategies (CRAFT_LESS by binary search in the planner), on the stock AE2's calculation reads
  * for the requester ({@link NormalStock}: the cached inventory, a simulated extraction per key, or nothing without an
@@ -27,7 +27,7 @@ import net.minecraft.world.level.Level;
  * changes what this branch skips ({@link PlanningVetoes}). The plan is built on a calculation AE2's constructor makes
  * without copying the network ({@link VmPlans}); AE2's own calculation is never run for an order taken here: a plan
  * ACO cannot make ends the order with an error ({@link NormalPlanFuture}). Only an order this branch does not take
- * (VM orders off, a veto, no requester, beyond {@link Integer#MAX_VALUE}) is AE2's alone, from the start.
+ * (VM orders off, a veto, no requester) is AE2's alone, from the start: no amount sends an order to AE2's calculation.
  */
 public final class NormalOrders {
     private NormalOrders() {
@@ -92,9 +92,9 @@ public final class NormalOrders {
         }
     }
 
-    /** A normal order's amount: 1 to {@link Integer#MAX_VALUE} (beyond it, ACO's own big orders). */
+    /** A normal order's amount: any positive long (AE2's plan holds a long; beyond it, ACO's own big orders). */
     private static boolean normal(long amount) {
-        return amount > 0L && amount <= Integer.MAX_VALUE;
+        return amount > 0L;
     }
 
     private static boolean allowed(IGrid grid) {

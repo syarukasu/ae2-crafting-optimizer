@@ -19,19 +19,16 @@ final class PlanFailures {
         return plan != null && plan.known() && plan.is(BigPlan.LONG_SAFE);
     }
 
-    /** {@code plan} cannot be built as AE2's: too complex, stale, beyond a long, or none at all. */
+    /** {@code plan} cannot be built as AE2's: stale, beyond a long, or none at all. */
     static RuntimeException declined(BigPlan plan) {
         String what = plan == null ? "?" : plan.amount() + " x " + plan.what();
         return failure(what, reason(plan), null);
     }
 
-    /** {@code TOO_COMPLEX}, {@code STALE} or {@code WIDE} (not long-safe), or {@code NONE} without a plan. */
+    /** {@code STALE} or {@code WIDE} (not long-safe), or {@code NONE} without a plan. */
     static String reason(BigPlan plan) {
         if (plan == null) {
             return "NONE";
-        }
-        if (plan.is(BigPlan.TOO_COMPLEX)) {
-            return "TOO_COMPLEX";
         }
         return plan.is(BigPlan.STALE) ? "STALE" : "WIDE";
     }
@@ -66,7 +63,6 @@ final class PlanFailures {
 
     private static String describe(String reason) {
         return switch (reason) {
-            case "TOO_COMPLEX" -> "the plan needs more planner steps than allowed (TOO_COMPLEX)";
             case "STALE" -> "the network's patterns kept changing while it was planned (STALE)";
             case "WIDE" -> "an amount of the plan is beyond what AE2's plan holds (WIDE)";
             default -> reason;

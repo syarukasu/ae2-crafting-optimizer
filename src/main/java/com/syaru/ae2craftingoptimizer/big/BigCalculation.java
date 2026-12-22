@@ -70,17 +70,17 @@ public final class BigCalculation {
 
     /**
      * The plan of {@code amount}: the full amount, else (with {@code craftLess}) the largest amount found by binary
-     * search, else a simulation of the full amount with what is missing, within {@code budget} node visits
-     * ({@link Guard}). An interrupted planner thread ends the plan as {@link BigPlan#CANCELLED}, never as too complex. A
-     * question the server thread has not answered yet, or a subset snapshot taken under another provider generation,
-     * ends the plan as {@link BigPlan#STALE} ({@link #missed} set for the first).
+     * search, else a simulation of the full amount with what is missing. No count of steps, keys or slots ends it: an
+     * interrupted planner thread (a cancelled order) ends the plan as {@link BigPlan#CANCELLED}. A question the server
+     * thread has not answered yet, or a subset snapshot taken under another provider generation, ends the plan as
+     * {@link BigPlan#STALE} ({@link #missed} set for the first).
      */
-    public BigPlan run(BigInteger amount, boolean craftLess, long budget) {
+    public BigPlan run(BigInteger amount, boolean craftLess) {
         if (network.stale(world.service())) {
             return BigPlan.stale(output, amount);
         }
         try {
-            return RecipeVm.plan(this, network, amount, new RecipeVm.Ask(craftLess, budget));
+            return RecipeVm.plan(this, network, amount, craftLess);
         } catch (WorldMiss miss) {
             return BigPlan.stale(output, amount);
         }

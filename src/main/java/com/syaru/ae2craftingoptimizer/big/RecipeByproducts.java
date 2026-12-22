@@ -4,6 +4,8 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.AEKey;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import java.math.BigInteger;
 
 /**
  * What a process gives besides its own key, per craft, to another node of the graph: a secondary output, or the
@@ -12,10 +14,10 @@ import it.unimi.dsi.fastutil.longs.LongArrayList;
  * craft needs of that node, which the first craft cannot take from what later crafts give back.
  */
 record RecipeByproducts(IntArrayList from, IntArrayList to, IntArrayList targets, LongArrayList amounts,
-        LongArrayList seeds) {
+        ObjectArrayList<BigInteger> seeds, IntArrayList givers) {
     static RecipeByproducts empty() {
         return new RecipeByproducts(new IntArrayList(), new IntArrayList(), new IntArrayList(), new LongArrayList(),
-                new LongArrayList());
+                new ObjectArrayList<>(), new IntArrayList());
     }
 
     /** The byproducts of every process of {@code graph} (its own gifts not read), asked of {@code world}. */
@@ -25,6 +27,9 @@ record RecipeByproducts(IntArrayList from, IntArrayList to, IntArrayList targets
             gifts.from.add(gifts.targets.size());
             gifts.outputs(graph.nodes(), graph.procs(), proc);
             gifts.containers(world, graph, proc);
+            while (gifts.givers.size() < gifts.targets.size()) {
+                gifts.givers.add(proc);
+            }
             gifts.to.add(gifts.targets.size());
         }
         return gifts;
@@ -54,7 +59,7 @@ record RecipeByproducts(IntArrayList from, IntArrayList to, IntArrayList targets
     private void add(int target, long amount) {
         targets.add(target);
         amounts.add(amount);
-        seeds.add(0L);
+        seeds.add(BigInteger.ZERO);
     }
 
     int from(int proc) {
@@ -74,7 +79,12 @@ record RecipeByproducts(IntArrayList from, IntArrayList to, IntArrayList targets
     }
 
     /** What one craft of the giving process needs of the gift's node below it (0 when it needs none). */
-    long seed(int gift) {
-        return seeds.getLong(gift);
+    BigInteger seed(int gift) {
+        return seeds.get(gift);
+    }
+
+    /** The process that gives {@code gift}. */
+    int giver(int gift) {
+        return givers.getInt(gift);
     }
 }

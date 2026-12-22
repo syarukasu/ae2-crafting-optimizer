@@ -163,7 +163,7 @@ public final class AcoV5ContractFixture {
         BigCalculation calc = new BigCalculation(world.service, null, BigStock.of(world.stock), top);
         calc.attachPolicySessions(List.of(new Split(top, first, second)));
         BigInteger demand = HUGE.add(BigInteger.TEN);
-        BigPlan plan = calc.run(demand, false, 400_000);
+        BigPlan plan = calc.run(demand, false);
         Map<?, BigInteger> crafts = plan.items().crafts();
         check(BigInteger.valueOf(3).equals(crafts.get(first)), "the policy's first share is crafted exactly");
         check(demand.subtract(BigInteger.valueOf(3)).equals(crafts.get(second)), "the rest goes to the second");

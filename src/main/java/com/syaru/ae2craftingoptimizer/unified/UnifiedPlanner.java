@@ -32,10 +32,6 @@ import net.minecraftforge.server.ServerLifecycleHooks;
  * relies on level emitters for are part of the plan, as AE2's {@code emittedItems}: the job awaits them.
  */
 public final class UnifiedPlanner {
-    /** Node visits a plan may take over all its passes before it counts as too complex (a safety bound). */
-    public static final long STEP_BUDGET = 50_000_000;
-    /** Runs again after questions the server thread answers ({@link BigCalculation#retry}) before a plan counts as stale. */
-    private static final int MAX_ANSWER_ROUNDS = 256;
     /**
      * The planner threads: one per spare core (at least two), idle ones let go. An order waiting for a thread plans on
      * a snapshot taken when it was asked, so too few threads would make parallel orders wait until their snapshots
@@ -87,10 +83,10 @@ public final class UnifiedPlanner {
     }
 
     private static CompletableFuture<BigPlan> start(IGrid grid, AEKey what, Attempt attempt) {
-        CompletableFuture<BigPlan> first = attempt.plan(calculation(grid, what, true, attempt.stock()), 0);
+        CompletableFuture<BigPlan> first = attempt.plan(calculation(grid, what, true, attempt.stock()));
         return attempt.runs().stoppedWith(first.thenCompose(plan -> plan.is(BigPlan.STALE)
                 ? CompletableFuture.supplyAsync(() -> calculation(grid, what, false, attempt.stock()), serverThread())
-                        .thenCompose(calculation -> attempt.plan(calculation, 0))
+                        .thenCompose(attempt::plan)
                 : CompletableFuture.completedFuture(plan)));
     }
 
@@ -103,11 +99,10 @@ public final class UnifiedPlanner {
          * Plans on the planner threads; a run that ended on a question the server thread had not answered yet runs again,
          * once the server thread has answered it, on the same stock ({@link BigCalculation#retry}).
          */
-        CompletableFuture<BigPlan> plan(BigCalculation calculation, int round) {
-            return runs.run(() -> calculation.run(amount, craftLess, STEP_BUDGET)).thenCompose(plan ->
-                    calculation.missed() && round < MAX_ANSWER_ROUNDS
-                            ? CompletableFuture.supplyAsync(calculation::retry, serverThread())
-                                    .thenCompose(next -> plan(next, round + 1))
+        CompletableFuture<BigPlan> plan(BigCalculation calculation) {
+            return runs.run(() -> calculation.run(amount, craftLess)).thenCompose(plan ->
+                    calculation.missed()
+                            ? CompletableFuture.supplyAsync(calculation::retry, serverThread()).thenCompose(this::plan)
                             : CompletableFuture.completedFuture(plan));
         }
     }

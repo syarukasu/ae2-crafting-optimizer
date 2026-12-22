@@ -64,7 +64,7 @@ public final class UsedStockFixture {
             PlanFutureProbe.cap(stock, caps);
         }
         AEKey root = world.patterns.keySet().iterator().next();
-        return new BigCalculation(world.service, null, stock, root).run(BigInteger.ONE, false, 1_000_000);
+        return new BigCalculation(world.service, null, stock, root).run(BigInteger.ONE, false);
     }
 
     private static long crafts(BigPlan plan) {

@@ -16,27 +16,30 @@ final class RecipeSupply {
     private RecipeSupply() {
     }
 
-    /** Gives the products of {@code crafts} crafts of {@code proc}; the gifts of one process to one key count as one. */
-    static void give(RecipePass pass, int proc, BigInteger crafts) {
+    /**
+     * Gives the products of the crafts of {@code proc} after its first {@code before} up to {@code crafts} (a probe adds
+     * crafts to those a pass already counts); the gifts of one process to one key count as one.
+     */
+    static void give(RecipePass pass, int proc, BigInteger before, BigInteger crafts) {
         RecipeByproducts gifts = pass.run().graph().gifts();
+        Span span = new Span(before, crafts);
         for (int gift = gifts.from(proc); gift < gifts.to(proc); gift++) {
             if (firstTo(gifts, proc, gift)) {
-                giveOne(pass, proc, gift, crafts);
+                giveOne(pass, proc, gift, span);
             }
         }
     }
 
-    private static void giveOne(RecipePass pass, int proc, int gift, BigInteger crafts) {
+    private static void giveOne(RecipePass pass, int proc, int gift, Span span) {
         RecipeGraph graph = pass.run().graph();
         int target = graph.gifts().target(gift);
-        long amount = together(graph.gifts(), proc, gift);
-        long seed = graph.gifts().seed(gift);
-        boolean ahead = graph.position()[target] > graph.position()[graph.procs().owner(proc)];
-        BigInteger given = ahead && seed > 0 ? loop(pass, proc, gift, crafts)
-                : crafts.multiply(BigInteger.valueOf(amount));
-        RecipeTable.add(pass.table().pool(), target, given);
-        if (ahead && seed > 0) {
-            RecipeTable.add(pass.table().floor(), target, BigInteger.valueOf(seed));
+        BigInteger seed = graph.gifts().seed(gift);
+        boolean loop = graph.position()[target] > graph.position()[graph.procs().owner(proc)] && seed.signum() > 0;
+        BigInteger given = loop ? loop(pass, proc, gift, span.to()).subtract(loop(pass, proc, gift, span.from()))
+                : span.to().subtract(span.from()).multiply(together(graph.gifts(), proc, gift));
+        pass.table().add(RecipeTable.POOL, target, given);
+        if (loop && span.from().signum() == 0) {
+            pass.table().add(RecipeTable.FLOOR, target, seed);
         }
     }
 
@@ -51,12 +54,14 @@ final class RecipeSupply {
     }
 
     /** What every gift of {@code proc} to the node of {@code gift} gives per craft. */
-    private static long together(RecipeByproducts gifts, int proc, int gift) {
-        long total = 0;
+    private static BigInteger together(RecipeByproducts gifts, int proc, int gift) {
+        BigInteger total = BigInteger.ZERO;
         for (int other = gift; other < gifts.to(proc); other++) {
-            total = gifts.target(other) == gifts.target(gift) ? Exact.add(total, gifts.amount(other)) : total;
+            if (gifts.target(other) == gifts.target(gift)) {
+                total = total.add(BigInteger.valueOf(gifts.amount(other)));
+            }
         }
-        return total < 0 ? Long.MAX_VALUE : total;
+        return total;
     }
 
     /**
@@ -65,19 +70,19 @@ final class RecipeSupply {
      * and every craft at most that much, so the crafts run in turn need the seed, then each at most
      * {@code seed - amount} more than the one before gave back, from elsewhere; of what the crafts need in all
      * ({@link RecipeSeeds#need}) only the rest may come back, at most what the crafts after the first give of their
-     * own need, and nothing for crafts beyond a long. The seed itself stays the node's floor: never met by its pool.
+     * own need, in exact amounts. The seed itself stays the node's floor: never met by its pool.
      */
     private static BigInteger loop(RecipePass pass, int proc, int gift, BigInteger crafts) {
-        if (Guard.outside(crafts)) {
+        if (crafts.signum() == 0) {
             return BigInteger.ZERO;
         }
         RecipeByproducts gifts = pass.run().graph().gifts();
-        long amount = together(gifts, proc, gift);
-        long seed = gifts.seed(gift);
-        BigInteger need = BigInteger.valueOf(pass.run().seeds().need(proc, gifts.target(gift), crafts.longValue()));
-        BigInteger outside = BigInteger.valueOf(seed).add(crafts.subtract(BigInteger.ONE)
-                .multiply(BigInteger.valueOf(Math.max(seed - amount, 0L))));
-        BigInteger back = crafts.subtract(BigInteger.ONE).multiply(BigInteger.valueOf(Math.min(seed, amount)));
+        BigInteger amount = together(gifts, proc, gift);
+        BigInteger seed = gifts.seed(gift);
+        BigInteger need = pass.run().seeds().need(proc, gifts.target(gift), crafts);
+        BigInteger later = crafts.subtract(BigInteger.ONE);
+        BigInteger outside = seed.add(later.multiply(seed.subtract(amount).max(BigInteger.ZERO)));
+        BigInteger back = later.multiply(seed.min(amount));
         return need.subtract(outside).max(BigInteger.ZERO).min(back);
     }
 
@@ -99,12 +104,27 @@ final class RecipeSupply {
         RecipeGraph graph = pass.run().graph();
         RecipeEdges edges = graph.edges();
         int target = edges.target(edge);
-        AEKey key = graph.nodes().key(target);
-        BigInteger template = BigInteger.valueOf(edges.template(edge));
-        RecipeLedger ledger = pass.ledger();
-        RecipeSlotWalk walk = new RecipeSlotWalk(ledger, edges.input(edge), key,
-                open -> ledger.left(key).divide(template).min(open)).walk(units);
-        RecipeTable.add(pass.table().demand(), target, walk.open().add(walk.covered()).multiply(template));
+        ForwardSlot slot = new ForwardSlot(pass, target, BigInteger.valueOf(edges.template(edge)));
+        pass.reclaims().asked(target);
+        RecipeSlotWalk walk = new RecipeSlotWalk(pass.ledger(), edges.input(edge), graph.nodes().key(target), slot)
+                .walk(units);
+        pass.table().add(RecipeTable.DEMAND, target, walk.open().add(walk.covered()).multiply(slot.template()));
+    }
+
+    /**
+     * A forward slot's own key: counted in whole templates of the stock (its node takes it when visited); substitutes
+     * met after its place are recorded, given back where the node is crafted ({@link RecipeReclaims}).
+     */
+    private record ForwardSlot(RecipePass pass, int target, BigInteger template) implements RecipeSlotWalk.Own {
+        @Override
+        public BigInteger own(BigInteger open) {
+            return pass.ledger().left(pass.run().graph().nodes().key(target)).divide(template).min(open);
+        }
+
+        @Override
+        public void after(AEKey key, BigInteger amount, BigInteger units) {
+            pass.reclaims().add(target, key, amount, units.multiply(template));
+        }
     }
 
     /**
@@ -117,15 +137,17 @@ final class RecipeSupply {
         RecipeEdges edges = graph.edges();
         int target = edges.target(edge);
         BackSlot slot = new BackSlot(pass, target, BigInteger.valueOf(edges.template(edge)), target == owner);
-        RecipeSlotWalk walk = new RecipeSlotWalk(pass.ledger(), edges.input(edge), graph.nodes().key(target),
-                slot::meet).walk(units);
-        RecipeTable.add(pass.table().lack(), target, walk.open().multiply(slot.template()));
+        RecipeSlotWalk walk = new RecipeSlotWalk(pass.ledger(), edges.input(edge), graph.nodes().key(target), slot)
+                .walk(units);
+        pass.table().add(RecipeTable.LACK, target, walk.open().multiply(slot.template()));
     }
 
     /** A back slot's own key: whole templates from its pool (only where it is the process's own key), then stock. */
-    private record BackSlot(RecipePass pass, int target, BigInteger template, boolean own) {
-        BigInteger meet(BigInteger units) {
-            BigInteger pooled = own ? RecipeTable.get(pass.table().pool(), target).divide(template).min(units)
+    private record BackSlot(RecipePass pass, int target, BigInteger template, boolean self)
+            implements RecipeSlotWalk.Own {
+        @Override
+        public BigInteger own(BigInteger units) {
+            BigInteger pooled = self ? pass.table().get(RecipeTable.POOL, target).divide(template).min(units)
                     : BigInteger.ZERO;
             pass.table().take(target, pooled.multiply(template));
             AEKey key = pass.run().graph().nodes().key(target);
@@ -133,5 +155,9 @@ final class RecipeSupply {
             pass.ledger().take(key, stocked.multiply(template));
             return pooled.add(stocked);
         }
+    }
+
+    /** The crafts of a process after its first {@code from} up to {@code to}. */
+    private record Span(BigInteger from, BigInteger to) {
     }
 }

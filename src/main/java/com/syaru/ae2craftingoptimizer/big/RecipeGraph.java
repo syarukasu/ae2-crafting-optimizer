@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.big;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
+import java.math.BigInteger;
 
 /**
  * A compiled recipe graph: every key reachable from the root over every pattern ({@link RecipeDiscovery}), with its
@@ -14,10 +15,11 @@ import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
  */
 record RecipeGraph(RecipeNodes nodes, RecipeProcs procs, RecipeEdges edges, RecipeByproducts gifts, int[] order,
         int[] position) {
-    /** The graph below {@code root} as {@code world} answers, or null when it is too large to compile. */
-    static RecipeGraph compile(PlanWorld world, AEKey root) {
+    /** The graph below {@code root} as {@code world} answers, however large; cancelled with its order. */
+    static RecipeGraph compile(PlanWorld world, AEKey root) throws PlanCancelled {
         RecipeDiscovery discovery = new RecipeDiscovery(world);
-        return discovery.walk(root) ? discovery.graph() : null;
+        discovery.walk(root);
+        return discovery.graph();
     }
 
     int size() {
@@ -48,26 +50,32 @@ record RecipeGraph(RecipeNodes nodes, RecipeProcs procs, RecipeEdges edges, Reci
      * key, a slot whose craftable input is its own key): the first craft takes it from elsewhere, the later ones from
      * what the crafts before them made.
      */
-    long selfUse(int proc) {
+    BigInteger selfUse(int proc) {
+        return procs.made(proc).subtract(net(proc));
+    }
+
+    private BigInteger taken(int proc) {
         int owner = procs.owner(proc);
-        long use = 0;
+        BigInteger use = BigInteger.ZERO;
         for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
             if (edges.target(edge) == owner) {
-                use = Exact.add(use, Exact.mul(edges.units(edge), edges.template(edge)));
+                use = use.add(BigInteger.valueOf(edges.units(edge)).multiply(BigInteger.valueOf(edges.template(edge))));
             }
         }
-        return use < 0 ? Long.MAX_VALUE : use;
+        return use;
     }
 
     /** What one craft of {@code proc} makes of its own key net of what its slots take of it. */
-    long net(int proc) {
-        return procs.made(proc) - selfUse(proc);
+    BigInteger net(int proc) {
+        return procs.net(proc);
     }
 
-    /** Excludes every process that makes none of its key net. */
+    /** Keeps every process's net make, and excludes every process that makes none of its key net. */
     void excludeBarren() {
         for (int proc = 0; proc < procs.size(); proc++) {
-            if (net(proc) <= 0) {
+            BigInteger net = procs.made(proc).subtract(taken(proc));
+            procs.yields().set(proc, new RecipeProcs.Yield(procs.made(proc), net));
+            if (net.signum() <= 0) {
                 procs.excluded().set(proc);
             }
         }

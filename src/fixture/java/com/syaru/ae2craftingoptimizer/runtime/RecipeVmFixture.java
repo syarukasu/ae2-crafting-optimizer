@@ -79,7 +79,7 @@ public final class RecipeVmFixture {
     /** The plan; it runs as a job, and is no simulation unless {@code simulation}. */
     static BigPlan plan(BigWorld world, AEKey root, long amount, boolean simulation, String label) {
         BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), root)
-                .run(BigInteger.valueOf(amount), false, BUDGET);
+                .run(BigInteger.valueOf(amount), false);
         check(plan.known(), label + ": planned");
         check(plan.is(BigPlan.SIMULATION) == simulation, label + ": simulation " + plan.is(BigPlan.SIMULATION)
                 + ", missing " + plan.items().missing().entries());
@@ -332,7 +332,7 @@ public final class RecipeVmFixture {
             AEKey what = network.keys().get(random.nextInt(Math.min(3, network.keys().size())));
             BigInteger amount = BigInteger.valueOf(1 + random.nextInt(200));
             BigPlan plan = new BigCalculation(network.world().service, null, BigStock.of(network.world().stock), what)
-                    .run(amount, random.nextInt(4) == 0, BUDGET);
+                    .run(amount, random.nextInt(4) == 0);
             check(plan.known(), "seed " + seed + ": planned");
             planned++;
             if (!plan.is(BigPlan.SIMULATION) && total(plan).compareTo(BigInteger.valueOf(200_000)) < 0) {

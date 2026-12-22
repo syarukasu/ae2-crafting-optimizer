@@ -121,7 +121,7 @@ public final class DeepDiamondPlanFixture {
 
     private static BigPlan vm(BigWorld world, AEKey what, boolean craftLess) {
         return new BigCalculation(world.service, null, BigStock.of(world.stock), what)
-                .run(BigInteger.valueOf(ORDER), craftLess, BUDGET);
+                .run(BigInteger.valueOf(ORDER), craftLess);
     }
 
     /** The order as {@code beginCraftingCalculation} is asked it, its crafting service counting every question. */

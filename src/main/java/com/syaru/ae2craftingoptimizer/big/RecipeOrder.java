@@ -6,10 +6,12 @@ import java.util.PriorityQueue;
 /**
  * The order a recipe pass visits nodes in: every node after all the processes that may request it (so its demand is
  * whole when it is visited), and, where no cycle forbids it, after the first usable process of every key that gives it
- * a byproduct (so the byproduct is there when it is needed; a key's later patterns, which only a choice may use, do not
- * hold anything back). Among the nodes ready at once, the walk's own order (reverse postorder, close
- * to AE2's depth-first order) decides. Where only byproducts hold every node back, the first in the walk's order whose
- * requesters are all visited goes on, and the byproducts it waited for are left over.
+ * a byproduct (so the byproduct is there when it is needed). A key's later patterns hold nothing back: a pattern that
+ * makes a key as a byproduct of another is that other key's pattern too (AE2 lists it for both), so their waits would
+ * go round between the two keys. Among the nodes ready at once, the
+ * walk's own order (reverse postorder, close to AE2's depth-first order) decides. Where only byproducts hold every node
+ * back (they go round), the first in the walk's order whose requesters are all visited goes on, and the byproducts it
+ * waited for go to its pool when they come. Every pick costs a logarithm of the graph, never a walk of it.
  */
 final class RecipeOrder {
     private final RecipeNodes nodes;
@@ -59,7 +61,7 @@ final class RecipeOrder {
     }
 
     /** Adds {@code step} to the counts of every node {@code proc} requests or gives to; offers those now ready. */
-    private void countProc(int proc, int step, PriorityQueue<Integer> ready) {
+    private void countProc(int proc, int step, Ready ready) {
         for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
             if (edges.forward(edge)) {
                 requests[edges.target(edge)] += step;
@@ -76,15 +78,15 @@ final class RecipeOrder {
     }
 
     private int[] sort(int[] rank) {
-        PriorityQueue<Integer> ready = new PriorityQueue<>((a, b) -> Integer.compare(rank[a], rank[b]));
-        boolean[] done = new boolean[rank.length];
+        Ready ready = new Ready(new PriorityQueue<>((a, b) -> Integer.compare(rank[a], rank[b])),
+                new PriorityQueue<>((a, b) -> Integer.compare(rank[a], rank[b])), new boolean[rank.length]);
         for (int node = 0; node < rank.length; node++) {
             offer(ready, node);
         }
         int[] order = new int[rank.length];
         for (int next = 0; next < order.length; next++) {
-            int node = ready.isEmpty() ? forced(rank, done) : ready.poll();
-            done[node] = true;
+            int node = ready.whole().isEmpty() ? forced(ready) : ready.whole().poll();
+            ready.done()[node] = true;
             order[next] = node;
             release(ready, node);
         }
@@ -100,28 +102,35 @@ final class RecipeOrder {
         return first == proc && procs.usable(proc);
     }
 
-    private void offer(PriorityQueue<Integer> ready, int node) {
-        if (ready != null && requests[node] == 0 && waits[node] == 0) {
-            ready.add(node);
+    private void offer(Ready ready, int node) {
+        if (ready != null && requests[node] == 0) {
+            ready.free().add(node);
+            if (waits[node] == 0) {
+                ready.whole().add(node);
+            }
         }
     }
 
     /** The first node in the walk's order whose requesters are all visited; its byproduct waits are dropped. */
-    private int forced(int[] rank, boolean[] done) {
-        int best = -1;
-        for (int node = 0; node < rank.length; node++) {
-            boolean free = !done[node] && requests[node] == 0;
-            if (free && (best < 0 || rank[node] < rank[best])) {
-                best = node;
-            }
+    private int forced(Ready ready) {
+        while (ready.done()[ready.free().peek()]) {
+            ready.free().poll();
         }
-        waits[best] = -nodes.size() - 1;
+        int best = ready.free().poll();
+        waits[best] = Integer.MIN_VALUE / 2;
         return best;
     }
 
-    private void release(PriorityQueue<Integer> ready, int node) {
+    private void release(Ready ready, int node) {
         for (int proc = nodes.procFrom().getInt(node); proc < nodes.procTo().getInt(node); proc++) {
             countProc(proc, -1, ready);
         }
+    }
+
+    /**
+     * The nodes ready to visit: those nothing holds back ({@code whole}), those whose requesters are all visited
+     * ({@code free}, the forced picks), each by the walk's order, and the nodes visited.
+     */
+    private record Ready(PriorityQueue<Integer> whole, PriorityQueue<Integer> free, boolean[] done) {
     }
 }

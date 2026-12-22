@@ -45,7 +45,7 @@ final class GraphPlannerCases {
 
     private static BigPlan plan(ICraftingService service, BigStock stock, AEKey what, BigInteger amount,
             boolean craftLess) {
-        return new BigCalculation(service, null, stock, what).run(amount, craftLess, RecipeVmFixture.BUDGET);
+        return new BigCalculation(service, null, stock, what).run(amount, craftLess);
     }
 
     /** 7 leaves in stock, 2 per top: CRAFT_LESS plans 3 tops; the simulation of 5 lacks 3 leaves. */
@@ -79,7 +79,7 @@ final class GraphPlannerCases {
         BigCalculation calculation = new BigCalculation(world.service, null, BigStock.of(world.stock), top);
         calculation.attachPolicySessions(List.of(session(m, Map.of(first, BigInteger.valueOf(7), second,
                 BigInteger.valueOf(3)))));
-        BigPlan plan = calculation.run(BigInteger.ONE, false, RecipeVmFixture.BUDGET);
+        BigPlan plan = calculation.run(BigInteger.ONE, false);
         check(plan.known() && !plan.is(BigPlan.SIMULATION) && crafts(plan, "pm1") == 7 && crafts(plan, "pm2") == 3,
                 "the policy's split: " + plan.items().crafts());
         System.out.println("  planner policy: 7 by the first pattern, 3 by the second, as the policy split them");

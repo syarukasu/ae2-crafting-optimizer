@@ -40,7 +40,7 @@ public final class BigPlannerFixture {
         randomNetworks();
         overflowIsMarked();
         beyondLongIsExact();
-        tooComplexIsMarked();
+        noBounds();
         System.out.println("S1-a BigInteger planner fixture passed");
     }
 
@@ -97,7 +97,7 @@ public final class BigPlannerFixture {
 
     private static BigPlan big(BigWorld world, AEKey what, BigInteger amount, boolean craftLess, BigStock stock) {
         try {
-            return new BigCalculation(world.service, null, stock, what).run(amount, craftLess, BUDGET);
+            return new BigCalculation(world.service, null, stock, what).run(amount, craftLess);
         } catch (RuntimeException e) {
             return null;
         }
@@ -176,12 +176,25 @@ public final class BigPlannerFixture {
         System.out.println("  beyond a long: exact plan for 2^80");
     }
 
-    private static void tooComplexIsMarked() {
-        Chain chain = chain(2, 2, 1);
-        BigPlan plan = new BigCalculation(chain.world.service, null, BigStock.of(chain.world.stock), chain.top)
-                .run(BigInteger.TEN, false, 2);
-        check(plan.is(BigPlan.TOO_COMPLEX) && !plan.is(BigPlan.LONG_SAFE), "a plan past its bound is too complex");
-        System.out.println("  safety bound: marked too complex");
+    /** A graph past the old bounds (65,536 keys, 262,144 slots) plans whole: 70,000 keys of 4 slots each. */
+    private static void noBounds() {
+        BigWorld world = new BigWorld();
+        AEKey[] keys = new AEKey[70_001];
+        for (int i = 0; i < keys.length; i++) {
+            keys[i] = new BigWorld.Key("b" + i, BigWorld.ITEMS, null, 1_000_000 + i, 0);
+        }
+        for (int i = 0; i + 1 < keys.length; i++) {
+            AEKey next = keys[i + 1];
+            world.add(pattern("b" + i, new GenericStack[] {new GenericStack(keys[i], 4)}, input(next, 1, 1),
+                    input(next, 1, 1), input(next, 1, 1), input(next, 1, 1)));
+        }
+        world.stock.add(keys[keys.length - 1], 4);
+        long start = System.nanoTime();
+        BigPlan plan = big(world, keys[0], BigInteger.ONE, false, BigStock.of(world.stock));
+        long millis = (System.nanoTime() - start) / 1_000_000;
+        check(plan.known() && !plan.is(BigPlan.SIMULATION) && plan.items().crafts().size() == keys.length - 1,
+                "70,000 keys plan whole: " + plan.flags());
+        System.out.println("  no bounds: 70,000 keys, 280,000 slots planned whole in " + millis + " ms");
     }
 
     private record Chain(BigWorld world, AEKey top, AEKey mid, AEKey leaf, List<IPatternDetails> patterns) {

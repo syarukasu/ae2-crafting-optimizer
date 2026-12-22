@@ -3,45 +3,74 @@ package com.syaru.ae2craftingoptimizer.big;
 import java.math.BigInteger;
 
 /**
- * The amounts of one recipe pass: per node the demand requested of it, its pool (the products of crafts given to its
- * key, and once it is visited the surplus of its own crafts), the part of its demand its pool may not meet before it is
- * visited (the seeds of the loops that give it back, {@link RecipeSeeds}), and what it lacked (missing for a leaf,
- * emitted for an emitter); per process its crafts. Null reads as zero.
+ * The amounts of one recipe pass: per node the demand requested of it ({@link #DEMAND}), its pool ({@link #POOL}: the
+ * products of crafts given to its key, and once it is visited the surplus of its own crafts), the part of its demand
+ * its pool may not meet before it is visited ({@link #FLOOR}: the seeds of the loops that give it back,
+ * {@link RecipeSeeds}), and what it lacked ({@link #LACK}: missing for a leaf, emitted for an emitter); per process its
+ * crafts ({@link #CRAFTS}). A whole pass keeps them in arrays ({@link RecipeDenseTable}); a probe keeps only what it
+ * changes over the pass it probes ({@link RecipeOverlayTable}). Absent reads as zero. A table knows whether a leaf lacks
+ * anything yet ({@link #lacks}; an emitter's lack is emitted, not missing).
  */
-record RecipeTable(BigInteger[] demand, BigInteger[] pool, BigInteger[] floor, BigInteger[] lack,
-        BigInteger[] crafts) {
-    static RecipeTable of(RecipeGraph graph) {
-        int nodes = graph.size();
-        return new RecipeTable(new BigInteger[nodes], new BigInteger[nodes], new BigInteger[nodes],
-                new BigInteger[nodes], new BigInteger[graph.procs().size()]);
+abstract class RecipeTable {
+    static final int DEMAND = 0;
+    static final int POOL = 1;
+    static final int FLOOR = 2;
+    static final int LACK = 3;
+    static final int CRAFTS = 4;
+    static final int KINDS = 5;
+    private final RecipeNodes nodes;
+    private boolean lacks;
+
+    RecipeTable(RecipeNodes nodes) {
+        this.nodes = nodes;
     }
 
-    /** A copy a speculative pass may change without touching this one. */
-    RecipeTable fork() {
-        return new RecipeTable(demand.clone(), pool.clone(), floor.clone(), lack.clone(), crafts.clone());
+    abstract BigInteger get(int kind, int index);
+
+    /** Stores {@code value}. */
+    abstract void put(int kind, int index, BigInteger value);
+
+    final void set(int kind, int index, BigInteger value) {
+        lacks |= kind == LACK && value.signum() > 0 && nodes.kind(index) != RecipeNodes.EMIT;
+        put(kind, index, value);
     }
 
-    static BigInteger get(BigInteger[] values, int index) {
-        BigInteger value = values[index];
-        return value == null ? BigInteger.ZERO : value;
+    /** Whether a leaf lacks anything. */
+    final boolean lacks() {
+        return lacks;
     }
 
-    static void add(BigInteger[] values, int index, BigInteger amount) {
+    void add(int kind, int index, BigInteger amount) {
         if (amount.signum() > 0) {
-            values[index] = get(values, index).add(amount);
+            set(kind, index, get(kind, index).add(amount));
         }
     }
 
     /** Meets up to {@code need} of the node's demand from its pool, its floor left to other sources; what it used. */
     BigInteger fromPool(int node, BigInteger need) {
-        return take(node, need.subtract(get(floor, node)).max(BigInteger.ZERO).min(need));
+        return take(node, need.subtract(get(FLOOR, node)).max(BigInteger.ZERO).min(need));
     }
 
     /** Takes up to {@code max} of the node's pool; what it took. */
     BigInteger take(int node, BigInteger max) {
-        BigInteger have = get(pool, node);
+        BigInteger have = get(POOL, node);
         BigInteger used = have.min(max);
-        pool[node] = have.subtract(used);
+        if (used.signum() > 0) {
+            set(POOL, node, have.subtract(used));
+        }
         return used;
+    }
+
+    /** {@code values[index]}, null read as zero. */
+    static BigInteger get(BigInteger[] values, int index) {
+        BigInteger value = values[index];
+        return value == null ? BigInteger.ZERO : value;
+    }
+
+    /** Adds a positive {@code amount} to {@code values[index]}. */
+    static void add(BigInteger[] values, int index, BigInteger amount) {
+        if (amount.signum() > 0) {
+            values[index] = get(values, index).add(amount);
+        }
     }
 }

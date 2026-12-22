@@ -3,17 +3,12 @@ package com.syaru.ae2craftingoptimizer.big;
 import java.math.BigInteger;
 
 /**
- * One plan's safety bound and cancel check: the node visits it may take over all its passes and probes, past which
- * it is too complex, and its order's cancel. An interrupted planner thread ({@code Future.cancel(true)}) ends the
- * plan as cancelled at the next visit, before the bound is looked at, so a cancelled order never reads as too complex.
- * Also the long check of the plan's amounts ({@link #outside}).
+ * A plan's cancel check: an interrupted planner thread ({@code Future.cancel(true)}, or the server stopping) ends the
+ * plan as cancelled at its next node visit. No count of visits ends a plan. Also the long check of a plan's amounts
+ * ({@link #outside}).
  */
 final class Guard {
-    private final long limit;
-    private long steps;
-
-    Guard(long limit) {
-        this.limit = limit;
+    private Guard() {
     }
 
     /** Whether {@code value} lies outside the range of {@code long}. */
@@ -21,23 +16,10 @@ final class Guard {
         return value.bitLength() > Long.SIZE - 1;
     }
 
-    /** One more node visit. */
-    void step() throws TooComplex {
-        step(1);
-    }
-
-    /** {@code visits} more node visits' work (a copy of a pass's tables counts as the visits it costs). */
-    void step(long visits) throws TooComplex {
-        steps += visits;
+    /** One more node visit: cancelled when the planner thread was interrupted. */
+    static void check() throws PlanCancelled {
         if (Thread.currentThread().isInterrupted()) {
-            throw TooComplex.CANCELLED;
+            throw PlanCancelled.INSTANCE;
         }
-        if (steps > limit) {
-            throw TooComplex.INSTANCE;
-        }
-    }
-
-    long steps() {
-        return steps;
     }
 }

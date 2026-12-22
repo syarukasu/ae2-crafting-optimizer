@@ -65,7 +65,7 @@ public final class BigConfirmFlow {
 
     private static void planned(CraftConfirmMenu menu, BigConfirm order, BigPlan plan) {
         if (plan == null || !plan.known()) {
-            fail(menu, order, plan == null ? "aco.order.failed" : "aco.order.too_complex");
+            fail(menu, order, plan == null ? "aco.order.failed" : "aco.order.unfinished");
             return;
         }
         PlanSummary summary = PlanSummary.of(plan);

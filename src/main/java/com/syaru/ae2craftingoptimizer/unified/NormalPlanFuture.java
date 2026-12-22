@@ -14,7 +14,7 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * The plan of a normal order ({@link NormalOrders}): ACO's plan, built as AE2's ({@link VmPlans}), and nothing else.
- * AE2's own calculation is never made: a plan ACO's planner could not make (too complex, stale, beyond a long), a
+ * AE2's own calculation is never made: a plan ACO's planner could not make (stale, beyond a long), a
  * planning that failed and a build that failed all end the order's future exceptionally at once, on the server thread,
  * which AE2's crafting menu shows as an error; the reason is logged ({@link PlanFailures}). Before a plan is built the
  * network is asked, per key the plan takes from it, what it would give the requester ({@link NormalOrder#shortfalls});

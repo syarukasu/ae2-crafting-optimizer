@@ -19,13 +19,13 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * A normal order ({@code beginCraftingCalculation}, up to {@link Integer#MAX_VALUE}) planned by ACO's planner and built
+ * A normal order ({@code beginCraftingCalculation}, any positive long) planned by ACO's planner and built
  * as AE2's plan ({@link VmPlans}, through AE2's own {@code buildCraftingPlan} on a calculation AE2's constructor makes,
  * which reads the plan's own flags), with either of AE2's strategies (one order in four crafts less): on random
  * networks (several paths, surplus of multi-output patterns, shortfalls that make a simulation or a smaller amount,
  * substitutes, container items, emitters, cycles) the plan built as AE2's carries the output, the simulation and
  * multiple path flags, the bytes and every used, emitted, missing and crafted amount of ACO's plan; on a deep diamond
- * DAG whose tree AE2 walks path by path it also equals AE2's own {@code CraftingCalculation}. A plan too complex or
+ * DAG whose tree AE2 walks path by path it also equals AE2's own {@code CraftingCalculation}. A plan
  * not long-safe ends the order with an error and is not built.
  */
 public final class NormalOrderFixture {
@@ -56,7 +56,7 @@ public final class NormalOrderFixture {
             long amount = 1 + random.nextInt(random.nextBoolean() ? 9 : 120);
             boolean craftLess = seed % 4 == 0;
             BigPlan vm = vm(network.world(), what, amount, craftLess);
-            if (vm == null || vm.is(BigPlan.TOO_COMPLEX) || !vm.is(BigPlan.LONG_SAFE)) {
+            if (vm == null || !vm.is(BigPlan.LONG_SAFE)) {
                 unbuilt++;
                 continue;
             }
@@ -79,7 +79,7 @@ public final class NormalOrderFixture {
     private static BigPlan vm(BigWorld world, AEKey what, long amount, boolean craftLess) {
         try {
             return new BigCalculation(world.service, null, BigStock.of(world.stock), what)
-                    .run(BigInteger.valueOf(amount), craftLess, BUDGET);
+                    .run(BigInteger.valueOf(amount), craftLess);
         } catch (RuntimeException e) {
             return null;
         }

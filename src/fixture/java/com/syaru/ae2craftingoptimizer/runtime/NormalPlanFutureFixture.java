@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A normal order's future without AE2's own calculation (3.0.3): cancelling it cancels ACO's planning and stops the
- * planner run in progress; a plan ACO's planner could not make (too complex, stale, beyond a long), a planning that
+ * planner run in progress; a plan ACO's planner could not make (stale, beyond a long), a planning that
  * failed and a build that threw end the future exceptionally at once, on the calling (server) thread, with the reason
  * in its message, and no class of the future refers to AE2's {@code CraftingCalculation}; the failure log writes the
  * first failure of a key and reason, then one a minute with how many it left out, and remembers a bounded number of
@@ -44,7 +44,7 @@ public final class NormalPlanFutureFixture {
         cancelReachesPlanning();
         cancelStopsTheRun();
         interruptEndsTheAttempt();
-        overBudgetIsNotCancelled();
+        noBoundEndsAPlan();
         cancelledPlanBuildsNothing();
         unplannableEndsAtOnce();
         failuresEndTheFuture();
@@ -53,8 +53,8 @@ public final class NormalPlanFutureFixture {
         replannedOnShortStock();
         replansAreBounded();
         cancelReachesTheReplan();
-        System.out.println("Normal plan future fixture passed (cancel reaches the planning and stops its run; too "
-                + "complex, stale and wide plans, a failed planning and a failed build end the order at once, with no "
+        System.out.println("Normal plan future fixture passed (cancel reaches the planning and stops its run; no "
+                + "bound ends a plan; stale and wide plans, a failed planning and a failed build end the order at once, with no "
                 + "AE2 calculation; the failure log writes one line a minute per key and remembers at most "
                 + PlanFutureProbe.maxLogKeys() + " keys; short stock plans again, at most "
                 + PlanFutureProbe.maxReplans() + " times)");
@@ -110,28 +110,31 @@ public final class NormalPlanFutureFixture {
         BigPlan plan;
         try {
             plan = new BigCalculation(world.service, null, BigStock.of(world.stock), what)
-                    .run(BigInteger.TEN, false, 1_000_000);
+                    .run(BigInteger.TEN, false);
         } finally {
             Thread.interrupted();
         }
-        check(plan.is(BigPlan.CANCELLED) && !plan.is(BigPlan.TOO_COMPLEX) && !plan.known(),
-                "an interrupted attempt ends as cancelled, not as too complex");
+        check(plan.is(BigPlan.CANCELLED) && !plan.known(), "an interrupted attempt ends as cancelled");
     }
 
-    /** An attempt over its budget, not interrupted, reads as too complex, not as cancelled. */
-    private static void overBudgetIsNotCancelled() {
-        check(over().is(BigPlan.TOO_COMPLEX) && !over().is(BigPlan.CANCELLED), "a plan over budget is too complex");
-    }
-
-    private static BigPlan over() {
+    /** No count ends a plan that is not cancelled: a chain of 100,000 keys plans whole, nothing cancelled. */
+    private static void noBoundEndsAPlan() {
         BigWorld world = new BigWorld();
-        AEKey what = key("w", 5);
-        AEKey part = key("v", 6);
-        BigWorld.Input input = new BigWorld.Input(new GenericStack[] {new GenericStack(part, 1)}, 1, null, false);
-        world.add(new BigWorld.Pattern("w", new GenericStack[] {new GenericStack(what, 1)},
-                new BigWorld.Input[] {input}));
-        return new BigCalculation(world.service, null, BigStock.of(world.stock), what)
-                .run(BigInteger.TEN, false, 1);
+        AEKey[] chain = new AEKey[100_001];
+        for (int i = 0; i < chain.length; i++) {
+            chain[i] = key("w" + i, 100 + i);
+        }
+        for (int i = 0; i + 1 < chain.length; i++) {
+            BigWorld.Input input = new BigWorld.Input(new GenericStack[] {new GenericStack(chain[i + 1], 1)}, 1, null,
+                    false);
+            world.add(new BigWorld.Pattern("w" + i, new GenericStack[] {new GenericStack(chain[i], 1)},
+                    new BigWorld.Input[] {input}));
+        }
+        world.stock.add(chain[chain.length - 1], 10);
+        BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), chain[0])
+                .run(BigInteger.TEN, false);
+        check(plan.known() && !plan.is(BigPlan.SIMULATION) && plan.items().crafts().size() == chain.length - 1,
+                "a chain of 100,000 keys plans whole: " + plan.flags());
     }
 
     /** A plan cancelled on the planner thread ends the order as cancelled, nothing built. */
@@ -142,7 +145,7 @@ public final class NormalPlanFutureFixture {
         BigPlan cancelled;
         try {
             cancelled = new BigCalculation(world.service, null, BigStock.of(world.stock), what)
-                    .run(BigInteger.ONE, false, 1_000_000);
+                    .run(BigInteger.ONE, false);
         } finally {
             Thread.interrupted();
         }
@@ -152,10 +155,9 @@ public final class NormalPlanFutureFixture {
         check(order.isCancelled(), "a cancelled plan cancels the order");
     }
 
-    /** Too complex, stale or wide: the order ends exceptionally at once, on this thread, the reason in its message. */
+    /** Stale or wide: the order ends exceptionally at once, on this thread, the reason in its message. */
     private static void unplannableEndsAtOnce() {
         AEKey what = key("t", 8);
-        expectFailure(over(), "TOO_COMPLEX");
         expectFailure(new BigPlan(what, BigInteger.ONE, BigInteger.ZERO, 0, BigPlan.STALE, null), "STALE");
         expectFailure(new BigPlan(what, BigInteger.ONE, BigInteger.ZERO, 0, 0, null), "WIDE");
     }
@@ -192,7 +194,7 @@ public final class NormalPlanFutureFixture {
         AEKey what = key("s", 9);
         world.stock.add(what, 4);
         BigPlan planned = new BigCalculation(world.service, null, BigStock.of(world.stock), what)
-                .run(BigInteger.ONE, false, 1_000_000);
+                .run(BigInteger.ONE, false);
         Future<ICraftingPlan> thrown = PlanFutureProbe.start(plan -> {
             throw new StackOverflowError("deep");
         }, CompletableFuture.completedFuture(planned));
@@ -219,11 +221,11 @@ public final class NormalPlanFutureFixture {
         PlanFutureProbe.Log log = PlanFutureProbe.log(() -> now[0], 60, lines);
         for (int i = 0; i < 100; i++) {
             now[0] = i * 59L / 99L;
-            log.warn("ingot|TOO_COMPLEX", "failed");
+            log.warn("ingot|WIDE", "failed");
         }
         check(lines.size() == 1, "100 failures in 59 seconds write one line: " + lines.size());
         now[0] = 60;
-        log.warn("ingot|TOO_COMPLEX", "failed");
+        log.warn("ingot|WIDE", "failed");
         check(lines.size() == 2 && lines.get(1).contains("99 more"), "the next line counts the 99 left out: "
                 + lines.get(lines.size() - 1));
         log.warn("ingot|STALE", "failed");
@@ -328,6 +330,6 @@ public final class NormalPlanFutureFixture {
         BigWorld world = new BigWorld();
         world.stock.add(what, 4);
         return new BigCalculation(world.service, null, BigStock.of(world.stock), what)
-                .run(BigInteger.ONE, false, 1_000_000);
+                .run(BigInteger.ONE, false);
     }
 }

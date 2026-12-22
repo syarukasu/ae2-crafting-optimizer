@@ -85,7 +85,7 @@ public final class UnifiedCommand {
         if (plan == null) {
             return "planning failed";
         }
-        return plan.known() ? null : "the plan is too complex";
+        return plan.known() ? null : "the plan was cancelled or kept going stale";
     }
 
     /** The plan over v3 ids, or null when an amount is beyond {@code 10^1024}. */

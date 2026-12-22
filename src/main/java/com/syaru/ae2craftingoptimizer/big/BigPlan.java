@@ -15,8 +15,6 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
     public static final int MULTIPLE_PATHS = 2;
     /** Every amount AE2 would compute for this plan fits a long, bytes included. */
     public static final int LONG_SAFE = 4;
-    /** The plan passed its safety bound, or its graph is too large to compile; no amounts are known. */
-    public static final int TOO_COMPLEX = 8;
     /** The subset stock snapshot was taken under an older provider generation: plan again on a new one. */
     public static final int STALE = 16;
     /** The order was cancelled while it was planned (its planner thread was interrupted); no amounts are known. */
@@ -28,10 +26,6 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
      */
     public record Items(BigCounter used, BigCounter emitted, BigCounter missing,
             Map<IPatternDetails, BigInteger> crafts, BigCounter rootNeeds) {
-    }
-
-    static BigPlan tooComplex(AEKey what, BigInteger amount) {
-        return unknown(what, amount, TOO_COMPLEX);
     }
 
     static BigPlan cancelled(AEKey what, BigInteger amount) {
@@ -51,8 +45,8 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
         return (flags & flag) != 0;
     }
 
-    /** Whether the plan's amounts are known: not too complex, not cancelled, not a stale snapshot's mark. */
+    /** Whether the plan's amounts are known: not cancelled, not a stale snapshot's mark. */
     public boolean known() {
-        return (flags & (TOO_COMPLEX | CANCELLED | STALE)) == 0;
+        return (flags & (CANCELLED | STALE)) == 0;
     }
 }

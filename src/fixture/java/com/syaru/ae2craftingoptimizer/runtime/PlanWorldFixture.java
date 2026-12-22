@@ -83,7 +83,7 @@ public final class PlanWorldFixture {
         boolean craftLess = random.nextBoolean();
         BigPlan here;
         try {
-            here = calculation(network.world().service, network.world(), what).run(amount, craftLess, BUDGET);
+            here = calculation(network.world().service, network.world(), what).run(amount, craftLess);
         } catch (RuntimeException failed) {
             thrownAlike(planner, calculation(network.world().service, network.world(), what), amount, craftLess,
                     failed, "seed " + seed);
@@ -113,7 +113,7 @@ public final class PlanWorldFixture {
         List<BigPlan> expected = new ArrayList<>();
         for (AEKey root : roots) {
             try {
-                expected.add(calculation(network.world().service, network.world(), root).run(amount, craftLess, BUDGET));
+                expected.add(calculation(network.world().service, network.world(), root).run(amount, craftLess));
             } catch (RuntimeException failed) {
                 return;
             }
@@ -200,7 +200,7 @@ public final class PlanWorldFixture {
     private static BigPlan planned(BigCalculation calculation, BigInteger amount, boolean craftLess) {
         BigWorld.FORBIDDEN.add(Thread.currentThread());
         try {
-            return calculation.run(amount, craftLess, BUDGET);
+            return calculation.run(amount, craftLess);
         } finally {
             BigWorld.FORBIDDEN.remove(Thread.currentThread());
         }

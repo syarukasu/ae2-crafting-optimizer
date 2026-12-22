@@ -5,6 +5,8 @@ import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.math.BigInteger;
 
@@ -14,6 +16,8 @@ import java.math.BigInteger;
  */
 public final class BigStock {
     private final BigCounter list = new BigCounter();
+    /** The keys of each family, per primary key, read once per snapshot ({@link #family}). */
+    private final Object2ObjectOpenHashMap<Object, ObjectArrayList<AEKey>> families = new Object2ObjectOpenHashMap<>();
     /** The provider generation a subset snapshot was taken under (-1 for a whole snapshot). */
     private long generation = -1;
 
@@ -74,12 +78,14 @@ public final class BigStock {
 
     /** Replaces the amount of {@code key} by its exact value (beyond what a long can report). */
     public void exact(AEKey key, BigInteger amount) {
+        families.clear();
         list.set(key, amount);
     }
 
     /** Lowers the amount of {@code key} to {@code max} when it holds more (what the network would really give). */
     public void cap(AEKey key, BigInteger max) {
         if (list.get(key).compareTo(max) > 0) {
+            families.clear();
             list.set(key, max);
         }
     }
@@ -94,8 +100,8 @@ public final class BigStock {
         return list.holds(key);
     }
 
-    /** The snapshot's keys of {@code key}'s family, in AE2's order. */
+    /** The snapshot's keys of {@code key}'s family, in AE2's order: listed once per family, then reused. */
     Iterable<AEKey> family(AEKey key) {
-        return list.fuzzy(key);
+        return families.computeIfAbsent(key.getPrimaryKey(), primary -> list.fuzzy(key));
     }
 }
