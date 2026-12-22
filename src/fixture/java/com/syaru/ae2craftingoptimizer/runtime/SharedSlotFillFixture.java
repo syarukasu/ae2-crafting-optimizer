@@ -59,6 +59,7 @@ public final class SharedSlotFillFixture {
         exclusiveTanksBatch();
         lyingTanksFailClosed();
         storageSharesBytes();
+        typesShareOneBudget();
         keyAloneOfItsType();
         long seed = Long.getLong("aco.bigSeed", 20_261_217L);
         randomSlotsEqualAe2(new Random(seed));
@@ -228,6 +229,28 @@ public final class SharedSlotFillFixture {
         }
     }
 
+    /**
+     * Review 8.1 #2: a target ACO knows nothing of (no ME storage, no tanks it reads, no declaration) whose item and
+     * fluid share one budget. Each key alone of its type fits far more than they do together; the first copy shows the
+     * item taking room the fluid could have used, so the rest goes one copy at a time and the push ends exactly where
+     * AE2's push per copy ends: the same copies, the same remainder queued (none when the budget ends between copies),
+     * the same held amounts.
+     */
+    private static void typesShareOneBudget() {
+        CopyInputs copy = copy(stone, 2, water, 3);
+        for (long budget : new long[] {0L, 4L, 5L, 9L, 1_000L, 1_003L, 100_000L}) {
+            OneBudget target = new OneBudget(budget);
+            OnePort port = new OnePort(target);
+            long pushed = new ProviderBulk(copy).push(port, 300, 1L);
+            OneBudget ae2 = new OneBudget(budget);
+            Object2LongOpenHashMap<AEKey> sendList = new Object2LongOpenHashMap<>();
+            long copies = perCopy(copy, ae2, sendList, 300);
+            check(pushed == copies && port.sendList.equals(sendList) && target.held.equals(ae2.held),
+                    "one budget of " + budget + " across types: " + pushed + " copies, queued " + port.sendList
+                            + ", held " + target.held + "; AE2 " + copies + ", " + sendList + ", " + ae2.held);
+        }
+    }
+
     /** AE2's {@code pushPattern} per copy into {@code target}: the copies it takes, the remainder in {@code sendList}. */
     private static long perCopy(CopyInputs copy, PatternProviderTarget target, Object2LongOpenHashMap<AEKey> sendList,
             long asked) {
@@ -260,8 +283,10 @@ public final class SharedSlotFillFixture {
         Push fluids = Push.of(copy(water, 1_000, null, 0), new Slots(0, 0, 1, 16_000), 500);
         check(fluids.pushed == 16L && fluids.target.modulates == 1, "a single fluid fills its tank in one insert");
         Push mixed = Push.of(copy(stone, 1, water, 1_000), new Slots(1, 64, 1, 16_000), 500);
-        check(mixed.pushed == 16L && mixed.target.modulates == 2 && mixed.port.sendList.isEmpty(),
-                "an item and a fluid each batch alone of their type: " + mixed.pushed);
+        check(mixed.pushed == 16L && mixed.target.modulates == 4 && mixed.port.sendList.isEmpty(),
+                "an item and a fluid each batch alone of their type after one probe copy: " + mixed.pushed + " in "
+                        + mixed.target.modulates + " inserts");
+        mixed.equalsAe2("an item and a fluid in a slot and a tank of their own");
     }
 
     /** Random slotted targets, some slots and tanks already holding a key: equal to AE2's push per copy. */
@@ -561,6 +586,31 @@ public final class SharedSlotFillFixture {
         @Override
         public int shape() {
             return STORAGE;
+        }
+    }
+
+    /** One budget every key of every type takes from, unit for unit; a target ACO knows nothing of. */
+    static final class OneBudget implements PatternProviderTarget {
+        final Object2LongOpenHashMap<AEKey> held = new Object2LongOpenHashMap<>();
+        long budget;
+
+        OneBudget(long budget) {
+            this.budget = budget;
+        }
+
+        @Override
+        public long insert(AEKey what, long amount, Actionable mode) {
+            long taken = Math.min(amount, budget);
+            if (mode == Actionable.MODULATE && taken > 0L) {
+                budget -= taken;
+                held.addTo(what, taken);
+            }
+            return taken;
+        }
+
+        @Override
+        public boolean containsPatternInput(Set<AEKey> keys) {
+            return false;
         }
     }
 

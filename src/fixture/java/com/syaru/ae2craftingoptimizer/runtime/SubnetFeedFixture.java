@@ -46,6 +46,7 @@ public final class SubnetFeedFixture {
         check(AcoFlags.ENABLE_DIAG, "run with -Daco.diag=true");
         filteredSubnetIsFed();
         subnetChangesAreFedInTheSameUpdate();
+        pullLeavesNoticesToTheSubnet();
         mixedNestedAndEmptySubnets();
         subnetAgainstAe2Randomized();
         saturatedSubnetSums();
@@ -218,6 +219,54 @@ public final class SubnetFeedFixture {
     }
 
     // --- update order ---------------------------------------------------------------------------------
+
+    /**
+     * Review 8.1 #1: a parent's pull brings the subnet's totals and journal up to date (the parent reads the new truth
+     * in the same update) but neither its cached inventory nor its watchers, as AE2's storage bus reads another grid's
+     * network storage without touching its cache. The subnet's own next update writes the whole cache, then notifies
+     * each change once, present keys before withdrawn ones, exactly as AE2's own update would; a change undone before
+     * it is not notified at all; and nothing carried is notified twice.
+     */
+    private static void pullLeavesNoticesToTheSubnet() throws ReflectiveOperationException {
+        LedgerWorld parent = new LedgerWorld();
+        LedgerWorld child = new LedgerWorld();
+        LedgerWorld.Basic basic = new LedgerWorld.Basic();
+        AEKey a = new FixtureSupport.Key("notice_a");
+        AEKey b = new FixtureSupport.Key("notice_b");
+        AEKey c = new FixtureSupport.Key("notice_c");
+        basic.insert(a, 10, Actionable.MODULATE, null);
+        basic.insert(b, 4, Actionable.MODULATE, null);
+        basic.insert(c, 6, Actionable.MODULATE, null);
+        child.network.mount(0, basic);
+        link(parent, 0, child.network);
+        step(child, parent);
+
+        basic.insert(a, 5, Actionable.MODULATE, null);
+        basic.extract(b, 4, Actionable.MODULATE, null);
+        basic.insert(c, 1, Actionable.MODULATE, null);
+        step(parent);
+        check(child.host.sinceCompare.isEmpty(), "a pull notifies nothing on the subnet: " + child.host.sinceCompare);
+        check(child.host.stacks.get(a) == 10 && child.host.stacks.get(b) == 4 && child.host.stacks.get(c) == 6,
+                "the subnet's cached inventory waits for its own update");
+        check(parent.host.stacks.get(a) == 15 && parent.host.stacks.get(b) == 0 && parent.host.stacks.get(c) == 7,
+                "the parent reads the subnet's new truth in the same update");
+        basic.insert(a, 1, Actionable.MODULATE, null);
+        basic.extract(c, 1, Actionable.MODULATE, null);
+        step(parent);
+        check(child.host.sinceCompare.isEmpty() && parent.host.stacks.get(a) == 16 && parent.host.stacks.get(c) == 6,
+                "a second pull in another cascade notifies nothing either");
+
+        child.host.atFirstNotice = null;
+        step(child);
+        check(child.host.events.equals(List.of(new LedgerWorld.Event(a, 16), new LedgerWorld.Event(b, 0))),
+                "the subnet's own update notifies each carried change once, present keys first: " + child.host.events);
+        check(child.host.atFirstNotice.get(a) == 16L && !child.host.atFirstNotice.containsKey(b),
+                "the whole cached inventory is written before the first notification");
+        step(child);
+        check(child.host.events.isEmpty(), "nothing carried is notified twice: " + child.host.events);
+        step(parent, child);
+        check(child.host.events.isEmpty() && parent.host.events.isEmpty(), "an idle subnet notifies nothing");
+    }
 
     private static void subnetChangesAreFedInTheSameUpdate() throws ReflectiveOperationException {
         LedgerWorld parent = new LedgerWorld();

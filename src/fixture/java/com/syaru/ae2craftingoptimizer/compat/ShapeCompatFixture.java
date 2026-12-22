@@ -4,6 +4,9 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -84,22 +87,65 @@ public final class ShapeCompatFixture {
         }
         check(seen.containsAll(mixins), "every mixin checked on a real or model build: " + seen);
         handTested(sources);
+        quantumGroup();
         InfinityModels.packJars(paths("aco.packJars"));
         System.out.println("Shape compat fixture passed (" + mixins.size() + " mixins by structure, no fingerprints; "
                 + checks + " build checks on " + sources.size() + " sources, " + broken
                 + " single breaks all off, unrelated edits on)");
     }
 
+    /**
+     * The quantum computer's ten mixins (three of them accessors) apply together or not at all: {@code advanced_ae=false}
+     * turns every one off, and so does turning off any single one of them by name; with no setting all ten stay on.
+     */
+    private static void quantumGroup() {
+        Path config;
+        try {
+            config = Files.createTempFile("aco-quantum", ".properties");
+        } catch (IOException failed) {
+            throw new UncheckedIOException(failed);
+        }
+        try {
+            Map<String, String> installed = Map.of("advanced_ae", "1.3.6-1.20.1", "ae2", "15.4.10");
+            check(AdvCpuShapes.MIXINS.size() == 10, "ten quantum computer mixins: " + AdvCpuShapes.MIXINS);
+            quantumLine(config, "", installed, "");
+            quantumLine(config, "advanced_ae=false", installed, "configuration");
+            for (String member : AdvCpuShapes.MIXINS) {
+                quantumLine(config, member + "=false", installed, "configuration");
+            }
+        } finally {
+            try {
+                Files.deleteIfExists(config);
+            } catch (IOException ignored) {
+                config.toFile().deleteOnExit();
+            }
+        }
+    }
+
+    /** With the settings {@code line}, every one of the ten answers {@code expected} ("" for on). */
+    private static void quantumLine(Path config, String line, Map<String, String> installed, String expected) {
+        try {
+            Files.writeString(config, line + "\n", StandardCharsets.UTF_8);
+        } catch (IOException failed) {
+            throw new UncheckedIOException(failed);
+        }
+        CompatOptions options = CompatOptions.read(config, installed);
+        for (String mixin : AdvCpuShapes.MIXINS) {
+            check(expected.equals(options.disabled(mixin)), mixin + " with '" + line + "': " + options.disabled(mixin));
+        }
+    }
+
     /** The compat config's mixins: each has a structural check; none is left to a fingerprint. */
     private static List<String> coverage() {
         List<String> mixins = new ArrayList<>();
-        Matcher entry = Pattern.compile("\"(?:compat\\.)?([A-Za-z]+Mixin)\"").matcher(config());
+        Matcher entry = Pattern.compile("\"(?:compat\\.)?([A-Za-z]+(?:Mixin|Accessor))\"").matcher(config());
         while (entry.find()) {
             if (!SortOnceShape.MIXIN.equals(entry.group(1))) {
                 mixins.add(entry.group(1));
             }
         }
-        check(mixins.size() == 46, "the compat mixins: " + mixins);
+        check(mixins.size() == 49, "the compat mixins and accessors: " + mixins);
+        check(mixins.containsAll(AdvCpuShapes.MIXINS), "the quantum computer's ten, its accessors included: " + mixins);
         for (String mixin : mixins) {
             check(!ShapeChecks.of(mixin).isEmpty(), mixin + " has a structural check");
             check(!AcoCompatMixinPlugin.compatible(mixin, name -> null), mixin + " off with its classes missing");

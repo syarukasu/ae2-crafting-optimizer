@@ -46,8 +46,8 @@ import net.minecraft.world.level.Level;
 final class BigWorld {
     static final AEKeyType ITEMS = new Type("big_items", 8);
     static final AEKeyType FLUIDS = new Type("big_fluids", 8000);
-    /** A thread that must never ask the crafting service or a pattern input ({@link PlanWorldFixture}); null: none. */
-    static volatile Thread forbidden;
+    /** The threads that must never ask the crafting service or a pattern input (the planner threads of {@link PlanWorldFixture}). */
+    static final Set<Thread> FORBIDDEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     final Map<AEKey, List<IPatternDetails>> patterns = new LinkedHashMap<>();
     final Set<AEKey> emitters = new HashSet<>();
@@ -206,9 +206,9 @@ final class BigWorld {
         return type.cast(Proxy.newProxyInstance(BigWorld.class.getClassLoader(), new Class<?>[] {type}, invocation));
     }
 
-    /** Fails when the {@link #forbidden} thread asks. */
+    /** Fails when a {@link #FORBIDDEN} thread asks. */
     static void notAsked(String what) {
-        if (Thread.currentThread() == forbidden) {
+        if (FORBIDDEN.contains(Thread.currentThread())) {
             throw new AssertionError(what + " asked from the planner thread");
         }
     }

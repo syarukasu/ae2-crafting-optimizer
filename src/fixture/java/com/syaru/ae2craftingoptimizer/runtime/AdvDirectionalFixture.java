@@ -39,8 +39,10 @@ import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
  *       inventories, 1, tens and thousands of copies: after the batch and the provider's own push per copy from
  *       where it stopped, the same copies, amounts per inventory, send list, send side, direction map, round robin
  *       index and lock as the push per copy alone; the batch's inserts per call do not grow with the copies.</li>
- *   <li>Faces sharing one budget across key types (no clamp applies): the excess is queued on that side with the
- *       pattern's direction map, nothing is lost, and the provider sends it out once there is room.</li>
+ *   <li>Faces sharing one budget across key types (review 8.1 #2): the first copy shows the types sharing it, the batch
+ *       goes one copy at a time and ends exactly where the push per copy ends, queuing no more than it (nothing when
+ *       the budget ends between copies); every world, also one where the batch queued a remainder, is compared whole
+ *       with the push per copy.</li>
  *   <li>A face that throws: the copies before are delivered, the copies in flight stranded with the keys begun.</li>
  *   <li>Not by batch, with no target resolved: a plain processing pattern, a subclass, an input with no face, no
  *       directions, blocking, a crafting lock, a busy, inactive or unlisted provider; a crafting machine beside it
@@ -79,11 +81,13 @@ public final class AdvDirectionalFixture {
         fallbacks();
         lockConfigured();
         com.syaru.ae2craftingoptimizer.compat.AdvCompatProbe.verify();
-        System.out.println("Adv directional fixture passed (400 worlds, " + totals[0] + " copies: " + totals[1]
-                + " by batch in " + totals[2] + " inserts, " + totals[3] + " per copy after it; " + totals[4]
-                + " worlds with faces contending for one inventory kept every unit (" + totals[5] + " more queued exactly as "
-                + "per copy); shared slots never queued by the batch, shared tanks at most the probe copy; shared-budget shortfall queued, throw, "
-                + "fallbacks without target lookups, a configured lock left to the provider, structure)");
+        System.out.println("Adv directional fixture passed (400 worlds, every one equal to the provider's push per "
+                + "copy: " + totals[0] + " copies: " + totals[1] + " by batch in " + totals[2] + " inserts, " + totals[3]
+                + " per copy after it; " + totals[4] + " worlds with key types sharing one inventory went one copy at "
+                + "a time after the probe copy; " + totals[5] + " worlds queued a remainder exactly as per copy; shared "
+                + "slots never queued by the batch, shared tanks at most the probe copy; a budget shared across key "
+                + "types equal to per copy, throw, fallbacks without target lookups, a configured lock left to the "
+                + "provider, structure)");
     }
 
     /** One pattern: its inputs, faces and the copies' inputs as AE2 hands them over (one counter per input). */
@@ -126,18 +130,22 @@ public final class AdvDirectionalFixture {
         Map<AEKey, Long> start = held(batched, pattern);
         long delivered = batch.push(batched, pattern.details(), copies, 1L);
         int inserts = modulates(batched) - before;
-        if (!batched.sendList.isEmpty()) {
+        boolean queued = !batched.sendList.isEmpty();
+        if (queued) {
             contended(batched, pattern, start, delivered, seed);
-            boolean exact = delivered == perCopy && vanilla.state(pattern.details()).equals(batched.state(pattern.details()));
-            totals[exact ? 5 : 4]++;
-            return;
         }
-        long taken = perCopy(batched, pattern, copies, delivered);
+        long taken = queued ? delivered : perCopy(batched, pattern, copies, delivered);
         check(taken == perCopy, "the same copies: " + seed + " " + taken + " vs " + perCopy);
         String expected = vanilla.state(pattern.details());
         String actual = batched.state(pattern.details());
         check(expected.equals(actual), "seed " + seed + "\n per copy " + expected + "\n batch    " + actual);
-        check(inserts <= 64 * pattern.keys().size(), "inserts do not grow with the copies: " + inserts);
+        boolean shared = typesShare(batched, pattern);
+        check(shared || inserts <= 64 * pattern.keys().size(), "inserts do not grow with the copies: " + inserts);
+        if (queued) {
+            totals[5]++;
+            return;
+        }
+        totals[4] += shared ? 1 : 0;
         totals[0] += taken;
         totals[1] += delivered;
         totals[2] += inserts;
@@ -145,8 +153,9 @@ public final class AdvDirectionalFixture {
     }
 
     /**
-     * Faces sharing one inventory took less than their estimate (a slot a key cannot share): every unit of every
-     * delivered copy is in a face or queued, on that side with the pattern's direction map; the provider is busy.
+     * The batch queued a remainder (faces sharing one inventory, the last copy short of a slot): every unit of every
+     * delivered copy is in a face or queued, on that side with the pattern's direction map, and the provider is busy.
+     * The world is then compared whole with the provider's push per copy as any other (no exemption).
      */
     private static void contended(AdvModel.Logic logic, Pattern pattern, Map<AEKey, Long> start, long delivered,
             int seed) {
@@ -158,6 +167,28 @@ public final class AdvDirectionalFixture {
         Object map = pattern.details().directionalInputsSet() ? pattern.details().getDirectionMap() : null;
         check(logic.sendDirection != null && logic.directionMap == map
                 && !logic.pushPattern(pattern.details(), pattern.rows()), "queued as a remainder, busy: " + seed);
+    }
+
+    /**
+     * Whether keys of different types go into one inventory on some neighbour (a default face that takes every key, or
+     * named faces on one inventory): the batch's first copy into it shows the types sharing its space, and it goes one
+     * copy at a time from there, exactly as the provider's own push per copy, so its inserts grow with the copies.
+     */
+    private static boolean typesShare(AdvModel.Logic logic, Pattern pattern) {
+        boolean directed = pattern.details().directionalInputsSet();
+        for (Map.Entry<Direction, AdvModel.Machine> neighbour : logic.neighbours.entrySet()) {
+            Map<AdvModel.Inventory, AEKeyType> types = new java.util.IdentityHashMap<>();
+            for (AEKey key : pattern.keys()) {
+                Direction named = directed ? pattern.details().getDirectionSideForInputKey(key) : null;
+                AdvModel.Inventory inventory = neighbour.getValue().faces.get(named == null
+                        ? neighbour.getKey().getOpposite() : named);
+                AEKeyType seen = inventory == null ? null : types.putIfAbsent(inventory, key.getType());
+                if (seen != null && seen != key.getType()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Each key of the pattern in every neighbour's inventories and in the send list. */
@@ -302,8 +333,7 @@ public final class AdvDirectionalFixture {
             for (int i = 0; i < pattern.keys().size(); i++) {
                 check(result[i + 1] == (copies - result[0]) * pattern.amounts()[i], "the job keeps the copies not taken");
             }
-            boolean queued = !batched.sendList.isEmpty() && result[0] != perCopy;
-            check(queued || result[0] == perCopy && vanilla.state(pattern.details()).equals(batched.state(pattern.details())),
+            check(result[0] == perCopy && vanilla.state(pattern.details()).equals(batched.state(pattern.details())),
                     "through PushStep as per copy: " + seed);
         }
         AdvModel.Logic logic = world(0, pattern(new Random(0)));
@@ -397,32 +427,56 @@ public final class AdvDirectionalFixture {
         return new Pattern(adv(sparse(draft), keys, amounts, faces), keys, amounts);
     }
 
-    /** Faces on one budget across key types: estimated alone, they do not fit together. */
+    /**
+     * Review 8.1 #2: faces on one budget across key types (an item and a fluid, 2 and 3 units a copy). Estimated alone,
+     * each key fits far more than they do together; the batch's first copy shows the item taking room the fluid could
+     * have used, so it goes one copy at a time from there. With the provider's push per copy after it, it equals the
+     * push per copy alone: the same copies, amounts, send list, side and direction map. A budget of 1,000 ends between
+     * copies (nothing queued, where ACO's estimate once queued 660 of the fluid); one of 1,003 ends inside the 201st
+     * copy, whose remainder both queue, and the provider sends it out once there is room.
+     */
     private static void shortfall() throws Exception {
         Pattern pattern = fixed(items, fluids);
+        for (long units : new long[] {1_000L, 1_003L, 4L, 0L}) {
+            AdvModel.Inventory budget = AdvModel.Inventory.budget(units);
+            AdvModel.Logic vanilla = budgetWorld(pattern, AdvModel.Inventory.budget(units));
+            long perCopy = perCopy(vanilla, pattern, 10_000L, 0L);
+            AdvModel.Logic logic = budgetWorld(pattern, budget);
+            long delivered = new AdvDirectionalBatch(pattern.copy()).push(logic, pattern.details(), 10_000L, 1L);
+            long taken = logic.sendList.isEmpty() ? perCopy(logic, pattern, 10_000L, delivered) : delivered;
+            String expected = vanilla.state(pattern.details());
+            String actual = logic.state(pattern.details());
+            check(taken == perCopy && expected.equals(actual), "a budget of " + units + " across types, as per copy: "
+                    + taken + " vs " + perCopy + "\n per copy " + expected + "\n batch    " + actual);
+            check(units != 1_000L || perCopy == 200L && logic.sendList.isEmpty(), "200 copies, nothing queued");
+            long[] held = held(logic, budget, pattern);
+            for (int i = 0; i < pattern.keys().size(); i++) {
+                check(held[i] == taken * pattern.amounts()[i], "nothing lost: inventory and send list hold every copy");
+            }
+            if (units == 1_003L) {
+                check(!logic.sendList.isEmpty() && logic.sendDirection == Direction.WEST
+                        && logic.directionMap == pattern.details().getDirectionMap(), "the last copy's rest queued");
+                check(!logic.pushPattern(pattern.details(), pattern.rows()), "busy: the next push is refused, as AE2's");
+                budget.budget = Long.MAX_VALUE / 4;
+                logic.sendStacksOut();
+                check(logic.sendList.isEmpty() && logic.sendDirection == null && logic.directionMap == null,
+                        "sent out to its faces once there is room");
+                check(held(logic, budget, pattern)[1] == taken * pattern.amounts()[1], "all of it in the inventory");
+            }
+        }
+    }
+
+    /** One neighbour on the west whose every face is {@code budget}. */
+    private static AdvModel.Logic budgetWorld(Pattern pattern, AdvModel.Inventory budget) {
         AdvModel.Logic logic = new AdvModel.Logic();
         logic.patterns.add(pattern.details());
-        AdvModel.Inventory budget = AdvModel.Inventory.budget(1000);
         AdvModel.Machine machine = new AdvModel.Machine();
         for (Direction face : DIRECTIONS) {
             machine.faces.put(face, budget);
         }
         logic.sides.add(Direction.WEST);
         logic.neighbours.put(Direction.WEST, machine);
-        AdvDirectionalBatch batch = new AdvDirectionalBatch(pattern.copy());
-        long delivered = batch.push(logic, pattern.details(), 10_000L, 1L);
-        long[] held = held(logic, budget, pattern);
-        for (int i = 0; i < pattern.keys().size(); i++) {
-            check(held[i] == delivered * pattern.amounts()[i], "nothing lost: inventory and send list hold every copy");
-        }
-        check(delivered > 0 && !logic.sendList.isEmpty() && logic.sendDirection == Direction.WEST
-                && logic.directionMap == pattern.details().getDirectionMap(), "the excess queued on that side");
-        check(!logic.pushPattern(pattern.details(), pattern.rows()), "busy: the next push is refused, as AE2's");
-        budget.budget = Long.MAX_VALUE / 4;
-        logic.sendStacksOut();
-        check(logic.sendList.isEmpty() && logic.sendDirection == null && logic.directionMap == null,
-                "sent out to its faces once there is room");
-        check(held(logic, budget, pattern)[1] == delivered * pattern.amounts()[1], "all of it in the inventory");
+        return logic;
     }
 
     private static long[] held(AdvModel.Logic logic, AdvModel.Inventory inventory, Pattern pattern) {
@@ -568,9 +622,9 @@ public final class AdvDirectionalFixture {
     /**
      * 3.0.2fix item 3: AE2's own processing pattern into an AdvancedAE provider goes by batch into each target's default
      * face, equal to the provider's push per copy (the same copies, inventories, send list, side, no direction map,
-     * round robin index), in a few inserts. Where the batch queued a remainder (the item and the fluid key contending
-     * for the free slots of one inventory, as in {@link #contended}), every unit of every delivered copy is in a face or
-     * queued on that side and the provider is busy; most of those worlds still equal the push per copy.
+     * round robin index), every one of the 120 worlds (review 8.1 #2: the item and the fluid key take the free slots of
+     * one inventory, which the first copy shows, so the batch goes one copy at a time there). Where the batch queued
+     * a remainder, every unit of every delivered copy is in a face or queued on that side and the provider is busy.
      */
     private static void plainProcessing() throws Exception {
         Pattern shaped = fixed(items, fluids);
@@ -597,12 +651,11 @@ public final class AdvDirectionalFixture {
                 taken++;
             }
             boolean same = taken == perCopy && vanilla.state(plain).equals(batched.state(plain));
-            check(queued || same, "seed " + seed + ": per copy " + vanilla.state(plain) + "\n batch "
-                    + batched.state(plain));
+            check(same, "seed " + seed + ": per copy " + vanilla.state(plain) + "\n batch " + batched.state(plain));
             check(batched.directionMap == null, "no direction map after a push to the default face: " + seed);
-            exact += same ? 1 : 0;
+            exact++;
         }
-        check(exact > 60, "most worlds compare whole: " + exact);
+        check(exact == 120, "every world compares whole: " + exact);
     }
 
     /** {@link #contended} for AE2's pattern: nothing lost, queued on a side with no direction map, the provider busy. */

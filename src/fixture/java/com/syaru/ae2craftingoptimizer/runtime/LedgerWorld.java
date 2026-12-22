@@ -36,8 +36,10 @@ import net.minecraft.network.chat.Component;
 /**
  * One grid for the ledger fixtures: a network storage with mounts, the ledger under test, and AE2's
  * own {@code StorageService.updateCachedStacks} as the reference, with an all-stacks watcher. A grid can
- * mount another grid's network storage (a storage subnet); the other grid's ledger may then be updated by
- * this grid's update, so a grid's notifications are compared as their net effect since its last step.
+ * mount another grid's network storage (a storage subnet); the other grid's ledger may then be brought up to
+ * date by this grid's update (a pull), which must notify nothing: as in AE2, a grid's watchers hear only from
+ * that grid's own update. So every notification since a grid's last step must come from its own update, and
+ * those are compared one by one with AE2's, nothing left out for ending where it started.
  */
 final class LedgerWorld {
     static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
@@ -48,7 +50,8 @@ final class LedgerWorld {
     final StorageService reference = new StorageService();
     final List<Event> referenceEvents = new ArrayList<>();
     private final Method referenceUpdate;
-    private Map<AEKey, Long> lastCompared = new HashMap<>();
+    /** The keys AE2 wrapped past {@code Long.MAX_VALUE} at the last compare: the ledger saturated them instead. */
+    private Set<AEKey> lastWrapped = new HashSet<>();
     long tick;
     int referenceUpdates;
     long wrappedKeys;
@@ -73,10 +76,21 @@ final class LedgerWorld {
      */
     boolean stepOrAe2() throws ReflectiveOperationException {
         tick++;
-        host.events.clear();
-        if (!ledger.update(host, tick)) {
+        if (!updateAtTick()) {
             tick--;
             referenceOnly();
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Another own update of this grid in the same tick (a reader that rebuilds the cache), compared with AE2's own
+     * update run at the same moment, as {@link #step} compares; whether the ledger served it.
+     */
+    boolean updateAtTick() throws ReflectiveOperationException {
+        host.events.clear();
+        if (!ledger.update(host, tick)) {
             return false;
         }
         referenceEvents.clear();
@@ -86,7 +100,6 @@ final class LedgerWorld {
         referenceUpdates++;
         compare();
         host.sinceCompare.clear();
-        lastCompared = FixtureSupport.snapshot(host.stacks);
         return true;
     }
 
@@ -104,7 +117,12 @@ final class LedgerWorld {
             host.amounts.put(row.getKey(), row.getValue().longValue());
         }
         host.sinceCompare.clear();
-        lastCompared = FixtureSupport.snapshot(host.stacks);
+        lastWrapped = new HashSet<>();
+        for (Map.Entry<AEKey, Long> row : FixtureSupport.snapshot(host.stacks).entrySet()) {
+            if (row.getValue() < 0) {
+                lastWrapped.add(row.getKey());
+            }
+        }
     }
 
     private void compare() {
@@ -123,31 +141,25 @@ final class LedgerWorld {
                 check(host.amounts.getLong(key) == want, "cached amount of " + key);
             }
         }
-        compareEvents(wrapped);
+        Set<AEKey> saturated = new HashSet<>(wrapped);
+        saturated.addAll(lastWrapped);
+        compareEvents(saturated);
+        lastWrapped = wrapped;
     }
 
     /**
-     * Same notifications per key (count and value) in this update, every change before every withdrawal, and
-     * the same net effect since the last step, where updates pulled by another grid's update took part.
+     * Every notification since the last step came from this grid's own update (none from another grid's pull), the
+     * same notifications per key (count and value) as AE2's in this update, none more and none at another time, every
+     * change before every withdrawal. Only keys AE2 wraps past {@code Long.MAX_VALUE} now or at the last compare,
+     * which the ledger saturates instead, are left out.
      */
-    private void compareEvents(Set<AEKey> wrapped) {
-        once(host.events, wrapped);
-        Map<AEKey, Long> mine = net(host.sinceCompare, wrapped);
-        Map<AEKey, Long> theirs = once(referenceEvents, wrapped);
+    private void compareEvents(Set<AEKey> saturated) {
+        check(host.sinceCompare.equals(host.events), "a notification outside this grid's own update: "
+                + host.sinceCompare + " vs " + host.events);
+        Map<AEKey, Long> mine = once(host.events, saturated);
+        Map<AEKey, Long> theirs = once(referenceEvents, saturated);
         check(mine.equals(theirs), "watcher notifications differ: " + mine + " vs " + theirs);
         check(phased(host.events) && phased(referenceEvents), "changes are notified before withdrawals");
-    }
-
-    /** The last notification per key since the last step, without keys that ended where they started. */
-    private Map<AEKey, Long> net(List<Event> events, Set<AEKey> wrapped) {
-        Map<AEKey, Long> last = new HashMap<>();
-        for (Event event : events) {
-            if (!wrapped.contains(event.key())) {
-                last.put(event.key(), event.amount());
-            }
-        }
-        last.entrySet().removeIf(row -> row.getValue().equals(lastCompared.getOrDefault(row.getKey(), 0L)));
-        return last;
     }
 
     private static Map<AEKey, Long> once(List<Event> events, Set<AEKey> wrapped) {

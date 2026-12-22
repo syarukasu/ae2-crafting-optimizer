@@ -56,11 +56,11 @@ final class CompositeListingFixture {
         world.step();
         check(world.host.stacks.get(X) == 10, "simulation did not publish");
         storage.insert(X, 5, Actionable.MODULATE, null);
-        check(world.ledger.update(world.host, world.tick), "forced rebuild at current tick");
+        check(world.updateAtTick(), "forced rebuild at current tick");
         check(world.host.stacks.get(X) == 15, "immediate write");
         storage.extract(X, 7, Actionable.MODULATE, null);
         storage.getAvailableStacks();
-        check(world.ledger.update(world.host, world.tick), "another reader rebuilt the cache");
+        check(world.updateAtTick(), "another reader rebuilt the cache");
         check(world.host.stacks.get(X) == 8, "immediate extraction");
         world.step();
         Random random = new Random(34295L);
