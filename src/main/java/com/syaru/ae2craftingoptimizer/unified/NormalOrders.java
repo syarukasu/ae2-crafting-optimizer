@@ -10,7 +10,6 @@ import appeng.api.stacks.GenericStack;
 import appeng.core.AEConfig;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.runtime.PlanningVetoes;
-import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.concurrent.CompletableFuture;
@@ -26,8 +25,9 @@ import net.minecraft.world.level.Level;
  * action source), with no planner policy (contract 4 splits are ACO's own orders' only), and no other mod's mixin that
  * changes what this branch skips ({@link PlanningVetoes}). The plan is built on a calculation AE2's constructor makes
  * without copying the network ({@link VmPlans}); AE2's own calculation is never run for an order taken here: a plan
- * ACO cannot make ends the order with an error ({@link NormalPlanFuture}). Only an order this branch does not take
- * (VM orders off, a veto, no requester) is AE2's alone, from the start: no amount sends an order to AE2's calculation.
+ * ACO cannot make ends the order with an error ({@link NormalPlanFuture}), and so does an order whose arguments cannot
+ * be planned (no strategy, no requester, no positive amount). Only an order a veto leaves to AE2 is AE2's alone, from
+ * the start: no amount, setting or failure sends an order to AE2's calculation.
  */
 public final class NormalOrders {
     private NormalOrders() {
@@ -37,10 +37,17 @@ public final class NormalOrders {
     public record Request(IGrid grid, Level level, ICraftingSimulationRequester requester, GenericStack output) {
     }
 
-    /** The order's plan as it will come from ACO's planner, or null when AE2 plans it itself (server thread). */
+    /**
+     * The order's plan as it will come from ACO's planner, or null when a veto leaves the order to AE2 from the start
+     * (server thread).
+     */
     public static Future<ICraftingPlan> begin(Request request, CalculationStrategy strategy) {
-        if (!eligible(request, strategy)) {
+        if (!allowed(request.grid())) {
             return null;
+        }
+        String invalid = invalid(request, strategy);
+        if (invalid != null) {
+            return CompletableFuture.failedFuture(PlanFailures.arguments(request.output(), invalid));
         }
         Order order = new Order(request, strategy);
         CompletableFuture<BigPlan> planning;
@@ -53,10 +60,15 @@ public final class NormalOrders {
         return NormalPlanFuture.start(order, planning);
     }
 
-    /** Whether ACO's planner stands for AE2's calculation of the order. */
-    static boolean eligible(Request request, CalculationStrategy strategy) {
-        return AcoFlags.ENABLE_VM_ORDERS && strategy != null && request.requester() != null
-                && normal(request.output().amount()) && allowed(request.grid());
+    /** What in the order's arguments cannot be planned, or null. */
+    private static String invalid(Request request, CalculationStrategy strategy) {
+        if (strategy == null) {
+            return "NO STRATEGY";
+        }
+        if (request.requester() == null) {
+            return "NO REQUESTER";
+        }
+        return request.output().amount() > 0L ? null : "AMOUNT " + request.output().amount();
     }
 
     /** The order as its future checks, plans again and builds it on the server thread. */
@@ -90,11 +102,6 @@ public final class NormalOrders {
         public Executor server() {
             return UnifiedPlanner.serverThread();
         }
-    }
-
-    /** A normal order's amount: any positive long (AE2's plan holds a long; beyond it, ACO's own big orders). */
-    private static boolean normal(long amount) {
-        return amount > 0L;
     }
 
     private static boolean allowed(IGrid grid) {

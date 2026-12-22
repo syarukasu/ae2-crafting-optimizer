@@ -15,26 +15,12 @@ final class RecipeLedger {
     private final BigStock network;
     private final AEKey root;
     private final PlanWorld world;
-    private final RecipeLedger parent;
     private final Object2ObjectLinkedOpenHashMap<AEKey, BigInteger> taken = new Object2ObjectLinkedOpenHashMap<>();
 
     RecipeLedger(BigStock network, AEKey root, PlanWorld world) {
-        this(network, root, world, null);
-    }
-
-    private RecipeLedger(BigStock network, AEKey root, PlanWorld world, RecipeLedger parent) {
         this.network = network;
         this.root = root;
         this.world = world;
-        this.parent = parent;
-    }
-
-    /**
-     * A ledger over this one for a probe: it reads what this one left and keeps only its own takes, so it costs the keys
-     * the probe takes, never a copy of this one's.
-     */
-    RecipeLedger overlay() {
-        return new RecipeLedger(network, root, world, this);
     }
 
     /** What the network still holds of {@code key} for this pass. */
@@ -44,7 +30,7 @@ final class RecipeLedger {
 
     /** What is left of {@code key}, the root's own key too. */
     private BigInteger available(AEKey key) {
-        BigInteger amount = parent == null ? network.amount(key) : parent.available(key);
+        BigInteger amount = network.amount(key);
         BigInteger used = taken.get(key);
         return used == null ? amount : amount.subtract(used);
     }

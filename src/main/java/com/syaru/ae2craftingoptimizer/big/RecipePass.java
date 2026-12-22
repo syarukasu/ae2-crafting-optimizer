@@ -8,74 +8,39 @@ import java.math.BigInteger;
  * it), then the network's stock, then by crafting, or else lacks (missing for a leaf, emitted for an emitter). A
  * process crafts what its node lacks over what one craft makes of the key net of what its slots take of it,
  * {@code ceil(rest / net)}; what the crafts make beyond the demand goes to the key's pool, and so does every other
- * product of a craft ({@link RecipeSupply}). A key with several usable patterns gives all to the first in a greedy
- * pass, while a careful pass gives each pattern in turn the most crafts it can make without anything going missing
- * ({@link RecipeChoice}); a planner policy that controls the key splits it as it says ({@link RecipePolicies}).
+ * product of a craft ({@link RecipeSupply}). A key with several patterns that can run gives all to the first, or, in a
+ * pass with shares ({@link RecipeShares}), shares it between them as the shares say ({@link RecipeChoice}); a planner
+ * policy that controls the key splits it as it says ({@link RecipePolicies}).
  */
 final class RecipePass {
-    static final int GREEDY = 0;
-    static final int CAREFUL = 1;
-    /** A mode bit: the pass ends at the first thing that goes missing (an attempt whose plan is not kept then). */
-    static final int QUICK = 2;
+    /** The pass ends at the first thing that goes missing (an attempt whose plan is not kept then). */
+    static final boolean QUICK = true;
     private final RecipeRun run;
     private final RecipeTable table;
     private final RecipeLedger ledger;
-    private final int mode;
+    private final RecipeShares shares;
+    private final boolean quick;
     private final RecipeReclaims reclaims = new RecipeReclaims();
 
-    RecipePass(RecipeRun run, RecipeLedger ledger, int mode) {
-        this(run, new RecipeDenseTable(run.graph()), ledger, mode);
-    }
-
-    /** A pass on {@code table} and {@code ledger}: a probe's overlays ({@link RecipeProbe}). */
-    RecipePass(RecipeRun run, RecipeTable table, RecipeLedger ledger, int mode) {
+    /** A pass that shares keys' demand by {@code shares} (null: each key's first pattern). */
+    RecipePass(RecipeRun run, RecipeLedger ledger, RecipeShares shares, boolean quick) {
         this.run = run;
-        this.table = table;
+        this.table = new RecipeDenseTable(run.graph());
         this.ledger = ledger;
-        this.mode = mode;
+        this.shares = shares;
+        this.quick = quick;
     }
 
-    /**
-     * Plans {@code amount} of the root; whether nothing went missing. A quick careful pass also ends where the bound
-     * proves the nodes left cannot be met ({@link RecipeBound}), looked at after 1, 2, 4, ... visits.
-     */
-    boolean plan(BigInteger amount, RecipeBound bound) throws PlanCancelled {
+    /** Plans {@code amount} of the root; whether nothing went missing. */
+    boolean plan(BigInteger amount) throws PlanCancelled {
         table.set(RecipeTable.DEMAND, 0, amount);
         int[] order = run.graph().order();
-        Looks looks = new Looks((mode & QUICK) != 0 ? bound : null);
-        for (int at = 0; at < order.length && !ended(); at++) {
-            if (looks.rules(this, at)) {
-                return false;
-            }
+        for (int at = 0; at < order.length && !(quick && missing()); at++) {
             if (table.get(RecipeTable.DEMAND, order[at]).signum() > 0) {
                 visit(order[at]);
             }
         }
         return !missing();
-    }
-
-    /** Whether a quick pass ends: something went missing. */
-    private boolean ended() {
-        return (mode & QUICK) != 0 && missing();
-    }
-
-    /** When a quick pass looks at the bound: after 1, 2, 4, ... visits. */
-    private static final class Looks {
-        private final RecipeBound bound;
-        private int next = 1;
-
-        Looks(RecipeBound bound) {
-            this.bound = bound;
-        }
-
-        /** Whether the bound, looked at now, proves the nodes from {@code at} on cannot be met. */
-        boolean rules(RecipePass pass, int at) {
-            if (bound == null || at != next) {
-                return false;
-            }
-            next <<= 1;
-            return bound.rules(pass, at);
-        }
     }
 
     private void visit(int node) throws PlanCancelled {
@@ -98,10 +63,10 @@ final class RecipePass {
         BigInteger open = RecipePolicies.distribute(this, node, want);
         if (open != null) {
             table.add(RecipeTable.LACK, node, open);
-        } else if ((mode & CAREFUL) == 0 || !run.chooses(node)) {
+        } else if (shares == null || !run.chooses(node)) {
             allot(RecipeChoice.first(run, node), want);
         } else {
-            RecipeChoice.split(this, node, want);
+            RecipeChoice.split(this, node, want, shares);
         }
     }
 
@@ -143,27 +108,6 @@ final class RecipePass {
             table.add(RecipeTable.LACK, owner, open.subtract(lent));
             table.add(RecipeTable.POOL, owner, lent);
         }
-    }
-
-    /**
-     * Whether {@code crafts} crafts of {@code proc} toward {@code want}, added now, leave something new missing below it,
-     * by a probe ({@link RecipeProbe}), this pass unchanged; {@code witness}: first a path below that already runs short
-     * ({@link RecipeWitness}), which ends the large probes that fail at once (a small one rarely has such a path).
-     */
-    boolean leavesShort(int proc, BigInteger crafts, RecipeWant want, boolean witness) throws PlanCancelled {
-        return witness && new RecipeWitness(this).shortBelow(proc, crafts)
-                || new RecipeProbe(this).lacks(proc, crafts, want);
-    }
-
-    /** What demand {@code base} of {@code node}, were it visited now, would leave open after its pool and the stock. */
-    BigInteger open(int node, BigInteger base) {
-        if (base.signum() == 0) {
-            return BigInteger.ZERO;
-        }
-        BigInteger free = base.subtract(table.get(RecipeTable.FLOOR, node)).max(BigInteger.ZERO).min(base);
-        BigInteger pooled = table.get(RecipeTable.POOL, node).min(free);
-        BigInteger stocked = ledger.left(run.graph().nodes().key(node)).min(base.subtract(pooled));
-        return base.subtract(pooled).subtract(stocked);
     }
 
     boolean missing() {

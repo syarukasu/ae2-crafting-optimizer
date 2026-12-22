@@ -7,9 +7,8 @@ import java.math.BigInteger;
  * products of crafts given to its key, and once it is visited the surplus of its own crafts), the part of its demand
  * its pool may not meet before it is visited ({@link #FLOOR}: the seeds of the loops that give it back,
  * {@link RecipeSeeds}), and what it lacked ({@link #LACK}: missing for a leaf, emitted for an emitter); per process its
- * crafts ({@link #CRAFTS}). A whole pass keeps them in arrays ({@link RecipeDenseTable}); a probe keeps only what it
- * changes over the pass it probes ({@link RecipeOverlayTable}). Absent reads as zero. A table knows whether a leaf lacks
- * anything yet ({@link #lacks}; an emitter's lack is emitted, not missing).
+ * crafts ({@link #CRAFTS}), kept in arrays ({@link RecipeDenseTable}). Absent reads as zero. A table knows whether a
+ * leaf lacks anything yet ({@link #lacks}; an emitter's lack is emitted, not missing).
  */
 abstract class RecipeTable {
     static final int DEMAND = 0;

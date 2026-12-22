@@ -49,6 +49,11 @@ final class PlanFailures {
         return failure(amount + " x " + what, "SNAPSHOT " + error.getClass().getSimpleName(), error);
     }
 
+    /** The order {@code output} was asked with arguments a plan cannot be made of ({@code reason}). */
+    static RuntimeException arguments(Object output, String reason) {
+        return failure(String.valueOf(output), reason, null);
+    }
+
     /** {@code plan} counted on {@code keys} keys the network gives less of: planned again, round {@code round}. */
     static void replanned(BigPlan plan, int keys, int round) {
         LOG.debug(plan.what() + " x" + plan.amount(), "ACO: the network gives less of " + keys

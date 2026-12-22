@@ -31,13 +31,6 @@ public final class AcoFlags {
             readBool("aco.standardV3", "aco.v3.enableStandard", true);
 
     /**
-     * Plans normal orders (up to {@link Integer#MAX_VALUE}) on the DAG VM where it stands for AE2's calculation; off,
-     * every normal order keeps AE2's own {@code CraftingCalculation}.
-     */
-    public static final boolean ENABLE_VM_ORDERS =
-            readBool("aco.vmOrders", "aco.v3.enableVmOrders", true);
-
-    /**
      * Upper bound in ticks for any cached "nothing changed" verdict (ledger cells, failed extractions); 0
      * or less resyncs every time.
      */

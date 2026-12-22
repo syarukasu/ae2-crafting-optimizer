@@ -51,7 +51,7 @@ final class RecipeRun {
     }
 
     /**
-     * Whether a careful pass has a choice to make at {@code node}: two of its processes or more can run on the stock
+     * Whether a pass with shares has a choice to make at {@code node}: two of its processes or more can run on the stock
      * (where none can, whichever a pass picks goes missing, so it picks the first).
      */
     boolean chooses(int node) {
