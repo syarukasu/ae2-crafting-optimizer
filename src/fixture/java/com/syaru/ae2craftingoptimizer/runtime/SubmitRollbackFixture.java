@@ -1,12 +1,26 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingPlan;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import appeng.me.service.CraftingService;
+import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.Providers;
 import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
+import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
+import com.syaru.ae2craftingoptimizer.unified.StandardSubmit;
 import com.syaru.ae2craftingoptimizer.unified.SubmitProbe;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
+import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
+import com.google.gson.internal.UnsafeAllocator;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
+import java.lang.reflect.Proxy;
 import java.math.BigInteger;
+import java.util.Map;
 
 /**
  * Regression of a live-server defect: the network throws while a submit draws the plan's second key, after
@@ -28,8 +42,11 @@ public final class SubmitRollbackFixture {
         refusedToTheReturnStore();
         thrownBackToTheReturnStore();
         takenBeforeTheJobGoesBack();
+        standardDrawThrowsMidway();
+        standardDrawThrowsMidwayToTheReturnStore();
         System.out.println("Submit rollback fixture passed (a draw that throws on its second key: every drawn item "
-                + "back to the network or the return store, no orphan job, no reservation left, the CPU reusable)");
+                + "back to the network or the return store, no orphan job, no reservation left, the CPU reusable; "
+                + "a standard craft's up-front draw through StandardSubmit.submit likewise)");
     }
 
     private static void backToTheNetwork() {
@@ -90,6 +107,118 @@ public final class SubmitRollbackFixture {
                 "nothing taken is lost: leaf " + world.stock(world.leaf) + "+" + leaf + ", subB " + world.stock(world.subB)
                         + "+" + subB);
         check(leaf.intValue() == 35 && failure.getSuppressed().length == 0, "the rest of the first key went to the store");
+    }
+
+    /**
+     * Review 8.1 #3: a standard craft submitted through {@code StandardSubmit.submit}, whose network throws on the
+     * second key of AE2's up-front draw ({@code tryExtractInitialItems}) after the first key's items left it: the
+     * first key's items go back to the network, the draw's own exception goes on, no job is made, the CPU takes the
+     * same order again.
+     */
+    private static void standardDrawThrowsMidway() {
+        UnifiedJobFixture.World world = new UnifiedJobFixture.World();
+        Throwable thrown = failedStandard(world);
+        check("storage extract failed".equals(thrown.getMessage()) && thrown.getSuppressed().length == 0,
+                "the draw's own exception goes on: " + thrown);
+        check(world.stock(world.leaf).intValue() == 1000 && world.stock(world.subB).intValue() == 100,
+                "every item the standard draw took is back in the network: leaf " + world.stock(world.leaf) + ", subB "
+                        + world.stock(world.subB));
+        noLeak(world);
+        check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted again");
+    }
+
+    /** The same, the network refusing the items back: what it does not take goes to the return store whole. */
+    private static void standardDrawThrowsMidwayToTheReturnStore() {
+        UnifiedJobFixture.World world = new UnifiedJobFixture.World();
+        BigInteger[] pending = pending(world);
+        world.acceptPerCall = 0L;
+        failedStandard(world);
+        world.acceptPerCall = Long.MAX_VALUE;
+        conserved(world, pending);
+        noLeak(world);
+    }
+
+    /**
+     * {@code StandardSubmit.submit} of a plan using 60 leaf and 10 subB, on a grid whose crafting service is AE2's own
+     * class (with the v3 runtime the crafting service mixin gives it), its network throwing on its second MODULATE
+     * extract; returns what the submit threw.
+     */
+    private static Throwable failedStandard(UnifiedJobFixture.World world) {
+        StandardFrontFixture.Logic logic = new StandardFrontFixture.Logic(world.cpu);
+        StandardSubmit.Request request = new StandardSubmit.Request(standardGrid(world), standardPlan(world),
+                world.cpu.aco$src(), null);
+        world.throwOnExtract = 2;
+        try {
+            StandardSubmit.submit(logic.logic, request);
+        } catch (IllegalStateException thrown) {
+            world.throwOnExtract = 0;
+            check(world.counters[UnifiedJobFixture.World.EXTRACTS] >= 2, "the draw reached its second key");
+            return thrown;
+        }
+        throw new AssertionError("the standard submit did not throw");
+    }
+
+    /** {@code world}'s grid, with AE2's own crafting service class carrying the world's v3 runtime and providers. */
+    private static IGrid standardGrid(UnifiedJobFixture.World world) {
+        Service service;
+        try {
+            service = UnsafeAllocator.INSTANCE.newInstance(Service.class);
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+        service.world = world;
+        return (IGrid) Proxy.newProxyInstance(SubmitRollbackFixture.class.getClassLoader(), new Class<?>[] {IGrid.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "getCraftingService" -> service;
+                    case "getStorageService" -> world.grid.getStorageService();
+                    case "getEnergyService" -> world.grid.getEnergyService();
+                    default -> throw new AssertionError(m.getName());
+                });
+    }
+
+    /** AE2's plan of 10 top: one pattern run, 60 leaf and 10 subB taken from the network up front. */
+    private static ICraftingPlan standardPlan(UnifiedJobFixture.World world) {
+        IPatternDetails pattern = new BigWorld.Pattern("standard rollback",
+                new GenericStack[] {new GenericStack(world.top, 10)},
+                new BigWorld.Input[] {new BigWorld.Input(new GenericStack[] {new GenericStack(world.leaf, 1)}, 60, null,
+                        false), new BigWorld.Input(new GenericStack[] {new GenericStack(world.subB, 1)}, 10, null, false)});
+        KeyCounter used = new KeyCounter();
+        used.add(world.leaf, 60);
+        used.add(world.subB, 10);
+        return (ICraftingPlan) Proxy.newProxyInstance(SubmitRollbackFixture.class.getClassLoader(),
+                new Class<?>[] {ICraftingPlan.class}, (p, m, a) -> switch (m.getName()) {
+                    case "patternTimes" -> Map.of(pattern, 1L);
+                    case "usedItems" -> used;
+                    case "emittedItems", "missingItems" -> new KeyCounter();
+                    case "finalOutput" -> new GenericStack(world.top, 10);
+                    case "bytes" -> 0L;
+                    case "simulation" -> false;
+                    default -> throw new AssertionError(m.getName());
+                });
+    }
+
+    /** AE2's crafting service class as the v3 runtime's mixin extends it (made without its constructor). */
+    private static final class Service extends CraftingService implements RuntimeHost, Providers {
+        private UnifiedJobFixture.World world;
+
+        private Service() {
+            super(null, null, null);
+        }
+
+        @Override
+        public GridRuntime<AEKey> aco$runtime() {
+            return world.runtime;
+        }
+
+        @Override
+        public long aco$providerGeneration() {
+            return 0L;
+        }
+
+        @Override
+        public Iterable<ICraftingProvider> of(IGrid grid, IPatternDetails details) {
+            return ((Providers) world.service).of(grid, details);
+        }
     }
 
     /** A submit whose network throws on its second MODULATE extract; returns what it threw. */

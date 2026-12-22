@@ -62,12 +62,26 @@ public final class StandardSubmit {
         }
         UnifiedPlan plan = convert(request.plan());
         ListCraftingInventory taken = new ListCraftingInventory(key -> { });
-        GenericStack missing = CraftingCpuHelper.tryExtractInitialItems(request.plan(), request.grid(), taken,
-                request.src());
+        GenericStack missing = take(host, request, taken);
         if (missing != null) {
             return CraftingSubmitResult.missingIngredient(missing);
         }
         return StandardStart.start(logic, runtime, request, held(host, runtime, plan, taken));
+    }
+
+    /**
+     * AE2's up-front draw ({@code tryExtractInitialItems}) into {@code taken}: the missing stack, or null when every item
+     * was taken. Should the network throw in the middle of it (on a later key, with earlier keys already taken), the
+     * items taken so far go back to the network and what it does not take to the {@link ReturnStore}, and the failure
+     * goes on: nothing taken is lost, where AE2's CPU would put them back from its own inventory.
+     */
+    private static GenericStack take(UnifiedHost host, Request request, ListCraftingInventory taken) {
+        try {
+            return CraftingCpuHelper.tryExtractInitialItems(request.plan(), request.grid(), taken, request.src());
+        } catch (RuntimeException | Error failure) {
+            SubmitRollback.giveBack(host, taken.list, failure);
+            throw failure;
+        }
     }
 
     /**

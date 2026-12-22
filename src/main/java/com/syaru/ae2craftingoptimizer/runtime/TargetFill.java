@@ -106,7 +106,8 @@ final class TargetFill {
 
     /**
      * Inserts {@code copies} copies on side {@code index}. Any excess joins the send list on that side. The first
-     * copy into a target measures whether keys sharing it share one budget ({@link CopyTargets#measured}); a target whose
+     * copy into a target measures whether keys sharing it share one budget ({@link CopyTargets#measured}) and whether
+     * keys of different types take room from one another ({@link CopyTargets#crossAfter}); a target whose
      * tanks were read has its first copy checked against the read ({@link CopyTargets#afterCopy}).
      * Should the target or the send list throw, the copies and the keys begun stay known ({@link #stranded}).
      */
@@ -133,13 +134,13 @@ final class TargetFill {
         Direction side = targets.side(index);
         stranded = copies;
         boolean whole = true;
-        PatternProviderTarget probe = copies == 1L && !seated(index) ? target : null;
+        KeyFaces faces = copies == 1L && !seated(index) ? key -> target : null;
         for (int i = 0; i < inputs().size(); i++) {
             reached = i + 1;
             long amount = copies * inputs().amount(i);
-            long before = inputs().partnerFit(i, probe);
+            long before = measures.beforeKey(i, faces);
             long inserted = target.insert(inputs().key(i), amount, Actionable.MODULATE);
-            measures.measured(index, i, before, probe);
+            measures.afterKey(index, i, before, faces);
             if (inserted < amount) {
                 port.aco$bulkQueue(inputs().key(i), amount - Math.max(inserted, 0L), side);
                 whole = false;

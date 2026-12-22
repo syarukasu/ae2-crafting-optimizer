@@ -29,6 +29,8 @@ final class TankRooms {
     private static final byte DISTRUST = 1;
     private static final byte TRUST = 2;
     private static final byte PENDING = 4;
+    /** Its first copy showed keys of different types taking room from one another ({@link #crossShared}). */
+    private static final byte CROSS = 8;
     /**
      * The most room of a key a check verifies ({@link #simulated}, which asks a simulation for it): a tank handler that
      * counts in int cannot show more. A batch goes by no more room than that ({@link #room}), whatever the tanks read.
@@ -106,7 +108,8 @@ final class TankRooms {
 
     /**
      * The chunk of target {@code target} of {@code joint} whole copies: one copy for an ME storage and a copy of
-     * several key types, for a distrusted target, and for a read target not trusted yet (its first copy, then checked).
+     * several key types, for a distrusted target, for a read target not trusted yet (its first copy, then checked), and
+     * for a target whose first copy showed key types sharing its space ({@link #crossShared}).
      */
     long cap(int target, long joint, CopyInputs inputs) {
         if (current != target) {
@@ -124,7 +127,17 @@ final class TankRooms {
     }
 
     private boolean oneAtATime(int target, CopyInputs inputs) {
-        return mode == DISTRUSTED || mode == TargetCells.STORAGE + 8 && inputs.types() > 1 || firstCopy(target);
+        return mode == DISTRUSTED || mode == TargetCells.STORAGE + 8 && inputs.types() > 1 || firstCopy(target)
+                || has(target, CROSS);
+    }
+
+    /**
+     * Target {@code target}'s first copy showed a key of one type taking room another type's key could have used: the
+     * types share one space (a budget, or slots any key may take), whose bounds no simulation of a key alone shows. The
+     * rest of the push goes one copy at a time, as AE2's push per copy.
+     */
+    void crossShared(int target) {
+        mark(target, CROSS, true);
     }
 
     /** Whether the next copy into target {@code target} is its first, to be checked. */

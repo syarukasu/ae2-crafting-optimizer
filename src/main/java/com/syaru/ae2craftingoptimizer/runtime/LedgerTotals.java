@@ -2,10 +2,8 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.LedgerHost;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
-import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Map;
@@ -23,8 +21,7 @@ final class LedgerTotals {
     private final KeyIndex<AEKey> index = new KeyIndex<>();
     private final BigCountTable surplus = new BigCountTable(256);
     private final BigCountTable deficit = new BigCountTable();
-    private int[] drained = new int[64];
-    private int drainedCount;
+    private final DrainedIds drained = new DrainedIds();
     /** Dense local ids and server ids are permanent. Zero is the unassigned sentinel. */
     private int[] globalIds = new int[0];
 
@@ -123,6 +120,7 @@ final class LedgerTotals {
         surplus.clearAll();
         deficit.clearAll();
         deficit.drainDirty(id -> { });
+        drained.clear();
     }
 
     /**
@@ -148,19 +146,38 @@ final class LedgerTotals {
      * reads it complete. Every
      * dirty key (its true sum changed, published or not) moves its version in {@code clock} and enters
      * {@code journal}, so the storage buses of other grids that read this ledger see a sum beyond
-     * {@code Long.MAX_VALUE} change while its published value stays saturated.
+     * {@code Long.MAX_VALUE} change while its published value stays saturated. The keys a pull carried
+     * ({@link #carry}) are published here too, each once.
      */
     void flush(LedgerHost host, LedgerClock clock, KeyJournal journal) {
-        drainedCount = 0;
-        surplus.drainDirty(this::collect);
+        drainChanged(clock, journal);
+        drained.release();
+        publish(host);
+    }
+
+    /**
+     * Brings the clock and the journal up to date for a storage bus of another grid that reads this ledger
+     * ({@link FlatNetworkLedger#pull}), as {@link #flush} does, but leaves the cached inventory and the watchers to
+     * this grid's own next update: the changed keys are carried to it ({@link DrainedIds}). AE2 notifies a grid's
+     * watchers only in that grid's own {@code updateCachedStacks}, once per tick, never while another grid reads it.
+     */
+    void carry(LedgerClock clock, KeyJournal journal) {
+        drainChanged(clock, journal);
+        drained.carry();
+    }
+
+    /** Drains the dirty keys after the carried ones: each moves its version and enters the journal. */
+    private void drainChanged(LedgerClock clock, KeyJournal journal) {
+        int from = drained.start();
+        surplus.drainDirty(drained::add);
         deficit.drainDirty(id -> { });
-        for (int i = 0; i < drainedCount; i++) {
-            int id = drained[i];
+        for (int i = from; i < drained.size(); i++) {
+            int id = drained.get(i);
             AEKey key = index.keyOf(id);
             clock.changed(globalId(id, key));
             journal.onMutation(key);
         }
-        publish(host);
+        drained.keepNew(from);
     }
 
     private int globalId(int id, AEKey key) {
@@ -173,24 +190,17 @@ final class LedgerTotals {
         return globalIds[id] - 1;
     }
 
-    private void collect(int id) {
-        if (drainedCount == drained.length) {
-            drained = Arrays.copyOf(drained, drainedCount * 2);
-        }
-        drained[drainedCount++] = id;
-    }
-
     /**
      * Writes every changed key into the cached inventory, keeping the changed ones in the already consumed prefix of
      * {@code drained} (a withdrawn key as its complement), then notifies them in AE2's two orders.
      */
     private void publish(LedgerHost host) {
         int changed = 0;
-        for (int i = 0; i < drainedCount; i++) {
-            int id = drained[i];
+        for (int i = 0; i < drained.size(); i++) {
+            int id = drained.get(i);
             long value = published(id);
-            if (cache(host, index.keyOf(id), value)) {
-                drained[changed++] = value == 0L ? ~id : id;
+            if (CachedInventory.write(host, index.keyOf(id), value)) {
+                drained.set(changed++, value == 0L ? ~id : id);
             }
         }
         notifyChanged(host, changed);
@@ -199,42 +209,16 @@ final class LedgerTotals {
     /** Notifies the first {@code changed} keys of {@code drained}: present keys first, withdrawn keys second. */
     private void notifyChanged(LedgerHost host, int changed) {
         for (int i = 0; i < changed; i++) {
-            if (drained[i] >= 0) {
-                host.aco$post(index.keyOf(drained[i]), published(drained[i]));
+            int id = drained.get(i);
+            if (id >= 0) {
+                host.aco$post(index.keyOf(id), published(id));
             }
         }
         for (int i = 0; i < changed; i++) {
-            if (drained[i] < 0) {
-                host.aco$post(index.keyOf(~drained[i]), 0L);
+            int id = drained.get(i);
+            if (id < 0) {
+                host.aco$post(index.keyOf(~id), 0L);
             }
-        }
-    }
-
-    /** Writes {@code value} of {@code key} into the cached inventory; whether it changed. */
-    private static boolean cache(LedgerHost host, AEKey key, long value) {
-        Object2LongMap<AEKey> previous = host.aco$cachedAmounts();
-        long old = value == 0L ? previous.removeLong(key) : previous.put(key, value);
-        if (old == value) {
-            return false;
-        }
-        try {
-            updateStack(host.aco$cachedStacks(), key, value);
-        } catch (RuntimeException | Error failure) {
-            if (old == 0L) {
-                previous.removeLong(key);
-            } else {
-                previous.put(key, old);
-            }
-            throw failure;
-        }
-        return true;
-    }
-
-    private static void updateStack(KeyCounter stacks, AEKey key, long value) {
-        if (value == 0) {
-            stacks.remove(key);
-        } else {
-            stacks.set(key, value);
         }
     }
 

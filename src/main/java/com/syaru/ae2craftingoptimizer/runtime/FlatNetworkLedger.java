@@ -34,8 +34,15 @@ public final class FlatNetworkLedger {
     private final KeyJournal journal = new KeyJournal(GRID_READERS);
 
     /** False when AE2's own update must run (mounts in use, foreign mixins, a cycle, an exception): the ledger
-     *  resets and publishes nothing of this update, and its readers read in full. A re-entrant call closes a cycle. */
+     *  resets and publishes nothing of this update, and its readers read in full. A re-entrant call closes a cycle.
+     *  This is the grid's own update: it writes the cached inventory and notifies the watchers, the changes
+     *  pulls carried included ({@link #pull}). */
     public boolean update(LedgerHost host, long tick) {
+        return run(host, tick, true);
+    }
+
+    /** An update, the grid's {@code own} or a pull of another grid's storage bus. */
+    private boolean run(LedgerHost host, long tick, boolean own) {
         if (pulse.updating()) {
             PullCascade.closeCycle(pulse.depth());
             return false;
@@ -43,7 +50,7 @@ public final class FlatNetworkLedger {
         pulse.begin(PullCascade.enter(tick));
         boolean served = false;
         try {
-            served = updateNow(host, tick);
+            served = updateNow(host, tick, own);
             return served;
         } finally {
             end(served, tick);
@@ -64,7 +71,13 @@ public final class FlatNetworkLedger {
         }
     }
 
-    /** Brings this ledger up to date, at most once per cascade, for a storage bus of another grid ({@link PullCascade}). */
+    /**
+     * Brings this ledger up to date, at most once per cascade, for a storage bus of another grid ({@link PullCascade}):
+     * the exact totals, the clock and the journal that bus reads, but not this grid's cached inventory nor its
+     * watchers. AE2's storage bus reads another grid's network storage without touching that grid's cache; the
+     * changes are written and notified by this grid's own next update ({@link LedgerTotals#carry}), so its watchers
+     * see one notification per key per own update, never one in the middle of another grid's.
+     */
     LedgerPull pull(LedgerHost host, long tick) {
         if (pulse.updating()) {
             PullCascade.closeCycle(pulse.depth());
@@ -76,17 +89,17 @@ public final class FlatNetworkLedger {
         if (PullCascade.tooDeep()) {
             return LedgerPull.TOO_DEEP;
         }
-        return update(host, tick) ? LedgerPull.FRESH : LedgerPull.UNUSABLE;
+        return run(host, tick, false) ? LedgerPull.FRESH : LedgerPull.UNUSABLE;
     }
 
-    private boolean updateNow(LedgerHost host, long tick) {
+    private boolean updateNow(LedgerHost host, long tick, boolean own) {
         if (!(host.aco$storage() instanceof MountTable table) || !usable(host, table, tick)) {
             return false;
         }
-        return listAndFlush(host, table, tick);
+        return listAndFlush(host, table, tick, own);
     }
 
-    private boolean listAndFlush(LedgerHost host, MountTable table, long tick) {
+    private boolean listAndFlush(LedgerHost host, MountTable table, long tick, boolean own) {
         table.aco$bindLedgerHost(host);
         if (pulse.pass() == 0) {
             reset(host);
@@ -97,11 +110,23 @@ public final class FlatNetworkLedger {
         if (PullCascade.cyclicAt(pulse.depth())) {
             return false;
         }
+        settle(host, table, pass, own);
+        return true;
+    }
+
+    /**
+     * The grid's own update publishes and notifies (and, with diagnostics, audits the cached inventory); a pull only
+     * carries the changes to it.
+     */
+    private void settle(LedgerHost host, MountTable table, long pass, boolean own) {
+        if (!own) {
+            totals.carry(clock, journal);
+            return;
+        }
         totals.flush(host, clock, journal);
         if (AcoFlags.ENABLE_DIAG && pass % RECONCILE_PERIOD == 0) {
             LedgerAudit.check(host, table, this);
         }
-        return true;
     }
 
     /** AE2's own update runs instead: the next update starts from scratch and every reader reads in full. */

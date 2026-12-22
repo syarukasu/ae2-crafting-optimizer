@@ -87,9 +87,10 @@ public final class FailClosedFixture {
         ProviderBulk bulk = new ProviderBulk(inputs);
         Port port = new Port(target);
         check(threw(() -> bulk.push(port, COPIES, 1L)), "the target's exception goes on");
-        check(bulk.pushed() == 0L && bulk.strandedCopies() == COPIES && bulk.strandedKeys() == 2,
-                "no copy counts as pushed; the copies in flight and the keys begun are known");
-        check(target.inserted == COPIES * 3, "the key before the one in flight went whole");
+        check(bulk.pushed() == 0L && bulk.strandedCopies() == 1L && bulk.strandedKeys() == 2,
+                "no copy counts as pushed; the copy in flight (keys of three types: the first copy goes alone) and the "
+                        + "keys begun are known");
+        check(target.inserted == 3, "the key before the one in flight went whole");
         check(bulk.push(new Port(new Throwing(null)), COPIES, 2L) == COPIES && bulk.strandedCopies() == 0L,
                 "a push that returns strands nothing");
     }

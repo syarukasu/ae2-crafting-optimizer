@@ -1,7 +1,9 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import appeng.api.config.Actionable;
 import appeng.api.stacks.AEItemKey;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import java.util.Arrays;
 
 /**
  * What one push of whole copies of {@link CopyInputs} learns of its targets, target by target: the space each declares
@@ -13,6 +15,8 @@ public final class CopyTargets {
     private final CopyInputs inputs;
     private final TankSizes tanks = new TankSizes();
     private final TankRooms rooms = new TankRooms();
+    /** Per key, what it took on its face before the key being inserted in a first copy; -1 when not read. */
+    private long[] cross = new long[0];
 
     /** What the pushes of copies of {@code inputs} learn of their targets. */
     public CopyTargets(CopyInputs inputs) {
@@ -76,9 +80,25 @@ public final class CopyTargets {
      * from the room another key may take): one copy at a time. A target's tanks are read instead where its handler
      * shows them ({@link #space}). A target that declares room of its own per key ({@link TargetCells#INDEPENDENT})
      * gives every key its whole fit; a target whose tanks were read gives a tank key the room no other key of the copy
-     * can take.
+     * can take. With keys of several types, no type has the target to itself until one copy went in ({@code seated}):
+     * that copy shows whether a key of one type takes room from a key of another ({@link #crossAfter}), and a target
+     * where it does takes one copy at a time, as AE2's push per copy.
      */
     public long jointCopies(int target, int index, long fit, boolean seated) {
+        long copies = jointOfType(target, index, fit, seated);
+        return probing(target, seated) ? Math.min(copies, 1L) : copies;
+    }
+
+    /**
+     * Whether target {@code target} takes one copy first because keys of several types may share its space: until that
+     * copy showed whether a key of one type takes room from a key of another ({@link #crossAfter}), no type has the
+     * target to itself. A target that declares room of its own per key needs no such copy.
+     */
+    private boolean probing(int target, boolean seated) {
+        return !seated && inputs.types() > 1 && !rooms.independent(target);
+    }
+
+    private long jointOfType(int target, int index, long fit, boolean seated) {
         long amount = inputs.amount(index);
         int same = inputs.sameType(index);
         if (same == 1 || fit <= 0L || rooms.independent(target)) {
@@ -119,6 +139,76 @@ public final class CopyTargets {
         long amount = inputs.amount(index);
         tanks.record(target, inputs.leader(index), delta == amount || before == Long.MAX_VALUE ? 0L
                 : TankSizes.UNKNOWN);
+    }
+
+    /**
+     * Just before key {@code index} of a target's first copy goes in ({@code faces}; null for any other copy): reads
+     * what the keys it may share space with take now ({@link #crossBefore}) and returns {@link CopyInputs#partnerFit} on
+     * the partner key's face, which {@link #afterKey} then measures.
+     */
+    public long beforeKey(int index, KeyFaces faces) {
+        crossBefore(index, faces);
+        return inputs.partnerFit(index, partnerFace(index, faces));
+    }
+
+    /** Key {@code index} of target {@code target}'s first copy went in: {@link #measured} and {@link #crossAfter}. */
+    public void afterKey(int target, int index, long before, KeyFaces faces) {
+        measured(target, index, before, partnerFace(index, faces));
+        crossAfter(target, index, faces);
+    }
+
+    private PatternProviderTarget partnerFace(int index, KeyFaces faces) {
+        int partner = faces == null ? -1 : inputs.partner(index);
+        return partner < 0 ? null : faces.faceOf(partner);
+    }
+
+    /**
+     * Just before key {@code index} of a target's first copy goes in: what each key of another type takes now on its
+     * own face ({@code faces}, SIMULATE). Nothing is read for a copy of one type, or without faces (not a first copy).
+     */
+    public void crossBefore(int index, KeyFaces faces) {
+        if (faces == null || inputs.types() < 2) {
+            return;
+        }
+        if (cross.length < inputs.size()) {
+            cross = new long[Math.max(inputs.size(), cross.length * 2)];
+        }
+        Arrays.fill(cross, -1L);
+        for (int key = 0; key < inputs.size(); key++) {
+            if (inputs.leader(key) != inputs.leader(index)) {
+                cross[key] = roomOf(key, faces);
+            }
+        }
+    }
+
+    /**
+     * Key {@code index} of target {@code target}'s first copy went in: a key of another type that now takes less than
+     * just before ({@link #crossBefore}) shares the target's space with it (one budget, or slots any key may take), so
+     * the target takes one copy at a time for the rest of the push ({@link TankRooms#crossShared}), as AE2's push per
+     * copy. A key whose room was unbounded ({@code Long.MAX_VALUE}) is bound by nothing the copy took.
+     */
+    public void crossAfter(int target, int index, KeyFaces faces) {
+        if (faces == null || inputs.types() < 2) {
+            return;
+        }
+        for (int key = 0; key < inputs.size(); key++) {
+            if (shrank(key, faces)) {
+                rooms.crossShared(target);
+                return;
+            }
+        }
+    }
+
+    /** Whether key {@code key}, read before ({@link #crossBefore}) on a bounded room, takes less now. */
+    private boolean shrank(int key, KeyFaces faces) {
+        long before = cross[key];
+        return before >= 0L && before != Long.MAX_VALUE && roomOf(key, faces) < before;
+    }
+
+    /** What key {@code key} takes now on its face (SIMULATE); 0 without one. */
+    private long roomOf(int key, KeyFaces faces) {
+        PatternProviderTarget face = faces.faceOf(key);
+        return face == null ? 0L : Math.max(0L, face.insert(inputs.key(key), Long.MAX_VALUE, Actionable.SIMULATE));
     }
 
     /** Whether a copy into target {@code target} showed tanks of a size not seen for the type of {@code index}. */
