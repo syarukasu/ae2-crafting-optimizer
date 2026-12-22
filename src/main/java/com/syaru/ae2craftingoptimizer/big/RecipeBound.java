@@ -14,7 +14,8 @@ import java.util.BitSet;
  * the first craft's seed only add to what is taken. So an amount whose cost is more than the stock's worth cannot plan
  * without something missing. Where a pattern gives a byproduct to a key not below it, or its byproducts are worth more
  * than its slots, the weights prove nothing. Weights are exact, scaled by 2^64 and rounded down (a lower weight still
- * proves what it proves). Each weighing costs one walk of the graph.
+ * proves what it proves). Each weighing costs one walk of the graph. The same weights prove it of a careful pass part way
+ * ({@link #rules(RecipePass, int)}), so a careful attempt that cannot succeed ends there.
  */
 final class RecipeBound {
     private static final int SCALE = 64;
@@ -25,10 +26,29 @@ final class RecipeBound {
     /** The next weighing: -1 every short leaf together, a leaf alone, {@link Integer#MAX_VALUE} none left. */
     private int next;
 
-    /** The amount's cost and the stock's worth under one weighing of the leaves. */
-    private record Weighing(BigInteger cost, BigInteger worth) {
+    /** The amount's cost and the stock's worth under one weighing of the leaves, and every key's weight. */
+    private record Weighing(BigInteger cost, BigInteger worth, BigInteger[] weights) {
         boolean rules(BigInteger amount) {
             return amount.multiply(cost).compareTo(worth) > 0;
+        }
+
+        /**
+         * Whether the demand {@code pass} holds for the nodes from position {@code from} on costs more than their
+         * stock and pools are worth: what is left to visit then cannot be met, whatever the pass chooses there.
+         */
+        boolean rules(RecipePass pass, int from) {
+            RecipeGraph graph = pass.run().graph();
+            BigInteger over = BigInteger.ZERO;
+            for (int at = from; at < graph.size(); at++) {
+                int node = graph.order()[at];
+                if (weights[node].signum() > 0) {
+                    BigInteger open = pass.table().get(RecipeTable.DEMAND, node)
+                            .subtract(pass.ledger().left(graph.nodes().key(node)))
+                            .subtract(pass.table().get(RecipeTable.POOL, node));
+                    over = over.add(weights[node].multiply(open));
+                }
+            }
+            return over.signum() > 0;
         }
     }
 
@@ -74,6 +94,24 @@ final class RecipeBound {
         return false;
     }
 
+    /**
+     * Whether {@code pass}, visited up to position {@code from}, cannot go on with nothing missing: under a weighing
+     * made so far, the demand it holds for the nodes left costs more than they can take. The same proof as
+     * {@link #rules(BigInteger)}, on what is left: every craft still to come costs at least its key's weight. Substitutes
+     * a slot may still give back ({@link RecipeReclaims}) would add to the stock, so a pass holding any proves nothing.
+     */
+    boolean rules(RecipePass pass, int from) {
+        if (!pass.reclaims().none()) {
+            return false;
+        }
+        for (Weighing weighing : weighings) {
+            if (weighing.rules(pass, from)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The weighing to make now; moves on to the one after it. */
     private int advance() {
         int now = next;
@@ -102,7 +140,7 @@ final class RecipeBound {
                 worth = worth.add(weight[node].multiply(stock.left(graph.nodes().key(node))));
             }
         }
-        return weight[0].signum() > 0 ? new Weighing(weight[0], worth) : null;
+        return weight[0].signum() > 0 ? new Weighing(weight[0], worth, weight) : null;
     }
 
     private BigInteger weight(int node, BigInteger[] weight, int only) {

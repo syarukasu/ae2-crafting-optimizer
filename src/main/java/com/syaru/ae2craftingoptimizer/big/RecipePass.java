@@ -35,16 +35,47 @@ final class RecipePass {
         this.mode = mode;
     }
 
-    /** Plans {@code amount} of the root; whether nothing went missing. */
-    boolean plan(BigInteger amount) throws PlanCancelled {
+    /**
+     * Plans {@code amount} of the root; whether nothing went missing. A quick careful pass also ends where the bound
+     * proves the nodes left cannot be met ({@link RecipeBound}), looked at after 1, 2, 4, ... visits.
+     */
+    boolean plan(BigInteger amount, RecipeBound bound) throws PlanCancelled {
         table.set(RecipeTable.DEMAND, 0, amount);
         int[] order = run.graph().order();
-        for (int at = 0; at < order.length && !(missing() && (mode & QUICK) != 0); at++) {
+        Looks looks = new Looks((mode & QUICK) != 0 ? bound : null);
+        for (int at = 0; at < order.length && !ended(); at++) {
+            if (looks.rules(this, at)) {
+                return false;
+            }
             if (table.get(RecipeTable.DEMAND, order[at]).signum() > 0) {
                 visit(order[at]);
             }
         }
         return !missing();
+    }
+
+    /** Whether a quick pass ends: something went missing. */
+    private boolean ended() {
+        return (mode & QUICK) != 0 && missing();
+    }
+
+    /** When a quick pass looks at the bound: after 1, 2, 4, ... visits. */
+    private static final class Looks {
+        private final RecipeBound bound;
+        private int next = 1;
+
+        Looks(RecipeBound bound) {
+            this.bound = bound;
+        }
+
+        /** Whether the bound, looked at now, proves the nodes from {@code at} on cannot be met. */
+        boolean rules(RecipePass pass, int at) {
+            if (bound == null || at != next) {
+                return false;
+            }
+            next <<= 1;
+            return bound.rules(pass, at);
+        }
     }
 
     private void visit(int node) throws PlanCancelled {

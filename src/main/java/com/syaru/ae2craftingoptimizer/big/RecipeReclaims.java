@@ -31,6 +31,11 @@ final class RecipeReclaims {
         return nodes.computeIfAbsent(node, ignored -> new Asked());
     }
 
+    /** Whether no slot holds substitutes it may give back. */
+    boolean none() {
+        return nodes.isEmpty();
+    }
+
     /** Counts a slot that took substitutes after {@code node}'s place and asked {@code demand} of it. */
     void asked(int node, BigInteger demand) {
         Asked asked = of(node);

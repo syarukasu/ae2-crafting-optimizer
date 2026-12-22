@@ -49,12 +49,12 @@ final class RecipeVm {
 
     private BigPlan run(BigInteger amount, boolean craftLess) throws PlanCancelled {
         RecipePass greedy = pass(RecipePass.GREEDY);
-        if (greedy.plan(amount)) {
+        if (greedy.plan(amount, null)) {
             return RecipePlan.build(greedy, amount, false);
         }
         RecipeBound bound = new RecipeBound(run, ledger(), greedy);
         RecipePass careful = careful(amount, bound);
-        if (careful != null && !careful.missing()) {
+        if (careful != null) {
             return RecipePlan.build(careful, amount, false);
         }
         BigPlan less = craftLess ? search(amount, bound) : null;
@@ -68,7 +68,7 @@ final class RecipeVm {
         for (int bit = amount.bitLength() - 1; bit >= 0; bit--) {
             BigInteger test = success.setBit(bit);
             RecipePass pass = test.compareTo(amount) < 0 ? attempt(test, bound) : null;
-            if (pass != null && !pass.missing()) {
+            if (pass != null) {
                 success = test;
                 found = pass;
             }
@@ -76,27 +76,22 @@ final class RecipeVm {
         return found == null ? null : RecipePlan.build(found, success, false);
     }
 
-    /** A pass of {@code amount} that ends at the first thing that goes missing: greedy, else careful. */
+    /** A pass of {@code amount} with nothing missing (greedy, else careful), or null. */
     private RecipePass attempt(BigInteger amount, RecipeBound bound) throws PlanCancelled {
         RecipePass greedy = pass(RecipePass.GREEDY | RecipePass.QUICK);
-        if (greedy.plan(amount)) {
-            return greedy;
-        }
-        RecipePass careful = careful(amount, bound);
-        return careful == null ? greedy : careful;
+        return greedy.plan(amount, null) ? greedy : careful(amount, bound);
     }
 
     /**
-     * The careful pass of {@code amount}, ended at the first thing that goes missing, or null where no key has two usable
-     * patterns or no choice can plan it with nothing missing ({@link RecipeBound}).
+     * The careful pass of {@code amount} where it plans with nothing missing, else null: where no key has two usable
+     * patterns, no choice can plan it ({@link RecipeBound}), or something goes missing (the pass ends there).
      */
     private RecipePass careful(BigInteger amount, RecipeBound bound) throws PlanCancelled {
         if (!run.graph().branches() || bound.rules(amount)) {
             return null;
         }
         RecipePass careful = pass(RecipePass.CAREFUL | RecipePass.QUICK);
-        careful.plan(amount);
-        return careful;
+        return careful.plan(amount, bound) ? careful : null;
     }
 
     private RecipeLedger ledger() {
