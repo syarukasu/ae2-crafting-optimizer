@@ -29,7 +29,7 @@ final class RootVm {
     /** The plan on the VM, or null when the calculation needs the tree planner. */
     static BigPlan plan(BigCalculation calc, BigStock network, BigInteger amount, boolean craftLess) {
         CompiledDag dag = calc.dags().root(calc.what());
-        if (dag == null || calc.controlsAny(dag)) {
+        if (dag == null || calc.policies().controlsAny(dag)) {
             return null;
         }
         BigPlan plan = new RootVm(dag, new VmRootStock(dag, network, calc.world())).run(amount, craftLess);

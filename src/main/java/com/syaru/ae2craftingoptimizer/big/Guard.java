@@ -54,6 +54,11 @@ final class Guard {
         return wide;
     }
 
+    /** The steps this attempt has left of its budget (the next attempt of the same plan may take them). */
+    long left() {
+        return Math.max(limit - steps, 0L);
+    }
+
     /** Puts back the long check as it was before a galloping batch that is discarded. */
     void restoreWide(boolean before) {
         wide = before;

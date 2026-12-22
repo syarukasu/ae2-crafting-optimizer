@@ -21,7 +21,7 @@ final class Distributions {
     static BigInteger craft(BigSimState inv, BigNode node, List<BigProcess> processes, BigInteger total)
             throws BranchFailure, TooComplex {
         AEKey what = node.what();
-        AcoDistributionPlan plan = node.calc().distribution(what, total, candidates(processes),
+        AcoDistributionPlan plan = node.calc().policies().distribution(what, total, candidates(processes),
                 key -> key instanceof AEKey stock ? inv.extract(stock, null, false) : BigInteger.ZERO);
         if (plan == null) {
             return null;

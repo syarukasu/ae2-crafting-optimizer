@@ -5,11 +5,13 @@ import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingSimulationRequester;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import appeng.crafting.CraftingCalculation;
+import appeng.core.AEConfig;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.runtime.PlanningVetoes;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -22,10 +24,10 @@ import net.minecraft.world.level.Level;
  * it: either of AE2's strategies (CRAFT_LESS by AE2's binary search on the VM), on the stock AE2's calculation reads
  * for the requester ({@link NormalStock}: the cached inventory, a simulated extraction per key, or nothing without an
  * action source), with no planner policy (contract 4 splits are ACO's own orders' only), and no other mod's mixin that
- * changes what this branch skips ({@link PlanningVetoes}). Nothing of AE2's calculation is made up front: the VM's plan is built on a calculation AE2's
- * constructor makes without copying the network ({@link VmPlans}), and only a plan the VM cannot stand for (too
- * complex, not long-safe) makes AE2's own calculation, then, on the stock as it is then ({@link NormalPlanFuture}), as
- * a stale snapshot makes the VM plan again on a fresh one. Any other order is AE2's alone.
+ * changes what this branch skips ({@link PlanningVetoes}). The plan is built on a calculation AE2's constructor makes
+ * without copying the network ({@link VmPlans}); AE2's own calculation is never run for an order taken here: a plan
+ * ACO cannot make ends the order with an error ({@link NormalPlanFuture}). Only an order this branch does not take
+ * (VM orders off, a veto, no requester, beyond {@link Integer#MAX_VALUE}) is AE2's alone, from the start.
  */
 public final class NormalOrders {
     private NormalOrders() {
@@ -35,20 +37,20 @@ public final class NormalOrders {
     public record Request(IGrid grid, Level level, ICraftingSimulationRequester requester, GenericStack output) {
     }
 
-    /** The order's plan as it will come from the DAG VM, or null when AE2 plans it itself (server thread). */
+    /** The order's plan as it will come from ACO's planner, or null when AE2 plans it itself (server thread). */
     public static Future<ICraftingPlan> begin(Request request, CalculationStrategy strategy) {
         if (!eligible(request, strategy)) {
             return null;
         }
+        Order order = new Order(request, strategy);
         CompletableFuture<BigPlan> planning;
         try {
-            planning = UnifiedPlanner.calculate(request.grid(), request.output().what(),
-                    BigInteger.valueOf(request.output().amount()), new NormalStock(
-                            strategy == CalculationStrategy.CRAFT_LESS, request.requester().getActionSource()));
+            planning = order.plan(null);
         } catch (RuntimeException snapshotFailed) {
-            return null;
+            return CompletableFuture.failedFuture(PlanFailures.snapshot(request.output().what(),
+                    request.output().amount(), snapshotFailed));
         }
-        return NormalPlanFuture.start(new Order(request, strategy), planning);
+        return NormalPlanFuture.start(order, planning);
     }
 
     /** Whether the DAG VM stands for AE2's calculation of the order. */
@@ -57,17 +59,31 @@ public final class NormalOrders {
                 && normal(request.output().amount()) && allowed(request.grid());
     }
 
-    /** The order as its future builds or hands it to AE2 on the server thread. */
+    /** The order as its future checks, plans again and builds it on the server thread. */
     private record Order(Request request, CalculationStrategy strategy) implements NormalOrder {
+        /** The order planned from a snapshot taken now, no key above its amount in {@code caps} (null: none). */
+        CompletableFuture<BigPlan> plan(Object2LongMap<AEKey> caps) {
+            NormalStock stock = new NormalStock(strategy == CalculationStrategy.CRAFT_LESS,
+                    request.requester().getActionSource(), caps);
+            return UnifiedPlanner.calculate(request.grid(), request.output().what(),
+                    BigInteger.valueOf(request.output().amount()), stock);
+        }
+
         @Override
         public ICraftingPlan build(BigPlan plan) {
             return VmPlans.build(request, strategy, plan);
         }
 
         @Override
-        public CraftingCalculation ae2() {
-            return new CraftingCalculation(request.level(), request.grid(), request.requester(), request.output(),
-                    strategy);
+        public Object2LongMap<AEKey> shortfalls(BigPlan plan) {
+            return UsedStockCheck.shortfalls(request.grid().getStorageService().getInventory(),
+                    request.requester().getActionSource(), plan.items().used(),
+                    AEConfig.instance().isCraftingSimulatedExtraction());
+        }
+
+        @Override
+        public CompletableFuture<BigPlan> replan(Object2LongMap<AEKey> caps) {
+            return plan(caps);
         }
 
         @Override

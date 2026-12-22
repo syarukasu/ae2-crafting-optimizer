@@ -10,6 +10,8 @@ public final class PlannerStats {
     public static final LongAdder SUBTREES = new LongAdder();
     /** Galloping batches committed in branches of keys with several patterns. */
     public static final LongAdder BATCHES = new LongAdder();
+    /** Whole plans made on the recipe VM ({@code RecipeVm}). */
+    public static final LongAdder RECIPES = new LongAdder();
 
     private PlannerStats() {
     }
@@ -19,5 +21,6 @@ public final class PlannerStats {
         PLANS.reset();
         SUBTREES.reset();
         BATCHES.reset();
+        RECIPES.reset();
     }
 }

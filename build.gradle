@@ -254,8 +254,14 @@ def fixtureClasses = [
     // 3.0.3: a diamond whose tree paths overflow a long while every amount fits plans whole on the DAG VM, long-safe,
     // and its plan is built on AE2's calculation without walking the patterns.
     'DeepDiamondPlanFixture': [:],
-    // 3.0.2 Part A: cancelling a normal order stops its planner run; an Error of AE2's run ends its future.
+    // 3.0.2 Part A / 3.0.3: cancelling a normal order stops its planner run; a plan ACO cannot make ends the order at
+    // once with the reason (AE2's own calculation is never run), failure logs are thinned per key, short stock plans again.
     'NormalPlanFutureFixture': [:],
+    // 3.0.3: the recipe VM plans what AE2's tree cannot finish in time (several patterns, cycles, byproducts, catalysts,
+    // containers, substitutes, remainders), and every plan runs as a job.
+    'RecipeVmFixture': [:],
+    // 3.0.3: a used key the network gives the requester less of is capped and the order planned again (".432").
+    'UsedStockFixture': [:],
     // 3.0.2 Part C: where AE2's plan depends on its request order, ACO's planner still equals it.
     'HybridBoundaryFixture': [:],
     'UnifiedJobFixture': [:],

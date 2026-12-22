@@ -123,6 +123,9 @@ public final class UnifiedPlanner {
         KeyCounter cached = normal == null ? grid.getStorageService().getCachedInventory() : normal.read(grid);
         ICraftingService service = grid.getCraftingService();
         BigStock stock = subset ? BigStock.snapshot(service, cached, what, !sessions.isEmpty()) : BigStock.of(cached);
+        if (normal != null) {
+            normal.cap(stock);
+        }
         IGridNode pivot = grid.getPivot();
         Level level = pivot == null ? null : pivot.getLevel();
         BigCalculation calculation = new BigCalculation(service, level, stock, what);

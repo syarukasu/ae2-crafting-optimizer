@@ -79,6 +79,13 @@ public final class BigStock extends BigSimState {
         list.set(key, amount);
     }
 
+    /** Lowers the amount of {@code key} to {@code max} when it holds more (what the network would really give). */
+    public void cap(AEKey key, BigInteger max) {
+        if (list.get(key).compareTo(max) > 0) {
+            list.set(key, max);
+        }
+    }
+
     /** The snapshot's amount of {@code key}. */
     BigInteger amount(AEKey key) {
         return list.get(key);

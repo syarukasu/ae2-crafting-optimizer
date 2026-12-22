@@ -3,7 +3,6 @@ package com.syaru.ae2craftingoptimizer.big;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoDistributionPlan;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlannerSession;
 import java.math.BigInteger;
 import java.util.List;
@@ -14,21 +13,35 @@ import net.minecraft.world.level.Level;
  * AE2 (including the {@code possible} flags of multi-branch nodes); missing items are only recorded
  * by the final simulated attempt. Planner policies of other mods (contract 4, {@link AcoPlannerSession})
  * may split the demand of the outputs they control between that output's patterns.
+ *
+ * <p>A plan is made by the first engine that can: the compiled DAG VM where the tree is deterministic (AE2's plan,
+ * exactly), else AE2's tree itself within {@link #TREE_STEPS} steps over all its attempts, else ACO's recipe VM
+ * ({@link RecipeVm}), which plans the whole recipe graph (several patterns, cycles, byproducts, catalysts) in a bounded
+ * number of passes; the tree takes the full budget only where the recipe VM cannot compile the graph, and with planner
+ * policies, which only the tree honours. AE2's own calculation is never asked to take over.</p>
  */
 public final class BigCalculation {
     /** Plans that qualify run on the compiled DAG VM (whole plans and subtrees). */
     public static final int DAG_VM = 1;
     /** Branches of keys with several patterns that qualify craft by galloping batches. */
     public static final int GALLOP = 2;
-    /** Every engine (the default). */
+    /** Every engine that plans exactly as AE2's tree (the reference fixtures compare the tree against). */
     public static final int ALL_ENGINES = DAG_VM | GALLOP;
+    /** A tree AE2's planner cannot finish within {@link #TREE_STEPS} steps is planned on the recipe VM. */
+    public static final int RECIPE_VM = 4;
+    /** The recipe VM plans without the tree trying first (fixtures of the recipe VM). */
+    public static final int RECIPE_FIRST = 8;
+    /** The engines a calculation uses unless told otherwise. */
+    public static final int DEFAULT_ENGINES = ALL_ENGINES | RECIPE_VM;
+    /** Steps the tree may take over all its attempts before the recipe VM plans instead. */
+    public static final long TREE_STEPS = 400_000;
     private static final BigInteger EIGHT = BigInteger.valueOf(8);
     private final DagSource dags;
     private final BigStock network;
     private final BigNode tree;
-    private List<AcoPlannerSession> sessions = List.of();
+    private PolicySessions policies = new PolicySessions(List.of());
     private Attempt attempt;
-    private int engines = ALL_ENGINES;
+    private int engines = DEFAULT_ENGINES;
 
     /**
      * A calculation of {@code output} on {@code network}, made on the thread that may ask {@code service} and its
@@ -56,14 +69,14 @@ public final class BigCalculation {
     public BigCalculation retry() {
         dags.world().answerMissed();
         BigCalculation again = new BigCalculation(dags.world(), network, tree.what());
-        again.sessions = sessions;
+        again.policies = policies;
         again.engines = engines;
         return again;
     }
 
     /**
-     * Chooses the engines ({@link #DAG_VM}, {@link #GALLOP}); 0 plans with the tree planner alone, AE2's
-     * own algorithm step for step (the reference the engines are checked against).
+     * Chooses the engines ({@link #DAG_VM}, {@link #GALLOP}, {@link #RECIPE_VM}); 0 plans with the tree planner alone,
+     * AE2's own algorithm step for step (the reference the engines are checked against).
      */
     public BigCalculation engines(int mask) {
         this.engines = mask;
@@ -92,30 +105,16 @@ public final class BigCalculation {
 
     /** Attaches the planner sessions the registered policies opened for this calculation's grid and key. */
     public void attachPolicySessions(List<AcoPlannerSession> opened) {
-        this.sessions = List.copyOf(opened);
+        this.policies = new PolicySessions(opened);
     }
 
     boolean hasPolicies() {
-        return !sessions.isEmpty();
+        return policies.any();
     }
 
-    /** Whether a planner session controls the output of a crafted node of {@code dag}. */
-    boolean controlsAny(CompiledDag dag) {
-        for (int node = 0; hasPolicies() && node < dag.size(); node++) {
-            if (dag.nodes().is(node, DagNodes.CRAFT) && controls(dag.nodes().keys()[node])) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean controls(AEKey key) {
-        for (AcoPlannerSession session : sessions) {
-            if (session.isControlledOutput(key)) {
-                return true;
-            }
-        }
-        return false;
+    /** The planner policies' sessions of this calculation (contract 4). */
+    PolicySessions policies() {
+        return policies;
     }
 
     /**
@@ -133,22 +132,6 @@ public final class BigCalculation {
         return attempt.simulate();
     }
 
-    /**
-     * How the first session that controls {@code what} splits {@code demand} of it between the
-     * {@code candidates} patterns (output amounts by pattern), or null when no session controls it.
-     */
-    AcoDistributionPlan distribution(AEKey what, BigInteger demand, List<Object> candidates,
-            AcoPlannerSession.StockReader stock) {
-        for (AcoPlannerSession session : sessions) {
-            AcoDistributionPlan plan = session.isControlledOutput(what)
-                    ? session.distributeDemand(what, demand, candidates, stock).orElse(null) : null;
-            if (plan != null && !plan.isEmpty()) {
-                return plan;
-            }
-        }
-        return null;
-    }
-
     Guard guard() {
         return attempt.guard();
     }
@@ -163,17 +146,31 @@ public final class BigCalculation {
 
     /**
      * AE2's strategy: the full amount, else (with {@code craftLess}) the largest amount found by
-     * binary search, else a simulation of the full amount. Each attempt may take {@code budget} steps; an
+     * binary search, else a simulation of the full amount. The tree's attempts share {@code budget} steps; an
      * interrupted planner thread ends the plan as {@link BigPlan#CANCELLED}, never as too complex. A question the server
      * thread has not answered yet ends the plan as {@link BigPlan#STALE} with {@link #missed} set.
      */
     public BigPlan run(BigInteger amount, boolean craftLess, long budget) {
         try {
             BigPlan compiled = compiled(amount, craftLess);
-            return compiled != null ? compiled : tree(amount, craftLess, budget);
+            return compiled != null ? compiled : planned(amount, craftLess, budget);
         } catch (WorldMiss miss) {
             return BigPlan.stale(tree.what(), amount);
         }
+    }
+
+    /** The tree's plan within {@link #TREE_STEPS}, else the recipe VM's, else the tree's within the whole budget. */
+    private BigPlan planned(BigInteger amount, boolean craftLess, long budget) {
+        if (!uses(RECIPE_VM) || hasPolicies()) {
+            return tree(amount, craftLess, budget);
+        }
+        BigPlan quick = uses(RECIPE_FIRST) ? null : tree(amount, craftLess, Math.min(budget, TREE_STEPS));
+        BigPlan plan = finished(quick) ? quick : RecipeVm.plan(this, network, amount, craftLess);
+        return plan != null ? plan : tree(amount, craftLess, budget);
+    }
+
+    private static boolean finished(BigPlan quick) {
+        return quick != null && !quick.is(BigPlan.TOO_COMPLEX);
     }
 
     /** A stale subset snapshot's mark, or the plan of the DAG VM, or null for the tree planner. */
@@ -187,9 +184,9 @@ public final class BigCalculation {
     private BigPlan tree(BigInteger amount, boolean craftLess, long budget) {
         try {
             BigPlan full = attempt(false, amount, budget);
-            BigPlan less = full == null && craftLess ? craftLess(amount, budget) : null;
+            BigPlan less = full == null && craftLess ? craftLess(amount) : null;
             BigPlan found = full != null ? full : less;
-            return found != null ? found : attempt(true, amount, budget);
+            return found != null ? found : attempt(true, amount, attempt.guard().left());
         } catch (TooComplex e) {
             return abandoned(e, amount);
         }
@@ -200,12 +197,13 @@ public final class BigCalculation {
         return reason.cancelled() ? BigPlan.cancelled(tree.what(), amount) : BigPlan.tooComplex(tree.what(), amount);
     }
 
-    private BigPlan craftLess(BigInteger amount, long budget) throws TooComplex {
+    /** AE2's binary search, each attempt within the steps the attempts before it left. */
+    private BigPlan craftLess(BigInteger amount) throws TooComplex {
         BigInteger success = BigInteger.ZERO;
         BigPlan plan = null;
         for (int bit = amount.bitLength() - 1; bit >= 0; bit--) {
             BigInteger test = success.setBit(bit);
-            BigPlan found = test.compareTo(amount) < 0 ? attempt(false, test, budget) : null;
+            BigPlan found = test.compareTo(amount) < 0 ? attempt(false, test, attempt.guard().left()) : null;
             if (found != null) {
                 success = test;
                 plan = found;
