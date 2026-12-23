@@ -15,6 +15,7 @@ import java.util.BitSet;
  * requests from every path are one demand, so a diamond of any depth plans in one visit per key, never one per path.
  */
 final class RecipeVm {
+    private static final BigInteger NEAR = BigInteger.valueOf(63);
     private final RecipeRun run;
     private final BigStock network;
     private final PlanWorld world;
@@ -55,30 +56,62 @@ final class RecipeVm {
         }
         RecipeBound bound = new RecipeBound(run, ledger(), greedy);
         RecipeMix mix = new RecipeMix(run, ledger(), greedy);
-        RecipePass mixed = mixed(amount, bound, mix);
+        RecipePass mixed = mixed(amount, bound, mix, craftLess);
         if (mixed != null) {
             return RecipePlan.build(mixed, amount, false);
         }
+        count(amount, bound);
         BigPlan less = craftLess ? less(amount, bound, mix) : null;
         return less != null ? less : RecipePlan.build(greedy, amount, true);
     }
 
-    /** The pass of {@code amount} by the shares of a mix, where a key has a choice and the bound does not rule it out. */
-    private RecipePass mixed(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
-        boolean open = run.graph().branches() && !bound.rules(amount);
-        return open ? mix.solve(amount, bound, shares -> exact(pass(shares, false), amount)) : null;
+    /** Counts an order shown short that no choice of patterns can plan ({@link PlannerStats#PROVED}). */
+    private void count(BigInteger amount, RecipeBound bound) throws PlanCancelled {
+        if (!run.graph().branches() || bound.rules(amount)) {
+            PlannerStats.PROVED.increment();
+        }
     }
 
     /**
-     * The largest amount below {@code amount} that plans with nothing missing ({@link #search}), the mix first made for
-     * the most the bound leaves possible where the bound proved the whole amount short.
+     * The pass of {@code amount} by the shares of a mix, where a key has a choice and the bound does not rule it out;
+     * for {@code CRAFT_LESS} ({@code whole}) the program solved whole ({@link RecipeMix#solve}).
+     */
+    private RecipePass mixed(BigInteger amount, RecipeBound bound, RecipeMix mix, boolean whole) throws PlanCancelled {
+        boolean open = run.graph().branches() && !bound.rules(amount);
+        return open ? mix.solve(amount, bound, shares -> exact(pass(shares, false), amount), whole) : null;
+    }
+
+    /**
+     * The largest amount below {@code amount} that plans with nothing missing. Where the bound proved the whole amount
+     * short: the most it leaves possible if a mix plans it (every larger amount is proved short), the program solved
+     * whole there (unless it was for the whole amount already) so its proofs close in on the most it can plan; then that
+     * most, if the solved mix's shares plan it; else the search ({@link #search}).
      */
     private BigPlan less(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
         BigInteger most = bound.limit(amount);
-        if (run.graph().branches() && most.signum() > 0 && most.compareTo(amount) < 0) {
-            mix.solve(most, bound, shares -> exact(pass(shares, false), most));
+        boolean open = below(most, amount);
+        RecipePass whole = open && mix.reach() == null ? whole(most, bound, mix) : null;
+        if (whole != null) {
+            return RecipePlan.build(whole, most, false);
         }
-        return search(amount, bound, mix);
+        BigPlan closest = open ? closest(bound.limit(amount), mix) : null;
+        return closest != null ? closest : search(amount, bound, mix);
+    }
+
+    /** Whether a key has a choice and the bound left {@code most}, below {@code amount} but above zero, possible. */
+    private boolean below(BigInteger most, BigInteger amount) {
+        return run.graph().branches() && most.signum() > 0 && most.compareTo(amount) < 0;
+    }
+
+    /** The plan of {@code most} by the shares of the mix the program was solved to, where they plan it; else null. */
+    private BigPlan closest(BigInteger most, RecipeMix mix) throws PlanCancelled {
+        RecipePass shared = mix.reach() != null ? planned(pass(mix.shares(), RecipePass.QUICK), most) : null;
+        return shared != null ? RecipePlan.build(shared, most, false) : null;
+    }
+
+    /** The pass of {@code most} by a mix of the program solved whole there ({@link RecipeMix#solve}), or null. */
+    private RecipePass whole(BigInteger most, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
+        return mix.solve(most, bound, shares -> exact(pass(shares, false), most), true);
     }
 
     /**
@@ -101,7 +134,10 @@ final class RecipeVm {
 
     /**
      * A pass of {@code amount} with nothing missing (each key's first pattern, else by the mix's shares so far, else by
-     * a mix of {@code amount}), or null.
+     * a mix of {@code amount}; after border rounds ran, the shares' local moves first ({@link RecipeMix#settled}), and a
+     * mix only below 63/64 of the reach of their last mix ({@link RecipeMix#reach}: above it lie amounts those rounds
+     * could not decide, and the last 1/64 below it is what whole crafts take of a mix that fits, as its exact passes
+     * are tried, {@link RecipeBorder}), or null.
      */
     private RecipePass attempt(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
         RecipePass greedy = planned(pass(null, RecipePass.QUICK), amount);
@@ -109,7 +145,18 @@ final class RecipeVm {
             return greedy;
         }
         RecipePass shared = planned(pass(mix.shares(), RecipePass.QUICK), amount);
-        return shared != null ? shared : mix.solve(amount, bound, shares -> exact(pass(shares, false), amount));
+        return shared != null ? shared : solved(amount, bound, mix);
+    }
+
+    /**
+     * A pass of {@code amount} with nothing missing by a mix of it; after border rounds ran, by the local moves of their
+     * last mix's shares first, and by a new mix only below 63/64 of their reach ({@link #attempt}); or null.
+     */
+    private RecipePass solved(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
+        BigInteger reach = mix.reach();
+        RecipePass settled = reach == null ? null : mix.settled(shares -> exact(pass(shares, false), amount));
+        boolean open = reach == null || settled == null && amount.shiftLeft(6).compareTo(reach.multiply(NEAR)) <= 0;
+        return open ? mix.solve(amount, bound, shares -> exact(pass(shares, false), amount)) : settled;
     }
 
     /** {@code pass} once it planned {@code amount}, whatever went missing. */

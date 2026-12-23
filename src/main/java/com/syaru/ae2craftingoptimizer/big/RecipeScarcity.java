@@ -78,14 +78,19 @@ final class RecipeScarcity {
      */
     void learn(RecipeFlow.Need need) {
         for (int node = 0; node < left.length; node++) {
-            double took = left[node] > 0 ? need.demand()[node] + need.back()[node] : need.alone(nodes, node);
+            double took = took(need, node);
             if (took > 0 && nodes.kind(node) != RecipeNodes.EMIT) {
                 double times = took / Math.max(left[node], 1);
                 taken[node] += Math.min(CLIP, times);
                 weighed.set(node, weighed.get(node) || times > 1);
             }
-            spent.set(node, took > left[node]);
         }
+        spend(need);
+    }
+
+    /** What {@code need} took of {@code node}'s stock, or wanted of it beyond (crafting the rest). */
+    private double took(RecipeFlow.Need need, int node) {
+        return left[node] > 0 ? need.demand()[node] + need.back()[node] : need.alone(nodes, node);
     }
 
     /**
@@ -102,13 +107,41 @@ final class RecipeScarcity {
     }
 
     /**
-     * Weighs every key by {@code loads} alone ({@link RecipeBorder}): a key needed at all weighs, the more the closer its
-     * load comes to the most, {@code e^(focus * load)} per item of its stock.
+     * Weighs every key by the master game's {@code weights} per share of its stock ({@link RecipeBorder}): one item of
+     * a key costs its weight over its stock (a key with no stock: its weight a million times, as {@link #loads} counts
+     * it), a key of weight zero nothing.
      */
-    void focus(double[] loads, double focus) {
+    void weigh(double[] weights) {
         for (int node = 0; node < left.length; node++) {
-            taken[node] = focus * loads[node] / STEP;
-            weighed.set(node, loads[node] > 0);
+            double per = left[node] > 0 ? weights[node] : weights[node] * NONE;
+            taken[node] = per > 0 ? Math.log(per) / STEP : 0;
+            weighed.set(node, per > 0);
+        }
+    }
+
+    /**
+     * The weights now per share of each key's stock, summing to one ({@link RecipeBorder}'s first weights, as
+     * {@link #weigh} takes them): one item's weight times the stock.
+     */
+    double[] shares() {
+        double top = top();
+        double[] shares = new double[left.length];
+        double total = 0;
+        for (int node = 0; node < left.length; node++) {
+            double item = weight(node, top);
+            shares[node] = item * (left[node] > 0 ? left[node] : 1 / NONE);
+            total += shares[node];
+        }
+        for (int node = 0; total > 0 && node < left.length; node++) {
+            shares[node] /= total;
+        }
+        return shares;
+    }
+
+    /** Takes in which keys {@code need} wanted more of than their stock holds (so another item is crafted). */
+    void spend(RecipeFlow.Need need) {
+        for (int node = 0; node < left.length; node++) {
+            spent.set(node, took(need, node) > left[node]);
         }
     }
 

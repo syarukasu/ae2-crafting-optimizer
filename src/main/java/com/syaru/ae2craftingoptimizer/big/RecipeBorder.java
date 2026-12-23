@@ -1,221 +1,237 @@
 package com.syaru.ae2craftingoptimizer.big;
 
 import java.math.BigInteger;
-import java.util.Arrays;
 
 /**
- * The rounds a mix adds where its own rounds ended undecided near the border ({@link RecipeMix}): nothing proved the
- * amount short, and the mix needs at most a little more of some stock than there is. Each round weighs every key by how
- * close the mix comes to using up its stock ({@code e^(focus * load)} per item of stock, sharper round by round), plans
- * the amount by the cheapest patterns then (one walk up, one walk down), and moves the mix toward that plan by the step
- * that makes the total of those weights least (a search along the line between the two, so the step shrinks as the
- * mix settles and no plan swings it back and forth). A mix within 1/32 of the stock is tried as an exact pass, with
- * local moves of what it ran short of ({@link RecipeMove}); weights whose price of the amount is above the stock's
- * worth are checked as a proof (each round 8, 16, 24, ... and each doubling: a proof's prices cost a second sum per
- * pattern). The rounds end when no bound closes in over a doubling ({@link Bounds#going}); the best mix, if never
- * tried, gets one exact pass then.
+ * Where a mix's own rounds ended undecided ({@link RecipeMix}), the linear program of patterns solved by column
+ * generation: the plans found so far are the columns of a master game ({@link RecipeColumns}, {@link RecipeGame})
+ * whose exact solution is the mix that needs the least of the most needed stock, and whose dual weighs every key's
+ * stock. Each round prices the keys at weights between the master's and those whose cheapest plan cost most so far
+ * ({@link Center}; one walk up) and walks down the plan by the cheapest patterns at those prices: what it costs is a
+ * lower bound on the program. Where that is more than the stock is worth, the weights' proof prices are checked
+ * exactly as a proof ({@link RecipeBound}). Else the plan is the next column, until the lower bound meets the master's
+ * mix (no plan can do better: the program is solved), a plan comes back that was kept already at the master's own
+ * weights, or the rounds stall ({@link RecipeStall}). A mix within 1/32 of the stock is tried as an exact pass, with local moves of what it ran short of
+ * ({@link RecipeSettle}), each time it needs 1/64 less than the last tried; the last mix, if better than every one
+ * tried, gets one exact pass when the rounds end. Unlike the rounds before it, the master is solved exactly, so the
+ * rounds close in on the border itself: an amount the program can plan is planned, one it cannot is proved short,
+ * save where whole crafts or the proof's own limits (substitutes, byproducts) part from the program.
  */
 final class RecipeBorder {
-    private static final double FOCUS = 2;
-    private static final double MOVE = 1.0 / 64;
-    private static final int SEARCH = 24;
-    private static final double FAR = 40;
-    private static final int PROOF = 8;
-    private final RecipeRun run;
-    private final RecipeScarcity scarcity;
-    private final RecipePrices prices;
-    private final RecipeFlow flow;
-    private final double[] made;
-    private final double[] use;
+    private static final double SOLVED = 1e-9;
+    private final RecipeMix.Parts parts;
+    private final RecipeColumns columns;
+    private final Tries tries = new Tries();
+    private final Center center;
+    private final boolean whole;
+    private RecipeColumns.Master last;
 
-    /** The border rounds of a mix whose per-process items and per-key needs average {@code made} and {@code use}. */
-    RecipeBorder(RecipeMix.Parts parts, double[] made, double[] use) {
-        this.run = parts.run();
-        this.scarcity = parts.scarcity();
-        this.prices = parts.prices();
-        this.flow = parts.flow();
-        this.made = made;
-        this.use = use;
+    /**
+     * The rounds of the mix whose parts are {@code parts}, its plans so far {@code columns}; where {@code whole}, a
+     * proof ends nothing and the rounds go on until the program is solved ({@link RecipeMix#solve}).
+     */
+    RecipeBorder(RecipeMix.Parts parts, RecipeColumns columns, boolean whole) {
+        this.parts = parts;
+        this.columns = columns;
+        this.whole = whole;
+        this.center = new Center(parts.scarcity().shares());
+    }
+
+    /** What the rounds work toward: the amount, as the mix counts it too, its proof's weighing. */
+    private record Order(BigInteger amount, double want, RecipeBound bound) {
     }
 
     /** The pass of {@code amount} by the shares the rounds reach, or null (none found, or proved none). */
     RecipePass solve(BigInteger amount, RecipeBound bound, RecipeSettle.Exact exact) throws PlanCancelled {
-        Order order = new Order(amount, scarcity.count(amount), bound, new RecipeSettle(run, scarcity, exact));
-        Bounds bounds = new Bounds(scarcity.load(use, 1));
-        for (int rounds = 1; bounds.going(rounds); rounds++) {
-            double ratio = price(rounds, order);
-            if (ratio < 0) {
-                return null;
-            }
-            RecipePass pass = round(order, rounds, ratio, bounds);
+        RecipeSettle settle = new RecipeSettle(parts.run(), parts.scarcity(), exact);
+        Order order = new Order(amount, parts.scarcity().count(amount), bound);
+        last = columns.solve();
+        int next = 1;
+        while (next > 0) {
+            RecipePass pass = tried(settle);
             if (pass != null) {
                 return pass;
             }
+            next = round(order);
+            last = next > 0 ? columns.solve() : last;
         }
-        return bounds.untried() ? order.settle().pass(shares()) : null;
+        return next < 0 ? null : solved(order, settle);
     }
 
-    /** What the rounds work toward: the amount, as the mix counts it too, its proof's weighing, its exact passes. */
-    private record Order(BigInteger amount, double want, RecipeBound bound, RecipeSettle settle) {
+    /** The exact pass of the last mix where it is worth one ({@link Tries#mix}) and nothing goes missing, else null. */
+    private RecipePass tried(RecipeSettle settle) throws PlanCancelled {
+        return tries.mix(last.value()) ? settle.pass(shares()) : null;
     }
 
     /**
-     * Weighs the keys for round {@code rounds} and prices them; the proof's ratio where it is checked this round (else
-     * zero), -1 where the weights prove the amount short.
+     * When the program is solved: its best lower bound's weights weighed as a proof where it was solved whole, and the
+     * last mix's exact pass where it was never tried.
      */
-    private double price(int rounds, Order order) throws PlanCancelled {
-        run.step();
-        scarcity.focus(scarcity.loads(use), FOCUS * Math.sqrt(rounds));
-        boolean proving = Integer.bitCount(rounds) == 1 || rounds % PROOF == 0;
-        prices.price(proving);
-        double ratio = proving ? prices.ratio(order.want()) : 0;
-        return ratio > 1 && order.bound().proves(prices.weights(), order.amount()) ? -1 : ratio;
+    private RecipePass solved(Order order, RecipeSettle settle) throws PlanCancelled {
+        if (whole) {
+            center.prove(order);
+        }
+        return tries.last(last.value()) ? settle.pass(shares()) : null;
     }
 
-    /** Moves the mix and takes its bounds in; the exact pass of the mix where it is worth one and nothing goes missing. */
-    private RecipePass round(Order order, int rounds, double ratio, Bounds bounds) throws PlanCancelled {
-        double load = step(order.want(), FOCUS * Math.sqrt(rounds));
-        bounds.saw(load, ratio);
-        return bounds.tries(load) ? order.settle().pass(shares()) : null;
+    /** The shares of the last master's mix. */
+    RecipeShares shares() {
+        return columns.shares(last, parts.prices().chosen());
     }
 
-    /** The shares of the mix now. */
-    private RecipeShares shares() {
-        return new RecipeShares(made, prices.chosen());
+    /** The most any key's stock is needed by the last master's mix, in times its stock. */
+    double value() {
+        return last.value();
     }
 
     /**
-     * Moves the mix toward the plan of {@code want} by the chosen patterns, as far as lowers the weights' total at
-     * {@code focus}; the most any key's stock is needed now.
+     * One round ({@link Center}): -1 where its weights prove the amount short, 0 where the program is solved, 1 to go
+     * on.
      */
-    private double step(double want, double focus) {
-        double[] mine = new double[made.length];
-        RecipeFlow.Need need = flow.plan(prices, want, mine);
-        RecipeNodes nodes = run.graph().nodes();
-        double[] plan = new double[use.length];
-        for (int node = 0; node < plan.length; node++) {
-            plan[node] = need.alone(nodes, node);
+    private int round(Order order) throws PlanCancelled {
+        parts.run().step();
+        double[] weights = center.at(last.weights());
+        parts.scarcity().weigh(weights);
+        parts.prices().price(false);
+        double[] made = new double[parts.run().graph().procs().size()];
+        RecipeFlow.Need need = parts.flow().plan(parts.prices(), order.want(), made);
+        double[] loads = parts.scarcity().loads(alone(need));
+        double cost = RecipeColumns.cost(loads, weights);
+        if (proved(order, cost)) {
+            return -1;
         }
-        double share = share(scarcity.loads(use), scarcity.loads(plan), focus);
-        for (int node = 0; node < use.length; node++) {
-            use[node] += share * (plan[node] - use[node]);
+        parts.scarcity().spend(need);
+        center.saw(weights, cost);
+        if (center.closes(last.value())) {
+            return 0;
         }
-        for (int proc = 0; proc < made.length; proc++) {
-            made[proc] += share * (mine[proc] - made[proc]);
-        }
-        return scarcity.load(use, 1);
+        return columns.add(made, loads) || center.plain() ? 1 : 0;
     }
 
     /**
-     * The share of the plan in the new mix, between 0 and 1, that makes the total of {@code e^(focus * load)} over the
-     * keys least, the loads moving on lines from {@code from} to {@code to} (convex in the share, searched by the sign of
-     * its slope): the most needed key weighs most, and the others still count, so the mix moves where the most alone
-     * would hold it.
+     * Whether a plan costing {@code cost} at the weights priced now proves the order short, outside a whole solve
+     * (more than the stock is worth, above every cost weighed, and {@link #proves}).
      */
-    private static double share(double[] from, double[] to, double focus) {
-        int[] needed = needed(from, to);
-        Line line = new Line(from, to);
-        double low = 0;
-        double high = 1;
-        for (int search = 0; search < SEARCH; search++) {
-            double middle = (low + high) / 2;
-            if (slope(line, needed, middle, focus) < 0) {
-                low = middle;
-            } else {
-                high = middle;
+    private boolean proved(Order order, double cost) throws PlanCancelled {
+        return cost > 1 && !whole && tries.proof(cost) && proves(order);
+    }
+
+    /**
+     * Whether the weights priced now prove the order short: their proof prices (one more walk up, only where the
+     * cheapest plan already costs more than the stock is worth) and the exact weighing ({@link RecipeBound}).
+     */
+    private boolean proves(Order order) throws PlanCancelled {
+        parts.prices().price(true);
+        return parts.prices().ratio(order.want()) > 1 && order.bound().proves(parts.prices().weights(), order.amount());
+    }
+
+    /** What {@code need} needs of each key's stock alone ({@link RecipeFlow.Need#alone}). */
+    private double[] alone(RecipeFlow.Need need) {
+        RecipeNodes nodes = parts.run().graph().nodes();
+        double[] alone = new double[nodes.size()];
+        for (int node = 0; node < alone.length; node++) {
+            alone[node] = need.alone(nodes, node);
+        }
+        return alone;
+    }
+
+    /**
+     * The weights a round prices at (Wentges' smoothing of the master's dual): {@value #KEEP} of the weights whose
+     * cheapest plan cost most so far (the best lower bound on the program: every mix costs at least what the cheapest
+     * plan at any weights costs) and the rest of the master's, so the weights do not swing from key to key round by
+     * round; the master's own weights where the round before found only a plan kept already. The first round prices
+     * at the weights the mix's own rounds ended on.
+     */
+    private final class Center {
+        private static final double KEEP = 0.95;
+        private final RecipeStall stall = new RecipeStall();
+        private double[] best;
+        private double bound = -1;
+        private boolean plain;
+        private boolean was;
+
+        Center(double[] first) {
+            this.best = first;
+        }
+
+        /** The weights between {@code master} and the best so far. */
+        double[] at(double[] master) {
+            if (bound < 0) {
+                return best;
+            }
+            was = plain;
+            plain = false;
+            if (was) {
+                return master;
+            }
+            double[] weights = new double[master.length];
+            for (int node = 0; node < weights.length; node++) {
+                weights[node] = KEEP * best[node] + (1 - KEEP) * master[node];
+            }
+            return weights;
+        }
+
+        /** Takes in that the cheapest plan at {@code weights} costs {@code cost}: a lower bound on the program. */
+        void saw(double[] weights, double cost) {
+            if (cost > bound || bound < 0) {
+                bound = cost;
+                best = weights;
             }
         }
-        return low;
-    }
 
-    /** The keys needed at either end. */
-    private static int[] needed(double[] from, double[] to) {
-        int[] keys = new int[from.length];
-        int count = 0;
-        for (int node = 0; node < from.length; node++) {
-            if (from[node] > 0 || to[node] > 0) {
-                keys[count++] = node;
+        /** Weighs the weights of the best lower bound as a proof that the order is short (kept where it proves it). */
+        void prove(Order order) throws PlanCancelled {
+            if (bound > 1) {
+                RecipeBorder.this.parts.scarcity().weigh(best);
+                RecipeBorder.this.proves(order);
             }
-        }
-        return Arrays.copyOf(keys, count);
-    }
-
-    /**
-     * The slope of the weights' total at {@code share} over the {@code needed} keys, scaled by the most weight (so it
-     * never overflows; a key whose weight is below e^-{@value #FAR} of the most counts as none).
-     */
-    private static double slope(Line line, int[] needed, double share, double focus) {
-        double top = 0;
-        for (int node : needed) {
-            top = Math.max(top, line.at(node, share));
-        }
-        double slope = 0;
-        for (int node : needed) {
-            double far = focus * (line.at(node, share) - top);
-            slope += far > -FAR ? (line.to()[node] - line.from()[node]) * Math.exp(far) : 0;
-        }
-        return slope;
-    }
-
-    /** The keys' loads on lines from {@code from} to {@code to}. */
-    private record Line(double[] from, double[] to) {
-        /** {@code node}'s load at {@code share} of the way. */
-        double at(int node, double share) {
-            return from[node] + share * (to[node] - from[node]);
-        }
-    }
-
-    /** How the border rounds' bounds close in. */
-    private static final class Bounds {
-        private static final double SHRINK = 0.4;
-        private double load;
-        private double ratio;
-        private double loadThen;
-        private double ratioThen;
-        private double tried = 1 + 1.0 / 32;
-
-        Bounds(double load) {
-            this.load = Math.max(1, load);
-            this.loadThen = this.load;
         }
 
         /**
-         * Whether round {@code rounds} is made: at each doubling from 8 on, whether a bound moved by {@value #MOVE} over
-         * the half, or the gap between a bound and one (the mix's excess over the stock, the proof's shortfall from it)
-         * shrank by {@value #SHRINK}.
+         * Whether the best lower bound meets the master's {@code value} (no plan can do better than its mix), or the
+         * rounds have stalled short of it.
          */
-        boolean going(int rounds) {
-            if (Integer.bitCount(rounds) != 1) {
-                return true;
-            }
-            boolean moved = rounds < 8 || load < loadThen * (1 - MOVE) || ratio > ratioThen * (1 + MOVE)
-                    || load - 1 < (loadThen - 1) * (1 - SHRINK) || 1 - ratio < (1 - ratioThen) * (1 - SHRINK);
-            loadThen = load;
-            ratioThen = ratio;
-            return moved;
+        boolean closes(double value) {
+            return bound >= value * (1 - SOLVED) || stall.stalled(value, bound);
         }
 
-        /** Takes a round's bounds in: the mix's load only above one, the proof's ratio only up to one. */
-        void saw(double mixLoad, double proofRatio) {
-            load = Math.min(load, Math.max(1, mixLoad));
-            ratio = Math.max(ratio, Math.min(1, proofRatio));
+        /** Prices the next round at the master's own weights, unless this round already did; whether it will. */
+        boolean plain() {
+            plain = !was;
+            return plain;
         }
+    }
 
-        /**
-         * Whether a mix taking {@code mixLoad} times a stock at most is worth an exact pass: within 1/32 of the stock
-         * (the local moves see to a little more) and below the last tried.
-         */
-        boolean tries(double mixLoad) {
-            if (mixLoad > tried) {
+    /** Which mixes get an exact pass, and which weights get an exact weighing. */
+    private static final class Tries {
+        private static final double NEAR = 1 + 1.0 / 32;
+        private static final double MOVE = 1.0 / 64;
+        private double below = NEAR;
+        private double tried = Double.POSITIVE_INFINITY;
+        private double proved = 1;
+
+        /** Whether a mix needing {@code value} times a stock at most is worth an exact pass: within reach, below the last. */
+        boolean mix(double value) {
+            if (value > below) {
                 return false;
             }
-            tried = mixLoad * (1 - MOVE);
+            below = value * (1 - MOVE);
+            tried = value;
             return true;
         }
 
-        /** Whether the best mix the rounds reached was never tried as an exact pass. */
-        boolean untried() {
-            return load > tried;
+        /** Whether the last mix, needing {@code value}, is worth a pass when the rounds end: within reach, and new. */
+        boolean last(double value) {
+            return value <= NEAR && value < tried;
+        }
+
+        /** Whether a plan costing {@code cost} at its weights is worth an exact weighing: above every one weighed. */
+        boolean proof(double cost) {
+            if (cost <= proved) {
+                return false;
+            }
+            proved = cost;
+            return true;
         }
     }
 }

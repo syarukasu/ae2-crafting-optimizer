@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.big;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
 import java.util.Arrays;
 import java.util.BitSet;
 
@@ -14,16 +16,18 @@ import java.util.BitSet;
  * far are mixed: each key's demand shared between its patterns as they made it, which takes of each leaf what the plans
  * took on average. Where that is within the stock, an exact pass with those shares plans it ({@link RecipeShares}).
  * The rounds go on while their bounds close in: they end when, over the last half of the rounds, neither the most a
- * mix takes of a leaf over its stock nor what the proof's cost over the stock's worth came to moved by 1/16. A round
- * costs two walks of the graph in doubles; an exact pass, a walk in BigInteger, is made only when the mix fits.
+ * mix takes of a leaf over its stock nor what the proof's cost over the stock's worth came to moved by 1/16, and from
+ * round 16 on near the border. Where they end undecided, their plans are the first columns of the border rounds
+ * ({@link RecipeBorder}), which solve the program exactly. A round costs two walks of the graph in doubles; an exact pass, a walk in BigInteger, is
+ * made only when the mix fits.
  */
 final class RecipeMix {
-    private final RecipeRun run;
-    private final RecipeScarcity scarcity;
-    private final RecipePrices prices;
-    private final RecipeFlow flow;
+    private final Parts parts;
     private final double[] made;
     private final double[] use;
+    private RecipeShares best;
+    private BigInteger reach;
+    private RecipeColumns plans;
 
     /** What the border rounds share with the mix's own ({@link RecipeBorder}). */
     record Parts(RecipeRun run, RecipeScarcity scarcity, RecipePrices prices, RecipeFlow flow) {
@@ -45,13 +49,12 @@ final class RecipeMix {
             lacking.set(node, graph.nodes().kind(node) != RecipeNodes.EMIT
                     && greedy.table().get(RecipeTable.LACK, node).signum() > 0);
         }
-        this.run = run;
-        this.scarcity = new RecipeScarcity(graph.nodes(), left, lacking, shift);
+        RecipeScarcity scarcity = new RecipeScarcity(graph.nodes(), left, lacking, shift);
         RecipeSlots slots = new RecipeSlots(run, stock);
-        this.prices = new RecipePrices(run, slots, scarcity);
-        this.flow = new RecipeFlow(run, left, slots);
+        this.parts = new Parts(run, scarcity, new RecipePrices(run, slots, scarcity), new RecipeFlow(run, left, slots));
         this.made = new double[graph.procs().size()];
         this.use = new double[graph.size()];
+        this.plans = new RecipeColumns(graph.size(), graph.procs().size());
     }
 
     /**
@@ -59,15 +62,25 @@ final class RecipeMix {
      * leaves' weights carry over from an earlier amount's rounds; its plans do not.
      */
     RecipePass solve(BigInteger amount, RecipeBound bound, Attempt attempt) throws PlanCancelled {
-        double want = scarcity.count(amount);
+        return solve(amount, bound, attempt, false);
+    }
+
+    /**
+     * As {@link #solve(BigInteger, RecipeBound, Attempt)}; where {@code whole}, a proof that the amount is short ends
+     * nothing: the rounds go on until the program is solved, so the proofs kept on the way close in on the most the
+     * program can plan ({@link RecipeBound#limit}, for {@code CRAFT_LESS}).
+     */
+    RecipePass solve(BigInteger amount, RecipeBound bound, Attempt attempt, boolean whole) throws PlanCancelled {
+        double want = parts.scarcity().count(amount);
         Progress progress = new Progress();
         Arrays.fill(made, 0);
         Arrays.fill(use, 0);
-        int rounds = 1;
-        for (; progress.going(rounds); rounds++) {
-            run.step();
-            prices.price(true);
-            if (prices.ratio(want) > 1 && bound.proves(prices.weights(), amount)) {
+        plans = new RecipeColumns(use.length, made.length);
+        for (int rounds = 1; progress.going(rounds); rounds++) {
+            parts.run().step();
+            parts.prices().price(true);
+            boolean proved = parts.prices().ratio(want) > 1 && bound.proves(parts.prices().weights(), amount);
+            if (proved && !whole) {
                 return null;
             }
             RecipePass pass = round(want, rounds, progress, attempt);
@@ -75,25 +88,11 @@ final class RecipeMix {
                 return pass;
             }
         }
-        return progress.border() ? border(amount, bound, attempt, rounds - 1) : null;
-    }
-
-    /**
-     * The border rounds ({@link RecipeBorder}) from the mix of {@code rounds} rounds: where nothing proved the amount
-     * short and the mix or a plan needs at most half again as much of some stock as there is.
-     */
-    private RecipePass border(BigInteger amount, RecipeBound bound, Attempt attempt, int rounds)
-            throws PlanCancelled {
-        double[] mixMade = new double[made.length];
-        double[] mixUse = new double[use.length];
-        for (int proc = 0; proc < made.length; proc++) {
-            mixMade[proc] = made[proc] / rounds;
-        }
-        for (int node = 0; node < use.length; node++) {
-            mixUse[node] = use[node] / rounds;
-        }
-        RecipeBorder border = new RecipeBorder(new Parts(run, scarcity, prices, flow), mixMade, mixUse);
-        return border.solve(amount, bound, attempt::plan);
+        RecipeBorder border = new RecipeBorder(parts, plans, whole);
+        RecipePass pass = border.solve(amount, bound, attempt::plan);
+        best = border.shares();
+        reach = reach(amount, border.value());
+        return pass;
     }
 
     /**
@@ -101,9 +100,10 @@ final class RecipeMix {
      * {@code rounds}, where it is within the stock and worth trying ({@link Progress}), or null.
      */
     private RecipePass round(double want, int rounds, Progress progress, Attempt attempt) throws PlanCancelled {
+        RecipeScarcity scarcity = parts.scarcity();
         double[] mine = new double[made.length];
-        RecipeFlow.Need need = flow.plan(prices, want, mine);
-        RecipeNodes nodes = run.graph().nodes();
+        RecipeFlow.Need need = parts.flow().plan(parts.prices(), want, mine);
+        RecipeNodes nodes = parts.run().graph().nodes();
         double[] alone = new double[use.length];
         for (int node = 0; node < use.length; node++) {
             alone[node] = need.alone(nodes, node);
@@ -112,12 +112,14 @@ final class RecipeMix {
         for (int proc = 0; proc < made.length; proc++) {
             made[proc] += mine[proc];
         }
+        plans.add(mine, scarcity.loads(alone));
         scarcity.learn(need);
         double load = scarcity.load(use, rounds);
         double planLoad = scarcity.load(alone, 1);
-        progress.saw(Math.min(load, planLoad), prices.ratio(want));
-        RecipePass pass = progress.triesPlan(planLoad, rounds, prices.chosen())
-                ? repaired(attempt, new RecipeShares(mine, prices.chosen())) : null;
+        int[] chosen = parts.prices().chosen();
+        progress.saw(Math.min(load, planLoad), parts.prices().ratio(want));
+        RecipePass pass = progress.triesPlan(planLoad, rounds, chosen)
+                ? repaired(attempt, new RecipeShares(mine, chosen)) : null;
         return pass != null || !progress.tries(load) ? pass : repaired(attempt, shares());
     }
 
@@ -131,18 +133,46 @@ final class RecipeMix {
         if (!pass.missing()) {
             return pass;
         }
-        scarcity.learn(pass.table());
-        RecipePass fixed = attempt.plan(new RecipeRepair(run, scarcity).shares(pass, shares.made(), shares.chosen()));
+        parts.scarcity().learn(pass.table());
+        RecipeRepair repair = new RecipeRepair(parts.run(), parts.scarcity());
+        RecipePass fixed = attempt.plan(repair.shares(pass, shares.made(), shares.chosen()));
         if (!fixed.missing()) {
             return fixed;
         }
-        scarcity.learn(fixed.table());
+        parts.scarcity().learn(fixed.table());
         return null;
     }
 
-    /** The shares of the mix so far (the last plan's pattern where none was made). */
+    /**
+     * The shares of the mix so far: the border rounds' last mix where they ran ({@link RecipeBorder}), else the rounds'
+     * plans averaged (the last plan's pattern where none was made).
+     */
     RecipeShares shares() {
-        return new RecipeShares(made, prices.chosen());
+        return best != null ? best : new RecipeShares(made, parts.prices().chosen());
+    }
+
+    /**
+     * The exact pass of the amount by the mix's shares so far, else of their local moves ({@link RecipeSettle}: what
+     * whole crafts run short of, moved to patterns whose stock is left), or null.
+     */
+    RecipePass settled(Attempt attempt) throws PlanCancelled {
+        return new RecipeSettle(parts.run(), parts.scarcity(), attempt::plan).pass(shares());
+    }
+
+    /**
+     * The most a mix's shares can be expected to plan ({@link RecipeVm}): what the last border rounds' amount comes to
+     * over how many times its stock their last mix needs (the shares plan any amount in that proportion, whole crafts
+     * aside), or null before any border rounds ran. An amount above it is one those rounds could not decide.
+     */
+    BigInteger reach() {
+        return reach;
+    }
+
+    private static BigInteger reach(BigInteger amount, double value) {
+        if (!(value > 1) || value == Double.POSITIVE_INFINITY) {
+            return value > 1 ? BigInteger.ZERO : amount;
+        }
+        return new BigDecimal(amount).divide(new BigDecimal(value), MathContext.DECIMAL64).toBigInteger();
     }
 
     /** How the rounds' bounds close in. */
@@ -161,7 +191,7 @@ final class RecipeMix {
          * Whether the rounds are near the border: nothing proved short, and the mix or a plan needs at most half again
          * as much of some stock as there is.
          */
-        boolean border() {
+        private boolean border() {
             return ratio < 1 && load <= BORDER;
         }
 

@@ -18,6 +18,62 @@ final class VmNetworks {
     record Generated(BigWorld world, List<AEKey> keys) {
     }
 
+    /** A layered network and its root. */
+    record Layered(BigWorld world, AEKey root) {
+    }
+
+    /**
+     * A network of {@code layers} layers of {@code width} keys: the root takes one of each key of the first layer, every
+     * key above the last has two patterns, each making two of it from one each of two keys of the layer below, and the
+     * last layer is leaves with {@code stock} times 0.5 to 1.5 each. Every leaf is about as scarce as the others, so the
+     * most the stock can plan is where nearly every leaf runs out together: the border of the program of patterns.
+     */
+    static Layered layered(Random random, int layers, int width, long stock) {
+        BigWorld world = new BigWorld();
+        AEKey[][] keys = layerKeys(layers, width);
+        AEKey root = new BigWorld.Key("layered", BigWorld.ITEMS, null, 1, 0);
+        world.add(new BigWorld.Pattern("layered", new GenericStack[] {new GenericStack(root, 1)}, ones(keys[0])));
+        for (int layer = 0; layer + 1 < layers; layer++) {
+            for (int at = 0; at < width; at++) {
+                world.add(twoOf(random, keys, layer, at));
+                world.add(twoOf(random, keys, layer, at));
+            }
+        }
+        for (AEKey leaf : keys[layers - 1]) {
+            world.stock.add(leaf, stock / 1000 * (500 + random.nextInt(1000)));
+        }
+        return new Layered(world, root);
+    }
+
+    /** The keys of {@code layers} layers of {@code width}. */
+    private static AEKey[][] layerKeys(int layers, int width) {
+        AEKey[][] keys = new AEKey[layers][width];
+        for (int layer = 0; layer < layers; layer++) {
+            for (int at = 0; at < width; at++) {
+                keys[layer][at] = new BigWorld.Key("l" + layer + "_" + at, BigWorld.ITEMS, null, 1, 0);
+            }
+        }
+        return keys;
+    }
+
+    /** One input of one of each of {@code keys}. */
+    private static BigWorld.Input[] ones(AEKey... keys) {
+        BigWorld.Input[] inputs = new BigWorld.Input[keys.length];
+        for (int at = 0; at < keys.length; at++) {
+            inputs[at] = new BigWorld.Input(new GenericStack[] {new GenericStack(keys[at], 1)}, 1, null, false);
+        }
+        return inputs;
+    }
+
+    /** A pattern of key {@code at} of {@code layer}: two of it from one each of two keys of the layer below. */
+    private static BigWorld.Pattern twoOf(Random random, AEKey[][] keys, int layer, int at) {
+        int width = keys[layer].length;
+        int first = random.nextInt(width);
+        int second = (first + 1 + random.nextInt(width - 1)) % width;
+        return new BigWorld.Pattern("l" + layer + "_" + at, new GenericStack[] {new GenericStack(keys[layer][at], 2)},
+                ones(keys[layer + 1][first], keys[layer + 1][second]));
+    }
+
     static Generated generate(Random random) {
         BigWorld world = new BigWorld();
         List<AEKey> keys = new ArrayList<>();
