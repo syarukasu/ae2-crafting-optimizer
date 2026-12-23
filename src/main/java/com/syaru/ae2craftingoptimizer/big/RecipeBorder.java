@@ -10,8 +10,8 @@ import java.math.BigInteger;
  * ({@link Center}; one walk up) and walks down the plan by the cheapest patterns at those prices: what it costs is a
  * lower bound on the program. Where that is more than the stock is worth, the weights' proof prices are checked
  * exactly as a proof ({@link RecipeBound}). Else the plan is the next column, until the lower bound meets the master's
- * mix (no plan can do better: the program is solved) or a plan comes back that was kept already at the master's own
- * weights. A mix within 1/32 of the stock is tried as an exact pass, with local moves of what it ran short of
+ * mix (no plan can do better: the program is solved), a plan comes back that was kept already at the master's own
+ * weights, or the rounds stall ({@link RecipeStall}). A mix within 1/32 of the stock is tried as an exact pass, with local moves of what it ran short of
  * ({@link RecipeSettle}), each time it needs 1/64 less than the last tried; the last mix, if better than every one
  * tried, gets one exact pass when the rounds end. Unlike the rounds before it, the master is solved exactly, so the
  * rounds close in on the border itself: an amount the program can plan is planned, one it cannot is proved short,
@@ -144,6 +144,7 @@ final class RecipeBorder {
      */
     private final class Center {
         private static final double KEEP = 0.95;
+        private final RecipeStall stall = new RecipeStall();
         private double[] best;
         private double bound = -1;
         private boolean plain;
@@ -186,9 +187,12 @@ final class RecipeBorder {
             }
         }
 
-        /** Whether the best lower bound meets the master's {@code value}: no plan can do better than its mix. */
+        /**
+         * Whether the best lower bound meets the master's {@code value} (no plan can do better than its mix), or the
+         * rounds have stalled short of it.
+         */
         boolean closes(double value) {
-            return bound >= value * (1 - SOLVED);
+            return bound >= value * (1 - SOLVED) || stall.stalled(value, bound);
         }
 
         /** Prices the next round at the master's own weights, unless this round already did; whether it will. */

@@ -10,13 +10,15 @@ import java.util.Arrays;
  * program {@code min Σ_j x_j}, {@code Σ_j a[v][j] x_j ≥ 1} per plan, of value {@code 1/t}: the keys' weights are
  * {@code x t}, the shares its dual. A new plan is one more row in the current basis (its surplus basic), which stays
  * dual feasible, so the dual simplex goes on from it: the row furthest below zero leaves, and after as many pivots as
- * the program has columns, Bland's rule, which never cycles. A plan idle for {@value #IDLE} solves leaves the game
- * ({@link #idle}), so the tableau stays the size of the plans that matter.
+ * the program has columns, Bland's rule, which never cycles; should rounding still keep it going, a solve stops after
+ * {@value #PIVOTS} pivots per column (far past any solve), the basis dual feasible as ever. A plan idle for
+ * {@value #IDLE} solves leaves the game ({@link #idle}), so the tableau stays the size of the plans that matter.
  */
 final class RecipeGame {
     private static final double EPS = 1e-11;
     private static final int IDLE = 16;
     private static final int ROOM = 32;
+    private static final int PIVOTS = 1024;
     private final int keys;
     private Table table;
     private int count;
@@ -26,7 +28,6 @@ final class RecipeGame {
         Table(int keys, int room) {
             this(new double[room][keys + room], new double[room], new double[keys + room], new int[room], new int[room]);
         }
-
     }
 
     RecipeGame(int keys) {
@@ -82,26 +83,24 @@ final class RecipeGame {
         table = grown;
     }
 
-    /** Pivots until every plan's row is covered (each plan needs some stock), then counts the plans' idle solves. */
+    /** Pivots until every plan's row is covered (or the pivots run out), then counts the plans' idle solves. */
     void solve() throws PlanCancelled {
         int pivots = 0;
+        long most = (long) PIVOTS * (keys + count);
         int leave = leaving(false);
         int enter = leave < 0 ? -1 : entering(table.rows()[leave]);
-        while (enter >= 0) {
+        while (enter >= 0 && pivots < most) {
             Guard.check();
             pivot(leave, enter);
             pivots++;
             leave = leaving(pivots > keys + count);
             enter = leave < 0 ? -1 : entering(table.rows()[leave]);
         }
-        boolean[] slack = slack();
-        for (int plan = 0; plan < count; plan++) {
-            table.idle()[plan] = slack[plan] ? table.idle()[plan] + 1 : 0;
-        }
+        idled();
     }
 
-    /** Per plan, whether its surplus is basic (the mix needs it at no share). */
-    private boolean[] slack() {
+    /** Per plan, one more idle solve where its surplus is basic (the mix needs it at no share), else none. */
+    private void idled() {
         boolean[] slack = new boolean[count];
         for (int at = 0; at < count; at++) {
             int basic = table.basic()[at];
@@ -109,7 +108,9 @@ final class RecipeGame {
                 slack[basic - keys] = true;
             }
         }
-        return slack;
+        for (int plan = 0; plan < count; plan++) {
+            table.idle()[plan] = slack[plan] ? table.idle()[plan] + 1 : 0;
+        }
     }
 
     /** The row furthest below zero (with {@code bland}: of the least basic variable), or -1. */
@@ -126,14 +127,14 @@ final class RecipeGame {
         return leave;
     }
 
-    /** The column of the least {@code reduced / -row} among those below zero in {@code row} (ties: the first), or -1. */
+    /** The column of the least {@code reduced / -row} below zero in {@code row}, a reduced cost below zero as 0. */
     private int entering(double[] row) {
         int enter = -1;
         double best = Double.POSITIVE_INFINITY;
         double[] reduced = table.reduced();
         for (int column = 0; column < keys + count; column++) {
             if (row[column] < -EPS) {
-                double ratio = reduced[column] / -row[column];
+                double ratio = Math.max(0, reduced[column]) / -row[column];
                 if (enter < 0 || ratio < best - EPS * Math.max(1, best)) {
                     best = ratio;
                     enter = column;
