@@ -19,7 +19,10 @@ import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder;
 import java.math.BigInteger;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 
 /**
@@ -36,6 +39,7 @@ import java.util.UUID;
  */
 public final class PushStepFixture {
     private static final long COPIES = 6L;
+    private static final Map<String, AEKey> KEYS = new HashMap<>();
 
     private PushStepFixture() {
     }
@@ -46,8 +50,9 @@ public final class PushStepFixture {
             perCopyThrow(failAt);
         }
         bulkThrow();
+        hookedEdges();
         System.out.println("Push step fixture passed (a throw at each of " + COPIES + " copies books what went and "
-                + "returns what never left; the reused receipt starts empty; a bulk throw strands only the keys "
+                + "returns what never left; a hooked provider's own push at both ends of a batch; the reused receipt starts empty; a bulk throw strands only the keys "
                 + "begun)");
     }
 
@@ -112,6 +117,41 @@ public final class PushStepFixture {
                 && table.getLongClamped(ids[2]) == 100L - 5L, "pushed and begun keys out, unbegun keys back");
     }
 
+    /**
+     * A provider another mod hooks: a run's first and last copy go through its own push, a bulk push stands for those
+     * between, and the provider ends as after AE2's push per copy.
+     */
+    private static void hookedEdges() {
+        Random random = new Random(20_261_223L);
+        for (int c = 0; c < 400; c++) {
+            long copies = 1L + random.nextInt(3_000);
+            Setup setup = new Setup("push_step_edged_" + c, copies);
+            BulkWorld.Port port = new BulkWorld.Port();
+            for (int faces = 1 + random.nextInt(3); faces > 0; faces--) {
+                port.add(new BulkWorld.Target(false).room(setup.input, random.nextInt(2_000)));
+            }
+            BulkWorld.Port ae2 = port.copy();
+            port.edged = true;
+            ae2.bulk = false;
+            long taken = push(setup, port, copies);
+            long reference = push(new Setup("push_step_edged_" + c, copies), ae2, copies);
+            String where = "hooked provider, case " + c + ": ";
+            check(taken == reference, where + taken + " copies, AE2 pushes " + reference);
+            for (int i = 0; i < port.targets.size(); i++) {
+                check(port.targets.get(i).held.equals(ae2.targets.get(i).held), where + "target " + i);
+            }
+            check(setup.held() == copies - taken && setup.awaited() == taken, where + "booked exactly");
+            check(taken < copies || port.lastPushOwn, where + "the last copy goes through the provider's own push");
+            check(port.patternPushes <= 3, where + "a push per copy at the edges only: " + port.patternPushes);
+        }
+    }
+
+    private static long push(Setup setup, BulkWorld.Port port, long copies) {
+        JobSink sink = setup.sink(List.of(port));
+        check(sink.slowInputsCover(setup.flat, copies) == copies, "every copy is covered");
+        return sink.pushSlowBatch(sink.providersFor(setup.patternId).get(0), setup.flat, copies);
+    }
+
     private static ICraftingProvider provider(java.util.function.BooleanSupplier push) {
         return BigWorld.proxy(ICraftingProvider.class, (m, a) -> switch (m.getName()) {
             case "pushPattern" -> push.getAsBoolean();
@@ -121,11 +161,12 @@ public final class PushStepFixture {
     }
 
     private static AEKey key(String name) {
-        return new BigWorld.Key(name, BigWorld.ITEMS, null, 0, 0);
+        return KEYS.computeIfAbsent(name, one -> new BigWorld.Key(one, BigWorld.ITEMS, null, 0, 0));
     }
 
     /** A job of {@code copies} copies of one input to one output, its inventory holding every input. */
     private static final class Setup {
+        private final AEKey input;
         private final int in;
         private final int out;
         private final int patternId;
@@ -133,7 +174,7 @@ public final class PushStepFixture {
         private final UnifiedJob job;
 
         Setup(String name, long copies) {
-            AEKey input = key(name + "_in");
+            input = key(name + "_in");
             AEKey output = key(name + "_out");
             in = KeyIndex.GLOBAL.idOf(input);
             out = KeyIndex.GLOBAL.idOf(output);

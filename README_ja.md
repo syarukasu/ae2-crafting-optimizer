@@ -12,7 +12,7 @@ Forge 1.20.1 用。設定ファイルを置かなくても起動時に自動判�
 
 - ExtendedAE 1.4.17 以降では、本体に Matrix 用の入力キャッシュがあるため `MatrixInputsMixin` が自動で切れます。回路スライサーと刻印機は別々に判定します。
 - AdvancedAE プロバイダへの方向指定加工パターン（`AdvProcessingPattern`）の投入は、確実に丸ごと入る copy を 1 回の呼び出しでまとめて渡します。どの隣接機械に何 copy 入るか（ラウンドロビン）、各入力をパターンが指定する面に入れること、各面の数量・`sendList`・`sendDirection`・`directionMap`・`roundRobinIndex`・ロック状態は、本体の `pushPattern` を 1 copy ずつ呼んだ場合と同じです。複数の面が 1 つの在庫を共有する場合、その中のスロット並びは変わることがあります。残りの copy は本体の投入で続けます。共有在庫で見積もりより入らなかった分は本体と同じく送信待ちに積み、失われません。最初の 1 copy で型の違うキーが互いの空きを使うこと（1 つの容量やどのキーでも入るスロットの共有）が分かった搬入先は、本体と同じく 1 copy ずつ投入します。`AdvDirectionalBatchMixin=false`（または `advanced_ae=false`）で停止できます。
-- AdvancedAE の量子コンピュータとの連携（Accessor 3 個を含む 10 個の Mixin）は、対象クラスの形を起動時に検査し、すべて合うときだけ 10 個まとめて当てます。形の違う版では 1 つも当てず、量子コンピュータは AdvancedAE 自身のクラフトのまま起動します。`advanced_ae=false` でも止まります。
+- AdvancedAE の量子コンピュータとの連携（Accessor 3 個を含む 11 個の Mixin）は、対象クラスの形を起動時に検査し、すべて合うときだけ 11 個まとめて当てます。形の違う版では 1 つも当てず、量子コンピュータは AdvancedAE 自身のクラフトのまま起動します。`advanced_ae=false` でも止まります。
 - 組立マトリックスへの作業台パターン投入は、1 回の呼び出しで複数 copy をまとめて渡します。どの Crafter・スレッドに何 copy 入るかは本体の `pushPattern` を 1 copy ずつ呼んだ場合と同じで、スレッド数・速度・電力・出力・残存アイテムの扱いは変えません。1.4.17 未満は `MatrixBatchMixin`・`MatrixClusterMixin`・`MatrixCrafterMixin`・`MatrixThreadMixin` の 4 つ（1 つを `false` にすると 4 つとも停止）、1.4.17 以降は `MatrixNativeBatchMixin` を使います。代替キー・残存アイテム・パターン以外のキーを含む投入は 1 copy ずつの投入に戻ります。
 - Mekanism の搬出面の判定（`MekOutputsMixin`）は既定で無効です。単体の A/B 計測で短縮を確認する場合だけ `MekOutputsMixin=true` で有効にします。有効時も Mekanism 本体の `ConfigInfo` で向きが分かる場合に限り、機械の向きと面設定の現在値から搬出先を求めます。ApoEx が対応版なら、各機械の処理後に機械への参照を消してスレッド内の空き枠を再利用します。
 - GTCEu のレシピ判定では、標準のアイテム・液体・EU が持つ固定の分離判定を再利用します。キーの入れ替えは毎回確認します。元の参照処理を継承する AE2 パターンバッファにも適用します。それ以外の能力が混ざった機械は、最初の確認でその機械を元の実装に戻し、以後は確認を繰り返しません。
@@ -44,7 +44,15 @@ API v5は、クラスタ容量、出力台帳、一括搬入、計画方針の4�
 
 - [Advanced Quantum Engineering](https://github.com/syarukasu/advanced-quantum-engineering) 3.0.0はAPI v5で容量を連携し、3種類の量子コアを1×1×1の単体設置で登録できます。
 - ACO v5連携パッチを含むInsaneAE 1.1.4は、加工パターンプロバイダをContract 3へ登録できます。
-- ExtendedAE PlusのInfinityセルや、対応する追跡可能なストレージは、在庫台帳に変更を反映できます。ExtendedAE Plus 1.5.5（`BigInteger` のマップ 1 つ）と 1.6.4（行を `longAmounts` と `bigAmounts` に分けて保持）には、それぞれ専用の Mixin 2 つを用意しています。1.5.5 は `InfinityCellTrackingMixin` と `InfinityStorageManagerGenMixin`、1.6.4 は `InfinitySplitCellTrackingMixin` と `InfinitySplitStorageManagerGenMixin` です。起動時に対象クラスの形を検査してどちらの組を当てるかを決めます。どちらの形にも合わない版ではどちらも当てず、セルは ExtendedAE Plus 本来の列挙のまま、ゲームは通常どおり起動します。組の一方を `false` にすると 2 つとも止まり、`extendedae_plus=false` で 4 つとも止まります。
+- ExtendedAE PlusのInfinityセルや、対応する追跡可能なストレージは、在庫台帳に変更を反映できます。ExtendedAE Plus 1.5.4〜1.6.2（`BigInteger` のマップ 1 つ）と 1.6.3 以降（行を `longAmounts` と `bigAmounts` に分けて保持）には、それぞれ専用の Mixin 2 つを用意しています。前者は `InfinityCellTrackingMixin` と `InfinityStorageManagerGenMixin`、後者は `InfinitySplitCellTrackingMixin` と `InfinitySplitStorageManagerGenMixin` です。起動時に対象クラスの形を検査してどちらの組を当てるかを決めます。どちらの形にも合わない版ではどちらも当てず、セルは ExtendedAE Plus 本来の列挙のまま、ゲームは通常どおり起動します。組の一方を `false` にすると 2 つとも止まり、`extendedae_plus=false` で 4 つとも止まります。
+
+### ほかの Mod の Mixin との共存
+
+ACO は、相手の Mod の版や Mixin の名前ではなく、実際に適用された Mixin がどのメソッドを変えるかを見て、高速経路を使うかどうかを決めます。
+
+- **CPU ロジック**。ほかの Mod が AE2 や AdvancedAE の CPU ロジックに処理を入れている場合、注文の開始と終了は AE2 本来のコードを通り、その Mod の処理もすべて動きます。実行は統一エンジンが受け持ち、CPU のジョブとタスクはほかの Mod から AE2 と同じ形で見えます。その Mod 独自の計画で始まる注文（材料不足のまま始めるクラフトなど）と、独自の実行経路を持つプロバイダの注文は、CPU 側に残します。
+- **パターンプロバイダ**。`pushPattern` に入る処理のうち、ExtendedAE Plus、Modern AE2 Additions、Programmed Circuit Card、Expanded AE、NeoECOAE のものは内容を確認済みです。まとめて搬入する分の最初と最後の 1 回は本来の `pushPattern` を通し、間だけを一括で搬入します。確認していない処理があるときは 1 回ずつ搬入します。
+- **合成済みパターンの保存**。ほかの Mod が複数回分をまとめたパターンは、再読込後も残りの回数どおりに作ります。
 
 ## 導入
 

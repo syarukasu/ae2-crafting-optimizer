@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Read access to the Advanced AE job's waiting list, task map, remaining output, link, output, owner and tracker. */
+/** Access to the Advanced AE job's waiting list, task map, remaining output, link, output, owner and tracker. */
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob", remap = false)
 public interface AdvExecutingCraftingJobAccessor extends JobAccess {
@@ -31,6 +31,10 @@ public interface AdvExecutingCraftingJobAccessor extends JobAccess {
     @Override
     @Accessor("remainingAmount")
     long aco$remainingAmount();
+
+    @Override
+    @Accessor("remainingAmount")
+    void aco$remainingAmount(long amount);
 
     @Override
     @Accessor("link")

@@ -101,19 +101,52 @@ public final class Fronts {
         }
     }
 
+    /**
+     * The logic's {@code finishJob} called for the shown job by another mod (a card that completes a craft at its last
+     * push): the v3 job ends with it, done or cancelled, its held items back in the network. Whether there was one; AE2's
+     * own code then ends the shown job as the v3 job ends.
+     */
+    public static boolean finish(FrontLogic logic, boolean success) {
+        StandardFront front = logic.aco$front();
+        UnifiedHost host = logic.aco$host();
+        if (front == null || host == null) {
+            return false;
+        }
+        if (front.job() == null) {
+            front.ended(success);
+        } else {
+            UnifiedJobs.finish(host, front.jobId(), success);
+        }
+        return true;
+    }
+
     /** The logic's {@code writeToNBT}: the front is saved beside AE2's data. */
     public static void save(FrontLogic logic, CompoundTag data) {
         StandardFront front = logic.aco$front();
         if (front != null) {
-            data.put(FrontInfo.TAG, front.info().save());
+            CompoundTag saved = front.info().save();
+            ShownJob.save(logic, data, saved);
+            data.put(FrontInfo.TAG, saved);
         }
     }
 
-    /** The logic's {@code readFromNBT}: the front saved with it, met by its job once the CPU restores it. */
+    /** Before the logic's {@code readFromNBT}: a job shown for a v3 job is read back as AE2 reads its own. */
+    public static void beforeLoad(FrontLogic logic, CompoundTag data) {
+        ShownJob.unpack(logic, data);
+    }
+
+    /**
+     * The logic's {@code readFromNBT}: the front saved with it, met by its job once the CPU restores it. Where another mod
+     * looks at the logic, a job AE2 read as the logic's own stays its own: it was left to it, or started before ACO ran.
+     */
     public static void load(FrontLogic logic, CompoundTag data) {
         FrontInfo info = data.contains(FrontInfo.TAG, Tag.TAG_COMPOUND)
                 ? FrontInfo.load(data.getCompound(FrontInfo.TAG), logic.aco$cpu()) : null;
-        logic.aco$front(info == null ? null : new StandardFront(logic, info));
+        FrontInfo shown = ShownJob.read(logic, data, info);
+        logic.aco$front(shown == null ? null : new StandardFront(logic, shown));
+        if (shown == null && ShownJob.wanted(logic)) {
+            OwnJobs.keep(logic);
+        }
     }
 
     /** The front of {@code logic} if it fronts the job {@code jobId}, else null. */

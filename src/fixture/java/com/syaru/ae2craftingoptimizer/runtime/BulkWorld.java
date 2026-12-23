@@ -153,6 +153,8 @@ final class BulkWorld {
         final Object2LongOpenHashMap<AEKey> sendList = new Object2LongOpenHashMap<>();
         final BulkTargets cache = new BulkTargets();
         boolean bulk = true;
+        /** Another mod's hooks act on the first and last push of a run. */
+        boolean edged;
         boolean blocking;
         boolean lockAfterPush;
         boolean locked;
@@ -160,6 +162,7 @@ final class BulkWorld {
         int resolutions;
         int bulkPushes;
         int patternPushes;
+        boolean lastPushOwn;
         Direction sendDirection;
 
         Port add(Target target) {
@@ -187,6 +190,7 @@ final class BulkWorld {
             copy.trustMachines = trustMachines;
             copy.locked = locked;
             copy.bulk = bulk;
+            copy.edged = edged;
             copy.blocking = blocking;
             copy.lockAfterPush = lockAfterPush;
             copy.rotation = rotation;
@@ -208,6 +212,11 @@ final class BulkWorld {
                 sum += target.simulates + target.modulates;
             }
             return sum;
+        }
+
+        @Override
+        public boolean aco$bulkEdged() {
+            return edged;
         }
 
         @Override
@@ -265,6 +274,7 @@ final class BulkWorld {
         @Override
         public void aco$bulkPushed(IPatternDetails details, Direction side, int advance) {
             bulkPushes++;
+            lastPushOwn = false;
             successes++;
             locked = lockAfterPush;
             sendDirection = side;
@@ -314,6 +324,7 @@ final class BulkWorld {
         @Override
         public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
             patternPushes++;
+            lastPushOwn = true;
             if (!sendList.isEmpty() || locked) {
                 return false;
             }

@@ -7,25 +7,38 @@ import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 
 /**
  * Plans one job's passes once ({@link PassFold}): the byproduct shares of its tasks ({@link InputShare}) are
- * indexed when the job is made, and the assembler turns are made when its CPU starts running other jobs
+ * indexed when the job is made, with what each leaves for the tasks that go round
+ * ({@link LoopSeed}), and the assembler turns are made when its CPU starts running other jobs
  * beside it and dropped when it stops; no pass decides either anew. A task outside every share group is
  * never asked for a first batch.
  */
 final class PassPlanner {
     private final UnifiedJob job;
     private final InputShare[] shares;
+    private final LoopSeed[] seeds;
     private PassFold fold;
 
     PassPlanner(UnifiedJob job) {
         this.job = job;
         this.shares = InputShare.index(job.tasks());
-        long[] alternating = PassFold.bits(shares.length);
-        for (int i = 0; i < shares.length; i++) {
-            if (shares[i] != null) {
-                PassFold.mark(alternating, i);
+        this.seeds = LoopSeed.index(job.tasks());
+        this.fold = new PassFold(marks(shares), marks(seeds), null);
+    }
+
+    private static long[] marks(Object[] rows) {
+        long[] marks = PassFold.bits(rows.length);
+        for (int i = 0; i < rows.length; i++) {
+            if (rows[i] != null) {
+                PassFold.mark(marks, i);
             }
         }
-        this.fold = new PassFold(alternating, null);
+        return marks;
+    }
+
+    /** The crafts of task {@code index}, at most {@code available}, that leave the job's loops their seeds. */
+    long leaveSeeds(int index, long available) {
+        LoopSeed seed = index < seeds.length ? seeds[index] : null;
+        return seed == null ? available : seed.allow(job.cpuInventory(), available);
     }
 
     /** The CPU runs other jobs beside this one ({@code competing}) or not: the turns follow, kept while it does. */

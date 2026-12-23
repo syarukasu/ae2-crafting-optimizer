@@ -39,9 +39,17 @@ final class ShapeMutations {
             member(out, member, original);
         }
         for (ClassShape.Confined rule : shape.confined()) {
-            out.add(intruder(rule, original));
+            if (!lacksField(rule, original)) {
+                out.add(intruder(rule, original));
+            }
         }
         return out;
+    }
+
+    /** Whether the rule is on writes of a field this build does not have (one of a later build of the same shape). */
+    private static boolean lacksField(ClassShape.Confined rule, ClassNode original) {
+        String field = rule.what().substring("writes ".length() - 1).trim();
+        return rule.what().startsWith("writes ") && original.fields.stream().noneMatch(one -> one.name.equals(field));
     }
 
     /** Edits the shape does not care about: each must keep the optimization on. */

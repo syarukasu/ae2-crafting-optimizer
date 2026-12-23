@@ -32,7 +32,7 @@ final class MixinTouchCases {
         check(!touches(hook(INJECT, "writeToNBT"), hook(INJECT, "<init>"), plain("getUpgrades")), "hooks beside a push pass");
         check(!touches(marked("isBusy", MIXIN + "Shadow;"), marked("pushPattern", MIXIN + "Unique;")),
                 "a shadow and a unique member replace nothing");
-        for (String selector : new String[] {"pushPattern", "pushPattern(Lx;)Z", "Lappeng/X;pushPattern(Lx;)Z", "push*",
+        for (String selector : new String[] {"pushPattern", "pushPattern(Lx;)Z", "Lappeng/X;pushPattern(Lx;)Z", "pushPattern*",
                 "/push.*/", "@MixinSquared:Handler", "*"}) {
             check(touches(hook(INJECT, selector)), "an injector into " + selector);
             check(touches(hook(WRAP, selector)), "a MixinExtras injector into " + selector);

@@ -1,27 +1,39 @@
 package com.syaru.ae2craftingoptimizer.compat;
 
 import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.PushHooks;
 
 /**
- * Whether no other mod's mixin changes a method of the push {@link AdvDirectionalBatch} reproduces. Read once, on
+ * What other mods' mixins leave of the push {@link AdvDirectionalBatch} reproduces ({@link PushHooks}). Read once, on
  * the first directional batch, after the mixins of every mod were applied.
  */
 final class AdvDirectionalVetoes {
-    private static final String[] AUDITED = {"net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic",
-        "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache",
+    private static final String MIXIN = "AdvDirectionalBatchMixin";
+    private static final String PROVIDER = "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic";
+    private static final String[] AUDITED = {"net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache",
         "net.pedroksl.advanced_ae.common.logic.AdvPatternProviderTargetCache$1",
         "net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern", "appeng.crafting.pattern.AEProcessingPattern"};
     /** Declared after {@link #AUDITED}, which it reads. */
-    static final boolean CLEAR = clear();
+    private static final int HOOKS = hooks();
 
     private AdvDirectionalVetoes() {
     }
 
-    private static boolean clear() {
-        boolean clear = true;
+    /** Whether a batch may stand for the provider's pushes. */
+    static boolean clear() {
+        return HOOKS != PushHooks.KEPT;
+    }
+
+    /** Whether it may not for the first and the last copy of a run. */
+    static boolean edged() {
+        return HOOKS == PushHooks.EDGED;
+    }
+
+    private static int hooks() {
+        int hooks = PushHooks.of(PROVIDER, ShapeChecks.methods(MIXIN, PROVIDER));
         for (String name : AUDITED) {
-            clear &= !ForeignMixins.methodsVetoed(name, ShapeChecks.methods("AdvDirectionalBatchMixin", name));
+            hooks = ForeignMixins.methodsVetoed(name, ShapeChecks.methods(MIXIN, name)) ? PushHooks.KEPT : hooks;
         }
-        return clear;
+        return hooks;
     }
 }

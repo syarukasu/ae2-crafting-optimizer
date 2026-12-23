@@ -66,6 +66,13 @@ public final class UnifiedSlot {
         return front;
     }
 
+    /** The job is about to end early: as done, where it is a standard craft and {@code done}, else as cancelled. */
+    void endAsDone(boolean done) {
+        if (front != null) {
+            front.endAsDone(done);
+        }
+    }
+
     /** The job is the standard craft of {@code standardFront}. */
     void front(StandardFront standardFront) {
         this.front = standardFront;

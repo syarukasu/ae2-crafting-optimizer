@@ -74,8 +74,8 @@ public interface UnifiedHost {
         return false;
     }
 
-    /** How the CPU's saved job writes and reads keys and patterns: AE2's own codecs. */
+    /** How the CPU's saved job writes and reads keys and patterns: AE2's own codecs ({@link HostCodecs}). */
     default JobCodecs aco$codecs() {
-        return JobCodecs.AE2;
+        return new HostCodecs(this);
     }
 }

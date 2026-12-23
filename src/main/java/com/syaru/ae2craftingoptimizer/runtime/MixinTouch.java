@@ -25,7 +25,7 @@ final class MixinTouch {
 
     /** Whether {@code mixin} injects into, overwrites or merges a method of one of the names {@code guarded}. */
     static boolean touches(ClassNode mixin, Set<String> guarded) {
-        if (annotated(mixin.visibleAnnotations, IMPLEMENTS) || annotated(mixin.invisibleAnnotations, IMPLEMENTS)) {
+        if (softens(mixin)) {
             return true;
         }
         for (MethodNode method : mixin.methods) {
@@ -37,8 +37,13 @@ final class MixinTouch {
         return false;
     }
 
+    /** Whether the mixin merges methods under a name of their interface ({@code @Implements}), which no method shows. */
+    static boolean softens(ClassNode mixin) {
+        return annotated(mixin.visibleAnnotations, IMPLEMENTS) || annotated(mixin.invisibleAnnotations, IMPLEMENTS);
+    }
+
     /** Whether the method goes into the target under its own name: an overwrite, annotated or not, no constructor. */
-    private static boolean merged(MethodNode method) {
+    static boolean merged(MethodNode method) {
         return !method.name.startsWith("<") && !handler(method.visibleAnnotations) && !handler(method.invisibleAnnotations);
     }
 
@@ -53,11 +58,16 @@ final class MixinTouch {
 
     private static boolean injects(List<AnnotationNode> annotations, Set<String> guarded) {
         for (int i = 0; annotations != null && i < annotations.size(); i++) {
-            if (injector(annotations.get(i)) && targets(MixinTargets.methods(annotations.get(i)), guarded)) {
+            if (injects(annotations.get(i), guarded)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** Whether the annotation is an injector into one of {@code guarded}, or one whose targets cannot be read. */
+    static boolean injects(AnnotationNode annotation, Set<String> guarded) {
+        return injector(annotation) && targets(MixinTargets.methods(annotation), guarded);
     }
 
     private static boolean targets(List<String> names, Set<String> guarded) {
@@ -84,7 +94,7 @@ final class MixinTouch {
     }
 
     /** Whether {@code name} is a method's name, no pattern. */
-    private static boolean plain(String name) {
+    static boolean plain(String name) {
         if ("<init>".equals(name) || "<clinit>".equals(name)) {
             return true;
         }

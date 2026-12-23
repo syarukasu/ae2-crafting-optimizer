@@ -78,6 +78,11 @@ public abstract class PatternProviderPushMixin implements TargetVerdictHolder, B
     }
 
     @Override
+    public boolean aco$bulkEdged() {
+        return PatternProviderPorts.edged(this);
+    }
+
+    @Override
     public boolean aco$bulkBlocking() {
         return PatternProviderPorts.blocking(this);
     }

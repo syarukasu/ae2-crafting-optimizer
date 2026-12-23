@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.compat;
 
 import com.mojang.logging.LogUtils;
+import com.syaru.ae2craftingoptimizer.runtime.AppliedMixins;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -22,6 +23,7 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
+        AppliedMixins.install();
         options = CompatOptions.discover(Path.of("config", "ae2_crafting_optimizer-compat.properties"));
         shaped.clear();
     }

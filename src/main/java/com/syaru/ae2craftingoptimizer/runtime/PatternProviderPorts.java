@@ -36,7 +36,17 @@ public final class PatternProviderPorts {
     }
 
     private static boolean open(PatternProviderLogic logic, ProviderAccess access, IPatternDetails details) {
-        return Lanes.standard(logic) && idle(access) && logic.getAvailablePatterns().contains(details);
+        return batches(logic) && idle(access) && logic.getAvailablePatterns().contains(details);
+    }
+
+    /** Whether a batch stands for the provider's pushes: all of them, or those between its first and last ({@link #edged}). */
+    private static boolean batches(PatternProviderLogic logic) {
+        return Lanes.standard(logic) || edged(logic) && !logic.isBlocking();
+    }
+
+    /** Whether the first and last copy of a batch go through the provider's own push ({@link PushHooks#EDGED}). */
+    public static boolean edged(Object provider) {
+        return PlainProviders.edged(provider.getClass());
     }
 
     /**

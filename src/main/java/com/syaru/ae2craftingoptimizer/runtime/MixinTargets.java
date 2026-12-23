@@ -14,8 +14,8 @@ final class MixinTargets {
     }
 
     /**
-     * The names of the target methods: a selector {@code name}, {@code name(desc)} or {@code Lowner;name(desc)}
-     * gives {@code name}.
+     * The names of the target methods: a selector {@code name}, {@code name(desc)}, {@code Lowner;name(desc)} or
+     * {@code name*} (every method of the name) gives {@code name}.
      */
     static List<String> methods(AnnotationNode annotation) {
         ObjectArrayList<String> names = new ObjectArrayList<>();
@@ -31,7 +31,8 @@ final class MixinTargets {
         int desc = selector.indexOf('(');
         String head = desc < 0 ? selector : selector.substring(0, desc);
         int owner = head.lastIndexOf(';');
-        return owner < 0 ? head : head.substring(owner + 1);
+        String name = owner < 0 ? head : head.substring(owner + 1);
+        return name.length() > 1 && name.endsWith("*") ? name.substring(0, name.length() - 1) : name;
     }
 
     /** Whether the annotation names injection points and each of them is HEAD. */
@@ -43,6 +44,26 @@ final class MixinTargets {
             }
         }
         return !points.isEmpty();
+    }
+
+    /** Whether the annotation names injection points and the target of each holds one of {@code targets}. */
+    static boolean at(AnnotationNode annotation, List<String> targets) {
+        List<Object> points = values(annotation, "at");
+        for (Object point : points) {
+            if (!(point instanceof AnnotationNode at) || !holds(values(at, "target"), targets)) {
+                return false;
+            }
+        }
+        return !points.isEmpty();
+    }
+
+    private static boolean holds(List<Object> named, List<String> targets) {
+        for (String target : targets) {
+            if (named.size() == 1 && String.valueOf(named.get(0)).contains(target)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The values of {@code key}: a single value as a list of one, an array as its elements, none as empty. */

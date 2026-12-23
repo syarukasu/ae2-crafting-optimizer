@@ -95,8 +95,8 @@ public final class ShapeCompatFixture {
     }
 
     /**
-     * The quantum computer's ten mixins (three of them accessors) apply together or not at all: {@code advanced_ae=false}
-     * turns every one off, and so does turning off any single one of them by name; with no setting all ten stay on.
+     * The quantum computer's eleven mixins (three of them accessors) apply together or not at all: {@code advanced_ae=false}
+     * turns every one off, and so does turning off any single one of them by name; with no setting all eleven stay on.
      */
     private static void quantumGroup() {
         Path config;
@@ -107,7 +107,7 @@ public final class ShapeCompatFixture {
         }
         try {
             Map<String, String> installed = Map.of("advanced_ae", "1.3.6-1.20.1", "ae2", "15.4.10");
-            check(AdvCpuShapes.MIXINS.size() == 10, "ten quantum computer mixins: " + AdvCpuShapes.MIXINS);
+            check(AdvCpuShapes.MIXINS.size() == 11, "eleven quantum computer mixins: " + AdvCpuShapes.MIXINS);
             quantumLine(config, "", installed, "");
             quantumLine(config, "advanced_ae=false", installed, "configuration");
             for (String member : AdvCpuShapes.MIXINS) {
@@ -122,7 +122,7 @@ public final class ShapeCompatFixture {
         }
     }
 
-    /** With the settings {@code line}, every one of the ten answers {@code expected} ("" for on). */
+    /** With the settings {@code line}, every one of the eleven answers {@code expected} ("" for on). */
     private static void quantumLine(Path config, String line, Map<String, String> installed, String expected) {
         try {
             Files.writeString(config, line + "\n", StandardCharsets.UTF_8);
@@ -144,8 +144,8 @@ public final class ShapeCompatFixture {
                 mixins.add(entry.group(1));
             }
         }
-        check(mixins.size() == 49, "the compat mixins and accessors: " + mixins);
-        check(mixins.containsAll(AdvCpuShapes.MIXINS), "the quantum computer's ten, its accessors included: " + mixins);
+        check(mixins.size() == 50, "the compat mixins and accessors: " + mixins);
+        check(mixins.containsAll(AdvCpuShapes.MIXINS), "the quantum computer's eleven, its accessors included: " + mixins);
         for (String mixin : mixins) {
             check(!ShapeChecks.of(mixin).isEmpty(), mixin + " has a structural check");
             check(!AcoCompatMixinPlugin.compatible(mixin, name -> null), mixin + " off with its classes missing");

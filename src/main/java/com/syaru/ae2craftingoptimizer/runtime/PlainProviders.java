@@ -27,9 +27,9 @@ public final class PlainProviders {
     static final Set<String> REPLACED = Set.of("pushPattern", "findAdapter", "adapterAcceptsAll", "addToSendList",
             "sendStacksOut", "isBusy", "getCraftingLockedReason", "isBlocking", "onPushPatternSuccess",
             "rearrangeRoundRobin", "resetCraftingLock", "getAvailablePatterns", "getConfigManager");
-    private static final ClassValue<Boolean> CACHE = new ClassValue<>() {
+    private static final ClassValue<Integer> CACHE = new ClassValue<>() {
         @Override
-        protected Boolean computeValue(Class<?> type) {
+        protected Integer computeValue(Class<?> type) {
             return scan(type);
         }
     };
@@ -39,18 +39,22 @@ public final class PlainProviders {
 
     /** Whether {@code type} (a {@code PatternProviderLogic}) keeps AE2's push. */
     public static boolean plain(Class<?> type) {
-        return CACHE.get(type);
+        return CACHE.get(type) == PushHooks.NONE;
     }
 
-    private static boolean scan(Class<?> type) {
-        if (ForeignMixins.providerVetoed(type)) {
-            return false;
-        }
-        if (type == PatternProviderLogic.class) {
-            return true;
+    /** Whether {@code type} keeps AE2's push but for hooks on a run's first and last copy ({@link PushHooks#EDGED}). */
+    public static boolean edged(Class<?> type) {
+        return CACHE.get(type) == PushHooks.EDGED;
+    }
+
+    private static int scan(Class<?> type) {
+        int hooks = PushHooks.of(type.getName(), REPLACED);
+        if (type == PatternProviderLogic.class || hooks == PushHooks.KEPT) {
+            return hooks;
         }
         Class<?> parent = type.getSuperclass();
-        return parent != null && ForeignMixins.serviceRunning() && keepsPush(type.getName()) && plain(parent);
+        boolean inherits = parent != null && ForeignMixins.serviceRunning() && keepsPush(type.getName());
+        return inherits ? Math.max(hooks, CACHE.get(parent)) : PushHooks.KEPT;
     }
 
     private static boolean keepsPush(String className) {

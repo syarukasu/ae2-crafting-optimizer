@@ -48,9 +48,17 @@ public final class StandardSubmit {
     }
 
     /**
-     * {@code trySubmitJob} of {@code logic}: AE2's result, or null to leave the job to the logic itself.
+     * {@code trySubmitJob} of {@code logic}: AE2's result, or null to leave the job to the logic itself. Where another
+     * mod looks at the logic, AE2's own code starts every job, and the v3 engine takes it over after it ({@link
+     * OwnJobs#submitted}). A logic that fronts a craft already is busy, whatever the plan.
      */
     public static ICraftingSubmitResult submit(FrontLogic logic, Request request) {
+        if (logic.aco$front() != null) {
+            return CraftingSubmitResult.CPU_BUSY;
+        }
+        if (ShownJob.wanted(logic)) {
+            return null;
+        }
         UnifiedHost host = logic.aco$host();
         GridRuntime<AEKey> runtime = RuntimeHost.of(request.grid());
         if (host == null || runtime == null || !eligible(logic, request)) {
@@ -101,7 +109,7 @@ public final class StandardSubmit {
 
     /** AE2's CPU checks in {@code trySubmitJob}'s order: busy, offline, too small; null if none fails. */
     private static ICraftingSubmitResult refusal(FrontLogic logic, UnifiedHost host, Request request) {
-        if (logic.aco$front() != null || logic.aco$ownJob() || !host.aco$jobs().accepts()) {
+        if (logic.aco$ownJob() || !host.aco$jobs().accepts()) {
             return CraftingSubmitResult.CPU_BUSY;
         }
         if (!logic.aco$cpuActive()) {
@@ -162,10 +170,15 @@ public final class StandardSubmit {
         for (var emitted : plan.emittedItems()) {
             builder.addEmitted(KeyIndex.GLOBAL.idOf(emitted.getKey()), BigInteger.valueOf(emitted.getLongValue()));
         }
+        tasks(plan, builder);
+        return builder.build(BigInteger.valueOf(plan.bytes()), false);
+    }
+
+    /** The plan's crafts, in its order, each with what ACO's planner chose for its slots. */
+    static void tasks(ICraftingPlan plan, UnifiedPlanBuilder builder) {
         for (Map.Entry<IPatternDetails, Long> task : plan.patternTimes().entrySet()) {
             builder.addTask(PatternIds.id(task.getKey()), BigInteger.valueOf(task.getValue()),
                     PlanSlots.of(plan, task.getKey(), task.getValue()));
         }
-        return builder.build(BigInteger.valueOf(plan.bytes()), false);
     }
 }

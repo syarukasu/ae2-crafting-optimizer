@@ -15,6 +15,8 @@ final class PushReceipt {
     private long taken;
     private long stranded;
     private int strandedKeys;
+    /** What another mod asked of the job in the middle of a push ({@link PushScope}); kept from push to push. */
+    private int asked = PushScope.NONE;
 
     /** No push yet: nothing taken, nothing stranded. */
     void reset() {
@@ -35,11 +37,20 @@ final class PushReceipt {
         taken += took ? 1L : 0L;
     }
 
-    /** A bulk push ended (or threw) having delivered {@code pushed} copies and stranded {@code copies}. */
+    /** A bulk push ended (or threw) having delivered {@code pushed} copies more and stranded {@code copies}. */
     void bulk(long pushed, long copies, int keys) {
-        taken = pushed;
+        taken += pushed;
         stranded = copies;
         strandedKeys = keys;
+    }
+
+    /** Whether the job is to end now, and how ({@link PushScope#DONE}, {@link PushScope#CANCEL}). */
+    int asked() {
+        return asked;
+    }
+
+    void asked(int now) {
+        asked = now;
     }
 
     /** The copies the provider took, also when it threw. */

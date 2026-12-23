@@ -29,6 +29,7 @@
     "AdvCraftingCpuLogicCancelMixin",
     "AdvCraftingCpuLogicFrontMixin",
     "AdvCraftingCpuLogicOwnerMixin",
+    "AdvCraftingCpuLogicShownMixin",
     "AdvCraftingCpuLogicWaitingMixin",
     "AdvExecutingCraftingJobAccessor",
     "AdvTaskProgressAccessor",

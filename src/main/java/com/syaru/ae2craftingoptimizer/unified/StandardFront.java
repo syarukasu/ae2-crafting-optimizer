@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.features.IPlayerRegistry;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
@@ -9,6 +10,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.CraftingJobStatusPacket;
+import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
@@ -34,6 +36,7 @@ public final class StandardFront implements TargetSink {
     private final ObjectOpenHashSet<AEKey> shown = new ObjectOpenHashSet<>();
     private UnifiedJob job;
     private long menuStamp = Long.MIN_VALUE;
+    private boolean asDone;
 
     StandardFront(FrontLogic logic, FrontInfo info) {
         this.logic = logic;
@@ -58,6 +61,7 @@ public final class StandardFront implements TargetSink {
         this.job = restored;
         this.menuStamp = Long.MIN_VALUE;
         restored.deliverTargetTo(this);
+        ShownJob.bind(logic, restored);
         BigInteger left = restored.meta().remainingTarget();
         logic.aco$updateOutput(left.signum() > 0
                 ? new GenericStack(info.output().what(), AmountMath.clampToLong(left)) : null);
@@ -105,19 +109,38 @@ public final class StandardFront implements TargetSink {
 
     /** As AE2's {@code finishJob}: the link is done or cancelled, the owner told, the CPU free again. */
     void ended(boolean success) {
+        logic.aco$front(null);
+        boolean done = success || asDone;
+        if (!ShownJob.finish(logic, job, done)) {
+            finish(done);
+        }
+        logic.aco$updateOutput(null);
+        for (AEKey key : shown) {
+            logic.aco$changed(key);
+        }
+        shown.clear();
+        logic.aco$touch();
+    }
+
+    /** What AE2's {@code finishJob} does, on a logic that holds no AE2 job. */
+    private void finish(boolean success) {
         if (success) {
             info.link().markDone();
         } else {
             info.link().cancel();
         }
         notifyOwner(success ? CraftingJobStatusPacket.Status.FINISHED : CraftingJobStatusPacket.Status.CANCELLED);
-        logic.aco$updateOutput(null);
-        logic.aco$front(null);
-        for (AEKey key : shown) {
-            logic.aco$changed(key);
-        }
-        shown.clear();
-        logic.aco$touch();
+    }
+
+    /** Whether the job, ended early now, ends as done ({@link UnifiedJobs#finish}). */
+    void endAsDone(boolean done) {
+        this.asDone = done;
+    }
+
+    /** The pattern of the shown job that is {@code crafts} crafts of {@code encoded} in one, or null. */
+    IPatternDetails madePattern(IPatternDetails encoded, long crafts) {
+        JobAccess held = ShownJob.held(logic);
+        return held == null ? null : MadePatterns.find(held.aco$tasks().keySet(), encoded, crafts);
     }
 
     /** As AE2's {@code notifyJobOwner}: the owner, if online, hears of the job's state. */

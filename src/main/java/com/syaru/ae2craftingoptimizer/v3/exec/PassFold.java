@@ -14,16 +14,19 @@ package com.syaru.ae2craftingoptimizer.v3.exec;
  */
 public final class PassFold {
     /** Every task independent, no turns: a sink without groups. */
-    public static final PassFold NONE = new PassFold(new long[0], null);
+    public static final PassFold NONE = new PassFold(new long[0], new long[0], null);
     private final long[] alternating;
+    private final long[] seeded;
     private final AssemblyTurns turns;
 
     /**
-     * A fold over {@code alternating} (bit {@code i}: task {@code i} shares its first batch) with the
-     * assembler turns of a competing job, or none.
+     * A fold over {@code alternating} (bit {@code i}: task {@code i} shares its first batch) and {@code seeded} (it
+     * leaves a key to a task that gives that key back, {@link BatchSink#leaveSeeds}) with the assembler turns of a
+     * competing job, or none.
      */
-    public PassFold(final long[] alternating, final AssemblyTurns turns) {
+    public PassFold(final long[] alternating, final long[] seeded, final AssemblyTurns turns) {
         this.alternating = alternating;
+        this.seeded = seeded;
         this.turns = turns;
     }
 
@@ -39,8 +42,31 @@ public final class PassFold {
 
     /** Whether task {@code index} shares its first batch with other consumers of a byproduct. */
     public boolean alternating(final int index) {
+        return marked(this.alternating, index);
+    }
+
+    /** Whether task {@code index} leaves a key to a task that gives it back. */
+    boolean seeded(final int index) {
+        return marked(this.seeded, index);
+    }
+
+    private static boolean marked(final long[] bits, final int index) {
         final int word = index >>> 6;
-        return word < this.alternating.length && (this.alternating[word] & 1L << index) != 0L;
+        return word < bits.length && (bits[word] & 1L << index) != 0L;
+    }
+
+    /** This fold with no task seeded, or null if none is. */
+    PassFold unseeded() {
+        return none(this.seeded) ? null : new PassFold(this.alternating, new long[0], this.turns);
+    }
+
+    private static boolean none(final long[] bits) {
+        for (final long word : bits) {
+            if (word != 0L) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The assembler turns of a competing job, or null. */
@@ -50,6 +76,6 @@ public final class PassFold {
 
     /** This fold with {@code next} turns (null: the job no longer competes). */
     public PassFold withTurns(final AssemblyTurns next) {
-        return next == this.turns ? this : new PassFold(this.alternating, next);
+        return next == this.turns ? this : new PassFold(this.alternating, this.seeded, next);
     }
 }

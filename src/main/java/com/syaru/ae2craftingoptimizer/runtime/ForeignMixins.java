@@ -4,10 +4,7 @@ import com.mojang.logging.LogUtils;
 import cpw.mods.modlauncher.Launcher;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import org.objectweb.asm.Opcodes;
 import org.slf4j.Logger;
-import org.spongepowered.asm.mixin.Mixins;
-import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.service.MixinService;
 import org.spongepowered.asm.service.ServiceNotAvailableError;
 
@@ -46,9 +43,6 @@ public final class ForeignMixins {
     private static final Gate LEDGER = new Gate(Set.of(
             LT + "PatternMigrationRefundMixin", LT + "PatternMigrationStorageMountMixin",
             "com.moakiee.thunderbolt.mixin.ae2.storage.NetworkBigStorageMixin"), null);
-    /** Compatible with batch replay of a pattern provider: pattern decoding and returned stacks only. */
-    private static final Gate PROVIDER = new Gate(Set.of(
-            LT + "PatternProviderLogicMixin", LT + "PatternMigrationProviderBatchMixin"), PlainProviders.REPLACED);
     /** A pattern's inputs, outputs, identity and external push. */
     private static final Gate PATTERN = new Gate(Set.of(), Set.of("<init>", "getDefinition", "getInputs", "getOutputs",
             "getPrimaryOutput", "getSparseInputs", "getSparseOutputs", "supportsPushInputsToExternalInventory",
@@ -71,14 +65,9 @@ public final class ForeignMixins {
         return vetoed(type.getName(), LEDGER);
     }
 
-    /** Whether a pattern provider class carries a mixin that could change a push. */
-    public static boolean providerVetoed(Class<?> type) {
-        return vetoed(type.getName(), PROVIDER);
-    }
-
-    /** Whether a CPU logic class carries a mixin that could change its executeCrafting pass. */
-    public static boolean cpuVetoed(Class<?> type) {
-        return vetoed(type.getName(), WAITING);
+    /** Whether {@code mixinClass} is ACO's own. */
+    static boolean own(String mixinClass) {
+        return mixinClass.startsWith(OWN);
     }
 
     /** Whether {@code mixinClass} is a mixin of another mod read and found compatible with the CPU gates. */
@@ -112,8 +101,8 @@ public final class ForeignMixins {
     /** Cold path for add-ons. A foreign injection may make an otherwise constant predicate dynamic. */
     public static boolean untouched(Class<?> type) {
         if (SERVICE) {
-            for (IMixinInfo info : Mixins.getMixinsForClass(type.getName())) {
-                if (!info.getClassName().startsWith(OWN) && !accessorOnly(info)) {
+            for (AppliedMixins.Applied mixin : AppliedMixins.of(type.getName())) {
+                if (!own(mixin.name()) && !mixin.accessorOnly()) {
                     return false;
                 }
             }
@@ -121,15 +110,9 @@ public final class ForeignMixins {
         return true;
     }
 
-    /** Whether the extraction helper or the CPU inventory carry a foreign mixin. */
-    static boolean gateVetoed() {
-        return vetoed("appeng.crafting.execution.CraftingCpuHelper", NONE)
-                | vetoed("appeng.crafting.inv.ListCraftingInventory", NONE);
-    }
-
     private static boolean serviceAvailable() {
         try {
-            return Launcher.INSTANCE != null && MixinService.getService() != null;
+            return Launcher.INSTANCE != null && MixinService.getService() != null && AppliedMixins.installed();
         } catch (ServiceNotAvailableError absent) {
             return false;
         }
@@ -142,18 +125,14 @@ public final class ForeignMixins {
     /** {@code guarded} null: any mixin but the allowed ones vetoes. */
     private static boolean scan(String className, Set<String> allowed, Set<String> guarded) {
         boolean veto = false;
-        for (IMixinInfo info : Mixins.getMixinsForClass(className)) {
-            if (!info.getClassName().startsWith(OWN) && !allowed.contains(info.getClassName())
-                    && !accessorOnly(info) && (guarded == null || MixinTouch.touches(info.getClassNode(0), guarded))) {
-                LOG.info("ACO v2 keeps vanilla on {} because of foreign mixin {}", className, info.getClassName());
+        for (AppliedMixins.Applied mixin : AppliedMixins.of(className)) {
+            if (!own(mixin.name()) && !allowed.contains(mixin.name()) && !mixin.accessorOnly()
+                    && (guarded == null || MixinTouch.touches(mixin.node(), guarded))) {
+                LOG.info("ACO v2 keeps vanilla on {} because of foreign mixin {}", className, mixin.name());
                 veto = true;
             }
         }
         return veto;
-    }
-
-    static boolean accessorOnly(IMixinInfo info) {
-        return (info.getClassNode(0).access & Opcodes.ACC_INTERFACE) != 0;
     }
 
     /**

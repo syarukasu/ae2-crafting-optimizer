@@ -38,7 +38,7 @@ public final class PassProbe {
         return (BatchSink) Proxy.newProxyInstance(PassProbe.class.getClassLoader(), new Class<?>[] {BatchSink.class},
                 (proxy, method, args) -> {
                     if ("passFold".equals(method.getName())) {
-                        return new PassFold(all, sink.passFold().turns());
+                        return new PassFold(all, PassFold.bits(0), sink.passFold().turns());
                     }
                     try {
                         return method.invoke(sink, args);
