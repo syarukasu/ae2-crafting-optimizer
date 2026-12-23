@@ -62,6 +62,7 @@ final class RecipeSlotWalk {
     private void substitute(AEKey key, BigInteger each, boolean passed) {
         BigInteger whole = ledger.left(key).divide(each).min(open);
         ledger.take(key, whole.multiply(each));
+        own.took(key, whole.multiply(each), whole);
         open = open.subtract(whole);
         if (passed && whole.signum() > 0) {
             own.after(key, whole.multiply(each), whole);
@@ -89,6 +90,11 @@ final class RecipeSlotWalk {
     interface Own {
         /** Meets up to {@code open} units of the node's own key; the units met. */
         BigInteger own(BigInteger open);
+
+        /** The slot took {@code amount} of substitute {@code key} from the stock for {@code units} of its units. */
+        default void took(AEKey key, BigInteger amount, BigInteger units) {
+            // a walk that only counts keeps no record of its substitutes
+        }
 
         /** {@code amount} of substitute {@code key} met {@code units} units after the node's own place. */
         default void after(AEKey key, BigInteger amount, BigInteger units) {

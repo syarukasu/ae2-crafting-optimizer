@@ -49,20 +49,36 @@ final class RecipeVm {
         return graph;
     }
 
+    /**
+     * The plan of {@code amount}, made again without the loops a plan counted on that the job may not close as planned
+     * ({@link RecipeLoops}), until it counts on none: each round bans at least one more loop gift, so it ends.
+     */
     private BigPlan run(BigInteger amount, boolean craftLess) throws PlanCancelled {
+        Chosen chosen = choose(amount, craftLess);
+        while (!chosen.simulate() && run.ban(RecipeLoops.unsafe(chosen.pass()))) {
+            chosen = choose(amount, craftLess);
+        }
+        return RecipePlan.build(chosen.pass(), chosen.amount(), chosen.simulate());
+    }
+
+    /** The pass a plan is built from: of {@code amount}, a simulation where {@code simulate}. */
+    private record Chosen(RecipePass pass, BigInteger amount, boolean simulate) {
+    }
+
+    private Chosen choose(BigInteger amount, boolean craftLess) throws PlanCancelled {
         RecipePass greedy = pass(null, false);
         if (greedy.plan(amount)) {
-            return RecipePlan.build(greedy, amount, false);
+            return new Chosen(greedy, amount, false);
         }
         RecipeBound bound = new RecipeBound(run, ledger(), greedy);
         RecipeMix mix = new RecipeMix(run, ledger(), greedy);
         RecipePass mixed = mixed(amount, bound, mix, craftLess);
         if (mixed != null) {
-            return RecipePlan.build(mixed, amount, false);
+            return new Chosen(mixed, amount, false);
         }
         count(amount, bound);
-        BigPlan less = craftLess ? less(amount, bound, mix) : null;
-        return less != null ? less : RecipePlan.build(greedy, amount, true);
+        Chosen less = craftLess ? less(amount, bound, mix) : null;
+        return less != null ? less : new Chosen(greedy, amount, true);
     }
 
     /** Counts an order shown short that no choice of patterns can plan ({@link PlannerStats#PROVED}). */
@@ -87,14 +103,14 @@ final class RecipeVm {
      * whole there (unless it was for the whole amount already) so its proofs close in on the most it can plan; then that
      * most, if the solved mix's shares plan it; else the search ({@link #search}).
      */
-    private BigPlan less(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
+    private Chosen less(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
         BigInteger most = bound.limit(amount);
         boolean open = below(most, amount);
         RecipePass whole = open && mix.reach() == null ? whole(most, bound, mix) : null;
         if (whole != null) {
-            return RecipePlan.build(whole, most, false);
+            return new Chosen(whole, most, false);
         }
-        BigPlan closest = open ? closest(bound.limit(amount), mix) : null;
+        Chosen closest = open ? closest(bound.limit(amount), mix) : null;
         return closest != null ? closest : search(amount, bound, mix);
     }
 
@@ -104,9 +120,9 @@ final class RecipeVm {
     }
 
     /** The plan of {@code most} by the shares of the mix the program was solved to, where they plan it; else null. */
-    private BigPlan closest(BigInteger most, RecipeMix mix) throws PlanCancelled {
+    private Chosen closest(BigInteger most, RecipeMix mix) throws PlanCancelled {
         RecipePass shared = mix.reach() != null ? planned(pass(mix.shares(), RecipePass.QUICK), most) : null;
-        return shared != null ? RecipePlan.build(shared, most, false) : null;
+        return shared != null ? new Chosen(shared, most, false) : null;
     }
 
     /** The pass of {@code most} by a mix of the program solved whole there ({@link RecipeMix#solve}), or null. */
@@ -118,7 +134,7 @@ final class RecipeVm {
      * The binary search for the largest amount below {@code amount} that plans with nothing missing, by each key's first
      * pattern, else by the mix's shares, else by a mix of that amount; an amount the bound proves short is not tried.
      */
-    private BigPlan search(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
+    private Chosen search(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
         BigInteger success = BigInteger.ZERO;
         RecipePass found = null;
         for (int bit = amount.bitLength() - 1; bit >= 0; bit--) {
@@ -129,7 +145,7 @@ final class RecipeVm {
                 found = pass;
             }
         }
-        return found == null ? null : RecipePlan.build(found, success, false);
+        return found == null ? null : new Chosen(found, success, false);
     }
 
     /**

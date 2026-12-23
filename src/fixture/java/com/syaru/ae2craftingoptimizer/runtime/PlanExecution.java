@@ -16,8 +16,9 @@ import java.util.Map;
  * (as much as the job waits for) and (in a simulation) what it reports missing; crafts run in the plan's order (every key after the keys its crafts
  * take), each pattern as far as the pool lets it before the next, again until none moves, a craft running when every
  * slot finds its input in the pool (a slot takes the first key it accepts, in its order), each giving its outputs and
- * the containers its slots leave; the
- * plan runs when every craft ran and the pool holds the order. Batches run as many crafts at once as the pool affords
+ * the containers its slots leave, except the order's own key, which goes to the requester as AE2's CPU sends its final
+ * output (it never comes back to a slot); the
+ * plan runs when every craft ran and the requester got the order. Batches run as many crafts at once as the pool affords
  * before any of them gives back, so a catalyst or a container that goes round needs its seed in the pool.
  */
 final class PlanExecution {
@@ -28,6 +29,7 @@ final class PlanExecution {
     private final boolean holdOwn;
     private final AEKey order;
     private final BigInteger ordered;
+    private BigInteger delivered = BigInteger.ZERO;
 
     private PlanExecution(BigPlan plan, boolean holdOwn) {
         this.holdOwn = holdOwn;
@@ -61,7 +63,7 @@ final class PlanExecution {
         if (stuck != null) {
             return stuck;
         }
-        BigInteger made = run.pool.getOrDefault(what, BigInteger.ZERO);
+        BigInteger made = run.delivered.add(run.pool.getOrDefault(what, BigInteger.ZERO));
         return made.compareTo(amount) >= 0 ? null : "the jobs leave " + made + " of " + amount + " ordered";
     }
 
@@ -104,9 +106,9 @@ final class PlanExecution {
         for (IPatternDetails.IInput input : pattern.getInputs()) {
             returned(input, taken, containers);
         }
-        containers.forEach((key, amount) -> pool.merge(key, amount, BigInteger::add));
+        containers.forEach(this::give);
         for (GenericStack output : pattern.getOutputs()) {
-            pool.merge(output.what(), BigInteger.valueOf(output.amount()).multiply(crafts), BigInteger::add);
+            give(output.what(), BigInteger.valueOf(output.amount()).multiply(crafts));
         }
         BigInteger rest = left.get(pattern).subtract(crafts);
         if (rest.signum() == 0) {
@@ -115,6 +117,15 @@ final class PlanExecution {
             left.put(pattern, rest);
         }
         return true;
+    }
+
+    /** A craft's product: the order's key to the requester, any other key to the pool. */
+    private void give(AEKey key, BigInteger amount) {
+        if (key.equals(order)) {
+            delivered = delivered.add(amount);
+        } else {
+            pool.merge(key, amount, BigInteger::add);
+        }
     }
 
     /**

@@ -9,6 +9,7 @@ import com.syaru.ae2craftingoptimizer.v3.job.TaskRows;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.plan.PlanHeader;
+import com.syaru.ae2craftingoptimizer.v3.plan.SlotTakes;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
 import net.minecraft.nbt.CompoundTag;
@@ -18,12 +19,15 @@ import net.minecraft.world.level.Level;
 
 /**
  * Saves a v3 job with its CPU: exact amounts as two's-complement bytes, keys and patterns through
- * {@link JobCodecs}, never ids (ids are per server run). A task whose pattern no longer decodes is
+ * {@link JobCodecs}, never ids (ids are per server run), each task with what its slots may still take where its plan
+ * said ({@code SlotBudget}; a job saved without it chooses as AE2's CPU does). A task whose pattern no longer decodes is
  * dropped; the job then ends once its other work is done and returns what it holds.
  */
 public final class JobCodec {
     private static final String KEY = "k";
     private static final String AMOUNT = "a";
+    private static final String SLOTS = "s";
+    private static final String SLOT = "i";
 
     private JobCodec() {
     }
@@ -65,7 +69,11 @@ public final class JobCodec {
         for (TaskState task : job.tasks()) {
             IPatternDetails details = PatternIds.details(task.patternId());
             if (!task.isDone() && details != null) {
-                list.add(entry(codecs.patternTag(details), task.remainingExecutions()));
+                CompoundTag entry = entry(codecs.patternTag(details), task.remainingExecutions());
+                if (task.budget() != null) {
+                    entry.put(SLOTS, writeTakes(task.budget().remaining(), codecs));
+                }
+                list.add(entry);
             }
         }
         return list;
@@ -79,10 +87,43 @@ public final class JobCodec {
             IPatternDetails details = codecs.pattern(entry.getCompound(KEY), level);
             BigInteger remaining = big(entry, AMOUNT);
             if (details != null && remaining.signum() > 0) {
-                tasks.add(rows.add(PatternIds.id(details), remaining));
+                SlotTakes takes = entry.contains(SLOTS) ? readTakes(entry.getList(SLOTS, Tag.TAG_COMPOUND), codecs)
+                        : null;
+                tasks.add(rows.add(PatternIds.id(details), remaining, takes));
             }
         }
         return tasks;
+    }
+
+    /** What a task's slots may still take, per slot and key ({@code SlotBudget}). */
+    private static ListTag writeTakes(SlotTakes takes, JobCodecs codecs) {
+        ListTag list = new ListTag();
+        for (int row = 0; row < takes.size(); row++) {
+            AEKey key = KeyIndex.GLOBAL.keyOf(takes.key(row));
+            if (key != null) {
+                CompoundTag entry = entry(codecs.keyTag(key), takes.amount(row));
+                entry.putInt(SLOT, takes.slot(row));
+                list.add(entry);
+            }
+        }
+        return list;
+    }
+
+    /**
+     * A task's saved slot budget, or null (its slots then choose as AE2's CPU does) where a key of it no longer decodes:
+     * a budget without that key would keep its slot from what the plan gave it.
+     */
+    private static SlotTakes readTakes(ListTag list, JobCodecs codecs) {
+        SlotTakes.Builder builder = new SlotTakes.Builder();
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entry = list.getCompound(i);
+            AEKey key = codecs.key(entry.getCompound(KEY));
+            if (key == null) {
+                return null;
+            }
+            builder.add(entry.getInt(SLOT), KeyIndex.GLOBAL.idOf(key), big(entry, AMOUNT));
+        }
+        return builder.build();
     }
 
     /** Every non-zero slot of {@code table}. */

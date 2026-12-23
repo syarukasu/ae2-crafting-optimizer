@@ -17,6 +17,8 @@ final class RecipeRun {
     private final BitSet running;
     /** Per slot: 0 not read yet, 1 the stock holds no substitute of it, 2 it does ({@link #plain}). */
     private final byte[] slots;
+    /** The loop gifts a pass may not count on ({@link RecipeLoops}). */
+    private final BitSet banned = new BitSet();
 
     RecipeRun(RecipeGraph graph, PolicySessions policies, BitSet running) {
         this.graph = graph;
@@ -75,6 +77,19 @@ final class RecipeRun {
         int owner = graph.procs().owner(proc);
         int next = running.nextSetBit(graph.nodes().procFrom().getInt(owner));
         return next < 0 || next >= graph.nodes().procTo().getInt(owner);
+    }
+
+    /** Whether passes may not count on loop gift {@code gift} ({@link RecipeLoops}). */
+    boolean banned(int gift) {
+        return banned.get(gift);
+    }
+
+    /** Bans the loop gifts in {@code gifts}; whether any was not banned yet. */
+    boolean ban(BitSet gifts) {
+        BitSet fresh = (BitSet) gifts.clone();
+        fresh.andNot(banned);
+        banned.or(fresh);
+        return !fresh.isEmpty();
     }
 
     /** What crafts of a process need of a node below them ({@link RecipeSeeds#need}). */

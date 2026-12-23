@@ -4,6 +4,7 @@ import appeng.api.stacks.AEKey;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
+import java.util.List;
 
 /**
  * The substitutes a pass's slots took from the stock after their node's own place in the job's order
@@ -16,8 +17,8 @@ import java.math.BigInteger;
 final class RecipeReclaims {
     private final Int2ObjectOpenHashMap<Asked> nodes = new Int2ObjectOpenHashMap<>();
 
-    /** A substitute's {@code amount} that met {@code items} of a node's key. */
-    private record Taken(AEKey key, BigInteger amount, BigInteger items) {
+    /** A substitute's {@code amount} that met {@code units} units ({@code items} of a node's key) in slot {@code edge}. */
+    record Taken(AEKey key, BigInteger amount, BigInteger units, BigInteger items, int edge) {
     }
 
     /** The slots that took substitutes after a node's place: what they took, how many, and what they asked of it. */
@@ -43,28 +44,18 @@ final class RecipeReclaims {
         asked.demand = asked.demand.add(demand);
     }
 
-    /** Records that {@code amount} of {@code key} met {@code items} of {@code node}'s key after its place. */
-    void add(int node, AEKey key, BigInteger amount, BigInteger items) {
-        of(node).taken.add(new Taken(key, amount, items));
+    /** Records what slot {@code edge} took after {@code node}'s place ({@link Taken}). */
+    void add(int node, Taken taken) {
+        of(node).taken.add(taken);
     }
 
     /**
-     * Gives back to {@code ledger} what slots took after {@code node}'s place, where another slot asks it too (the node's
-     * whole {@code demand} is more than those slots asked, or two slots took); the items of the node they met (0 when
-     * none are given back).
+     * What slots took after {@code node}'s place, to be given back where another slot asks it too (the node's whole
+     * {@code demand} is more than those slots asked, or two slots took); none else ({@link RecipeTakes#reclaim}).
      */
-    BigInteger reclaim(int node, BigInteger demand, RecipeLedger ledger) {
+    List<Taken> reclaim(int node, BigInteger demand) {
         Asked asked = nodes.isEmpty() ? null : nodes.remove(node);
         boolean shared = asked != null && (asked.slots > 1 || demand.compareTo(asked.demand) > 0);
-        return shared ? giveBack(asked.taken, ledger) : BigInteger.ZERO;
-    }
-
-    private static BigInteger giveBack(ObjectArrayList<Taken> list, RecipeLedger ledger) {
-        BigInteger items = BigInteger.ZERO;
-        for (Taken taken : list) {
-            ledger.giveBack(taken.key(), taken.amount());
-            items = items.add(taken.items());
-        }
-        return items;
+        return shared ? asked.taken : List.of();
     }
 }

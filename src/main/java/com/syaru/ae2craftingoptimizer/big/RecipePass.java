@@ -5,7 +5,9 @@ import java.math.BigInteger;
 /**
  * One pass of the recipe VM over the graph in its visit order ({@link RecipeOrder}): each node's demand is whole when
  * it is visited (every path's requests of the key added up), and is met from the key's pool (the products crafts gave
- * it), then the network's stock, then by crafting, or else lacks (missing for a leaf, emitted for an emitter). A
+ * it), then the network's stock, then what loops give back (only where the stock is short, as AE2 never counts on a
+ * craft's later products: a loop the job may not close as planned is left out, {@link RecipeLoops}), then by
+ * crafting, or else lacks (missing for a leaf, emitted for an emitter). A
  * process crafts what its node lacks over what one craft makes of the key net of what its slots take of it,
  * {@code ceil(rest / net)}; what the crafts make beyond the demand goes to the key's pool, and so does every other
  * product of a craft ({@link RecipeSupply}). A key with several patterns that can run gives all to the first, or, in a
@@ -20,7 +22,7 @@ final class RecipePass {
     private final RecipeLedger ledger;
     private final RecipeShares shares;
     private final boolean quick;
-    private final RecipeReclaims reclaims = new RecipeReclaims();
+    private final RecipeTakes takes = new RecipeTakes();
 
     /** A pass that shares keys' demand by {@code shares} (null: each key's first pattern). */
     RecipePass(RecipeRun run, RecipeLedger ledger, RecipeShares shares, boolean quick) {
@@ -46,14 +48,15 @@ final class RecipePass {
     private void visit(int node) throws PlanCancelled {
         run.step();
         BigInteger need = table.get(RecipeTable.DEMAND, node);
-        BigInteger pooled = table.fromPool(node, need);
+        BigInteger pooled = table.take(node, need);
         BigInteger stocked = ledger.take(run.graph().nodes().key(node), need.subtract(pooled));
-        BigInteger rest = need.subtract(pooled).subtract(stocked);
+        BigInteger looped = table.fromLoop(node, need, pooled.add(stocked));
+        BigInteger rest = need.subtract(pooled).subtract(stocked).subtract(looped);
         if (rest.signum() == 0) {
             return;
         }
         if (run.graph().nodes().kind(node) == RecipeNodes.CRAFT && run.graph().usable(node) > 0) {
-            craft(node, new RecipeWant(rest.add(reclaims.reclaim(node, need, ledger)), stocked));
+            craft(node, new RecipeWant(rest.add(takes.reclaim(node, need, ledger)), stocked));
         } else {
             table.add(RecipeTable.LACK, node, rest);
         }
@@ -126,8 +129,8 @@ final class RecipePass {
         return ledger;
     }
 
-    /** The substitutes its slots took after their node's place ({@link RecipeReclaims}). */
-    RecipeReclaims reclaims() {
-        return reclaims;
+    /** What its slots took ({@link RecipeTakes}), and the substitutes they took after their node's place. */
+    RecipeTakes takes() {
+        return takes;
     }
 }

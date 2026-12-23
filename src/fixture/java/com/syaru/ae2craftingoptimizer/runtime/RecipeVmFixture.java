@@ -323,16 +323,30 @@ public final class RecipeVmFixture {
     private static void seedLoop() {
         BigWorld world = new BigWorld();
         AEKey a = key("a");
+        AEKey b = key("b");
         AEKey x = key("x");
         add(world, "grow", out(a, 2), in(a, 1), in(x, 1));
+        add(world, "use", out(b, 1), in(a, 1));
         world.stock.add(x, 100);
-        BigPlan missing = plan(world, a, 10, true, "seed loop without a seed");
+        BigPlan missing = plan(world, b, 10, true, "seed loop without a seed");
         check(missing.items().missing().get(a).longValueExact() == 1, "the seed goes missing: "
                 + missing.items().missing().entries());
         world.stock.add(a, 1);
-        BigPlan plan = plan(world, a, 10, false, "seed loop");
-        check(crafts(plan, "grow") == 10 && used(plan, x) == 10 && used(plan, a) == 1, "10 crafts on one seed: "
+        BigPlan plan = plan(world, b, 10, false, "seed loop");
+        check(crafts(plan, "grow") == 9 && used(plan, x) == 9 && used(plan, a) == 1, "9 crafts on one seed: "
                 + plan.items().crafts() + " " + plan.items().used().entries());
+        rootSeed(world, a, x);
+    }
+
+    /**
+     * The order's own key never seeds its loop: the job hands every key it makes of the order to the requester, and AE2
+     * reads none of the order's stock, so AE2's own simulation is the answer (5 crafts that lack the 5 seeds).
+     */
+    private static void rootSeed(BigWorld world, AEKey a, AEKey x) {
+        BigPlan plan = plan(world, a, 10, true, "an order seeded by itself");
+        check(crafts(plan, "grow") == 5 && plan.items().missing().get(a).longValueExact() == 5
+                && used(plan, a) == 0 && used(plan, x) == 5, "the order's key seeds nothing: " + plan.items().crafts()
+                + " missing " + plan.items().missing().entries() + " used " + plan.items().used().entries());
     }
 
     /** A from B, B from A: the cycle is cut, B comes from stock, the plan ends. */

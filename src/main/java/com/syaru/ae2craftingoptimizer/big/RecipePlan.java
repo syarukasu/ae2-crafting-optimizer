@@ -20,7 +20,8 @@ final class RecipePlan {
     static BigPlan build(RecipePass pass, BigInteger amount, boolean simulate) {
         RecipeGraph graph = pass.run().graph();
         BigPlan.Items items = new BigPlan.Items(pass.ledger().used(), lacks(pass, true),
-                simulate ? lacks(pass, false) : new BigCounter(), crafts(pass), rootNeeds(pass));
+                simulate ? lacks(pass, false) : new BigCounter(), crafts(pass), rootNeeds(pass),
+                pass.takes().slots(graph, pass.table()));
         BigInteger bytes = bytes(pass).exact();
         PlannerStats.PLANS.increment();
         long saturated = Guard.outside(bytes) ? Long.MAX_VALUE : bytes.longValue();

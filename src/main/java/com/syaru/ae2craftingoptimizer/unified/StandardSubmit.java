@@ -149,7 +149,8 @@ public final class StandardSubmit {
     /**
      * The plan as a v3 plan, made before anything is taken, so that a pattern a long cannot run throws with nothing
      * taken yet: the items AE2 takes up front ({@code usedItems}, all of them or none) are held, the emitted items
-     * awaited (as AE2's job puts them in its {@code waitingFor}), the tasks in AE2's order.
+     * awaited (as AE2's job puts them in its {@code waitingFor}), the tasks in AE2's order, each with what ACO's planner
+     * chose for its input slots where the plan is the one it made ({@link PlanSlots}).
      */
     static UnifiedPlan convert(ICraftingPlan plan) {
         GenericStack output = plan.finalOutput();
@@ -162,7 +163,8 @@ public final class StandardSubmit {
             builder.addEmitted(KeyIndex.GLOBAL.idOf(emitted.getKey()), BigInteger.valueOf(emitted.getLongValue()));
         }
         for (Map.Entry<IPatternDetails, Long> task : plan.patternTimes().entrySet()) {
-            builder.addTask(PatternIds.id(task.getKey()), BigInteger.valueOf(task.getValue()));
+            builder.addTask(PatternIds.id(task.getKey()), BigInteger.valueOf(task.getValue()),
+                    PlanSlots.of(plan, task.getKey(), task.getValue()));
         }
         return builder.build(BigInteger.valueOf(plan.bytes()), false);
     }

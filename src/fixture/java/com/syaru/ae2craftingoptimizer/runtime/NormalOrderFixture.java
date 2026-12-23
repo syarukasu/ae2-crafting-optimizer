@@ -13,10 +13,13 @@ import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
 import com.syaru.ae2craftingoptimizer.unified.NormalOrders;
+import com.syaru.ae2craftingoptimizer.unified.PlanSlotsProbe;
 import com.syaru.ae2craftingoptimizer.unified.VmPlans;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
@@ -42,6 +45,7 @@ public final class NormalOrderFixture {
         randomOrdersEqualAe2();
         deepDiamondEqualsAe2();
         noRequester();
+        slotsReachTheCpu();
         System.out.println("Normal order fixture passed");
     }
 
@@ -142,6 +146,34 @@ public final class NormalOrderFixture {
         carries(built, vm, "no requester");
         System.out.println("  no requester: planned on no stock and built as AE2's plan, " + built.missingItems().size()
                 + " key missing");
+    }
+
+    /**
+     * A normal order's plan reaches its CPU as AE2's own plan object; the planner's choice for each task's slots goes with
+     * it to the job, and a plan another mod changed (a task's count) gets none for that task.
+     */
+    private static void slotsReachTheCpu() {
+        BigWorld world = new BigWorld();
+        AEKey root = new BigWorld.Key("gear", BigWorld.ITEMS, null, 1, 0);
+        AEKey ingot = new BigWorld.Key("ingot", BigWorld.ITEMS, null, 2, 0);
+        AEKey ore = new BigWorld.Key("ore", BigWorld.ITEMS, null, 3, 0);
+        world.add(pattern("gear", root, one(ingot), one(ingot)));
+        world.add(pattern("ingot", ingot, one(ore)));
+        world.stock.add(ore, 100);
+        world.stock.add(ingot, 1);
+        BigPlan vm = new BigCalculation(world.service, null, BigStock.of(world.stock), root)
+                .run(BigInteger.valueOf(3), false);
+        CraftingPlan built = VmPlans.build(world.request(root, 3), CalculationStrategy.REPORT_MISSING_ITEMS, vm);
+        List<String> takes = PlanSlotsProbe.takes(built);
+        check(takes.contains("gear: 0 ingot=3 1 ingot=3") && takes.contains("ingot: 0 ore=5"),
+                "every task carries its slots' keys: " + takes);
+        Map<IPatternDetails, Long> times = new LinkedHashMap<>(built.patternTimes());
+        times.replaceAll((pattern, count) -> count + 1);
+        CraftingPlan changed = new CraftingPlan(built.finalOutput(), built.bytes(), built.simulation(),
+                built.multiplePaths(), built.usedItems(), built.emittedItems(), built.missingItems(), times);
+        check(PlanSlotsProbe.takes(changed).stream().allMatch(task -> task.endsWith(" none")),
+                "a plan another mod changed carries none: " + PlanSlotsProbe.takes(changed));
+        System.out.println("  slot choices: " + takes + " reach the CPU with the plan");
     }
 
     private static BigWorld.Input one(AEKey key) {

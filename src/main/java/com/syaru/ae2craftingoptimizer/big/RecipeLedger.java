@@ -7,9 +7,10 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.math.BigInteger;
 
 /**
- * What a recipe pass takes from the network: the snapshot's amounts less what the pass took so far, the root's own key
- * never toward its demand (an order crafts what it asks for), only as the seed a loop lends and gets back. A slot
- * walks its valid stock before its node is asked to craft ({@link RecipeSlotWalk}).
+ * What a recipe pass takes from the network: the snapshot's amounts less what the pass took so far. The root's own key
+ * is never taken, neither toward its demand (an order crafts what it asks for, as AE2 ignores the output's stock) nor
+ * as a seed: the job hands every product of that key to the requester, so a seed lent to it would never come back.
+ * A slot walks its valid stock before its node is asked to craft ({@link RecipeSlotWalk}).
  */
 final class RecipeLedger {
     private final BigStock network;
@@ -28,7 +29,7 @@ final class RecipeLedger {
         return key.equals(root) ? BigInteger.ZERO : available(key);
     }
 
-    /** What is left of {@code key}, the root's own key too. */
+    /** What is left of {@code key}. */
     private BigInteger available(AEKey key) {
         BigInteger amount = network.amount(key);
         BigInteger used = taken.get(key);
@@ -37,12 +38,12 @@ final class RecipeLedger {
 
     /** Takes up to {@code max} of {@code key}; what it took. */
     BigInteger take(AEKey key, BigInteger max) {
-        return key.equals(root) ? BigInteger.ZERO : lend(key, max);
+        return lend(key, max);
     }
 
-    /** Takes up to {@code max} of {@code key} as a seed that comes back, the root's own key too; what it took. */
+    /** Takes up to {@code max} of {@code key} as a seed that comes back; what it took (none of the root's key). */
     BigInteger lend(AEKey key, BigInteger max) {
-        if (max.signum() <= 0) {
+        if (max.signum() <= 0 || key.equals(root)) {
             return BigInteger.ZERO;
         }
         BigInteger amount = available(key).min(max);

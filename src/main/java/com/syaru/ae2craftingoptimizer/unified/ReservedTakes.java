@@ -19,7 +19,7 @@ import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
  * gives back of it. A batch of the same choice is as many copies as leave those needs whole, for every key the copy
  * took in one of the two kept ways.
  */
-final class ReservedTakes {
+final class ReservedTakes implements SlotRule {
     private final JobNeeds needs;
     private final KeptKeys kept = new KeptKeys();
     /** The input slots of the pattern being chosen. */
@@ -40,15 +40,15 @@ final class ReservedTakes {
         return true;
     }
 
-    /** Starts a copy of {@code pattern}. */
-    void begin(IPatternDetails pattern) {
+    @Override
+    public void begin(IPatternDetails pattern) {
         inputs = pattern.getInputs();
         needs.begin(pattern);
         kept.clear();
     }
 
-    /** The input slot the next takes fill. */
-    void slot(int index) {
+    @Override
+    public void slot(int index) {
         slot = index;
     }
 
@@ -56,7 +56,8 @@ final class ReservedTakes {
      * How much of {@code key} (id {@code id}) the current slot may still take, by the way it takes it, the copy
      * having taken {@code taken} of it in its slots before.
      */
-    long room(AEKey key, int id, long taken) {
+    @Override
+    public long room(AEKey key, int id, long taken) {
         GenericStack[] possible = inputs[slot].getPossibleInputs();
         boolean first = key.equals(possible[0].what());
         if (first && alone(possible, key) || !needs.reserves(id)) {
@@ -93,8 +94,8 @@ final class ReservedTakes {
         return total;
     }
 
-    /** The current slot took {@code key} (id {@code id}). */
-    void took(AEKey key, int id) {
+    @Override
+    public void took(AEKey key, int id, long amount) {
         GenericStack[] possible = inputs[slot].getPossibleInputs();
         boolean first = key.equals(possible[0].what());
         if (first && alone(possible, key) || !needs.reserves(id)) {
@@ -104,7 +105,8 @@ final class ReservedTakes {
     }
 
     /** At most {@code copies} copies of the choice {@code merged}, as many as leave the needs whole. */
-    long copies(CopyInputs merged, long copies) {
+    @Override
+    public long copies(CopyInputs merged, long copies) {
         long most = copies;
         for (int i = 0; i < kept.size(true) && most > 0L; i++) {
             most = copies(kept.id(true, i), true, merged, most);
@@ -113,6 +115,11 @@ final class ReservedTakes {
             most = copies(kept.id(false, i), false, merged, most);
         }
         return most;
+    }
+
+    @Override
+    public void pushed(long copies) {
+        // the needs are read anew from the tasks' counts at each question
     }
 
     private long copies(int id, boolean onlyAlone, CopyInputs merged, long most) {

@@ -28,7 +28,8 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 /**
  * Plans with ACO's planner ({@link BigCalculation}, exact amounts) on a snapshot of the grid's
  * stock, then emits the {@link UnifiedPlan} directly: used items become the network extraction,
- * crafts become tasks in AE2's own order (the planner's insertion-ordered craft map). The calculation
+ * crafts become tasks in AE2's own order (the planner's insertion-ordered craft map), each with what the planner chose
+ * for its input slots ({@link PlanSlots}). The calculation
  * may run off the server thread, as AE2's does; ids are assigned on the server thread only. Items the plan
  * relies on level emitters for are part of the plan, as AE2's {@code emittedItems}: the job awaits them.
  */
@@ -167,7 +168,8 @@ public final class UnifiedPlanner {
             builder.addEmitted(KeyIndex.GLOBAL.idOf(emitted.getKey()), emitted.getValue());
         }
         for (Map.Entry<IPatternDetails, BigInteger> craft : plan.items().crafts().entrySet()) {
-            builder.addTask(PatternIds.id(craft.getKey()), craft.getValue());
+            builder.addTask(PatternIds.id(craft.getKey()), craft.getValue(),
+                    PlanSlots.takes(plan.items(), craft.getKey()));
         }
         return builder.build(plan.bytes(), !complete(plan));
     }

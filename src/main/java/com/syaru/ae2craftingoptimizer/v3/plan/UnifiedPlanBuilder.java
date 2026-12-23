@@ -53,7 +53,12 @@ public final class UnifiedPlanBuilder {
     }
 
     public UnifiedPlanBuilder addTask(final int patternId, final BigInteger executions) {
-        this.tasks.add(new PlannedTask(patternId, executions));
+        return addTask(patternId, executions, null);
+    }
+
+    /** Adds a task whose slots take what {@code takes} says ({@link PlannedTask#takes}, null: as AE2's CPU chooses). */
+    public UnifiedPlanBuilder addTask(final int patternId, final BigInteger executions, final SlotTakes takes) {
+        this.tasks.add(new PlannedTask(patternId, executions, takes));
         return this;
     }
 
