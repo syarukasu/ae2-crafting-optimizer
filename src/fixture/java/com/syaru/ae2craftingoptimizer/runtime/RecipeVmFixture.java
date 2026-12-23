@@ -45,13 +45,15 @@ public final class RecipeVmFixture {
         hugeOrder();
         border();
         seedLoop();
+        RecipeJobFixture.run();
         cycle();
         cycleWithWayOut();
         GraphPlannerCases.run();
         randomNetworks();
         System.out.println("Graph planner fixture passed (remainders, mixed templates, byproducts in both orders, "
                 + "catalysts, containers that go round, substitutes, two patterns over a deep diamond, the border, "
-                + "seeds that multiply, cycles, CRAFT_LESS, simulations, policies, the graph cache; random networks: every plan "
+                + "seeds that multiply, loops the job turns over one seed for a huge order, slots of one key counted together, "
+                + "cycles, CRAFT_LESS, simulations, policies, the graph cache; random networks: every plan "
                 + "runs as a job)");
     }
 
