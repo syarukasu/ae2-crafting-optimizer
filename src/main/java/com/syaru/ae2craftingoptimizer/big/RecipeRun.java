@@ -17,6 +17,7 @@ final class RecipeRun {
     private final BitSet running;
     /** Per slot: 0 not read yet, 1 the stock holds no substitute of it, 2 it does ({@link #plain}). */
     private final byte[] slots;
+    private final RecipeTrials trials = new RecipeTrials();
 
     RecipeRun(RecipeGraph graph, PolicySessions policies, BitSet running) {
         this.graph = graph;
@@ -62,19 +63,38 @@ final class RecipeRun {
     }
 
     /**
-     * Whether a pass may give demand to {@code proc}: a usable process that can run on the stock
-     * ({@link RecipeViable}), or any usable process of a key none of whose processes can run.
+     * Whether a pass may give demand to {@code proc}: a usable process not dropped ({@link RecipeTrials}) that can run on
+     * the stock ({@link RecipeViable}), or any such process of a key none of whose other such processes can run.
      */
     boolean candidate(int proc) {
-        if (!graph.procs().usable(proc)) {
+        if (!graph.procs().usable(proc) || trials.dropped(proc)) {
             return false;
         }
         if (running.get(proc)) {
             return true;
         }
         int owner = graph.procs().owner(proc);
-        int next = running.nextSetBit(graph.nodes().procFrom().getInt(owner));
+        int next = nextRunning(graph.nodes().procFrom().getInt(owner));
         return next < 0 || next >= graph.nodes().procTo().getInt(owner);
+    }
+
+    /** The first process from {@code from} on that can run on the stock and is not dropped, or -1. */
+    private int nextRunning(int from) {
+        int next = running.nextSetBit(from);
+        while (next >= 0 && trials.dropped(next)) {
+            next = running.nextSetBit(next + 1);
+        }
+        return next;
+    }
+
+    /** Whether passes may not count on loop gift {@code gift} ({@link RecipeLoops}). */
+    boolean banned(int gift) {
+        return trials.banned(gift);
+    }
+
+    /** How the plan is made again ({@link RecipeVm}). */
+    RecipeTrials trials() {
+        return trials;
     }
 
     /** What crafts of a process need of a node below them ({@link RecipeSeeds#need}). */

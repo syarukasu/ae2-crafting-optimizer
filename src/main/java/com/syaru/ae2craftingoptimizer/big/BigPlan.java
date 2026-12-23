@@ -21,11 +21,12 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
     public static final int CANCELLED = 32;
 
     /**
-     * Used, emitted and missing amounts, pattern crafts, and what the requested item's own crafts take
-     * from the level below (what staging prepares when even one craft is beyond a long).
+     * Used, emitted and missing amounts, pattern crafts, what the requested item's own crafts take from the level below
+     * (what staging prepares when even one craft is beyond a long), and what each crafted pattern's input slots take
+     * in all, per key in items: the job's crafts of that pattern take no more of a key in a slot than that.
      */
     public record Items(BigCounter used, BigCounter emitted, BigCounter missing,
-            Map<IPatternDetails, BigInteger> crafts, BigCounter rootNeeds) {
+            Map<IPatternDetails, BigInteger> crafts, BigCounter rootNeeds, Map<IPatternDetails, BigCounter[]> slots) {
     }
 
     static BigPlan cancelled(AEKey what, BigInteger amount) {
@@ -38,7 +39,7 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
 
     private static BigPlan unknown(AEKey what, BigInteger amount, int flag) {
         BigCounter none = new BigCounter();
-        return new BigPlan(what, amount, BigInteger.ZERO, 0, flag, new Items(none, none, none, Map.of(), none));
+        return new BigPlan(what, amount, BigInteger.ZERO, 0, flag, new Items(none, none, none, Map.of(), none, Map.of()));
     }
 
     public boolean is(int flag) {

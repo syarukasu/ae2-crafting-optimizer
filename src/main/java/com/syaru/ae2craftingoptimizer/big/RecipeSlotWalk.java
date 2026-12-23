@@ -12,7 +12,9 @@ import java.math.BigInteger;
  * {@code own} where it comes in that order (or after all, where the stock lists none of it), which counts or takes it
  * as the slot needs. The job's own crafts of the node's key come where the key's possible input comes (the job holds
  * them by then), so a substitute taken after that place is told to {@code own} ({@link Own#after}): the job takes the
- * key before it where the job crafts the key.
+ * key before it where the job crafts the key. The order's own key comes last of all: its stock meets the root's own
+ * slots after everything else (the job hands its crafts to the requester, so the order's crafts make up for what such a
+ * slot takes, {@link RecipePass}), and a slot whose node is still to be crafted never takes it.
  */
 final class RecipeSlotWalk {
     private final RecipeLedger ledger;
@@ -36,10 +38,32 @@ final class RecipeSlotWalk {
         for (GenericStack stack : input.getPossibleInputs()) {
             passed = family(stack, passed || stack.what().getPrimaryKey().equals(node.getPrimaryKey()));
         }
-        if (!ledger.lists(node)) {
+        if (!ledger.lists(node) || node.equals(ledger.root())) {
             ownShare();
+        } else if (own.back()) {
+            rootLast(passed);
         }
         return this;
+    }
+
+    /** Takes the order's own key from the stock for the open units, where the slot takes it. */
+    private void rootLast(boolean passed) {
+        for (GenericStack stack : input.getPossibleInputs()) {
+            if (holdsRoot(stack) && ledger.valid(input, ledger.root())) {
+                substitute(ledger.root(), BigInteger.valueOf(stack.amount()), passed);
+                return;
+            }
+        }
+    }
+
+    /** Whether the stock's keys of {@code stack}'s family hold the order's own key. */
+    private boolean holdsRoot(GenericStack stack) {
+        for (AEKey key : ledger.family(stack.what())) {
+            if (key.equals(ledger.root())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Walks the stock's keys of {@code stack}'s family; whether the node's own place is passed after it. */
@@ -49,19 +73,25 @@ final class RecipeSlotWalk {
             if (open.signum() == 0 || each.signum() <= 0) {
                 return passed;
             }
-            if (key.equals(node)) {
-                ownShare();
-            } else if (ledger.valid(input, key)) {
-                substitute(key, each, passed);
-            }
+            meet(key, each, passed);
         }
         return passed;
     }
 
+    /** Meets the open units from {@code key}: the node's own key, or a substitute (never the order's own key here). */
+    private void meet(AEKey key, BigInteger each, boolean passed) {
+        if (key.equals(node) && !key.equals(ledger.root())) {
+            ownShare();
+        } else if (!key.equals(ledger.root()) && ledger.valid(input, key)) {
+            substitute(key, each, passed);
+        }
+    }
+
     /** Takes whole templates of substitute {@code key}, {@code each} per unit, for the open units. */
     private void substitute(AEKey key, BigInteger each, boolean passed) {
-        BigInteger whole = ledger.left(key).divide(each).min(open);
+        BigInteger whole = ledger.stock(key).divide(each).min(open);
         ledger.take(key, whole.multiply(each));
+        own.took(key, whole.multiply(each), whole);
         open = open.subtract(whole);
         if (passed && whole.signum() > 0) {
             own.after(key, whole.multiply(each), whole);
@@ -89,6 +119,16 @@ final class RecipeSlotWalk {
     interface Own {
         /** Meets up to {@code open} units of the node's own key; the units met. */
         BigInteger own(BigInteger open);
+
+        /** The slot took {@code amount} of substitute {@code key} from the stock for {@code units} of its units. */
+        default void took(AEKey key, BigInteger amount, BigInteger units) {
+            // a walk that only counts keeps no record of its substitutes
+        }
+
+        /** Whether the slot's node is crafted already (a back slot): only such a slot takes the order's own key. */
+        default boolean back() {
+            return false;
+        }
 
         /** {@code amount} of substitute {@code key} met {@code units} units after the node's own place. */
         default void after(AEKey key, BigInteger amount, BigInteger units) {

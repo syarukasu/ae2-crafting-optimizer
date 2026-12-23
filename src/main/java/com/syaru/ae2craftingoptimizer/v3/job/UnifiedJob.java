@@ -56,7 +56,7 @@ public final class UnifiedJob {
         final List<TaskState> states = new ArrayList<>(plan.tasks().size());
         final TaskRows rows = new TaskRows(plan.tasks().size());
         for (final PlannedTask planned : plan.tasks()) {
-            states.add(rows.add(planned.patternId(), planned.executions()));
+            states.add(rows.add(planned.patternId(), planned.executions(), planned.takes()));
         }
         return states;
     }

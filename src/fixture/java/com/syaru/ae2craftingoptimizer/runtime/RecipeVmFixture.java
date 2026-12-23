@@ -323,16 +323,49 @@ public final class RecipeVmFixture {
     private static void seedLoop() {
         BigWorld world = new BigWorld();
         AEKey a = key("a");
+        AEKey b = key("b");
         AEKey x = key("x");
         add(world, "grow", out(a, 2), in(a, 1), in(x, 1));
+        add(world, "use", out(b, 1), in(a, 1));
         world.stock.add(x, 100);
-        BigPlan missing = plan(world, a, 10, true, "seed loop without a seed");
+        BigPlan missing = plan(world, b, 10, true, "seed loop without a seed");
         check(missing.items().missing().get(a).longValueExact() == 1, "the seed goes missing: "
                 + missing.items().missing().entries());
         world.stock.add(a, 1);
-        BigPlan plan = plan(world, a, 10, false, "seed loop");
-        check(crafts(plan, "grow") == 10 && used(plan, x) == 10 && used(plan, a) == 1, "10 crafts on one seed: "
+        BigPlan plan = plan(world, b, 10, false, "seed loop");
+        check(crafts(plan, "grow") == 9 && used(plan, x) == 9 && used(plan, a) == 1, "9 crafts on one seed: "
                 + plan.items().crafts() + " " + plan.items().used().entries());
+        rootSeed(world, a, x);
+        rootStock();
+    }
+
+    /**
+     * The order's own key in stock meets the order's own slot as a last resort (C makes 2 C from 1 C): one order of C
+     * takes the stock's C and hands both made to the requester, one more than the stock lost; three would need a second
+     * craft fed by the first one's C, which the requester gets, so the second craft's C lacks.
+     */
+    private static void rootStock() {
+        BigWorld world = new BigWorld();
+        AEKey c = key("c");
+        add(world, "dup", out(c, 2), in(c, 1));
+        world.stock.add(c, 1);
+        BigPlan one = plan(world, c, 1, false, "an order fed by its own stock");
+        check(crafts(one, "dup") == 1 && used(one, c) == 1, "one craft on the stock's C: " + one.items().crafts());
+        BigPlan three = plan(world, c, 3, true, "an order its own stock cannot feed");
+        check(three.items().missing().get(c).longValueExact() == 1, "the second craft's C lacks: "
+                + three.items().missing().entries());
+    }
+
+    /**
+     * The order's own key never seeds its loop: the job hands every key it makes of the order to the requester, so the
+     * one A in stock a slot may take must be made up for by more crafts, which the same slots would take again; AE2's
+     * own simulation is the answer (5 crafts that lack the 5 seeds, none of the order's stock used).
+     */
+    private static void rootSeed(BigWorld world, AEKey a, AEKey x) {
+        BigPlan plan = plan(world, a, 10, true, "an order seeded by itself");
+        check(crafts(plan, "grow") == 5 && plan.items().missing().get(a).longValueExact() == 5
+                && used(plan, a) == 0 && used(plan, x) == 5, "the order's key seeds nothing: " + plan.items().crafts()
+                + " missing " + plan.items().missing().entries() + " used " + plan.items().used().entries());
     }
 
     /** A from B, B from A: the cycle is cut, B comes from stock, the plan ends. */

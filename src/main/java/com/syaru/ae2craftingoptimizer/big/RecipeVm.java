@@ -13,6 +13,9 @@ import java.util.BitSet;
  * ({@link RecipeBound}). The simulation is the greedy pass, each key's first pattern with what it lacks, as AE2
  * simulates an order it cannot plan. A key's
  * requests from every path are one demand, so a diamond of any depth plans in one visit per key, never one per path.
+ * An attempt that falls short is made again without the first of the order's patterns it crafted, in turn, as AE2 tries
+ * an order's patterns and drops one that cannot make it, and then once more counting loops before the stock
+ * ({@link RecipeTrials}); the best attempt is kept.
  */
 final class RecipeVm {
     private static final BigInteger NEAR = BigInteger.valueOf(63);
@@ -49,25 +52,90 @@ final class RecipeVm {
         return graph;
     }
 
+    /**
+     * The plan of {@code amount}, made again without the loops a plan counted on that the job may not close as planned
+     * ({@link RecipeLoops}), until it counts on none: each round bans at least one more loop gift, so it ends.
+     */
     private BigPlan run(BigInteger amount, boolean craftLess) throws PlanCancelled {
+        Chosen chosen = choose(amount, craftLess);
+        while (!chosen.simulate() && run.trials().ban(RecipeLoops.unsafe(chosen.pass()))) {
+            chosen = choose(amount, craftLess);
+        }
+        return RecipePlan.build(chosen.pass(), chosen.amount(), chosen.simulate());
+    }
+
+    /** The pass a plan is built from: of {@code amount}, a simulation where {@code simulate}. */
+    private record Chosen(RecipePass pass, BigInteger amount, boolean simulate) {
+    }
+
+    private Chosen choose(BigInteger amount, boolean craftLess) throws PlanCancelled {
+        Chosen best = dropBranches(amount, craftLess, tryPlan(amount, craftLess));
+        if (fallsShort(best, amount)) {
+            run.trials().loopFirst(true);
+            best = better(tryPlan(amount, craftLess), best);
+            run.trials().loopFirst(false);
+        }
+        return best;
+    }
+
+    /** While the attempt falls short, drops the first of the order's patterns it crafted and tries again; the best. */
+    private Chosen dropBranches(BigInteger amount, boolean craftLess, Chosen first) throws PlanCancelled {
+        Chosen best = first;
+        int proc = fallsShort(first, amount) ? crafted(first.pass()) : -1;
+        while (proc >= 0) {
+            run.trials().drop(proc);
+            if (RecipeChoice.first(run, 0) < 0) {
+                break;
+            }
+            Chosen next = tryPlan(amount, craftLess);
+            best = better(next, best);
+            proc = fallsShort(next, amount) ? crafted(next.pass()) : -1;
+        }
+        run.trials().restore();
+        return best;
+    }
+
+    private static boolean fallsShort(Chosen chosen, BigInteger amount) {
+        return chosen.simulate() || !chosen.amount().equals(amount);
+    }
+
+    /** {@code next} where it plans more than {@code best} (a plan beats a simulation), else {@code best}. */
+    private static Chosen better(Chosen next, Chosen best) {
+        boolean more = next.amount().compareTo(best.amount()) > 0;
+        boolean wins = next.simulate() ? best.simulate() && more : best.simulate() || more;
+        return wins ? next : best;
+    }
+
+    /** The first of the order's patterns {@code pass} crafted that is not dropped yet, or -1. */
+    private int crafted(RecipePass pass) {
+        RecipeNodes nodes = run.graph().nodes();
+        for (int proc = nodes.procFrom().getInt(0); proc < nodes.procTo().getInt(0); proc++) {
+            if (!run.trials().dropped(proc) && pass.table().get(RecipeTable.CRAFTS, proc).signum() > 0) {
+                return proc;
+            }
+        }
+        return -1;
+    }
+
+    private Chosen tryPlan(BigInteger amount, boolean craftLess) throws PlanCancelled {
         RecipePass greedy = pass(null, false);
         if (greedy.plan(amount)) {
-            return RecipePlan.build(greedy, amount, false);
+            return new Chosen(greedy, amount, false);
         }
         RecipeBound bound = new RecipeBound(run, ledger(), greedy);
         RecipeMix mix = new RecipeMix(run, ledger(), greedy);
         RecipePass mixed = mixed(amount, bound, mix, craftLess);
         if (mixed != null) {
-            return RecipePlan.build(mixed, amount, false);
+            return new Chosen(mixed, amount, false);
         }
         count(amount, bound);
-        BigPlan less = craftLess ? less(amount, bound, mix) : null;
-        return less != null ? less : RecipePlan.build(greedy, amount, true);
+        Chosen less = craftLess ? less(amount, bound, mix) : null;
+        return less != null ? less : new Chosen(greedy, amount, true);
     }
 
-    /** Counts an order shown short that no choice of patterns can plan ({@link PlannerStats#PROVED}). */
+    /** Counts an order shown short that no choice of patterns can plan ({@link PlannerStats#PROVED}), once. */
     private void count(BigInteger amount, RecipeBound bound) throws PlanCancelled {
-        if (!run.graph().branches() || bound.rules(amount)) {
+        if (!run.trials().retrying() && (!run.graph().branches() || bound.rules(amount))) {
             PlannerStats.PROVED.increment();
         }
     }
@@ -87,14 +155,14 @@ final class RecipeVm {
      * whole there (unless it was for the whole amount already) so its proofs close in on the most it can plan; then that
      * most, if the solved mix's shares plan it; else the search ({@link #search}).
      */
-    private BigPlan less(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
+    private Chosen less(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
         BigInteger most = bound.limit(amount);
         boolean open = below(most, amount);
         RecipePass whole = open && mix.reach() == null ? whole(most, bound, mix) : null;
         if (whole != null) {
-            return RecipePlan.build(whole, most, false);
+            return new Chosen(whole, most, false);
         }
-        BigPlan closest = open ? closest(bound.limit(amount), mix) : null;
+        Chosen closest = open ? closest(bound.limit(amount), mix) : null;
         return closest != null ? closest : search(amount, bound, mix);
     }
 
@@ -103,10 +171,11 @@ final class RecipeVm {
         return run.graph().branches() && most.signum() > 0 && most.compareTo(amount) < 0;
     }
 
-    /** The plan of {@code most} by the shares of the mix the program was solved to, where they plan it; else null. */
-    private BigPlan closest(BigInteger most, RecipeMix mix) throws PlanCancelled {
-        RecipePass shared = mix.reach() != null ? planned(pass(mix.shares(), RecipePass.QUICK), most) : null;
-        return shared != null ? RecipePlan.build(shared, most, false) : null;
+    /** The plan of {@code most} (above none) by the shares of the mix the program was solved to, where they plan it. */
+    private Chosen closest(BigInteger most, RecipeMix mix) throws PlanCancelled {
+        boolean open = mix.reach() != null && most.signum() > 0;
+        RecipePass shared = open ? planned(pass(mix.shares(), RecipePass.QUICK), most) : null;
+        return shared != null ? new Chosen(shared, most, false) : null;
     }
 
     /** The pass of {@code most} by a mix of the program solved whole there ({@link RecipeMix#solve}), or null. */
@@ -118,7 +187,7 @@ final class RecipeVm {
      * The binary search for the largest amount below {@code amount} that plans with nothing missing, by each key's first
      * pattern, else by the mix's shares, else by a mix of that amount; an amount the bound proves short is not tried.
      */
-    private BigPlan search(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
+    private Chosen search(BigInteger amount, RecipeBound bound, RecipeMix mix) throws PlanCancelled {
         BigInteger success = BigInteger.ZERO;
         RecipePass found = null;
         for (int bit = amount.bitLength() - 1; bit >= 0; bit--) {
@@ -129,7 +198,7 @@ final class RecipeVm {
                 found = pass;
             }
         }
-        return found == null ? null : RecipePlan.build(found, success, false);
+        return found == null ? null : new Chosen(found, success, false);
     }
 
     /**

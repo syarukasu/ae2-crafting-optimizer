@@ -43,19 +43,21 @@ public final class ServerIdsFixture {
         FixtureTicks.serverTick(1);
         Names names = new Names(first);
         CompoundTag saved = JobCodec.write(first.slot.job(), names);
+        java.util.Set<String> budgets = budgets(first.slot.job());
+        check(!budgets.isEmpty(), "the plan gave the job's slots their keys");
         int topId = KeyIndex.GLOBAL.lookup(first.top);
         first.tickUntilIdle(500);
         check(!first.slot.busy() && first.stock(first.top).intValue() == 10, "the first world's job ran to the end");
         check(KeyIndex.GLOBAL.size() > 0 && PatternIds.details(0) != null, "ids were handed out");
         stop();
         released(first, topId);
-        savedJobReadsBack(saved, names, first);
+        savedJobReadsBack(saved, names, first, budgets);
         stop();
         secondWorldStartsAtZero(first);
         stop();
         flatFormBuiltAgain();
         System.out.println("Server ids fixture passed (key and pattern ids released when the server stops, a saved job "
-                + "read back onto fresh ids, a world entered again counts from 0 and runs its jobs, a pattern object's "
+                + "read back onto fresh ids with its slot budgets, a world entered again counts from 0 and runs its jobs, a pattern object's "
                 + "flat form built again on the new ids)");
     }
 
@@ -75,9 +77,14 @@ public final class ServerIdsFixture {
         check(AcoV5.keyOf(topId) == null, "an old target id names no key");
     }
 
-    /** A job saved before the stop reads back by its tags, its keys and patterns on ids from 0. */
-    private static void savedJobReadsBack(CompoundTag saved, Names names, UnifiedJobFixture.World first) {
+    /**
+     * A job saved before the stop reads back by its tags, its keys and patterns on ids from 0, each task with what its
+     * slots may still take of each key ({@code SlotBudget}).
+     */
+    private static void savedJobReadsBack(CompoundTag saved, Names names, UnifiedJobFixture.World first,
+            java.util.Set<String> budgets) {
         UnifiedJob back = JobCodec.read(saved, 3, null, names);
+        check(budgets(back).equals(budgets), "the slot budgets read back: " + budgets(back) + " for " + budgets);
         check(KeyIndex.GLOBAL.keyOf(back.meta().targetKeyId()) == first.top, "the target reads back by its tag");
         check(back.meta().targetKeyId() < KeyIndex.GLOBAL.size(), "on a fresh id");
         for (TaskState task : back.tasks()) {
@@ -86,6 +93,19 @@ public final class ServerIdsFixture {
                     "a task's pattern reads back by its tag: " + details);
         }
         check(PatternIds.details(0) != null, "pattern ids start from 0 again");
+    }
+
+    /** Every task's slot budget left, by pattern, slot and key (named, not by id). */
+    private static java.util.Set<String> budgets(UnifiedJob job) {
+        java.util.Set<String> rows = new java.util.TreeSet<>();
+        for (TaskState task : job.tasks()) {
+            var left = task.budget() == null ? null : task.budget().remaining();
+            for (int row = 0; left != null && row < left.size(); row++) {
+                rows.add(PatternIds.details(task.patternId()) + " slot " + left.slot(row) + " "
+                        + KeyIndex.GLOBAL.keyOf(left.key(row)) + "=" + left.amount(row));
+            }
+        }
+        return rows;
     }
 
     /** A world entered again: every id it hands out is its own, from 0, and its job runs to the end. */

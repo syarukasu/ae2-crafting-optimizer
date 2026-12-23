@@ -16,6 +16,7 @@ public final class TaskState {
     private final int patternId;
     private final TaskRows rows;
     private final int row;
+    private final SlotBudget budget;
     private int roundRobinCursor;
 
     /**
@@ -29,9 +30,19 @@ public final class TaskState {
     }
 
     TaskState(int patternId, BigInteger remainingExecutions, TaskRows rows) {
+        this(patternId, remainingExecutions, rows, null);
+    }
+
+    TaskState(int patternId, BigInteger remainingExecutions, TaskRows rows, SlotBudget budget) {
         this.patternId = patternId;
         this.rows = rows;
         this.row = rows.append(remainingExecutions);
+        this.budget = budget;
+    }
+
+    /** What its slots may still take, per key, as the plan chose; null where the plan did not say. */
+    public SlotBudget budget() {
+        return this.budget;
     }
 
     public int patternId() {

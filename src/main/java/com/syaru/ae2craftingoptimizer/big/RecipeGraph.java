@@ -54,9 +54,17 @@ record RecipeGraph(RecipeNodes nodes, RecipeProcs procs, RecipeEdges edges, Reci
         return procs.made(proc).subtract(net(proc));
     }
 
+    /**
+     * What one craft of {@code proc} takes back of its own key. The root's crafts take none: every product of the
+     * order's own key leaves the job for the requester (AE2's final output), so a slot of a root pattern that takes it
+     * meets it from substitutes in stock or lacks, never from the crafts themselves.
+     */
     private BigInteger taken(int proc) {
         int owner = procs.owner(proc);
         BigInteger use = BigInteger.ZERO;
+        if (owner == 0) {
+            return use;
+        }
         for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
             if (edges.target(edge) == owner) {
                 use = use.add(BigInteger.valueOf(edges.units(edge)).multiply(BigInteger.valueOf(edges.template(edge))));

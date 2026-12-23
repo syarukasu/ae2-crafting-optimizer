@@ -52,7 +52,9 @@ public final class VmPlans {
         for (Object2ObjectMap.Entry<AEKey, BigInteger> entry : items.missing().entries()) {
             missing.add(entry.getKey(), entry.getValue().longValueExact());
         }
-        return CraftingSimulationState.buildCraftingPlan(state, job, plan.amount().longValueExact());
+        CraftingPlan built = CraftingSimulationState.buildCraftingPlan(state, job, plan.amount().longValueExact());
+        PlanSlots.keep(built, items);
+        return built;
     }
 
     /**

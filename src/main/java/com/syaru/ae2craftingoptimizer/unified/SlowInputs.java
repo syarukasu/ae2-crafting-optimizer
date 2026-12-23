@@ -20,13 +20,13 @@ final class SlowInputs {
     private long reserved;
 
     SlowInputs(BigCountTable table) {
-        this(table, new JobNeeds(null));
+        this(table, new ReservedTakes(new JobNeeds(null)));
     }
 
-    /** The inputs of a job whose unfinished tasks' needs a choice leaves ({@link ReservedTakes}). */
-    SlowInputs(BigCountTable table, JobNeeds needs) {
+    /** The inputs of a job whose slots take what {@code rule} allows ({@link SlotRule}). */
+    SlowInputs(BigCountTable table, SlotRule rule) {
         this.table = table;
-        this.resolver = new InputResolver(table, resolution, needs);
+        this.resolver = new InputResolver(table, resolution, rule);
     }
 
     /** Chooses anew the inputs of pattern {@code id}; returns the copies covered, at most {@code max}. */
@@ -61,6 +61,7 @@ final class SlowInputs {
         reserved = 0L;
         if (copies > 0L) {
             CpuTakes.finish(table, resolution.merged(), copies, receipt);
+            resolver.pushed(receipt.taken());
             covered += copies - receipt.taken() - receipt.stranded();
         }
     }

@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.v3.job;
 
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
+import com.syaru.ae2craftingoptimizer.v3.plan.SlotTakes;
 import java.math.BigInteger;
 
 /**
@@ -24,7 +25,12 @@ public final class TaskRows {
 
     /** Adds a row while building a plan or reading a saved job. */
     public TaskState add(int patternId, BigInteger count) {
-        return new TaskState(patternId, count, this);
+        return add(patternId, count, null);
+    }
+
+    /** Adds a row whose slots take what {@code takes} leaves them (null: as AE2's CPU chooses). */
+    public TaskState add(int patternId, BigInteger count, SlotTakes takes) {
+        return new TaskState(patternId, count, this, takes == null ? null : new SlotBudget(takes));
     }
 
     int append(BigInteger count) {
