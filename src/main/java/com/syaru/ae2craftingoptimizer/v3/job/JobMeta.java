@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.v3.job;
 
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoJobSnapshot;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.plan.PlanHeader;
 import java.math.BigInteger;
@@ -66,6 +67,12 @@ public final class JobMeta {
 
     public long startedGameTick() {
         return this.startedGameTick;
+    }
+
+    /** The job as add-ons see it at {@code currentTick}. */
+    public AcoJobSnapshot snapshot(final long currentTick) {
+        return new AcoJobSnapshot(this.jobId, this.cpuSlotId, this.targetKeyId, this.totalTarget, this.outstanding,
+                currentTick - this.startedGameTick);
     }
 
     /**

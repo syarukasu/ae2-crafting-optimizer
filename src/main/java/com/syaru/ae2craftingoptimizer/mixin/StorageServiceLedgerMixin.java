@@ -5,7 +5,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.StorageService;
 import appeng.me.storage.NetworkStorage;
-import com.syaru.ae2craftingoptimizer.api.LedgerHost;
+import com.syaru.ae2craftingoptimizer.runtime.LedgerHost;
 import com.syaru.ae2craftingoptimizer.api.StorageVersion;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.runtime.FlatNetworkLedger;

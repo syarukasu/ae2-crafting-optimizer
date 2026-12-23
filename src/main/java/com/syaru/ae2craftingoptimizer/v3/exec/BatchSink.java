@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.v3.exec;
 
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import java.util.List;
 
 /**

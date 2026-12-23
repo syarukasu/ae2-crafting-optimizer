@@ -1,6 +1,6 @@
-package com.syaru.ae2craftingoptimizer.runtime;
+package com.syaru.ae2craftingoptimizer.compat;
 
-import com.syaru.ae2craftingoptimizer.compat.TargetUpdates;
+import com.syaru.ae2craftingoptimizer.runtime.SinkTargets;
 import java.util.EnumSet;
 import java.util.Set;
 import mekanism.api.RelativeSide;

@@ -4,7 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.me.cells.BasicCellInventory;
-import com.syaru.ae2craftingoptimizer.api.TrackedCell;
+import com.syaru.ae2craftingoptimizer.runtime.TrackedCell;
 import com.syaru.ae2craftingoptimizer.runtime.TrackedCellState;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import org.spongepowered.asm.mixin.Mixin;

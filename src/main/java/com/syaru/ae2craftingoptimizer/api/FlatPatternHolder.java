@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.api;
 
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 
 /**
  * Lazily computed flat form of a processing pattern; a marker when not direct ({@code FlatPatterns}). The form holds

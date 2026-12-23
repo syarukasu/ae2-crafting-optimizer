@@ -4,12 +4,12 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AECraftingPattern;
-import com.syaru.ae2craftingoptimizer.api.BulkPort;
 import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalBatch;
 import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalPort;
 import com.syaru.ae2craftingoptimizer.compat.MatrixBatchPort;
-import com.syaru.ae2craftingoptimizer.runtime.Diag;
+import com.syaru.ae2craftingoptimizer.runtime.BulkPort;
 import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 
 /**
  * Step 1 of a slow-lane push: hands the copies one choice of inputs ({@link SlowInputs}) covers to one

@@ -6,7 +6,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern.CraftingGridAccessor;
 import appeng.crafting.pattern.AECraftingPattern;
-import com.syaru.ae2craftingoptimizer.mixin.KeyCounterAccessor;
+import com.syaru.ae2craftingoptimizer.api.KeyCounterLists;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
@@ -183,7 +183,7 @@ public final class CraftingSlots {
     }
 
     private static boolean singlePrimary(Object counter) {
-        return counter instanceof KeyCounterAccessor view ? view.aco$lists().size() == 1
+        return counter instanceof KeyCounterLists view ? view.aco$lists().size() == 1
                 : counter instanceof KeyCounter table && table.size() == 1;
     }
 }

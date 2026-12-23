@@ -3,11 +3,11 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.crafting.pattern.AECraftingPattern;
-import com.syaru.ae2craftingoptimizer.api.BulkPort;
 import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalBatch;
 import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalPort;
 import com.syaru.ae2craftingoptimizer.compat.MatrixBatchPort;
 import com.syaru.ae2craftingoptimizer.compat.MatrixInputs;
+import com.syaru.ae2craftingoptimizer.runtime.BulkPort;
 
 /**
  * How one provider takes a push, decided once per push (never per copy). The fast lane pushes whole batches

@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.math.BigInteger;

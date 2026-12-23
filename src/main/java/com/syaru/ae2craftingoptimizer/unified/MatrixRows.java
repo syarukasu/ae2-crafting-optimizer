@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
-import com.syaru.ae2craftingoptimizer.mixin.KeyCounterAccessor;
+import com.syaru.ae2craftingoptimizer.api.KeyCounterLists;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 
 /**
@@ -30,7 +30,7 @@ final class MatrixRows {
     }
 
     private static Row<?> row(Object counter) {
-        return counter instanceof KeyCounterAccessor access ? new Row<>(access.aco$lists()) : null;
+        return counter instanceof KeyCounterLists access ? new Row<>(access.aco$lists()) : null;
     }
 
     /** The slots the rows serve. */

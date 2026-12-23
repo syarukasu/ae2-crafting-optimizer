@@ -1,4 +1,4 @@
-package com.syaru.ae2craftingoptimizer.runtime;
+package com.syaru.ae2craftingoptimizer.v3.core;
 
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.mojang.logging.LogUtils;
@@ -65,12 +65,14 @@ public final class Diag {
         }
     }
 
-    static void waitingCall(boolean eligible) {
+    /** A call of {@code insertIntoCpus}: whether the waiting index would skip it. */
+    public static void waitingCall(boolean eligible) {
         add(Counter.WAIT_CALLS, 1);
         add(Counter.WAIT_SKIP_ELIGIBLE, eligible ? 1 : 0);
     }
 
-    static void waitingFalseNegative() {
+    /** The waiting index would have skipped a call that a CPU took something of. */
+    public static void waitingFalseNegative() {
         add(Counter.WAIT_FALSE_NEGATIVE, 1);
     }
 

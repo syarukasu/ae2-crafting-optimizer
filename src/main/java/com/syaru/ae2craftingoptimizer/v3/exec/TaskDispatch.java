@@ -1,10 +1,12 @@
 package com.syaru.ae2craftingoptimizer.v3.exec;
 
-import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCounts;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
+import com.syaru.ae2craftingoptimizer.v3.core.DispatchLane;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;

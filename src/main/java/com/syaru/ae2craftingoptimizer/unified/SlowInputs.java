@@ -1,8 +1,8 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
-import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import net.minecraft.world.level.Level;
 
 /**

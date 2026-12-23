@@ -1,4 +1,4 @@
-package com.syaru.ae2craftingoptimizer.v3.exec;
+package com.syaru.ae2craftingoptimizer.v3.core;
 
 import java.util.Arrays;
 import java.util.Objects;

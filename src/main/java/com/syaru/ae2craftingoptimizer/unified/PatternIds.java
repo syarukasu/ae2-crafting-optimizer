@@ -1,8 +1,8 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 
 /**

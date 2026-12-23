@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.order;
 
-import com.syaru.ae2craftingoptimizer.unified.BigOrders;
 import java.math.BigInteger;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,10 +26,11 @@ public record OrderAmountMessage(int containerId, BigInteger amount, boolean sub
         return new OrderAmountMessage(containerId, amount, subtractStored, buffer.readBoolean());
     }
 
-    public void handle(Supplier<NetworkEvent.Context> context) {
+    /** Hands the order to {@code confirm}, the server side ACO registered ({@link OrderNetwork#register}). */
+    void handle(Supplier<NetworkEvent.Context> context, BiConsumer<ServerPlayer, OrderAmountMessage> confirm) {
         ServerPlayer player = context.get().getSender();
         if (player != null && OrderAmounts.isOrder(amount)) {
-            BigOrders.confirm(player, this);
+            confirm.accept(player, this);
         }
     }
 }

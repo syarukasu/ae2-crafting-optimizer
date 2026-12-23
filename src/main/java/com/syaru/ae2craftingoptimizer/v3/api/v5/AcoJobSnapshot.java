@@ -1,6 +1,5 @@
 package com.syaru.ae2craftingoptimizer.v3.api.v5;
 
-import com.syaru.ae2craftingoptimizer.v3.job.JobMeta;
 import java.math.BigInteger;
 import java.util.Objects;
 import java.util.UUID;
@@ -17,11 +16,6 @@ import java.util.UUID;
  */
 public record AcoJobSnapshot(UUID jobId, int cpuSlotId, int targetKeyId, BigInteger totalAmount,
         BigInteger remainingAmount, long elapsedTicks) {
-
-    public AcoJobSnapshot(final JobMeta meta, final long currentTick) {
-        this(meta.jobId(), meta.cpuSlotId(), meta.targetKeyId(), meta.totalTarget(), meta.remainingTarget(),
-                currentTick - meta.startedGameTick());
-    }
 
     public AcoJobSnapshot {
         Objects.requireNonNull(jobId, "jobId");

@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.v3.plan;
 
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;

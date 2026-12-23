@@ -1,14 +1,15 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
-import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+
+import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 /**
  * M3: the network ledger against AE2's own {@code updateCachedStacks} on the same mounts, update by

@@ -5,7 +5,7 @@ import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.runtime.UnifiedRuntimes;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.plan.PatternCatalog;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;

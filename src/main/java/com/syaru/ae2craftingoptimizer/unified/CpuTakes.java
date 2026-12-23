@@ -1,9 +1,9 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
-import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import java.math.BigInteger;
 
 /**
@@ -62,7 +62,7 @@ final class CpuTakes {
     }
 
     /** Stranded copies of a direct pattern: counted, and the keys from {@code reached} on come back. */
-    static void stranded(BigCountTable table, com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, int reached,
+    static void stranded(BigCountTable table, com.syaru.ae2craftingoptimizer.v3.core.FlatPattern flat, int reached,
             long copies) {
         if (copies <= 0L) {
             return;
@@ -74,7 +74,7 @@ final class CpuTakes {
     }
 
     /** Puts back {@code copies} copies of every input of a fast-lane pattern. */
-    static void giveBack(BigCountTable table, com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern pattern,
+    static void giveBack(BigCountTable table, com.syaru.ae2craftingoptimizer.v3.core.FlatPattern pattern,
             long copies) {
         for (int i = 0; i < pattern.inputCount() && copies > 0L; i++) {
             add(table, pattern.inputKeyId(i), pattern.inputPerExec(i), copies);

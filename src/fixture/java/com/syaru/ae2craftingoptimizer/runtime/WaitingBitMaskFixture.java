@@ -2,8 +2,6 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
-import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.Actionable;
 import appeng.api.config.CpuSelectionMode;
 import appeng.api.networking.IGrid;
@@ -12,7 +10,6 @@ import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.CpuLogicOwner;
-import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
 import com.google.common.collect.ImmutableSet;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
@@ -28,6 +25,8 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+
+import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 /**
  * M1/M2: the insertIntoCpus gate. Every verdict is compared with the brute-force answer "no CPU of

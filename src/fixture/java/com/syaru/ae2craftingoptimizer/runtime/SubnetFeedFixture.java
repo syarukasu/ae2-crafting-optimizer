@@ -1,8 +1,5 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
-import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.Actionable;
 import appeng.api.config.IncludeExclude;
 import appeng.api.stacks.AEKey;
@@ -14,6 +11,8 @@ import appeng.me.storage.NetworkStorage;
 import appeng.util.prioritylist.IPartitionList;
 import com.syaru.ae2craftingoptimizer.api.DelegateView;
 import com.syaru.ae2craftingoptimizer.api.FilterView;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import java.lang.reflect.Field;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -21,6 +20,8 @@ import java.util.List;
 import java.util.Random;
 import net.minecraft.network.chat.Component;
 import net.oktawia.crazyae2addons.tracking.TrackingMEStorage;
+
+import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 /**
  * 3.0.1 pillar 1: a storage bus mount that shows another grid's network storage reads that grid's own ledger

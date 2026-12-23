@@ -357,11 +357,11 @@ public final class Audit262RegressionFixture {
         bus.rows.put(noise, 1);
         world.step();
         int wantedId = KeyIndex.GLOBAL.idOf(wanted);
-        com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern pattern = new com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern(
-                262, com.syaru.ae2craftingoptimizer.v3.exec.FlatSide.of(new int[] {KeyIndex.GLOBAL.idOf(have), wantedId},
+        com.syaru.ae2craftingoptimizer.v3.core.FlatPattern pattern = new com.syaru.ae2craftingoptimizer.v3.core.FlatPattern(
+                262, com.syaru.ae2craftingoptimizer.v3.core.FlatSide.of(new int[] {KeyIndex.GLOBAL.idOf(have), wantedId},
                         new long[] {1, 1}),
-                com.syaru.ae2craftingoptimizer.v3.exec.FlatSide.of(new int[] {KeyIndex.GLOBAL.idOf(out)}, new long[] {1}),
-                com.syaru.ae2craftingoptimizer.v3.exec.DispatchLane.FAST_BATCH);
+                com.syaru.ae2craftingoptimizer.v3.core.FlatSide.of(new int[] {KeyIndex.GLOBAL.idOf(out)}, new long[] {1}),
+                com.syaru.ae2craftingoptimizer.v3.core.DispatchLane.FAST_BATCH);
         BigInteger ten = BigInteger.TEN;
         UnifiedJob job = new UnifiedJob(java.util.UUID.randomUUID(), 0,
                 new com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder(KeyIndex.GLOBAL.idOf(out), ten)
@@ -430,7 +430,7 @@ public final class Audit262RegressionFixture {
         private final LedgerWorld.Infinity cell;
         private final AEKey wanted;
         private final UnifiedJob job;
-        com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat;
+        com.syaru.ae2craftingoptimizer.v3.core.FlatPattern flat;
         int draws;
         long pushed;
 
@@ -442,12 +442,12 @@ public final class Audit262RegressionFixture {
         }
 
         @Override
-        public com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern patternById(int patternId) {
+        public com.syaru.ae2craftingoptimizer.v3.core.FlatPattern patternById(int patternId) {
             return patternId == 262 ? flat : null;
         }
 
         @Override
-        public List<com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern> patternsProducing(int keyId) {
+        public List<com.syaru.ae2craftingoptimizer.v3.core.FlatPattern> patternsProducing(int keyId) {
             return List.of();
         }
 
@@ -462,7 +462,7 @@ public final class Audit262RegressionFixture {
         }
 
         @Override
-        public boolean drawInputs(com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, long executions) {
+        public boolean drawInputs(com.syaru.ae2craftingoptimizer.v3.core.FlatPattern flat, long executions) {
             draws++;
             long got = cell.extract(wanted, executions, Actionable.MODULATE, null);
             job.cpuInventory().addLong(KeyIndex.GLOBAL.idOf(wanted), got);
@@ -476,35 +476,35 @@ public final class Audit262RegressionFixture {
 
         @Override
         public long queryFastCapacity(com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding binding,
-                com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, long maxBatch) {
+                com.syaru.ae2craftingoptimizer.v3.core.FlatPattern flat, long maxBatch) {
             return maxBatch;
         }
 
         @Override
         public boolean pushFastBatch(com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding binding,
-                com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, long batchCount) {
+                com.syaru.ae2craftingoptimizer.v3.core.FlatPattern flat, long batchCount) {
             pushed += batchCount;
             return true;
         }
 
         @Override
-        public boolean slowInputsReady(com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat) {
+        public boolean slowInputsReady(com.syaru.ae2craftingoptimizer.v3.core.FlatPattern flat) {
             return true;
         }
 
         @Override
         public boolean pushSlowSingle(com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding binding,
-                com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat) {
+                com.syaru.ae2craftingoptimizer.v3.core.FlatPattern flat) {
             return false;
         }
 
         @Override
-        public long boundByEnergy(com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, long maxBatch) {
+        public long boundByEnergy(com.syaru.ae2craftingoptimizer.v3.core.FlatPattern flat, long maxBatch) {
             return maxBatch;
         }
 
         @Override
-        public boolean consumeEnergy(com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern flat, long executedCount) {
+        public boolean consumeEnergy(com.syaru.ae2craftingoptimizer.v3.core.FlatPattern flat, long executedCount) {
             return true;
         }
     }

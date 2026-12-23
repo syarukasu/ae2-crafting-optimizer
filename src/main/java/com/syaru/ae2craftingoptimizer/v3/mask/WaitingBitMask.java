@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.v3.mask;
 
-import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import java.util.Arrays;
 
 /**

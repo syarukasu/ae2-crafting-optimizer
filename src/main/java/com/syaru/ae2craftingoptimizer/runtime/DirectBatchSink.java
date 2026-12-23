@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 
 /** A push target that can take whole copies of a {@link FlatPattern#direct} pattern at once. */
 public interface DirectBatchSink {

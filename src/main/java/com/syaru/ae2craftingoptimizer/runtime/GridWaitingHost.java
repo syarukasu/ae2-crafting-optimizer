@@ -1,6 +1,4 @@
-package com.syaru.ae2craftingoptimizer.api;
-
-import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
+package com.syaru.ae2craftingoptimizer.runtime;
 
 /** The crafting service of one grid. */
 public interface GridWaitingHost {

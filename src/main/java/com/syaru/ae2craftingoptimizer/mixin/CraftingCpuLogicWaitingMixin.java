@@ -7,7 +7,7 @@ import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.hooks.ticking.TickHandler;
-import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
+import com.syaru.ae2craftingoptimizer.runtime.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.runtime.CpuWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.Jobs;

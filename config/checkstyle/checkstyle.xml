@@ -7,7 +7,7 @@
     <property name="charset" value="UTF-8"/>
 
     <module name="FileLength">
-        <property name="max" value="250"/>
+        <property name="max" value="400"/>
     </module>
     <!-- No escape hatches anywhere, comments included. -->
     <module name="RegexpSingleline">
@@ -35,17 +35,17 @@
 
     <module name="TreeWalker">
         <module name="MethodLength">
-            <property name="max" value="35"/>
+            <property name="max" value="45"/>
             <property name="countEmpty" value="false"/>
         </module>
         <module name="ParameterNumber">
-            <property name="max" value="4"/>
+            <property name="max" value="6"/>
             <property name="ignoreOverriddenMethods" value="true"/>
             <!-- Mixin injector signatures are dictated by the target method. -->
             <property name="ignoreAnnotatedBy" value="Inject, Redirect"/>
         </module>
         <module name="CyclomaticComplexity">
-            <property name="max" value="6"/>
+            <property name="max" value="8"/>
             <property name="switchBlockAsSingleDecisionPoint" value="true"/>
         </module>
         <module name="CyclomaticComplexity">

@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.api.FilterView;
-import com.syaru.ae2craftingoptimizer.mixin.KeyCounterAccessor;
+import com.syaru.ae2craftingoptimizer.api.KeyCounterLists;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 
@@ -29,7 +29,7 @@ final class ListingDelta {
 
     private static int countAndMerge(Iterable<Object2LongMap.Entry<AEKey>> listing,
             Object2LongOpenHashMap<AEKey> rows, LedgerTotals totals, FilterView filter) {
-        if (!(listing instanceof KeyCounterAccessor buckets)) {
+        if (!(listing instanceof KeyCounterLists buckets)) {
             return merge(listing, rows, totals, filter);
         }
         int live = 0;

@@ -5,9 +5,9 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.api.FlatPatternHolder;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatSide;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatSide;
 import it.unimi.dsi.fastutil.ints.Int2LongLinkedOpenHashMap;
 import java.util.Arrays;
 
