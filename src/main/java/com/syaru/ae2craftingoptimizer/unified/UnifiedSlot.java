@@ -66,6 +66,11 @@ public final class UnifiedSlot {
         return front;
     }
 
+    /** Whether the player paused the standard craft with another mod's button: it then pushes nothing. */
+    boolean paused() {
+        return front != null && front.paused();
+    }
+
     /** The job is about to end early: as done, where it is a standard craft and {@code done}, else as cancelled. */
     void endAsDone(boolean done) {
         if (front != null) {

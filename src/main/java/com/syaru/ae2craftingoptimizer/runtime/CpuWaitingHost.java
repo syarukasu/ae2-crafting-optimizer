@@ -9,6 +9,11 @@ public interface CpuWaitingHost {
 
     boolean aco$hasJob();
 
+    /** Whether another mod's hooks on the logic may take keys no list of its job names: it is then offered every key. */
+    default boolean aco$awaitsAside() {
+        return false;
+    }
+
     /** The executing job, or null. */
     Object aco$job();
 

@@ -1,7 +1,9 @@
 package com.syaru.ae2craftingoptimizer.big;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.compat.TearCards;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -37,12 +39,23 @@ record RecipeByproducts(IntArrayList from, IntArrayList to, IntArrayList targets
 
     private void outputs(RecipeGraph.Nodes nodes, RecipeGraph.Procs procs, int proc) {
         AEKey own = nodes.key(procs.owner(proc));
+        boolean exact = makes(procs.pattern(proc), own);
         for (GenericStack output : procs.pattern(proc).getOutputs()) {
-            int target = own.matches(output) ? -1 : nodes.id(output.what());
+            boolean counted = own.matches(output) || !exact && TearCards.variant(own, output.what());
+            int target = counted ? -1 : nodes.id(output.what());
             if (target >= 0 && output.amount() > 0) {
                 add(target, output.amount());
             }
         }
+    }
+
+    private static boolean makes(IPatternDetails pattern, AEKey key) {
+        for (GenericStack output : pattern.getOutputs()) {
+            if (key.matches(output)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void containers(PlanWorld world, RecipeGraph graph, int proc) {

@@ -11,6 +11,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.crafting.inv.ListCraftingInventory;
+import java.util.Set;
 import net.example.addon.ForcedPlan;
 import net.example.addon.JobView;
 import net.example.addon.Seen;
@@ -77,6 +78,23 @@ public abstract class LogicMixin implements JobView {
             }
             cir.setReturnValue(cir.getReturnValue() + more);
         }
+    }
+
+    @Inject(method = "getWaitingFor", at = @At("RETURN"), cancellable = true)
+    private void addon$awaited(AEKey what, CallbackInfoReturnable<Long> cir) {
+        if (addon$byHand.get(what) > 0) {
+            cir.setReturnValue(cir.getReturnValue() + addon$byHand.get(what));
+        }
+    }
+
+    @Inject(method = "getAllWaitingFor", at = @At("TAIL"))
+    private void addon$allAwaited(Set<AEKey> out, CallbackInfo ci) {
+        out.addAll(addon$byHand.keySet());
+    }
+
+    @Inject(method = "getAllItems", at = @At("TAIL"))
+    private void addon$allItems(KeyCounter out, CallbackInfo ci) {
+        out.addAll(addon$byHand);
     }
 
     @Inject(method = "finishJob", at = @At("HEAD"))

@@ -88,7 +88,7 @@ public final class PlanWorld {
             return known;
         }
         if (owns()) {
-            return answers.askValid(input, key, grid.level());
+            return answers.askValid(grid.service(), input, key, grid.level());
         }
         throw miss(VALID, input, key);
     }
@@ -168,7 +168,7 @@ public final class PlanWorld {
     }
 
     boolean askValid(IPatternDetails.IInput input, AEKey key) {
-        return answers.askValid(input, key, grid.level());
+        return answers.askValid(grid.service(), input, key, grid.level());
     }
 
     AEKey askRemainder(IPatternDetails.IInput input, AEKey key) {

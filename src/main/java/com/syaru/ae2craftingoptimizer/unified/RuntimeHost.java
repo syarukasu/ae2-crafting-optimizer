@@ -4,6 +4,8 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.api.ProviderGenerationHost;
+import com.syaru.ae2craftingoptimizer.compat.TearCards;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 
 /** A grid's crafting service carrying the grid's v3 runtime (the crafting service mixin). */
@@ -18,7 +20,14 @@ public interface RuntimeHost extends ProviderGenerationHost {
         if (runtime == null || amount <= 0 || runtime.jobs().size() == 0) {
             return 0;
         }
-        return runtime.routeInsertLong(what, amount, type == Actionable.SIMULATE);
+        boolean simulate = type == Actionable.SIMULATE;
+        return TearCards.arriving() ? runtime.routeStandInLong(what, amount, simulate, id -> stands(id, what))
+                : runtime.routeInsertLong(what, amount, simulate);
+    }
+
+    private static boolean stands(int awaited, AEKey arrived) {
+        AEKey expected = KeyIndex.GLOBAL.keyOf(awaited);
+        return expected != null && TearCards.stands(expected, arrived);
     }
 
     /** The provider generation of {@code grid}; a foreign crafting service has none and gives -1. */

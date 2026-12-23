@@ -67,6 +67,39 @@ final class TaskDispatch {
         return rounds.dealt();
     }
 
+    /** Whether a provider of the task takes batches that count as one operation. */
+    static boolean takesWhole(final List<ProviderBinding> providers) {
+        for (int i = 0; i < providers.size(); i++) {
+            if (providers.get(i).wholeBatches()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * One batch that counts as one operation, into the first provider from the cursor on that takes one; whether one
+     * went. The task may have more: it is asked again in the tick's next pass.
+     */
+    boolean dispatchWhole(final TaskState task, final FlatPattern pattern, final List<ProviderBinding> providers,
+            final long most) {
+        this.skips.begin();
+        final int count = providers.size();
+        final int start = task.roundRobinCursor() % count;
+        for (int offset = 0; offset < count; offset++) {
+            final ProviderBinding binding = providers.get((start + offset) % count);
+            final boolean open = binding.wholeBatches() && !this.skips.skipped(binding, binding.pairKey(pattern.patternId()));
+            final long pushed = open ? this.sink.pushWhole(binding, pattern, most, task.remainingClamped()) : 0L;
+            if (pushed > 0L) {
+                task.decrementByLong(pushed);
+                task.advanceCursor(offset + 1L, count);
+                this.saturated = false;
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Asks each provider, from the cursor on, for what the plan still gives it; whether one met its limit. */
     private boolean pushRound(final TaskState task, final FlatPattern pattern, final List<ProviderBinding> providers,
             final int start) {

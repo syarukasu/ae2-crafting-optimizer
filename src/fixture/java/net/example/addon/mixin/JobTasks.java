@@ -2,6 +2,7 @@ package net.example.addon.mixin;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.crafting.execution.ExecutingCraftingJob;
+import appeng.crafting.inv.ListCraftingInventory;
 import java.util.Map;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
@@ -11,4 +12,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface JobTasks {
     @Accessor("tasks")
     Map<IPatternDetails, Object> addon$tasks();
+
+    @Accessor("waitingFor")
+    ListCraftingInventory addon$waitingFor();
 }

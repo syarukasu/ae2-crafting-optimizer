@@ -3,7 +3,9 @@ package com.syaru.ae2craftingoptimizer.big;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.compat.TearCards;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -28,8 +30,7 @@ final class PlanAnswers {
     private static final Map<ICraftingService, Generation> CACHE = Collections.synchronizedMap(new WeakHashMap<>());
     private final ConcurrentHashMap<AEKey, KeyFacts> keys = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Object, List<AEKey>> families = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<SlotKey, Boolean> valid = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<SlotKey, Object> remainders = new ConcurrentHashMap<>();
+    private final Slots slots = new Slots();
     private final Set<AEKey> roots = ConcurrentHashMap.newKeySet();
     private final AtomicLong size = new AtomicLong();
 
@@ -39,6 +40,15 @@ final class PlanAnswers {
 
     /** A question to one slot of a pattern about one key. */
     record SlotKey(IPatternDetails.IInput input, AEKey key) {
+    }
+
+    /** The patterns' slots' answers. */
+    private static final class Slots {
+        private final ConcurrentHashMap<SlotKey, Boolean> valid = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<SlotKey, Object> remainders = new ConcurrentHashMap<>();
+        /** The pattern of each slot answered for so far, where a slot's answer depends on it (server thread). */
+        private final Reference2ObjectOpenHashMap<IPatternDetails.IInput, IPatternDetails> owners =
+                new Reference2ObjectOpenHashMap<>();
     }
 
     private record Generation(long value, PlanAnswers answers) {
@@ -70,12 +80,12 @@ final class PlanAnswers {
 
     /** Whether the slot takes {@code key}, or null when not asked yet. */
     Boolean valid(IPatternDetails.IInput input, AEKey key) {
-        return valid.get(new SlotKey(input, key));
+        return slots.valid.get(new SlotKey(input, key));
     }
 
     /** The slot's answer for the container it leaves of {@code key} ({@link #container}), or null when not asked yet. */
     Object remainder(IPatternDetails.IInput input, AEKey key) {
-        return remainders.get(new SlotKey(input, key));
+        return slots.remainders.get(new SlotKey(input, key));
     }
 
     /** The container a {@link #remainder} answer names, null for none. */
@@ -95,8 +105,20 @@ final class PlanAnswers {
     /** Asks the service about {@code key} (server thread). */
     KeyFacts askFacts(ICraftingService service, AEKey key) {
         KeyFacts known = keys.get(key);
-        return known != null ? known
-                : keep(keys, key, new KeyFacts(service.canEmitFor(key), List.copyOf(service.getCraftingFor(key))), 1);
+        if (known != null) {
+            return known;
+        }
+        KeyFacts facts = new KeyFacts(service.canEmitFor(key), List.copyOf(service.getCraftingFor(key)));
+        if (TearCards.ACTIVE) {
+            facts.patterns().forEach(this::own);
+        }
+        return keep(keys, key, facts, 1);
+    }
+
+    private void own(IPatternDetails details) {
+        for (IPatternDetails.IInput input : details.getInputs()) {
+            slots.owners.put(input, details);
+        }
     }
 
     /** Asks the service for every fuzzy craftable of {@code key}'s family, in the order it tries them (server thread). */
@@ -113,20 +135,25 @@ final class PlanAnswers {
         return keep(families, key.getPrimaryKey(), List.copyOf(found), 1L + found.size());
     }
 
-    /** Asks the slot whether it takes {@code key} (server thread). */
-    boolean askValid(IPatternDetails.IInput input, AEKey key, Level level) {
+    /** Asks the slot whether it takes {@code key} in {@code service}'s network (server thread). */
+    boolean askValid(ICraftingService service, IPatternDetails.IInput input, AEKey key, Level level) {
         SlotKey question = new SlotKey(input, key);
-        Boolean known = valid.get(question);
-        return known != null ? known : keep(valid, question, input.isValid(key, level), 1);
+        Boolean known = slots.valid.get(question);
+        if (known != null) {
+            return known;
+        }
+        try (TearCards.Scope ignored = TearCards.asking(service, slots.owners.get(input))) {
+            return keep(slots.valid, question, input.isValid(key, level), 1);
+        }
     }
 
     /** Asks the slot what container it leaves of {@code key}, null for none (server thread). */
     AEKey askRemainder(IPatternDetails.IInput input, AEKey key) {
         SlotKey question = new SlotKey(input, key);
-        Object known = remainders.get(question);
+        Object known = slots.remainders.get(question);
         if (known == null) {
             AEKey container = input.getRemainingKey(key);
-            known = keep(remainders, question, container == null ? NONE : container, 1);
+            known = keep(slots.remainders, question, container == null ? NONE : container, 1);
         }
         return container(known);
     }

@@ -5,6 +5,7 @@ import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import java.math.BigInteger;
 import java.util.List;
+import java.util.function.IntPredicate;
 
 /**
  * Hands an inserted key to the jobs that await it, as AE2's {@code CraftingService.insertIntoCpus} hands it to
@@ -32,6 +33,23 @@ final class JobRouting {
             final UnifiedJob job = rows.get(index);
             if (current(job, epoch)) {
                 taken += offerLong(job, keyId, amount - taken, simulate);
+            }
+        }
+        return taken;
+    }
+
+    /** {@link #routeLong} of a key that may stand for another one a job awaits. */
+    long routeStandIn(final int keyId, final long amount, final boolean simulate, final IntPredicate stands) {
+        final List<UnifiedJob> rows = this.jobs.activeJobs();
+        final int epoch = this.jobs.epoch();
+        long taken = 0L;
+        for (int index = 0; index < rows.size() && taken < amount; index++) {
+            final UnifiedJob job = rows.get(index);
+            final int awaited = current(job, epoch) ? job.awaited(keyId, stands) : UnifiedJob.NOT_AWAITED;
+            if (awaited != UnifiedJob.NOT_AWAITED) {
+                final BigInteger rest = BigInteger.valueOf(amount - taken);
+                taken += (simulate ? job.acceptableAs(awaited, keyId, rest)
+                        : job.acceptInsertedAs(awaited, keyId, rest, this.mask)).longValue();
             }
         }
         return taken;

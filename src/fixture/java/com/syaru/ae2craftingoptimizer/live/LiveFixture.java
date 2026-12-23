@@ -31,6 +31,7 @@ public final class LiveFixture {
             return;
         }
         List<Mix> mixes = new ArrayList<>();
+        mixes.add(new Mix("LiveAddons", "known", start("LiveAddons", "known"), start("LiveAddons", "known", "aco")));
         for (String name : List.of("LiveOrders", "LiveQuantum")) {
             for (String addon : List.of("", "addon")) {
                 mixes.add(new Mix(name, addon, start(name, addon), start(name, addon, "aco")));
@@ -90,6 +91,14 @@ public final class LiveFixture {
             mixins.config("live.addon.json", "net.example.addon.mixin",
                     quantum ? List.of("QuantumLogicMixin") : List.of("LogicMixin", "JobPatternsMixin", "JobTasks", "TaskCount"));
             configs.add("live.addon.json");
+        }
+        if (with.contains("known")) {
+            mixins.config("live.eco.json", "cn.dancingsnow.neoecoae.mixins.ae2.crafting",
+                    List.of("Ae2CraftingCpuFastPathMixin", "ExternalJobMixin"));
+            mixins.config("live.utility.json", "com.lhy.ae2utility.mixin",
+                    List.of("MixinCraftingCpuHelper", "MixinCraftingCpuLogicGroup"));
+            mixins.config("live.tasks.json", "net.example.addon.mixin", List.of("JobTasks", "TaskCount"));
+            configs.addAll(List.of("live.eco.json", "live.utility.json", "live.tasks.json"));
         }
         Class<?> main = Class.forName(RUNTIME + name, true, mixins.start(configs));
         try {

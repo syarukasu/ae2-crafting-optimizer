@@ -121,6 +121,11 @@ public final class ForeignMixins {
         return applied(LOGIC, TEAR_LOGIC);
     }
 
+    /** Whether NeoECOAE hooks the CPU's push loop, to hand its own providers batches. */
+    public static boolean ecoLoop() {
+        return applied(LOGIC, "cn.dancingsnow.neoecoae.mixins.ae2.crafting.Ae2CraftingCpuFastPathMixin");
+    }
+
     /** Whether ExtendedAE Plus takes the power of one craft for a push of its scaled matrix patterns. */
     public static boolean singleCraftPower() {
         return applied(LOGIC, "com.extendedae_plus.mixin.ae2.autopattern.CraftingCpuLogicPatternPowerMixin");

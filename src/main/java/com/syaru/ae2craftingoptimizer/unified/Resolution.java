@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
 import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
@@ -35,6 +36,21 @@ final class Resolution {
     /** The input slot the next {@link #take}s fill. */
     void slot(int slot) {
         current = slot;
+    }
+
+    /** Whether a slot of the processing pattern {@code details} takes another key than it lists. */
+    boolean varies(IPatternDetails details) {
+        if (!details.supportsPushInputsToExternalInventory()) {
+            return false;
+        }
+        IPatternDetails.IInput[] inputs = details.getInputs();
+        for (int i = 0; i < keys.size(); i++) {
+            GenericStack[] listed = inputs[slots.getInt(i)].getPossibleInputs();
+            if (amounts.getLong(i) > 0L && !ReservedTakes.lists(listed, keys.get(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The current slot takes {@code amount} of {@code key}. */

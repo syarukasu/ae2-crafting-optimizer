@@ -40,6 +40,16 @@ final class ReservedTakes implements SlotRule {
         return true;
     }
 
+    /** Whether {@code possible} lists {@code key}. */
+    static boolean lists(GenericStack[] possible, AEKey key) {
+        for (GenericStack stack : possible) {
+            if (key.equals(stack.what())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public void begin(IPatternDetails pattern) {
         inputs = pattern.getInputs();

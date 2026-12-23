@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.IntPredicate;
 
 /**
  * Single-entity {@code BigInteger}-native crafting job (M4-B).
@@ -24,6 +25,9 @@ import java.util.UUID;
  * storage); the job is done once the whole target has arrived.</p>
  */
 public final class UnifiedJob {
+    /** {@link #awaited}: the job awaits nothing the arrival counts for. */
+    public static final int NOT_AWAITED = -1;
+
     private final JobMeta meta;
     private final BigCountTable cpuInventory;
     private final BigCountTable waitingFor;
@@ -133,6 +137,11 @@ public final class UnifiedJob {
      * @return amount the CPU would hold, or for the final output what its requester would take
      */
     public BigInteger acceptable(final int keyId, final BigInteger incomingAmount) {
+        return acceptableAs(keyId, keyId, incomingAmount);
+    }
+
+    /** {@link #acceptable} of {@code arrivedId}, standing for the awaited {@code keyId} ({@link #awaited}). */
+    public BigInteger acceptableAs(final int keyId, final int arrivedId, final BigInteger incomingAmount) {
         if (this.cancelled) {
             return BigInteger.ZERO;
         }
@@ -140,7 +149,20 @@ public final class UnifiedJob {
         if (keyId != this.meta.targetKeyId()) {
             return awaited;
         }
-        return awaited.signum() > 0 ? this.targetSink.deliver(keyId, awaited, true) : BigInteger.ZERO;
+        return awaited.signum() > 0 ? this.targetSink.deliver(arrivedId, awaited, true) : BigInteger.ZERO;
+    }
+
+    /**
+     * The awaited key an arrival of {@code arrivedId} counts for: itself, else the first one it {@code stands} for, else
+     * {@link #NOT_AWAITED}.
+     */
+    public int awaited(final int arrivedId, final IntPredicate stands) {
+        if (this.cancelled || !this.waitingFor.isZero(arrivedId)) {
+            return this.cancelled ? NOT_AWAITED : arrivedId;
+        }
+        final int[] found = {NOT_AWAITED};
+        this.waitingFor.forEachNonZero(id -> found[0] = found[0] == NOT_AWAITED && stands.test(id) ? id : found[0]);
+        return found[0];
     }
 
     /**
@@ -153,6 +175,12 @@ public final class UnifiedJob {
      *         its requester took ({@link TargetSink}), the rest continuing into storage
      */
     public BigInteger acceptInserted(final int keyId, final BigInteger incomingAmount, final WaitingBitMask mask) {
+        return acceptInsertedAs(keyId, keyId, incomingAmount, mask);
+    }
+
+    /** {@link #acceptInserted} of {@code arrivedId}, standing for the awaited {@code keyId}: the CPU holds what arrived. */
+    public BigInteger acceptInsertedAs(final int keyId, final int arrivedId, final BigInteger incomingAmount,
+            final WaitingBitMask mask) {
         Objects.requireNonNull(mask, "mask");
         if (this.cancelled || incomingAmount.signum() <= 0 || this.waitingFor.isZero(keyId)) {
             return BigInteger.ZERO;
@@ -163,9 +191,9 @@ public final class UnifiedJob {
         }
         if (keyId == this.meta.targetKeyId()) {
             this.meta.addCompleted(accepted);
-            return this.targetSink.deliver(keyId, accepted, false);
+            return this.targetSink.deliver(arrivedId, accepted, false);
         }
-        this.cpuInventory.addBig(keyId, accepted);
+        this.cpuInventory.addBig(arrivedId, accepted);
         return accepted;
     }
 

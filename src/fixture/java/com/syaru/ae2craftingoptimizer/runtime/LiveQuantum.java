@@ -5,6 +5,7 @@ import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGridNode;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import com.google.gson.internal.UnsafeAllocator;
 import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
 import java.lang.reflect.Method;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import net.example.addon.ForcedPlan;
 import net.example.addon.Seen;
 import net.minecraft.DetectedVersion;
 import net.minecraft.SharedConstants;
@@ -45,6 +47,9 @@ public final class LiveQuantum {
         cases.parallel(false);
         cases.parallel(true);
         cases.reloaded();
+        if (Set.of(args).contains("addon")) {
+            cases.startedWithoutItems();
+        }
     }
 
     private AdvCraftingCPUCluster computer(LiveWorld world) throws Exception {
@@ -99,6 +104,24 @@ public final class LiveQuantum {
         }
         check(world.run(200), "the crafts end");
         say(cancel ? "one cancelled" : "two at once", world, List.of());
+    }
+
+    /** A craft started without 9 of its leaf, beside another: a player brings them while both run. */
+    private void startedWithoutItems() throws Exception {
+        LiveWorld world = world(66L);
+        AdvCraftingCPUCluster cluster = computer(world);
+        KeyCounter byHand = new KeyCounter();
+        byHand.add(leaf, 9);
+        check(world.service.submitJob(new ForcedPlan(LiveWorld.plan(top, 10, Map.of(leaf, 51L),
+                Map.of(makeMid, 20L, makeTop, 10L)), byHand), null, null, false, world.player).successful(), "started");
+        check(world.service.submitJob(LiveWorld.plan(mid, 5, Map.of(leaf, 15L), Map.of(makeMid, 5L)),
+                null, null, false, world.player).successful(), "the craft beside it");
+        fronted(cluster);
+        check(!world.run(60) && cluster.getActiveCPUs().size() == 1, "one waits for what is missing");
+        long awaited = cluster.getActiveCPUs().get(0).craftingLogic.getWaitingFor(leaf);
+        world.insert(leaf, 9, appeng.api.config.Actionable.MODULATE);
+        check(world.run(100), "then it ends");
+        say("started without " + awaited, world, List.of());
     }
 
     private void reloaded() throws Exception {

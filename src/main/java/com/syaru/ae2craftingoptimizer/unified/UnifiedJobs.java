@@ -75,6 +75,7 @@ public final class UnifiedJobs {
             return false;
         }
         Fronts.cancelCanceled(host);
+        Fronts.sweep(host);
         long ops = CoprocessorAllocator.opsPerJob(host.aco$coProcessors());
         ClusterDriver driver = ClusterDriver.ticking(host);
         jobs.engine().tickCluster(ops, serverTick, driver);

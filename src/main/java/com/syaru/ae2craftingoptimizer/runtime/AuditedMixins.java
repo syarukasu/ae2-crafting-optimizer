@@ -20,8 +20,8 @@ final class AuditedMixins {
     private static final String OVERWRITE = "Lorg/spongepowered/asm/mixin/Overwrite;";
     /**
      * Neutral for the plan: AE2 Lightning Tech times {@code run} for its report of AE2's own calculations; InsaneAE batches {@code CraftingTreeProcess.request} calls AE2 makes one craft at a time, to the same amounts, and
-     * stands down while ACO owns exact calculation; AE2 Utility's act on a grid with an NBT tear card alone, whose orders
-     * are AE2's ({@code NormalOrders}).
+     * stands down while ACO owns exact calculation; AE2 Utility's act on a grid with an NBT tear card alone, whose
+     * variants ACO's planner asks for itself ({@code compat.TearCards}).
      */
     private static final Map<String, Set<String>> NEUTRAL = Map.of(
             "com.moakiee.ae2lt.mixin.CraftingCalculationReportMixin", Set.of("Inject:run"),
