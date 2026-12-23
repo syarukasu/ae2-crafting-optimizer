@@ -18,10 +18,10 @@ import java.math.BigInteger;
 import java.util.Map;
 
 /**
- * A long-safe plan of the DAG VM ({@link BigPlan}) as AE2's {@code CraftingPlan} of a normal order: built by AE2's own
+ * A long-safe plan of ACO's planner ({@link BigPlan}) as AE2's {@code CraftingPlan} of a normal order: built by AE2's own
  * {@code CraftingSimulationState.buildCraftingPlan} from a state holding the plan's used, emitted and crafted amounts
- * and AE2's byte count, on a {@code CraftingCalculation} AE2's constructor makes for the order ({@link VmCalculation}),
- * holding the plan's missing amounts and reading the plan's simulation and multiple path flags (which equal AE2's).
+ * and the plan's byte count, on a {@code CraftingCalculation} AE2's constructor makes for the order ({@link VmCalculation}),
+ * holding the plan's missing amounts and reading the plan's simulation and multiple path flags.
  * Other mods' changes to the plan builder (ExtendedAE Plus' pattern scaling) thus apply as to AE2's own plans, and see
  * the flags of the plan they change. Built on the server thread, as AE2's constructor reads the grid's services.
  */

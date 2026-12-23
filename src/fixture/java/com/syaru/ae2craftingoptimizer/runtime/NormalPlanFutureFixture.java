@@ -8,9 +8,14 @@ import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
+import com.syaru.ae2craftingoptimizer.unified.BigConfirm;
 import com.syaru.ae2craftingoptimizer.unified.PlanFutureProbe;
 import com.syaru.ae2craftingoptimizer.unified.PlannerRuns;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -18,14 +23,18 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * A normal order's future (3.0.2 Part A): cancelling it cancels the DAG VM's planning and stops the planner run in
- * progress (its thread is interrupted and the attempt ends at its next step), and no run on a fresh snapshot starts
- * after it; an {@link Error} that AE2's own run throws (a {@code StackOverflowError} of the tree's recursion) ends the
- * future exceptionally instead of leaving the terminal waiting.
+ * A normal order's future without AE2's own calculation (3.0.3): cancelling it cancels ACO's planning and stops the
+ * planner run in progress; a plan ACO's planner could not make (stale, beyond a long), a planning that
+ * failed and a build that threw end the future exceptionally at once, on the calling (server) thread, with the reason
+ * in its message, and no class of the future refers to AE2's {@code CraftingCalculation}; the failure log writes the
+ * first failure of a key and reason, then one a minute with how many it left out, and remembers a bounded number of
+ * keys; a plan that counts on stock the network does not give is planned again on capped stock, at most
+ * {@link PlanFutureProbe#maxReplans()} times.
  */
 public final class NormalPlanFutureFixture {
     private NormalPlanFutureFixture() {
@@ -36,25 +45,35 @@ public final class NormalPlanFutureFixture {
         cancelReachesPlanning();
         cancelStopsTheRun();
         interruptEndsTheAttempt();
-        overBudgetIsNotCancelled();
-        cancelledPlanRunsNoAe2();
-        ae2MadeOnlyWhenLeftToIt();
-        errorEndsTheFuture();
-        burstIsBounded();
-        System.out.println("Normal plan future fixture passed (cancel reaches the VM's planning and stops its run; "
-                + "an interrupted attempt ends as cancelled, never as too complex, and starts no AE2 calculation; "
-                + "AE2's calculation is made only for a plan left to it; an Error of AE2's run ends the future; a burst of AE2 "
-                + "runs runs at most " + PlanFutureProbe.maxRuns() + " at once, and every run ends)");
+        noBoundEndsAPlan();
+        cancelledPlanBuildsNothing();
+        unplannableEndsAtOnce();
+        failuresEndTheFuture();
+        noAe2Calculation();
+        logIsThinned();
+        replannedOnShortStock();
+        replansAreBounded();
+        cancelReachesTheReplan();
+        bigOrderReplans();
+        System.out.println("Normal plan future fixture passed (cancel reaches the planning and stops its run; no "
+                + "bound ends a plan; stale and wide plans, a failed planning and a failed build end the order at once, with no "
+                + "AE2 calculation; the failure log writes one line a minute per key and remembers at most "
+                + PlanFutureProbe.maxLogKeys() + " keys; short stock plans again, at most "
+                + PlanFutureProbe.maxReplans() + " times; so does an order beyond a long, before it shows or starts)");
     }
 
-    /** Cancelling the order cancels the VM's planning it waits on. */
+    private static AEKey key(String name, int id) {
+        return new BigWorld.Key(name, BigWorld.ITEMS, null, id, 0);
+    }
+
+    /** Cancelling the order cancels the planning it waits on. */
     private static void cancelReachesPlanning() {
-        BigWorld world = new BigWorld();
-        AEKey what = new BigWorld.Key("x", BigWorld.ITEMS, null, 1, 0);
         CompletableFuture<BigPlan> planning = new CompletableFuture<>();
-        Future<ICraftingPlan> order = PlanFutureProbe.start(world.failing(what, new AssertionError("not run")), planning);
+        Future<ICraftingPlan> order = PlanFutureProbe.start(plan -> {
+            throw new AssertionError("not built");
+        }, planning);
         check(order.cancel(true), "the order is cancelled");
-        check(planning.isCancelled(), "cancelling the order cancels the VM's planning");
+        check(planning.isCancelled(), "cancelling the order cancels the planning");
         check(order.isCancelled() && order.isDone(), "the order reads as cancelled");
     }
 
@@ -88,138 +107,270 @@ public final class NormalPlanFutureFixture {
     /** An interrupted planner thread abandons its attempt at the next step: the plan reads as cancelled. */
     private static void interruptEndsTheAttempt() {
         BigWorld world = new BigWorld();
-        AEKey what = new BigWorld.Key("y", BigWorld.ITEMS, null, 2, 0);
+        AEKey what = key("y", 2);
         Thread.currentThread().interrupt();
         BigPlan plan;
         try {
-            plan = new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(0)
-                    .run(BigInteger.TEN, false, 1_000_000);
+            plan = new BigCalculation(world.service, null, BigStock.of(world.stock), what)
+                    .run(BigInteger.TEN, false);
         } finally {
             Thread.interrupted();
         }
-        check(plan.is(BigPlan.CANCELLED) && !plan.is(BigPlan.TOO_COMPLEX) && !plan.known(),
-                "an interrupted attempt ends as cancelled, not as too complex");
+        check(plan.is(BigPlan.CANCELLED) && !plan.known(), "an interrupted attempt ends as cancelled");
     }
 
-    /** An attempt over its budget, not interrupted, reads as too complex, not as cancelled. */
-    private static void overBudgetIsNotCancelled() {
+    /** No count ends a plan that is not cancelled: a chain of 100,000 keys plans whole, nothing cancelled. */
+    private static void noBoundEndsAPlan() {
         BigWorld world = new BigWorld();
-        AEKey what = new BigWorld.Key("w", BigWorld.ITEMS, null, 5, 0);
-        AEKey part = new BigWorld.Key("v", BigWorld.ITEMS, null, 6, 0);
-        BigWorld.Input input = new BigWorld.Input(new GenericStack[] {new GenericStack(part, 1)}, 1, null, false);
-        world.add(new BigWorld.Pattern("w", new GenericStack[] {new GenericStack(what, 1)},
-                new BigWorld.Input[] {input}));
-        BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(0)
-                .run(BigInteger.TEN, false, 1);
-        check(plan.is(BigPlan.TOO_COMPLEX) && !plan.is(BigPlan.CANCELLED), "a plan over budget is too complex");
+        AEKey[] chain = new AEKey[100_001];
+        for (int i = 0; i < chain.length; i++) {
+            chain[i] = key("w" + i, 100 + i);
+        }
+        for (int i = 0; i + 1 < chain.length; i++) {
+            BigWorld.Input input = new BigWorld.Input(new GenericStack[] {new GenericStack(chain[i + 1], 1)}, 1, null,
+                    false);
+            world.add(new BigWorld.Pattern("w" + i, new GenericStack[] {new GenericStack(chain[i], 1)},
+                    new BigWorld.Input[] {input}));
+        }
+        world.stock.add(chain[chain.length - 1], 10);
+        BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), chain[0])
+                .run(BigInteger.TEN, false);
+        check(plan.known() && !plan.is(BigPlan.SIMULATION) && plan.items().crafts().size() == chain.length - 1,
+                "a chain of 100,000 keys plans whole: " + plan.flags());
     }
 
-    /** A plan cancelled on the planner thread ends the order as cancelled; AE2's calculation is never made. */
-    private static void cancelledPlanRunsNoAe2() {
+    /** A plan cancelled on the planner thread ends the order as cancelled, nothing built. */
+    private static void cancelledPlanBuildsNothing() {
         BigWorld world = new BigWorld();
-        AEKey what = new BigWorld.Key("u", BigWorld.ITEMS, null, 7, 0);
+        AEKey what = key("u", 7);
         Thread.currentThread().interrupt();
         BigPlan cancelled;
         try {
-            cancelled = new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(0)
-                    .run(BigInteger.ONE, false, 1_000_000);
+            cancelled = new BigCalculation(world.service, null, BigStock.of(world.stock), what)
+                    .run(BigInteger.ONE, false);
         } finally {
             Thread.interrupted();
         }
-        AtomicInteger made = new AtomicInteger();
-        Future<ICraftingPlan> order = PlanFutureProbe.start(plan -> null, world.failing(what,
-                new AssertionError("AE2's calculation must not run")), CompletableFuture.completedFuture(cancelled), made);
-        check(order.isCancelled() && made.get() == 0, "a cancelled plan starts no AE2 calculation");
+        Future<ICraftingPlan> order = PlanFutureProbe.start(plan -> {
+            throw new AssertionError("a cancelled plan is not built");
+        }, CompletableFuture.completedFuture(cancelled));
+        check(order.isCancelled(), "a cancelled plan cancels the order");
     }
 
-    /** A plan the VM stands for makes no AE2 calculation; one too complex makes it then, once. */
-    private static void ae2MadeOnlyWhenLeftToIt() throws InterruptedException {
-        BigWorld world = new BigWorld();
-        AEKey what = new BigWorld.Key("t", BigWorld.ITEMS, null, 8, 0);
-        world.stock.add(what, 4);
-        BigPlan planned = new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(0)
-                .run(BigInteger.ONE, false, 1_000_000);
-        ICraftingPlan built = BigWorld.proxy(ICraftingPlan.class, (m, a) -> null);
-        AtomicInteger made = new AtomicInteger();
-        Future<ICraftingPlan> order = PlanFutureProbe.start(plan -> built, world.failing(what,
-                new AssertionError("not run")), CompletableFuture.completedFuture(planned), made);
-        check(order.isDone() && !order.isCancelled() && made.get() == 0, "the VM's plan makes no AE2 calculation");
-        AtomicInteger left = new AtomicInteger();
-        Future<ICraftingPlan> complex = PlanFutureProbe.start(plan -> built, world.failing(what,
-                new StackOverflowError("run")), CompletableFuture.completedFuture(over(world, what)), left);
+    /** Stale or wide: the order ends exceptionally at once, on this thread, the reason in its message. */
+    private static void unplannableEndsAtOnce() {
+        AEKey what = key("t", 8);
+        expectFailure(new BigPlan(what, BigInteger.ONE, BigInteger.ZERO, 0, BigPlan.STALE, null), "STALE");
+        expectFailure(new BigPlan(what, BigInteger.ONE, BigInteger.ZERO, 0, 0, null), "WIDE");
+    }
+
+    private static void expectFailure(BigPlan plan, String reason) {
+        AtomicInteger built = new AtomicInteger();
+        Future<ICraftingPlan> order = PlanFutureProbe.start(ignored -> {
+            built.incrementAndGet();
+            return null;
+        }, CompletableFuture.completedFuture(plan));
+        check(order.isDone() && !order.isCancelled() && built.get() == 0, reason + ": the order ends at once, unbuilt");
+        check(cause(order).getMessage().contains(reason), reason + ": the reason is in the message: "
+                + cause(order).getMessage());
+    }
+
+    private static Throwable cause(Future<ICraftingPlan> order) {
         try {
-            complex.get(10, TimeUnit.SECONDS);
-        } catch (ExecutionException | java.util.concurrent.TimeoutException expected) {
-            check(expected instanceof ExecutionException, "AE2's run ends the order");
-        }
-        check(left.get() == 1, "a plan too complex makes AE2's calculation once, then: " + left.get());
-    }
-
-    private static BigPlan over(BigWorld world, AEKey what) {
-        return new BigCalculation(world.service, null, BigStock.of(world.stock), what).engines(0)
-                .run(BigInteger.valueOf(1_000_000), false, 0);
-    }
-
-    /** AE2's run throws an Error: the order's future ends exceptionally with it. */
-    private static void errorEndsTheFuture() throws InterruptedException {
-        BigWorld world = new BigWorld();
-        AEKey what = new BigWorld.Key("z", BigWorld.ITEMS, null, 3, 0);
-        CompletableFuture<BigPlan> planning = new CompletableFuture<>();
-        Future<ICraftingPlan> order = PlanFutureProbe.start(world.failing(what, new StackOverflowError("deep tree")),
-                planning);
-        planning.completeExceptionally(new IllegalStateException("the VM could not plan"));
-        try {
-            order.get(10, TimeUnit.SECONDS);
-            check(false, "the order should not complete normally");
+            order.get(1, TimeUnit.SECONDS);
         } catch (ExecutionException expected) {
-            check(expected.getCause() instanceof StackOverflowError, "the Error of AE2's run ends the order: "
-                    + expected.getCause());
-        } catch (java.util.concurrent.TimeoutException hung) {
-            check(false, "the order hangs after AE2's run threw an Error");
+            return expected.getCause();
+        } catch (InterruptedException | TimeoutException unexpected) {
+            throw new AssertionError("the order does not end", unexpected);
         }
+        throw new AssertionError("the order completed normally");
+    }
+
+    /** A failed planning and a build that throws an Error end the order with the cause kept. */
+    private static void failuresEndTheFuture() {
+        CompletableFuture<BigPlan> planning = new CompletableFuture<>();
+        Future<ICraftingPlan> order = PlanFutureProbe.start(plan -> null, planning);
+        planning.completeExceptionally(new IllegalStateException("planner thread failed"));
+        check(cause(order).getCause() instanceof IllegalStateException, "a failed planning ends the order");
+        BigWorld world = new BigWorld();
+        AEKey what = key("s", 9);
+        world.stock.add(what, 4);
+        BigPlan planned = new BigCalculation(world.service, null, BigStock.of(world.stock), what)
+                .run(BigInteger.ONE, false);
+        Future<ICraftingPlan> thrown = PlanFutureProbe.start(plan -> {
+            throw new StackOverflowError("deep");
+        }, CompletableFuture.completedFuture(planned));
+        check(cause(thrown).getCause() instanceof StackOverflowError, "an Error of the build ends the order");
+    }
+
+    /** No class of the order's future refers to AE2's own calculation. */
+    private static void noAe2Calculation() throws java.io.IOException {
+        for (String name : new String[] {"NormalPlanFuture", "NormalOrder", "PlanFailures", "NormalOrders"}) {
+            String path = "com/syaru/ae2craftingoptimizer/unified/" + name + ".class";
+            try (java.io.InputStream in = PlanFutureProbe.class.getClassLoader().getResourceAsStream(path)) {
+                check(in != null, "class " + name + " is on the class path");
+                String bytes = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1);
+                check(!bytes.contains("appeng/crafting/CraftingCalculation"), name
+                        + " refers to AE2's CraftingCalculation");
+            }
+        }
+    }
+
+    /** One line per key and minute, the count of the lines left out on the next; the keys remembered are bounded. */
+    private static void logIsThinned() {
+        long[] now = {0};
+        List<String> lines = new ArrayList<>();
+        PlanFutureProbe.Log log = PlanFutureProbe.log(() -> now[0], 60, lines);
+        for (int i = 0; i < 100; i++) {
+            now[0] = i * 59L / 99L;
+            log.warn("ingot|WIDE", "failed");
+        }
+        check(lines.size() == 1, "100 failures in 59 seconds write one line: " + lines.size());
+        now[0] = 60;
+        log.warn("ingot|WIDE", "failed");
+        check(lines.size() == 2 && lines.get(1).contains("99 more"), "the next line counts the 99 left out: "
+                + lines.get(lines.size() - 1));
+        log.warn("ingot|STALE", "failed");
+        check(lines.size() == 3, "another reason of the key writes at once");
+        for (int i = 0; i < PlanFutureProbe.maxLogKeys() * 3; i++) {
+            log.warn("key " + i, "failed");
+        }
+        check(log.size() == PlanFutureProbe.maxLogKeys(), "the keys remembered stay bounded: " + log.size());
+    }
+
+    /** The first plan counts on stock the network does not give: planned again on the capped key, then built. */
+    private static void replannedOnShortStock() {
+        AEKey fluid = key("f", 10);
+        BigPlan first = completed(key("r", 11));
+        BigPlan second = completed(key("r2", 12));
+        List<Object2LongMap<AEKey>> asked = new ArrayList<>();
+        AtomicInteger checks = new AtomicInteger();
+        Future<ICraftingPlan> order = PlanFutureProbe.start(new PlanFutureProbe.Order() {
+            @Override
+            public ICraftingPlan build(BigPlan plan) {
+                check(plan == second, "the plan built is the one made on capped stock");
+                return BigWorld.proxy(ICraftingPlan.class, (m, a) -> null);
+            }
+
+            @Override
+            public Object2LongMap<AEKey> shortfalls(BigPlan plan) {
+                Object2LongOpenHashMap<AEKey> found = new Object2LongOpenHashMap<>();
+                if (checks.getAndIncrement() == 0) {
+                    found.put(fluid, 0);
+                }
+                return found;
+            }
+
+            @Override
+            public CompletableFuture<BigPlan> replan(Object2LongMap<AEKey> caps) {
+                asked.add(caps);
+                return CompletableFuture.completedFuture(second);
+            }
+        }, CompletableFuture.completedFuture(first));
+        check(order.isDone() && !order.isCancelled(), "the order ends with the second plan");
+        check(asked.size() == 1 && asked.get(0).getLong(fluid) == 0, "planned again once, the short key capped at 0");
+    }
+
+    /** A network that never gives what any plan takes: planned again at most the bound, then the last plan built. */
+    private static void replansAreBounded() {
+        AEKey fluid = key("g", 13);
+        BigPlan plan = completed(key("q", 14));
+        AtomicInteger replans = new AtomicInteger();
+        AtomicInteger built = new AtomicInteger();
+        PlanFutureProbe.start(new PlanFutureProbe.Order() {
+            @Override
+            public ICraftingPlan build(BigPlan ignored) {
+                built.incrementAndGet();
+                return null;
+            }
+
+            @Override
+            public Object2LongMap<AEKey> shortfalls(BigPlan ignored) {
+                Object2LongOpenHashMap<AEKey> found = new Object2LongOpenHashMap<>();
+                found.put(fluid, replans.get());
+                return found;
+            }
+
+            @Override
+            public CompletableFuture<BigPlan> replan(Object2LongMap<AEKey> caps) {
+                replans.incrementAndGet();
+                check(caps.getLong(fluid) == 0, "caps keep their lowest amount over the rounds");
+                return CompletableFuture.completedFuture(plan);
+            }
+        }, CompletableFuture.completedFuture(plan));
+        check(replans.get() == PlanFutureProbe.maxReplans() && built.get() == 1, "planned again "
+                + replans.get() + " times, then built once");
+    }
+
+    /** Cancelling the order while it is planned again cancels that planning. */
+    private static void cancelReachesTheReplan() {
+        AEKey fluid = key("h", 15);
+        CompletableFuture<BigPlan> again = new CompletableFuture<>();
+        Future<ICraftingPlan> order = PlanFutureProbe.start(new PlanFutureProbe.Order() {
+            @Override
+            public ICraftingPlan build(BigPlan ignored) {
+                throw new AssertionError("not built");
+            }
+
+            @Override
+            public Object2LongMap<AEKey> shortfalls(BigPlan ignored) {
+                Object2LongOpenHashMap<AEKey> found = new Object2LongOpenHashMap<>();
+                found.put(fluid, 1);
+                return found;
+            }
+
+            @Override
+            public CompletableFuture<BigPlan> replan(Object2LongMap<AEKey> caps) {
+                return again;
+            }
+        }, CompletableFuture.completedFuture(completed(key("p", 16))));
+        check(order.cancel(true) && again.isCancelled(), "cancelling the order cancels its planning again");
     }
 
     /**
-     * A burst of orders left to AE2, beyond the most AE2 runs at once: as many run at once as the bound, no more, the
-     * rest wait for a thread, and every order ends with its run's plan once the runs go on.
+     * An order beyond AE2's int ({@code BigConfirm}): a finished plan the network gives less of is planned again with the
+     * short key capped (the caps kept at their lowest over the rounds), still planning meanwhile; at most the bound;
+     * never for no shortfall or an unknown plan; a new planning starts the count again; closing the menu cancels the
+     * planning again.
      */
-    private static void burstIsBounded() throws Exception {
-        BigWorld world = new BigWorld();
-        AEKey what = new BigWorld.Key("b", BigWorld.ITEMS, null, 5, 0);
-        ICraftingPlan built = BigWorld.proxy(ICraftingPlan.class, (m, a) -> null);
-        int bound = PlanFutureProbe.maxRuns();
-        CountDownLatch release = new CountDownLatch(1);
-        AtomicInteger running = new AtomicInteger();
-        AtomicInteger peak = new AtomicInteger();
-        java.util.List<Future<ICraftingPlan>> orders = new java.util.ArrayList<>();
-        for (int i = 0; i < bound + 8; i++) {
-            CompletableFuture<BigPlan> planning = new CompletableFuture<>();
-            orders.add(PlanFutureProbe.start(world.calculation(what, () -> held(running, peak, release, built)),
-                    planning));
-            planning.completeExceptionally(new IllegalStateException("left to AE2"));
+    private static void bigOrderReplans() {
+        AEKey fluid = key("bf", 17);
+        BigPlan plan = completed(key("br", 18));
+        BigConfirm order = new BigConfirm(fluid, BigInteger.TEN.pow(30));
+        PlanFutureProbe.planning(order, CompletableFuture.completedFuture(plan));
+        List<Object2LongMap<AEKey>> asked = new ArrayList<>();
+        CompletableFuture<BigPlan> again = new CompletableFuture<>();
+        check(!PlanFutureProbe.replans(order, plan, new Object2LongOpenHashMap<>(), caps -> again),
+                "nothing short: the plan stands");
+        int rounds = 0;
+        while (PlanFutureProbe.replans(order, plan, shortfall(fluid, 5 - rounds), caps -> {
+            asked.add(caps);
+            return again;
+        })) {
+            rounds++;
         }
-        for (int wait = 0; wait < 1000 && running.get() < bound; wait++) {
-            Thread.sleep(10);
-        }
-        Thread.sleep(100);
-        check(running.get() == bound && peak.get() == bound, "at most " + bound + " AE2 runs at once: " + peak.get());
-        release.countDown();
-        for (Future<ICraftingPlan> order : orders) {
-            check(order.get(10, TimeUnit.SECONDS) == built, "every order of the burst ends with its run's plan");
-        }
-        check(peak.get() == bound, "never more than " + bound + " at once: " + peak.get());
+        check(rounds == PlanFutureProbe.maxReplans() && PlanFutureProbe.pending(order) == again,
+                "planned again " + rounds + " times, still planning");
+        check(asked.get(0).getLong(fluid) == 5 && asked.get(rounds - 1).getLong(fluid) == 6 - rounds,
+                "the short key capped at its lowest: " + asked);
+        PlanFutureProbe.planning(order, CompletableFuture.completedFuture(plan));
+        check(PlanFutureProbe.replans(order, plan, shortfall(fluid, 1), caps -> again), "a new planning counts anew");
+        check(!PlanFutureProbe.replans(order, null, shortfall(fluid, 1), caps -> again), "no plan: nothing again");
+        PlanFutureProbe.cancel(order);
+        check(again.isCancelled(), "closing the menu cancels the planning again");
     }
 
-    private static ICraftingPlan held(AtomicInteger running, AtomicInteger peak, CountDownLatch release,
-            ICraftingPlan plan) {
-        peak.accumulateAndGet(running.incrementAndGet(), Math::max);
-        try {
-            check(release.await(30, TimeUnit.SECONDS), "the burst is released");
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } finally {
-            running.decrementAndGet();
-        }
-        return plan;
+    private static Object2LongMap<AEKey> shortfall(AEKey key, long given) {
+        Object2LongOpenHashMap<AEKey> found = new Object2LongOpenHashMap<>();
+        found.put(key, given);
+        return found;
+    }
+
+    /** A long-safe plan of one {@code what} from stock. */
+    private static BigPlan completed(AEKey what) {
+        BigWorld world = new BigWorld();
+        world.stock.add(what, 4);
+        return new BigCalculation(world.service, null, BigStock.of(world.stock), what)
+                .run(BigInteger.ONE, false);
     }
 }

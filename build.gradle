@@ -246,18 +246,20 @@ def fixtureClasses = [
     // Review item 1: plans made on a planner thread that asks nothing of the patterns or the crafting service equal the
     // same plans made on the server thread (questions answered there between runs).
     'PlanWorldFixture': [:],
-    // ACO v3 planner engines: compiled DAG VM, subtree VM and galloping branches equal to the tree planner.
-    'PlannerVmFixture': [:],
-    // 3.0.2fix item 1: normal orders planned on the DAG VM and built by AE2's own plan builder equal AE2's calculation
+    // 3.0.2fix item 1: normal orders planned by ACO's planner and built by AE2's own plan builder equal AE2's calculation
     // (several paths, surplus, shortfalls, simulations, a deep diamond DAG).
     'NormalOrderFixture': [:],
-    // 3.0.3: a diamond whose tree paths overflow a long while every amount fits plans whole on the DAG VM, long-safe,
-    // and its plan is built on AE2's calculation without walking the patterns.
+    // 3.0.3: a 64-level diamond (2^64 tree paths) plans whole in milliseconds, long-safe, and its plan is built on AE2's
+    // calculation without walking the patterns.
     'DeepDiamondPlanFixture': [:],
-    // 3.0.2 Part A: cancelling a normal order stops its planner run; an Error of AE2's run ends its future.
+    // 3.0.2 Part A / 3.0.3: cancelling a normal order stops its planner run; a plan ACO cannot make ends the order at
+    // once with the reason (AE2's own calculation is never run), failure logs are thinned per key, short stock plans again.
     'NormalPlanFutureFixture': [:],
-    // 3.0.2 Part C: where AE2's plan depends on its request order, ACO's planner still equals it.
-    'HybridBoundaryFixture': [:],
+    // 3.0.3: ACO's single graph planner (several patterns, cycles, byproducts, catalysts, containers, substitutes,
+    // remainders, seeds that multiply, CRAFT_LESS, simulations, policies, the graph cache), and every plan runs as a job.
+    'RecipeVmFixture': [:],
+    // 3.0.3: a used key the network gives the requester less of is capped and the order planned again (".432").
+    'UsedStockFixture': [:],
     'UnifiedJobFixture': [:],
     'QuantumUnifiedFixture': [:],
     'QuantumEmittedFixture': [:],

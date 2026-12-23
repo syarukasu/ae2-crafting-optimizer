@@ -19,7 +19,7 @@ import net.minecraft.network.FriendlyByteBuf;
 /**
  * An exact plan summary for the confirm screen: the requested amount, the plan's bytes and AE2's rows
  * (from storage, missing, to craft) as BigIntegers, built from a {@link BigPlan} as AE2 builds its
- * {@code CraftingPlanSummary} from a job. A plan that relies on emitted items, or that was too complex,
+ * {@code CraftingPlanSummary} from a job. A plan that relies on emitted items, or that was not finished (cancelled or stale),
  * cannot start and shows as a simulation.
  */
 public record PlanSummary(AEKey what, BigInteger requested, BigInteger bytes, boolean simulation,

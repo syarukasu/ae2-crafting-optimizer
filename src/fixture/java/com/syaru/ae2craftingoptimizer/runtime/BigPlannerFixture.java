@@ -20,14 +20,16 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * S1-a: the BigInteger planner against AE2's own {@code CraftingCalculation}. On random networks
- * (byproducts, outputs that are inputs, container items, emitters, substitutes, variants, several
- * patterns per item, cycles, stock) every plan the planner marks long-safe equals AE2's plan field by
- * field. Plans with amounts beyond a long are marked, exact, and say what the requested item's crafts
- * take from the level below.
+ * S1-a: the BigInteger planner. On random networks (byproducts, outputs that are inputs, container items, emitters,
+ * substitutes, variants, several patterns per item, cycles, stock) every plan is known, small plans are long-safe, and
+ * every plan with nothing missing runs as a job ({@link PlanExecution}), but where a slot that takes variants could
+ * meet a variant the plan crafts for another slot (the job's choice between them is the job's fuzzy order, not the
+ * plan's, so the run is not compared); a simple chain equals AE2's own
+ * {@code CraftingCalculation} up to the largest long-safe window. Plans with amounts beyond a long are marked, exact,
+ * and say what the requested item's crafts take from the level below.
  */
 public final class BigPlannerFixture {
-    private static final long BUDGET = 400_000;
+    private static final long BUDGET = 2_000_000;
     private static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
 
     private BigPlannerFixture() {
@@ -35,80 +37,72 @@ public final class BigPlannerFixture {
 
     public static void main(String[] args) throws ReflectiveOperationException {
         FixtureSupport.markBootstrapped();
-        randomNetworksEqualAe2();
+        randomNetworks();
         overflowIsMarked();
         beyondLongIsExact();
-        tooComplexIsMarked();
+        noBounds();
         System.out.println("S1-a BigInteger planner fixture passed");
     }
 
-    private static void randomNetworksEqualAe2() throws ReflectiveOperationException {
-        int compared = 0;
+    private static void randomNetworks() {
+        int planned = 0;
         int simulated = 0;
-        int multi = 0;
-        int failures = 0;
-        int first = Integer.getInteger("aco.bigSeed", 1);
-        int last = Integer.getInteger("aco.bigSeed", 4000);
-        for (int seed = first; seed <= last; seed++) {
+        int executed = 0;
+        for (int seed = 1; seed <= 4000; seed++) {
             Random random = new Random(seed);
             Generated network = generate(random);
             AEKey what = network.items.get(random.nextInt(Math.min(3, network.items.size())));
             long amount = 1 + random.nextInt(random.nextBoolean() ? 9 : 120);
             boolean craftLess = random.nextBoolean();
             BigPlan big = big(network.world, what, BigInteger.valueOf(amount), craftLess, BigStock.of(network.world.stock));
-            if (big == null) {
-                failures++;
-                check(ae2Fails(network.world, what, amount, craftLess), "seed " + seed + ": only the port failed");
-                continue;
-            }
-            if (big.is(BigPlan.TOO_COMPLEX)) {
-                continue;
-            }
+            check(big != null && big.known(), "seed " + seed + ": planned");
             check(big.is(BigPlan.LONG_SAFE), "seed " + seed + ": a small plan is long-safe");
-            ICraftingPlan ae2 = network.world.ae2(what, amount, craftLess);
-            BigPlan tree = new BigCalculation(network.world.service, null, BigStock.of(network.world.stock), what)
-                    .engines(0).run(BigInteger.valueOf(amount), craftLess, BUDGET);
-            assertSame(ae2, tree, "seed " + seed + " (tree planner)");
-            assertAmounts(ae2, big, "seed " + seed);
-            compared++;
-            simulated += ae2.simulation() ? 1 : 0;
-            multi += ae2.multiplePaths() ? 1 : 0;
+            planned++;
+            simulated += big.is(BigPlan.SIMULATION) ? 1 : 0;
+            if (!big.is(BigPlan.SIMULATION) && !variantsMeetCrafted(network)) {
+                String run = PlanExecution.check(big, what, big.amount());
+                check(run == null, "seed " + seed + ": " + run);
+                executed++;
+            }
         }
-        check(first == last || compared > 3000 && simulated > 300 && multi > 300, "the random networks cover the planner: " + compared
-                + " compared, " + simulated + " simulated, " + multi + " with several paths");
-        System.out.println("  random networks: " + compared + " plans equal to AE2 (" + simulated + " simulated, "
-                + multi + " with several paths, " + failures + " failing in both)");
+        System.out.println("  random networks: " + planned + " planned (" + simulated + " simulated, " + executed
+                + " run as jobs)");
+    }
+
+    /** Whether a slot that takes variants accepts another variant of its input that a pattern makes. */
+    private static boolean variantsMeetCrafted(Generated network) {
+        for (List<IPatternDetails> patterns : network.world.patterns.values()) {
+            for (IPatternDetails pattern : patterns) {
+                for (IPatternDetails.IInput input : pattern.getInputs()) {
+                    if (((BigWorld.Input) input).variants() && crafted(network, input)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean crafted(Generated network, IPatternDetails.IInput input) {
+        for (GenericStack stack : input.getPossibleInputs()) {
+            for (AEKey key : network.items) {
+                if (key != stack.what() && key.getPrimaryKey() == stack.what().getPrimaryKey()
+                        && network.world.patterns.containsKey(key)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static BigPlan big(BigWorld world, AEKey what, BigInteger amount, boolean craftLess, BigStock stock) {
         try {
-            return new BigCalculation(world.service, null, stock, what).run(amount, craftLess, BUDGET);
+            return new BigCalculation(world.service, null, stock, what).run(amount, craftLess);
         } catch (RuntimeException e) {
             return null;
         }
     }
 
-    private static boolean ae2Fails(BigWorld world, AEKey what, long amount, boolean craftLess)
-            throws ReflectiveOperationException {
-        try {
-            world.ae2(what, amount, craftLess);
-            return false;
-        } catch (RuntimeException e) {
-            return true;
-        }
-    }
-
-    /** The tree planner against AE2: every field, the byte count included. */
-    private static void assertSame(ICraftingPlan ae2, BigPlan big, String label) {
-        check(ae2.bytes() == big.ae2Bytes() && BigInteger.valueOf(ae2.bytes()).equals(big.bytes()),
-                label + ": bytes " + ae2.bytes() + " / " + big.ae2Bytes() + " / " + big.bytes());
-        assertAmounts(ae2, big, label);
-    }
-
-    /**
-     * The planner with its engines against AE2: every planned amount and flag (the DAG VM counts the plan's
-     * bytes over its keys, not over AE2's tree paths).
-     */
     private static void assertAmounts(ICraftingPlan ae2, BigPlan big, String label) {
         check(ae2.finalOutput().what() == big.what()
                 && BigInteger.valueOf(ae2.finalOutput().amount()).equals(big.amount()), label + ": amount");
@@ -146,8 +140,6 @@ public final class BigPlannerFixture {
         check(fits.is(BigPlan.LONG_SAFE), "9e18 leaf items fit");
         ICraftingPlan window9 = chain.world.ae2(chain.top, window.longValueExact(), false);
         assertAmounts(window9, fits, "the window below the limit");
-        assertSame(window9, new BigCalculation(chain.world.service, null, BigStock.of(chain.world.stock), chain.top)
-                .engines(0).run(window, false, BUDGET), "the window below the limit (tree planner)");
 
         BigWorld world = new BigWorld();
         AEKey top = key("top", 0);
@@ -160,7 +152,7 @@ public final class BigPlannerFixture {
                 "every amount fits a long");
         check(!heavy.is(BigPlan.LONG_SAFE) && heavy.bytes().compareTo(LONG_MAX) > 0,
                 "a plan whose bytes alone exceed a long is marked");
-        System.out.println("  overflow: marked; the largest safe window equals AE2");
+        System.out.println("  overflow: marked; the largest safe window of a chain equals AE2");
     }
 
     /** An order beyond a long, with exact stock: every amount is exact; root needs are what staging makes. */
@@ -184,13 +176,25 @@ public final class BigPlannerFixture {
         System.out.println("  beyond a long: exact plan for 2^80");
     }
 
-    private static void tooComplexIsMarked() {
-        Chain chain = chain(2, 2, 1);
-        // The tree planner's own budget (the DAG VM, which takes no steps, is switched off here).
-        BigPlan plan = new BigCalculation(chain.world.service, null, BigStock.of(chain.world.stock), chain.top)
-                .engines(0).run(BigInteger.TEN, false, 2);
-        check(plan.is(BigPlan.TOO_COMPLEX) && !plan.is(BigPlan.LONG_SAFE), "a plan over budget is too complex");
-        System.out.println("  step budget: marked too complex");
+    /** A graph past the old bounds (65,536 keys, 262,144 slots) plans whole: 70,000 keys of 4 slots each. */
+    private static void noBounds() {
+        BigWorld world = new BigWorld();
+        AEKey[] keys = new AEKey[70_001];
+        for (int i = 0; i < keys.length; i++) {
+            keys[i] = new BigWorld.Key("b" + i, BigWorld.ITEMS, null, 1_000_000 + i, 0);
+        }
+        for (int i = 0; i + 1 < keys.length; i++) {
+            AEKey next = keys[i + 1];
+            world.add(pattern("b" + i, new GenericStack[] {new GenericStack(keys[i], 4)}, input(next, 1, 1),
+                    input(next, 1, 1), input(next, 1, 1), input(next, 1, 1)));
+        }
+        world.stock.add(keys[keys.length - 1], 4);
+        long start = System.nanoTime();
+        BigPlan plan = big(world, keys[0], BigInteger.ONE, false, BigStock.of(world.stock));
+        long millis = (System.nanoTime() - start) / 1_000_000;
+        check(plan.known() && !plan.is(BigPlan.SIMULATION) && plan.items().crafts().size() == keys.length - 1,
+                "70,000 keys plan whole: " + plan.flags());
+        System.out.println("  no bounds: 70,000 keys, 280,000 slots planned whole in " + millis + " ms");
     }
 
     private record Chain(BigWorld world, AEKey top, AEKey mid, AEKey leaf, List<IPatternDetails> patterns) {

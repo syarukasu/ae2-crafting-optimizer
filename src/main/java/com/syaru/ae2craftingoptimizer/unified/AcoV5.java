@@ -98,7 +98,7 @@ public final class AcoV5 {
 
     /**
      * The exact bytes, simulation flag and pattern crafts of an AE2 crafting plan or an ACO plan; empty
-     * for anything else. An ACO plan over the step budget (too complex) reads as a simulation: it cannot run.
+     * for anything else. An ACO plan that was not finished (cancelled or stale) reads as a simulation: it cannot run.
      */
     public static Optional<AcoPlanView<?>> inspectPlan(Object craftingPlan) {
         if (craftingPlan instanceof BigPlan big) {

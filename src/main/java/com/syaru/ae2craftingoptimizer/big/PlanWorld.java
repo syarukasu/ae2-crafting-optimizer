@@ -43,7 +43,7 @@ public final class PlanWorld {
 
     /** The world of a calculation of {@code root} on {@code stock}, its questions walked ahead (server thread). */
     static PlanWorld of(ICraftingService service, Level level, BigStock stock, AEKey root) {
-        Grid grid = new Grid(service, level, DagCache.generation(service));
+        Grid grid = new Grid(service, level, RecipeCache.generation(service));
         PlanWorld world = new PlanWorld(grid, PlanAnswers.of(service), stock);
         if (!world.answers.walked(root)) {
             PlanWalk.walk(world, root);

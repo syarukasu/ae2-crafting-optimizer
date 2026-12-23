@@ -7,7 +7,9 @@ import appeng.api.networking.storage.IStorageService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.core.AEConfig;
+import com.syaru.ae2craftingoptimizer.big.BigStock;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import java.math.BigInteger;
 
 /**
  * How a normal order reads the network, as AE2's {@code NetworkCraftingSimulationState} reads it for the order's
@@ -15,10 +17,29 @@ import it.unimi.dsi.fastutil.objects.Object2LongMap;
  * inventory would give that source ({@code SIMULATE}) where AE2's config asks for simulated extraction, else the cached
  * inventory as it is. Read on the server thread, once per snapshot, as AE2 reads it once per calculation.
  *
+ * A key the network was found to give the requester less of than its cached amount ({@link UsedStockCheck}) is read at
+ * most at its cap, so that the order planned again counts only on what the job could extract.
+ *
  * @param craftLess whether the order is AE2's {@code CRAFT_LESS}
  * @param source the requester's action source, or null
+ * @param caps the most of a key the snapshot counts, or null for none
  */
-public record NormalStock(boolean craftLess, IActionSource source) {
+public record NormalStock(boolean craftLess, IActionSource source, Object2LongMap<AEKey> caps) {
+    /** A stock with no caps. */
+    public NormalStock(boolean craftLess, IActionSource source) {
+        this(craftLess, source, null);
+    }
+
+    /** Caps the snapshot's amounts of the capped keys (planner snapshot, before it is planned on). */
+    void cap(BigStock stock) {
+        if (caps == null) {
+            return;
+        }
+        for (Object2LongMap.Entry<AEKey> entry : caps.object2LongEntrySet()) {
+            stock.cap(entry.getKey(), BigInteger.valueOf(entry.getLongValue()));
+        }
+    }
+
     /** The stock the order plans on (server thread). */
     KeyCounter read(IGrid grid) {
         return source == null ? new KeyCounter() : read(grid, AEConfig.instance().isCraftingSimulatedExtraction());
