@@ -256,7 +256,8 @@ def fixtureClasses = [
     // once with the reason (AE2's own calculation is never run), failure logs are thinned per key, short stock plans again.
     'NormalPlanFutureFixture': [:],
     // 3.0.3: ACO's single graph planner (several patterns, cycles, byproducts, catalysts, containers, substitutes,
-    // remainders, seeds that multiply, CRAFT_LESS, simulations, policies, the graph cache), and every plan runs as a job.
+    // remainders, seeds that multiply, CRAFT_LESS, simulations, policies, the graph cache), and every plan runs as a job;
+    // a loop the job turns over one seed plans a huge order at once, slots of one key count together in the loop checks.
     'RecipeVmFixture': [:],
     // 3.0.3: a used key the network gives the requester less of is capped and the order planned again (".432").
     'UsedStockFixture': [:],
