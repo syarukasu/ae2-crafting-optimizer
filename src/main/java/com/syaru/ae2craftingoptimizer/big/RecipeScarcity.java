@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.big;
 
+import java.math.BigInteger;
 import java.util.BitSet;
 
 /**
@@ -9,22 +10,49 @@ import java.util.BitSet;
  * a little more). A key weighs only once a plan needed more of it than the stock holds (or the greedy pass ran short
  * of it): a key no plan runs short of costs nothing, so a key whose patterns differ only in leaves that suffice keeps
  * its first pattern. A weighed key costs {@code e^(STEP * taken) / stock} per item, scaled so the scarcest costs one
- * per its stock.
+ * per its stock. An order too large for floating point counts everything a power of two down ({@link #shift}).
  */
 final class RecipeScarcity {
     private static final double STEP = 0.5;
     private static final double CLIP = 4;
+    private static final double NONE = 1e6;
+    private static final int BITS = 960;
     private final RecipeNodes nodes;
     private final double[] left;
     private final double[] taken;
     private final BitSet weighed;
     private final BitSet spent = new BitSet();
+    private final int shift;
 
-    RecipeScarcity(RecipeNodes nodes, double[] left, BitSet weighed) {
+    /**
+     * The scarcity of the stock {@code left} (counted as {@link #count} counts), the keys {@code weighed} weighing from
+     * the start; every count is taken {@code shift} bits down.
+     */
+    RecipeScarcity(RecipeNodes nodes, double[] left, BitSet weighed, int shift) {
         this.nodes = nodes;
+        this.shift = shift;
         this.left = left;
         this.taken = new double[left.length];
         this.weighed = weighed;
+    }
+
+    /**
+     * The bits every count of an order of {@code amount} is taken down in floating point, so the largest stays finite:
+     * none up to 2^{@value #BITS}, else what is above it (every count by the same power of two, so shares and ratios
+     * stay as they are).
+     */
+    static int shift(BigInteger amount) {
+        return Math.max(0, amount.bitLength() - BITS);
+    }
+
+    /** {@code value} as the mix counts it: {@link #shift} bits down, in floating point. */
+    double count(BigInteger value) {
+        return count(value, shift);
+    }
+
+    /** {@code value} taken {@code shift} bits down, in floating point. */
+    static double count(BigInteger value, int shift) {
+        return (shift == 0 ? value : value.shiftRight(shift)).doubleValue();
     }
 
     /** The scale every weight is taken off: the most any weighed leaf has added up. */
@@ -57,6 +85,30 @@ final class RecipeScarcity {
                 weighed.set(node, weighed.get(node) || times > 1);
             }
             spent.set(node, took > left[node]);
+        }
+    }
+
+    /**
+     * How many times its stock each key is needed at {@code use} (a key with no stock needed at all: a million times
+     * what it is needed, so a mix moves off it first).
+     */
+    double[] loads(double[] use) {
+        double[] loads = new double[left.length];
+        for (int node = 0; node < left.length; node++) {
+            boolean counts = use[node] > 0 && nodes.kind(node) != RecipeNodes.EMIT;
+            loads[node] = !counts ? 0 : left[node] > 0 ? use[node] / left[node] : use[node] * NONE;
+        }
+        return loads;
+    }
+
+    /**
+     * Weighs every key by {@code loads} alone ({@link RecipeBorder}): a key needed at all weighs, the more the closer its
+     * load comes to the most, {@code e^(focus * load)} per item of its stock.
+     */
+    void focus(double[] loads, double focus) {
+        for (int node = 0; node < left.length; node++) {
+            taken[node] = focus * loads[node] / STEP;
+            weighed.set(node, loads[node] > 0);
         }
     }
 

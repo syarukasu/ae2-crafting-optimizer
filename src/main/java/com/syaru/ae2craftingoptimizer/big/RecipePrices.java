@@ -8,9 +8,8 @@ import java.util.Arrays;
  * Every key's prices under the weights of the keys' stock ({@link RecipeScarcity}), walked up the visit order in
  * floating point. A pattern costs what its plain slots cost over what a craft makes net, its byproducts' worth taken
  * off (a proof counts only slots the stock holds no substitute of, a choice every forward slot, at its key or at the
- * stock of a cheaper substitute). A key's proof price is
- * its cheapest usable pattern, or its own stock's weight where that is less
- * ({@link RecipeBound} weighs the same, exactly): where the amount costs more than the stock is worth at those prices,
+ * stock of a cheaper substitute). A key's proof price is its cheapest usable pattern, or its own stock's weight where
+ * that is less ({@link RecipeBound} weighs the same, exactly): where the amount costs more than the stock is worth at those prices,
  * the weights are a candidate proof that it cannot plan. A key's choice price also counts the stock its back slots need
  * round a cycle and its seed needs of its own key (only stock can meet them), and its stock caps it only where the
  * last plan left some of it (else another item is crafted), and where the key has a choice
@@ -46,8 +45,8 @@ final class RecipePrices {
         Arrays.fill(chosen, -1);
     }
 
-    /** Prices every key now, and chooses each key's pattern. */
-    void price() {
+    /** Prices every key now, and chooses each key's pattern; the proof prices too where {@code proving}. */
+    void price(boolean proving) {
         RecipeGraph graph = run.graph();
         int[] order = graph.order();
         double top = scarcity.top();
@@ -59,7 +58,7 @@ final class RecipePrices {
             proof.price()[node] = kind == RecipeNodes.LEAF ? scarcity.weight(node, top) : 0;
             choice.price()[node] = proof.price()[node];
             if (kind == RecipeNodes.CRAFT) {
-                choose(node, top);
+                choose(node, top, proving);
             }
         }
     }
@@ -101,14 +100,16 @@ final class RecipePrices {
         return true;
     }
 
-    private void choose(int node, double top) {
+    private void choose(int node, double top, boolean proving) {
         RecipeNodes nodes = run.graph().nodes();
         boolean chooses = run.chooses(node);
         double least = Double.POSITIVE_INFINITY;
         double best = Double.POSITIVE_INFINITY;
+        double[] costs = new double[2];
         for (int proc = nodes.procFrom().getInt(node); proc < nodes.procTo().getInt(node); proc++) {
-            least = Math.min(least, run.graph().procs().usable(proc) ? cost(proc, proof.price(), true) : least);
-            double cost = choice(proc, top);
+            costs(proc, costs, proving);
+            least = Math.min(least, costs[0]);
+            double cost = choice(proc, costs[1], top);
             if (takes(chooses, node, cost, best)) {
                 best = cost;
                 chosen[node] = proc;
@@ -116,6 +117,14 @@ final class RecipePrices {
         }
         cap(proof, node, least, scarcity.stocked(node, top));
         cap(choice, node, best, choice.stocked()[node]);
+    }
+
+    /** What one item of {@code proc}'s key costs a choice, its slots costing {@code cost} (infinite: no candidate). */
+    private double choice(int proc, double cost, double top) {
+        if (!run.candidate(proc)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return slots.alone(proc) ? cost + alone(proc, top) : cost;
     }
 
     /**
@@ -126,11 +135,6 @@ final class RecipePrices {
         return chooses ? cost < best : chosen[node] < 0 && cost < Double.POSITIVE_INFINITY;
     }
 
-    /** What one item of {@code proc}'s key costs a choice (infinite where a pass may not give it demand). */
-    private double choice(int proc, double top) {
-        return run.candidate(proc) ? cost(proc, choice.price(), false) + alone(proc, top) : Double.POSITIVE_INFINITY;
-    }
-
     private static void cap(Table table, int node, double cost, double stocked) {
         double price = Math.min(cost, stocked);
         table.price()[node] = price == Double.POSITIVE_INFINITY ? 0 : price;
@@ -138,25 +142,40 @@ final class RecipePrices {
     }
 
     /**
-     * What one item of {@code proc}'s key costs by it at {@code price} (at least zero): {@code plain}, its plain slots
-     * only (a proof: substitutes may meet the others); else every forward slot, at its key's price or at the stock of
-     * a substitute that costs less ({@link RecipeSlots#substitute}), as a plan takes it.
+     * What one item of {@code proc}'s key costs by it, at least zero, into {@code costs}: first at the proof prices, its
+     * plain slots only (substitutes may meet the others; infinite where it is not usable; its slots count nothing where
+     * not {@code proving}), then at the choice prices,
+     * every forward slot at its key's price or at the stock of a substitute that costs less
+     * ({@link RecipeSlots#substitute}), as a plan takes it. One walk of its slots.
      */
-    private double cost(int proc, double[] price, boolean plain) {
-        RecipeGraph graph = run.graph();
-        RecipeEdges edges = graph.edges();
-        double cost = 0;
-        for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
-            boolean counts = edges.forward(edge) && edges.target(edge) >= 0 && (!plain || slots.plain(edge));
-            cost += counts ? (double) edges.units(edge) * edges.template(edge) * item(edge, price, plain) : 0;
+    private void costs(int proc, double[] costs, boolean proving) {
+        RecipeProcs procs = run.graph().procs();
+        double plain = 0;
+        double any = 0;
+        for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
+            double slot = slots.slot(edge);
+            plain += proving ? plain(edge, slot) : 0;
+            any += slot > 0 ? slot * item(edge) : 0;
         }
-        return Math.max(0, cost - Math.max(0, given(proc, price))) / graph.net(proc).doubleValue();
+        costs[0] = procs.usable(proc) ? net(proc, plain, proof.price()) : Double.POSITIVE_INFINITY;
+        costs[1] = net(proc, any, choice.price());
     }
 
-    /** What an item of forward slot {@code edge} costs: its key, or for a choice a cheaper substitute's stock. */
-    private double item(int edge, double[] price, boolean plain) {
-        int other = plain ? -1 : slots.substitute(edge, price, choice.stocked());
-        return other >= 0 ? choice.stocked()[other] : price[run.graph().edges().target(edge)];
+    /** What {@code slot} items of slot {@code edge} cost a proof: its key's proof price, a slot with substitutes none. */
+    private double plain(int edge, double slot) {
+        return slot > 0 && slots.plain(edge) ? slot * proof.price()[run.graph().edges().target(edge)] : 0;
+    }
+
+    /** What one item of {@code proc}'s key costs when a craft's slots cost {@code cost}, byproducts at {@code price}. */
+    private double net(int proc, double cost, double[] price) {
+        boolean gives = run.graph().gifts().from(proc) < run.graph().gifts().to(proc);
+        return Math.max(0, cost - Math.max(0, gives ? given(proc, price) : 0)) / slots.net(proc);
+    }
+
+    /** What an item of forward slot {@code edge} costs a choice: its key, or a cheaper substitute's stock. */
+    private double item(int edge) {
+        int other = slots.substitute(edge, choice.price(), choice.stocked());
+        return other >= 0 ? choice.stocked()[other] : choice.price()[run.graph().edges().target(edge)];
     }
 
     /**
@@ -167,13 +186,13 @@ final class RecipePrices {
         RecipeGraph graph = run.graph();
         RecipeEdges edges = graph.edges();
         int owner = graph.procs().owner(proc);
-        double cost = graph.selfUse(proc).doubleValue() * scarcity.weight(owner, top);
+        double cost = slots.seed(proc) > 0 ? slots.seed(proc) * scarcity.weight(owner, top) : 0;
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             int target = edges.target(edge);
             boolean round = target >= 0 && !edges.forward(edge) && target != owner;
             cost += round ? (double) edges.units(edge) * edges.template(edge) * scarcity.weight(target, top) : 0;
         }
-        return cost / graph.net(proc).doubleValue();
+        return cost / slots.net(proc);
     }
 
     /**

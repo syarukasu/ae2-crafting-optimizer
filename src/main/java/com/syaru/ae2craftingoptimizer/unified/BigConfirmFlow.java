@@ -5,6 +5,8 @@ import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.CraftingSubmitErrorCode;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.security.IActionHost;
+import appeng.api.stacks.AEKey;
+import appeng.core.AEConfig;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.CraftConfirmPlanPacket;
 import appeng.crafting.execution.CraftingSubmitResult;
@@ -19,14 +21,17 @@ import com.syaru.ae2craftingoptimizer.order.PlanSummary;
 import com.syaru.ae2craftingoptimizer.order.PlanSummaryMessage;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
  * AE2's confirm menu for an order beyond its int (server thread): plans with {@link UnifiedPlanner} off
- * the server thread, shows AE2's summary (saturated longs, for its table and CPU list) beside the exact
- * one, lists the CPUs that take the plan's exact bytes, and starts it as one unified job
+ * the server thread, checks that the network gives the player what the plan takes (planning again with a short key
+ * capped, as a normal order does, before anything is shown or started: {@link BigConfirm#replans}), shows AE2's summary
+ * (saturated longs, for its table and CPU list) beside the exact one, lists the CPUs that take the plan's exact bytes, and starts it as one unified job
  * ({@link UnifiedSubmit}) on the chosen CPU or, on automatic, the one with the most free storage; a
  * quantum computer's capacity is AQE's exact BigInteger.
  */
@@ -59,8 +64,26 @@ public final class BigConfirmFlow {
             return;
         }
         BigPlan plan = pending.handle((result, error) -> result).join();
+        IGrid grid = grid(menu);
+        if (grid != null && order.replans(plan, shortfalls(grid, menu, plan),
+                caps -> UnifiedPlanner.calculate(grid, order.what(), order.amount(), caps))) {
+            return;
+        }
         order.planned(plan);
         planned(menu, order, plan);
+    }
+
+    /**
+     * What the network gives the menu's player less of than finished {@code plan} takes ({@link UsedStockCheck}, used
+     * keys only, {@code SIMULATE}): nothing where the plan is not known, the menu has no action source or AE2's config
+     * already plans on simulated extraction.
+     */
+    private static Object2LongMap<AEKey> shortfalls(IGrid grid, CraftConfirmMenu menu, BigPlan plan) {
+        if (plan == null || !plan.known()) {
+            return new Object2LongOpenHashMap<>();
+        }
+        return UsedStockCheck.shortfalls(grid.getStorageService().getInventory(), menu.getActionSource(),
+                plan.items().used(), AEConfig.instance().isCraftingSimulatedExtraction());
     }
 
     private static void planned(CraftConfirmMenu menu, BigConfirm order, BigPlan plan) {

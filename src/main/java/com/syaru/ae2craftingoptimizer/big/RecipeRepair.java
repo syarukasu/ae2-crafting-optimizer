@@ -86,7 +86,7 @@ final class RecipeRepair {
         RecipeNodes nodes = run.graph().nodes();
         double items = 0;
         for (int proc = nodes.procFrom().getInt(node); proc < nodes.procTo().getInt(node); proc++) {
-            items += pass.table().get(RecipeTable.CRAFTS, proc).doubleValue() * net(proc);
+            items += scarcity.count(pass.table().get(RecipeTable.CRAFTS, proc).multiply(run.graph().net(proc)));
         }
         return items;
     }

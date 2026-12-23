@@ -8,6 +8,7 @@ import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
+import com.syaru.ae2craftingoptimizer.unified.BigConfirm;
 import com.syaru.ae2craftingoptimizer.unified.PlanFutureProbe;
 import com.syaru.ae2craftingoptimizer.unified.PlannerRuns;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
@@ -53,11 +54,12 @@ public final class NormalPlanFutureFixture {
         replannedOnShortStock();
         replansAreBounded();
         cancelReachesTheReplan();
+        bigOrderReplans();
         System.out.println("Normal plan future fixture passed (cancel reaches the planning and stops its run; no "
                 + "bound ends a plan; stale and wide plans, a failed planning and a failed build end the order at once, with no "
                 + "AE2 calculation; the failure log writes one line a minute per key and remembers at most "
                 + PlanFutureProbe.maxLogKeys() + " keys; short stock plans again, at most "
-                + PlanFutureProbe.maxReplans() + " times)");
+                + PlanFutureProbe.maxReplans() + " times; so does an order beyond a long, before it shows or starts)");
     }
 
     private static AEKey key(String name, int id) {
@@ -323,6 +325,45 @@ public final class NormalPlanFutureFixture {
             }
         }, CompletableFuture.completedFuture(completed(key("p", 16))));
         check(order.cancel(true) && again.isCancelled(), "cancelling the order cancels its planning again");
+    }
+
+    /**
+     * An order beyond AE2's int ({@code BigConfirm}): a finished plan the network gives less of is planned again with the
+     * short key capped (the caps kept at their lowest over the rounds), still planning meanwhile; at most the bound;
+     * never for no shortfall or an unknown plan; a new planning starts the count again; closing the menu cancels the
+     * planning again.
+     */
+    private static void bigOrderReplans() {
+        AEKey fluid = key("bf", 17);
+        BigPlan plan = completed(key("br", 18));
+        BigConfirm order = new BigConfirm(fluid, BigInteger.TEN.pow(30));
+        PlanFutureProbe.planning(order, CompletableFuture.completedFuture(plan));
+        List<Object2LongMap<AEKey>> asked = new ArrayList<>();
+        CompletableFuture<BigPlan> again = new CompletableFuture<>();
+        check(!PlanFutureProbe.replans(order, plan, new Object2LongOpenHashMap<>(), caps -> again),
+                "nothing short: the plan stands");
+        int rounds = 0;
+        while (PlanFutureProbe.replans(order, plan, shortfall(fluid, 5 - rounds), caps -> {
+            asked.add(caps);
+            return again;
+        })) {
+            rounds++;
+        }
+        check(rounds == PlanFutureProbe.maxReplans() && PlanFutureProbe.pending(order) == again,
+                "planned again " + rounds + " times, still planning");
+        check(asked.get(0).getLong(fluid) == 5 && asked.get(rounds - 1).getLong(fluid) == 6 - rounds,
+                "the short key capped at its lowest: " + asked);
+        PlanFutureProbe.planning(order, CompletableFuture.completedFuture(plan));
+        check(PlanFutureProbe.replans(order, plan, shortfall(fluid, 1), caps -> again), "a new planning counts anew");
+        check(!PlanFutureProbe.replans(order, null, shortfall(fluid, 1), caps -> again), "no plan: nothing again");
+        PlanFutureProbe.cancel(order);
+        check(again.isCancelled(), "closing the menu cancels the planning again");
+    }
+
+    private static Object2LongMap<AEKey> shortfall(AEKey key, long given) {
+        Object2LongOpenHashMap<AEKey> found = new Object2LongOpenHashMap<>();
+        found.put(key, given);
+        return found;
     }
 
     /** A long-safe plan of one {@code what} from stock. */

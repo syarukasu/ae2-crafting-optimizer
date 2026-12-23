@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
@@ -11,6 +12,7 @@ import appeng.crafting.CraftingPlan;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
+import com.syaru.ae2craftingoptimizer.unified.NormalOrders;
 import com.syaru.ae2craftingoptimizer.unified.VmPlans;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
@@ -39,6 +41,7 @@ public final class NormalOrderFixture {
         FixtureSupport.markBootstrapped();
         randomOrdersEqualAe2();
         deepDiamondEqualsAe2();
+        noRequester();
         System.out.println("Normal order fixture passed");
     }
 
@@ -115,6 +118,30 @@ public final class NormalOrderFixture {
         System.out.println("  deep diamond (" + DEPTH + " levels, " + (1L << DEPTH) + " tree paths): VM "
                 + vmNanos / 1_000_000 + " ms, AE2 " + ae2Nanos / 1_000_000 + " ms, AE2's bytes " + ae2.bytes()
                 + ", the VM's " + vm.ae2Bytes());
+    }
+
+    /**
+     * An order with no requester has no action source: ACO plans it on no stock (every input crafted or missing) and
+     * builds its plan as AE2's on a calculation whose requester is absent, never AE2's own calculation.
+     */
+    private static void noRequester() {
+        BigWorld world = new BigWorld();
+        AEKey root = new BigWorld.Key("plate", BigWorld.ITEMS, null, 1, 0);
+        AEKey ingot = new BigWorld.Key("ingot", BigWorld.ITEMS, null, 2, 0);
+        AEKey ore = new BigWorld.Key("ore", BigWorld.ITEMS, null, 3, 0);
+        world.add(pattern("plate", root, one(ingot), one(ingot)));
+        world.add(pattern("ingot", ingot, one(ore)));
+        world.stock.add(ore, 100);
+        BigPlan vm = new BigCalculation(world.service, null, BigStock.of(new KeyCounter()), root)
+                .run(BigInteger.valueOf(3), false);
+        check(vm.is(BigPlan.SIMULATION) && vm.items().missing().get(ore).longValueExact() == 6,
+                "no requester plans on no stock: " + vm.items().missing().entries());
+        NormalOrders.Request sourced = world.request(root, 3);
+        NormalOrders.Request request = new NormalOrders.Request(sourced.grid(), null, null, sourced.output());
+        CraftingPlan built = VmPlans.build(request, CalculationStrategy.REPORT_MISSING_ITEMS, vm);
+        carries(built, vm, "no requester");
+        System.out.println("  no requester: planned on no stock and built as AE2's plan, " + built.missingItems().size()
+                + " key missing");
     }
 
     private static BigWorld.Input one(AEKey key) {

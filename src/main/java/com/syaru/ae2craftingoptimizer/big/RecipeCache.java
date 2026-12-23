@@ -38,19 +38,31 @@ final class RecipeCache {
         return current != null && current.value() == generation ? current.graphs().get(root) : null;
     }
 
-    /** Keeps {@code graph} of {@code root} while {@code generation} is still the service's own. */
+    /**
+     * Keeps {@code graph} of {@code root} while {@code generation} is still the service's own; a root already kept (an
+     * order of the same key that compiled alongside) keeps its graph and adds no weight, so parallel orders never drop
+     * the generation's graphs for weight counted twice.
+     */
     static void put(ICraftingService service, long generation, AEKey root, RecipeGraph graph) {
-        if (generation < 0 || generation(service) != generation) {
+        Generation current = current(service, generation);
+        if (current == null || current.graphs().putIfAbsent(root, graph) != null) {
             return;
         }
-        Generation current = CACHE.compute(service, (owner, old) -> old != null && old.value() == generation ? old
-                : new Generation(generation, new ConcurrentHashMap<>(), new AtomicLong()));
         long weight = graph.size() + (long) graph.edges().size();
         if (current.weight().addAndGet(weight) > MAX_WEIGHT) {
             current.graphs().clear();
             current.weight().set(weight);
+            current.graphs().put(root, graph);
         }
-        current.graphs().putIfAbsent(root, graph);
+    }
+
+    /** The service's graphs of {@code generation}, new if it has none yet; null when it is not the service's own. */
+    private static Generation current(ICraftingService service, long generation) {
+        if (generation < 0 || generation(service) != generation) {
+            return null;
+        }
+        return CACHE.compute(service, (owner, old) -> old != null && old.value() == generation ? old
+                : new Generation(generation, new ConcurrentHashMap<>(), new AtomicLong()));
     }
 
     /** The graph of {@code root} if one is already compiled for the service's current generation (server thread). */

@@ -25,6 +25,10 @@ final class RecipeMix {
     private final double[] made;
     private final double[] use;
 
+    /** What the border rounds share with the mix's own ({@link RecipeBorder}). */
+    record Parts(RecipeRun run, RecipeScarcity scarcity, RecipePrices prices, RecipeFlow flow) {
+    }
+
     /** The exact pass of the amount by {@code shares}, whatever goes missing. */
     interface Attempt {
         RecipePass plan(RecipeShares shares) throws PlanCancelled;
@@ -33,15 +37,16 @@ final class RecipeMix {
     /** The mix on the stock of {@code stock}, its leaves weighed first where {@code greedy} ran short. */
     RecipeMix(RecipeRun run, RecipeLedger stock, RecipePass greedy) {
         RecipeGraph graph = run.graph();
+        int shift = RecipeScarcity.shift(greedy.table().get(RecipeTable.DEMAND, 0));
         double[] left = new double[graph.size()];
         BitSet lacking = new BitSet();
         for (int node = 1; node < graph.size(); node++) {
-            left[node] = stock.left(graph.nodes().key(node)).doubleValue();
+            left[node] = RecipeScarcity.count(stock.left(graph.nodes().key(node)), shift);
             lacking.set(node, graph.nodes().kind(node) != RecipeNodes.EMIT
                     && greedy.table().get(RecipeTable.LACK, node).signum() > 0);
         }
         this.run = run;
-        this.scarcity = new RecipeScarcity(graph.nodes(), left, lacking);
+        this.scarcity = new RecipeScarcity(graph.nodes(), left, lacking, shift);
         RecipeSlots slots = new RecipeSlots(run, stock);
         this.prices = new RecipePrices(run, slots, scarcity);
         this.flow = new RecipeFlow(run, left, slots);
@@ -54,13 +59,14 @@ final class RecipeMix {
      * leaves' weights carry over from an earlier amount's rounds; its plans do not.
      */
     RecipePass solve(BigInteger amount, RecipeBound bound, Attempt attempt) throws PlanCancelled {
-        double want = amount.doubleValue();
+        double want = scarcity.count(amount);
         Progress progress = new Progress();
         Arrays.fill(made, 0);
         Arrays.fill(use, 0);
-        for (int rounds = 1; Double.isFinite(want) && progress.going(rounds); rounds++) {
+        int rounds = 1;
+        for (; progress.going(rounds); rounds++) {
             run.step();
-            prices.price();
+            prices.price(true);
             if (prices.ratio(want) > 1 && bound.proves(prices.weights(), amount)) {
                 return null;
             }
@@ -69,7 +75,25 @@ final class RecipeMix {
                 return pass;
             }
         }
-        return null;
+        return progress.border() ? border(amount, bound, attempt, rounds - 1) : null;
+    }
+
+    /**
+     * The border rounds ({@link RecipeBorder}) from the mix of {@code rounds} rounds: where nothing proved the amount
+     * short and the mix or a plan needs at most half again as much of some stock as there is.
+     */
+    private RecipePass border(BigInteger amount, RecipeBound bound, Attempt attempt, int rounds)
+            throws PlanCancelled {
+        double[] mixMade = new double[made.length];
+        double[] mixUse = new double[use.length];
+        for (int proc = 0; proc < made.length; proc++) {
+            mixMade[proc] = made[proc] / rounds;
+        }
+        for (int node = 0; node < use.length; node++) {
+            mixUse[node] = use[node] / rounds;
+        }
+        RecipeBorder border = new RecipeBorder(new Parts(run, scarcity, prices, flow), mixMade, mixUse);
+        return border.solve(amount, bound, attempt::plan);
     }
 
     /**
@@ -90,8 +114,9 @@ final class RecipeMix {
         }
         scarcity.learn(need);
         double load = scarcity.load(use, rounds);
-        progress.saw(load, prices.ratio(want));
-        RecipePass pass = progress.triesPlan(scarcity.load(alone, 1), rounds, prices.chosen())
+        double planLoad = scarcity.load(alone, 1);
+        progress.saw(Math.min(load, planLoad), prices.ratio(want));
+        RecipePass pass = progress.triesPlan(planLoad, rounds, prices.chosen())
                 ? repaired(attempt, new RecipeShares(mine, prices.chosen())) : null;
         return pass != null || !progress.tries(load) ? pass : repaired(attempt, shares());
     }
@@ -123,6 +148,8 @@ final class RecipeMix {
     /** How the rounds' bounds close in. */
     private static final class Progress {
         private static final double MOVE = 1.0 / 16;
+        private static final double BORDER = 1.5;
+        private static final int HAND = 16;
         private double load = Double.POSITIVE_INFINITY;
         private double ratio;
         private double loadThen = Double.POSITIVE_INFINITY;
@@ -130,20 +157,33 @@ final class RecipeMix {
         private double tried = 1;
         private int plan;
 
-        /** Whether round {@code rounds} is made: at each doubling from 8 on, whether a bound moved over the half. */
+        /**
+         * Whether the rounds are near the border: nothing proved short, and the mix or a plan needs at most half again
+         * as much of some stock as there is.
+         */
+        boolean border() {
+            return ratio < 1 && load <= BORDER;
+        }
+
+        /**
+         * Whether round {@code rounds} is made: at each doubling from 8 on, whether a bound moved over the half; from
+         * round {@value #HAND} on, not where the rounds are near the border (the border rounds close in faster there).
+         */
         boolean going(int rounds) {
             if (Integer.bitCount(rounds) != 1) {
                 return true;
             }
             boolean moved = rounds < 8 || load < loadThen * (1 - MOVE) || ratio > ratioThen * (1 + MOVE);
+            moved = moved && !(rounds >= HAND && border());
             loadThen = load;
             ratioThen = ratio;
             return moved;
         }
 
         /**
-         * Takes a round's bounds in: the mix's load only above one (below it, an exact pass decides) and the proof's
-         * ratio only up to one (above it, the exact weighing decides), so each bound moves a bounded number of times.
+         * Takes a round's bounds in: the least load of the mix and the round's plan only above one (below it, an exact
+         * pass decides) and the proof's ratio only up to one (above it, the exact weighing decides), so each bound moves a
+         * bounded number of times.
          */
         void saw(double mixLoad, double proofRatio) {
             load = Math.min(load, Math.max(1, mixLoad));

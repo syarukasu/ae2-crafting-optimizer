@@ -19,7 +19,8 @@ import java.util.Random;
  * made, a catalyst's or a container's seed there before it goes round): a craft that makes more than a slot takes,
  * slots that take a key in different templates, a byproduct another branch consumes (in either request order), a
  * catalyst that comes back (100 crafts, one catalyst) and a container that goes round, a substitute in stock, a key whose
- * first pattern runs short or fails over a 64-level diamond, a seed that multiplies, cycles; then the cases of
+ * first pattern runs short or fails over a 64-level diamond, an order past floating point shared between two patterns, a
+ * seed that multiplies, cycles; then the cases of
  * {@link GraphPlannerCases} (CRAFT_LESS, simulation, planner policies, the graph cache) and random networks.
  */
 public final class RecipeVmFixture {
@@ -41,6 +42,7 @@ public final class RecipeVmFixture {
         substitute();
         twoPatternsOverDiamond();
         firstPatternFails();
+        hugeOrder();
         seedLoop();
         cycle();
         cycleWithWayOut();
@@ -263,6 +265,40 @@ public final class RecipeVmFixture {
         BigPlan plan = plan(world, r, 1, false, "first pattern fails");
         check(crafts(plan, "fm1") == 0 && crafts(plan, "fm2") == 4, "the second pattern makes all: "
                 + crafts(plan, "fm1") + "/" + crafts(plan, "fm2"));
+    }
+
+    /**
+     * An order past floating point (1.5 * 10^320 M, each of M's two patterns from its own leaf, 10^320 of each in stock):
+     * the first pattern alone runs short, and the mix (its counts a power of two down) shares the order between the two.
+     */
+    private static void hugeOrder() {
+        BigWorld world = new BigWorld();
+        AEKey r = key("r");
+        AEKey m = key("m");
+        AEKey a = key("a");
+        AEKey b = key("b");
+        add(world, "r", out(r, 1), in(m, 1));
+        add(world, "hm1", out(m, 1), in(a, 1));
+        add(world, "hm2", out(m, 1), in(b, 1));
+        BigInteger each = BigInteger.TEN.pow(320);
+        BigInteger amount = each.multiply(BigInteger.valueOf(3)).shiftRight(1);
+        BigStock stock = BigStock.of(world.stock);
+        stock.exact(a, each);
+        stock.exact(b, each);
+        BigPlan plan = new BigCalculation(world.service, null, stock, r).run(amount, false);
+        check(plan.known() && !plan.is(BigPlan.SIMULATION), "huge order: planned, missing "
+                + plan.items().missing().entries());
+        String run = PlanExecution.check(plan, r, amount);
+        check(run == null, "huge order: " + run);
+        BigInteger first = BigInteger.ZERO;
+        BigInteger second = BigInteger.ZERO;
+        for (Map.Entry<IPatternDetails, BigInteger> entry : plan.items().crafts().entrySet()) {
+            first = entry.getKey().toString().equals("hm1") ? entry.getValue() : first;
+            second = entry.getKey().toString().equals("hm2") ? entry.getValue() : second;
+        }
+        check(first.add(second).equals(amount) && first.compareTo(each) <= 0 && second.compareTo(each) <= 0,
+                "huge order: shared within the stock: " + first + " + " + second);
+        System.out.println("  an order of 1.5 * 10^320 shared between two patterns");
     }
 
     /**

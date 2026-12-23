@@ -41,4 +41,12 @@ final class UsedStockCheck {
         }
         return shortfalls;
     }
+
+    /** Merges {@code found} into {@code caps}, each key at the lowest amount either holds. */
+    static void merge(Object2LongOpenHashMap<AEKey> caps, Object2LongMap<AEKey> found) {
+        for (Object2LongMap.Entry<AEKey> entry : found.object2LongEntrySet()) {
+            long known = caps.containsKey(entry.getKey()) ? caps.getLong(entry.getKey()) : Long.MAX_VALUE;
+            caps.put(entry.getKey(), Math.min(known, entry.getLongValue()));
+        }
+    }
 }

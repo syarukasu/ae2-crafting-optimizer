@@ -5,6 +5,7 @@ import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingSimulationRequester;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.core.AEConfig;
@@ -26,7 +27,8 @@ import net.minecraft.world.level.Level;
  * changes what this branch skips ({@link PlanningVetoes}). The plan is built on a calculation AE2's constructor makes
  * without copying the network ({@link VmPlans}); AE2's own calculation is never run for an order taken here: a plan
  * ACO cannot make ends the order with an error ({@link NormalPlanFuture}), and so does an order whose arguments cannot
- * be planned (no strategy, no requester, no positive amount). Only an order a veto leaves to AE2 is AE2's alone, from
+ * be planned (no strategy, no positive amount). An order with no requester has no action source: it plans on no stock
+ * (every input crafted or missing) and asks the network nothing before it is built ({@link UsedStockCheck}). Only an order a veto leaves to AE2 is AE2's alone, from
  * the start: no amount, setting or failure sends an order to AE2's calculation.
  */
 public final class NormalOrders {
@@ -65,18 +67,19 @@ public final class NormalOrders {
         if (strategy == null) {
             return "NO STRATEGY";
         }
-        if (request.requester() == null) {
-            return "NO REQUESTER";
-        }
         return request.output().amount() > 0L ? null : "AMOUNT " + request.output().amount();
+    }
+
+    /** The action source of {@code request}'s requester: null with no requester (or none of its own). */
+    private static IActionSource source(Request request) {
+        return request.requester() == null ? null : request.requester().getActionSource();
     }
 
     /** The order as its future checks, plans again and builds it on the server thread. */
     private record Order(Request request, CalculationStrategy strategy) implements NormalOrder {
         /** The order planned from a snapshot taken now, no key above its amount in {@code caps} (null: none). */
         CompletableFuture<BigPlan> plan(Object2LongMap<AEKey> caps) {
-            NormalStock stock = new NormalStock(strategy == CalculationStrategy.CRAFT_LESS,
-                    request.requester().getActionSource(), caps);
+            NormalStock stock = new NormalStock(strategy == CalculationStrategy.CRAFT_LESS, source(request), caps);
             return UnifiedPlanner.calculate(request.grid(), request.output().what(),
                     BigInteger.valueOf(request.output().amount()), stock);
         }
@@ -89,7 +92,7 @@ public final class NormalOrders {
         @Override
         public Object2LongMap<AEKey> shortfalls(BigPlan plan) {
             return UsedStockCheck.shortfalls(request.grid().getStorageService().getInventory(),
-                    request.requester().getActionSource(), plan.items().used(),
+                    source(request), plan.items().used(),
                     AEConfig.instance().isCraftingSimulatedExtraction());
         }
 

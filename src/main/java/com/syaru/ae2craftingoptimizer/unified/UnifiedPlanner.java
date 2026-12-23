@@ -13,6 +13,7 @@ import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlannerSession;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.math.BigInteger;
 import java.util.List;
@@ -70,7 +71,16 @@ public final class UnifiedPlanner {
 
     /** {@link #calculate(IGrid, AEKey, BigInteger)} with AE2's strategy: with {@code craftLess}, AE2's CRAFT_LESS. */
     public static CompletableFuture<BigPlan> calculate(IGrid grid, AEKey what, BigInteger amount, boolean craftLess) {
-        return start(grid, what, new Attempt(new PlannerRuns(PLANNERS), amount, craftLess, null));
+        return start(grid, what, new Attempt(new PlannerRuns(PLANNERS), amount, craftLess, new Reading(null, null)));
+    }
+
+    /**
+     * One of ACO's own orders ({@link BigConfirmFlow}) planned again: as {@link #calculate(IGrid, AEKey, BigInteger)},
+     * no key counted above its amount in {@code caps} (what the network was found to give less of).
+     */
+    static CompletableFuture<BigPlan> calculate(IGrid grid, AEKey what, BigInteger amount,
+            Object2LongMap<AEKey> caps) {
+        return start(grid, what, new Attempt(new PlannerRuns(PLANNERS), amount, false, new Reading(null, caps)));
     }
 
     /**
@@ -79,22 +89,23 @@ public final class UnifiedPlanner {
      * own orders' only).
      */
     public static CompletableFuture<BigPlan> calculate(IGrid grid, AEKey what, BigInteger amount, NormalStock stock) {
-        return start(grid, what, new Attempt(new PlannerRuns(PLANNERS), amount, stock.craftLess(), stock));
+        return start(grid, what, new Attempt(new PlannerRuns(PLANNERS), amount, stock.craftLess(),
+                new Reading(stock, null)));
     }
 
     private static CompletableFuture<BigPlan> start(IGrid grid, AEKey what, Attempt attempt) {
-        CompletableFuture<BigPlan> first = attempt.plan(calculation(grid, what, true, attempt.stock()));
+        CompletableFuture<BigPlan> first = attempt.plan(calculation(grid, what, true, attempt.reading()));
         return attempt.runs().stoppedWith(first.thenCompose(plan -> plan.is(BigPlan.STALE)
-                ? CompletableFuture.supplyAsync(() -> calculation(grid, what, false, attempt.stock()), serverThread())
+                ? CompletableFuture.supplyAsync(() -> calculation(grid, what, false, attempt.reading()), serverThread())
                         .thenCompose(attempt::plan)
                 : CompletableFuture.completedFuture(plan)));
     }
 
     /**
-     * The runs of one calculation; cancelling the calculation interrupts the one in progress ({@link PlannerRuns}).
-     * {@code stock} is a normal order's, null for ACO's own orders.
+     * The runs of one calculation; cancelling the calculation interrupts the one in progress ({@link PlannerRuns}),
+     * each on a snapshot read as {@code reading} says.
      */
-    private record Attempt(PlannerRuns runs, BigInteger amount, boolean craftLess, NormalStock stock) {
+    private record Attempt(PlannerRuns runs, BigInteger amount, boolean craftLess, Reading reading) {
         /**
          * Plans on the planner threads; a run that ended on a question the server thread had not answered yet runs again,
          * once the server thread has answered it, on the same stock ({@link BigCalculation#retry}).
@@ -108,19 +119,34 @@ public final class UnifiedPlanner {
     }
 
     /**
+     * How a calculation reads the grid's stock: as a normal order's ({@code normal}, null for ACO's own orders), and no
+     * key above its amount in {@code caps} (null: none).
+     */
+    private record Reading(NormalStock normal, Object2LongMap<AEKey> caps) {
+        /** Caps the snapshot as the normal order's stock and {@code caps} say. */
+        void cap(BigStock stock) {
+            if (normal != null) {
+                normal.cap(stock);
+            }
+            if (caps != null) {
+                new NormalStock(false, null, caps).cap(stock);
+            }
+        }
+    }
+
+    /**
      * The calculation on a snapshot of the grid's stock (server thread): AE2's cached inventory read
      * directly (no intermediate copy), or a normal order's {@link NormalStock}, and only the families a cached recipe
      * graph of {@code what} reads when {@code subset} allows it and no planner policy takes part. ACO's own orders open
      * the registered planner policies' sessions; a normal order none.
      */
-    private static BigCalculation calculation(IGrid grid, AEKey what, boolean subset, NormalStock normal) {
+    private static BigCalculation calculation(IGrid grid, AEKey what, boolean subset, Reading reading) {
+        NormalStock normal = reading.normal();
         List<AcoPlannerSession> sessions = normal == null ? AcoV5.registry().openPlannerSessions(grid, what) : List.of();
         KeyCounter cached = normal == null ? grid.getStorageService().getCachedInventory() : normal.read(grid);
         ICraftingService service = grid.getCraftingService();
         BigStock stock = subset ? BigStock.snapshot(service, cached, what, !sessions.isEmpty()) : BigStock.of(cached);
-        if (normal != null) {
-            normal.cap(stock);
-        }
+        reading.cap(stock);
         IGridNode pivot = grid.getPivot();
         Level level = pivot == null ? null : pivot.getLevel();
         BigCalculation calculation = new BigCalculation(service, level, stock, what);

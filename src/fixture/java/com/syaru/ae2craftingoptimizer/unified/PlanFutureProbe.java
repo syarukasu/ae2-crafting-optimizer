@@ -103,6 +103,27 @@ public final class PlanFutureProbe {
         new NormalStock(false, null, caps).cap(stock);
     }
 
+    /** {@link BigConfirm#planning}: a new planning of {@code order}. */
+    public static void planning(BigConfirm order, CompletableFuture<BigPlan> calculation) {
+        order.planning(calculation);
+    }
+
+    /** {@link BigConfirm#replans}: whether {@code order}'s finished {@code plan} is planned again. */
+    public static boolean replans(BigConfirm order, BigPlan plan, Object2LongMap<AEKey> shortfall,
+            Function<Object2LongMap<AEKey>, CompletableFuture<BigPlan>> replan) {
+        return order.replans(plan, shortfall, replan);
+    }
+
+    /** {@link BigConfirm#cancel}: what closing the menu does to the order. */
+    public static void cancel(BigConfirm order) {
+        order.cancel();
+    }
+
+    /** {@link BigConfirm#pending}: the planning in progress, or null. */
+    public static CompletableFuture<BigPlan> pending(BigConfirm order) {
+        return order.pending();
+    }
+
     /** {@code SIMULATE}, for fixtures that stub a storage. */
     public static Actionable simulate() {
         return Actionable.SIMULATE;

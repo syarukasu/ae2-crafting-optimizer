@@ -12,20 +12,12 @@ package com.syaru.ae2craftingoptimizer.big;
 final class RecipeFlow {
     private final RecipeRun run;
     private final double[] left;
-    private final double[] net;
-    private final double[] seed;
     private final RecipeSlots slots;
 
     RecipeFlow(RecipeRun run, double[] left, RecipeSlots slots) {
         this.run = run;
         this.left = left;
         this.slots = slots;
-        this.net = new double[run.graph().procs().size()];
-        this.seed = new double[net.length];
-        for (int proc = 0; proc < net.length; proc++) {
-            net[proc] = run.graph().net(proc).doubleValue();
-            seed[proc] = run.graph().selfUse(proc).doubleValue();
-        }
     }
 
     /**
@@ -57,8 +49,8 @@ final class RecipeFlow {
             int proc = chosen[node];
             if (rest > 0 && proc >= 0 && graph.nodes().kind(node) == RecipeNodes.CRAFT) {
                 made[proc] += rest;
-                need.back()[node] += seed[proc];
-                double crafts = Math.ceil(rest / net[proc]);
+                need.back()[node] += slots.seed(proc);
+                double crafts = Math.ceil(rest / slots.net(proc));
                 ask(proc, crafts, need, prices);
                 give(proc, crafts, need);
             }

@@ -81,19 +81,12 @@ final class NormalPlanFuture implements Future<ICraftingPlan> {
         if (shortfall.isEmpty()) {
             return false;
         }
-        merge(shortfall);
+        UsedStockCheck.merge(caps, shortfall);
         replans++;
         PlanFailures.replanned(plan, shortfall.size(), replans);
         planning = order.replan(new Object2LongOpenHashMap<>(caps));
         await(planning);
         return true;
-    }
-
-    private void merge(Object2LongMap<AEKey> found) {
-        for (Object2LongMap.Entry<AEKey> entry : found.object2LongEntrySet()) {
-            long known = caps.containsKey(entry.getKey()) ? caps.getLong(entry.getKey()) : Long.MAX_VALUE;
-            caps.put(entry.getKey(), Math.min(known, entry.getLongValue()));
-        }
     }
 
     /** The plan built as AE2's; a build that throws, an {@link Error} too, ends the order with the reason logged. */

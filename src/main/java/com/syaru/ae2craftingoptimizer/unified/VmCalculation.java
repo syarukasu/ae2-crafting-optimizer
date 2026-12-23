@@ -43,7 +43,7 @@ final class VmCalculation extends CraftingCalculation {
         throw new IllegalStateException("a VM plan's calculation is not run");
     }
 
-    /** The order's requester without its action source: AE2's constructor then reads no stock. */
+    /** The order's requester (null: none) without its action source: AE2's constructor then reads no stock. */
     private record Unsourced(ICraftingSimulationRequester requester) implements ICraftingSimulationRequester {
         @Override
         public IActionSource getActionSource() {
@@ -52,7 +52,7 @@ final class VmCalculation extends CraftingCalculation {
 
         @Override
         public IGridNode getGridNode() {
-            return requester.getGridNode();
+            return requester == null ? null : requester.getGridNode();
         }
     }
 }
