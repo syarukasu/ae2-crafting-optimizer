@@ -1,6 +1,6 @@
 plugins {
     id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.143'
+    id 'net.neoforged.moddev' version '2.0.150'
     id 'checkstyle'
     id 'pmd'
     id 'com.github.spotbugs' version '6.0.26'
@@ -65,32 +65,22 @@ repositories {
     }
 }
 
-// Jars of the installed pack that have no Maven source (for example ExtendedAE Plus) may be dropped
-// into libs/ so that the mixin target fixture can inspect them. They are never bundled.
-def packJars = fileTree(dir: 'libs', include: '*.jar')
-
-def modJar = { String name ->
+// The pinned AE2 build (and GuideMe, which it requires): put in -PacoLocalModsDir (CI's .ci-mods) or libs/,
+// each checked against its SHA-256 before Gradle uses it. Phase 1 builds against no other mod.
+def modJar = { String name, String sha256 ->
     def file = new File(project.file(findProperty('acoLocalModsDir') ?: 'libs'), name)
     if (!file.isFile()) throw new GradleException("Missing NeoForge dependency " + file)
+    def digest = java.security.MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString()
+    if (digest != sha256) throw new GradleException("SHA-256 of ${file} is ${digest}, pinned ${sha256}")
     return file
 }
 
 dependencies {
-    def ae2 = files(modJar('appliedenergistics2-19.2.17.jar'))
-    def advancedAe = files(modJar('AdvancedAE-1.6.11-1.21.1.jar'))
-    def gtceu = files(modJar('gtceu-1.21.1-7.0.2.jar'))
+    def ae2 = files(modJar('appliedenergistics2-19.2.20.jar', '219cbf2b3e677567d843ddeea568eda75db35dea545b04b7b904c8587c264077'))
     implementation ae2
-    implementation files(modJar('guideme-21.1.17.jar'))
-    compileOnly advancedAe
-    compileOnly gtceu
-    compileOnly files(modJar('ldlib2-neoforge-1.21.1-2.2.32-all.jar'))
-    compileOnly 'mekanism:Mekanism:1.21.1-10.7.19.85'
+    implementation files(modJar('guideme-21.1.22.jar', '108337ff98c706b18ed2fbec077b3337ba72c08f8b46a273534886280e89ef0d'))
     compileOnly sourceSets.stubs.output
     stubsCompileOnly ae2
-    testImplementation advancedAe
-    testImplementation gtceu
-    testImplementation 'mekanism:Mekanism:1.21.1-10.7.19.85'
-    testRuntimeOnly packJars
 }
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'

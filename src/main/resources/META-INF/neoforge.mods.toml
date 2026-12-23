@@ -18,7 +18,7 @@ AE2 remains authoritative for recipes, crafting eligibility, job submission, and
 [[dependencies.ae2_crafting_optimizer]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.1.247,)"
+versionRange = "[21.1.169,)"
 ordering = "NONE"
 side = "BOTH"
 
@@ -45,20 +45,6 @@ side = "BOTH"
 
 [[dependencies.ae2_crafting_optimizer]]
 modId = "appliede"
-type = "optional"
-versionRange = ""
-ordering = "AFTER"
-side = "BOTH"
-
-[[dependencies.ae2_crafting_optimizer]]
-modId = "advanced_ae"
-type = "optional"
-versionRange = ""
-ordering = "AFTER"
-side = "BOTH"
-
-[[dependencies.ae2_crafting_optimizer]]
-modId = "gtceu"
 type = "optional"
 versionRange = ""
 ordering = "AFTER"

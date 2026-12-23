@@ -29,13 +29,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .ci-mods
-          curl -fL -o .ci-mods/appliedenergistics2-19.2.17.jar https://edge.forgecdn.net/files/7027/323/appliedenergistics2-19.2.17.jar
-          curl -fL -o .ci-mods/guideme-21.1.17.jar https://edge.forgecdn.net/files/8420/861/guideme-21.1.17.jar
-          curl -fL -o .ci-mods/AdvancedAE-1.6.11-1.21.1.jar https://edge.forgecdn.net/files/7849/217/AdvancedAE-1.6.11-1.21.1.jar
-          curl -fL -o .ci-mods/ldlib2-neoforge-1.21.1-2.2.32-all.jar https://edge.forgecdn.net/files/8554/985/ldlib2-neoforge-1.21.1-2.2.32-all.jar
-          curl -fL --retry 3 -o .ci-mods/gtceu-1.21.1-7.0.2.jar https://github.com/GregTechCEu/GregTech-Modern/releases/download/v7.0.2-1.21.1/gtceu-1.21.1-7.0.2.jar
-          mkdir -p libs
-          curl -fL --retry 3 -o libs/extendedae_plus-1.5.5.jar https://www.cursemaven.com/curse/maven/extendedae-plus-1337639/8379620/extendedae-plus-1337639-8379620.jar
+          curl --fail --location --retry 3 -o .ci-mods/appliedenergistics2-19.2.20.jar \
+            https://cdn.modrinth.com/data/XxWD5pD3/versions/7Ac6mXbf/appliedenergistics2-19.2.20.jar
+          curl --fail --location --retry 3 -o .ci-mods/guideme-21.1.22.jar \
+            https://cdn.modrinth.com/data/Ck4E7v7R/versions/QeYKsstN/guideme-21.1.22.jar
+          cat > .ci-mods/SHA256SUMS <<EOF
+          219cbf2b3e677567d843ddeea568eda75db35dea545b04b7b904c8587c264077  appliedenergistics2-19.2.20.jar
+          108337ff98c706b18ed2fbec077b3337ba72c08f8b46a273534886280e89ef0d  guideme-21.1.22.jar
+          EOF
+          (cd .ci-mods && sha256sum --check SHA256SUMS)
 
       - name: Build
         run: |
@@ -68,3 +70,38 @@ jobs:
           name: aco-1.21.1-${{ github.sha }}
           path: build/distributions/*/aco*_1.21.1.jar
           if-no-files-found: error
+
+  release:
+    # A v* tag publishes the jar this run built, once the build passes.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Attach the built jar to a draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(grep '^mod_version=' gradle.properties | cut -d= -f2)"
+          test "v${version}-1.21.1" = "${GITHUB_REF_NAME}"
+          jar="aco${version}_1.21.1.jar"
+          sources="aco${version}_1.21.1-sources.zip"
+          gh run download "${GITHUB_RUN_ID}" --name "aco-1.21.1-${GITHUB_SHA}" --dir .ci/dist
+          found="$(find .ci/dist -name "${jar}" -type f)"
+          test "$(printf '%s\n' "${found}" | wc -l)" = 1
+          cp "${found}" "${jar}"
+          git archive --format=zip --prefix="aco${version}_1.21.1-sources/" --output "${sources}" HEAD
+          sha256sum "${jar}" "${sources}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          if ! gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
+            gh release create "${GITHUB_REF_NAME}" --draft --verify-tag \
+              --title "ACO ${version} (NeoForge 1.21.1)" --notes "Release notes follow."
+          fi
+          gh release upload "${GITHUB_REF_NAME}" "${jar}" "${sources}" SHA256SUMS.txt --clobber
