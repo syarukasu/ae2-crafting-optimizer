@@ -11,9 +11,12 @@ import java.math.BigInteger;
  * so its executions after this one need {@code (R - 1) * N + M} (net {@code N = max(0, G - B)}, the most one takes
  * beyond what comes back before the next, {@code M = min(G, B)}), less what this copy gives back. A copy may take
  * {@code S - O - ownLater - thisCopy} more; {@code c} copies of {@code m} each leave the needs whole while
- * {@code S - O - need(R - c) - c * (m - B) >= 0}. Exact beyond a long ({@link ExactBalance}), only then.
+ * {@code S - O - need(R - c) - c * (m - B) >= 0}. Exact ({@link ExactBalance}) from a quarter of the long range on,
+ * so the long path never wraps.
  */
 final class NeedBalance {
+    /** The largest amount the long path takes: four of them sum within a long. */
+    static final long LIMIT = Long.MAX_VALUE / 4;
     private long held;
     private long others;
     private long rem;
@@ -32,13 +35,16 @@ final class NeedBalance {
         back = own == null ? 0L : own.back(id);
     }
 
-    /** What the job holds of key {@code id} and what the other tasks need of it: whether it goes beyond a long. */
+    /**
+     * What the job holds of key {@code id} and what the other tasks need of it: whether the balance must be exact. The
+     * long path adds and subtracts up to four such amounts ({@code held - others - (rem - 1) * net - min(gross, back)},
+     * a copy's take besides), so each must stay below a quarter of the long range for none of the sums to wrap.
+     */
     boolean held(BigCountTable table, int id, long otherNeeds) {
         held = table.getLongClamped(id);
         others = otherNeeds;
         exact = null;
-        return held == Long.MAX_VALUE || others == Long.MAX_VALUE
-                || AmountMath.saturatingMultiply(rem, Math.max(gross, back)) == Long.MAX_VALUE;
+        return held >= LIMIT || others >= LIMIT || AmountMath.saturatingMultiply(rem, Math.max(gross, back)) >= LIMIT;
     }
 
     /** The balance beyond a long: what the job holds exactly and what the other tasks need exactly. */

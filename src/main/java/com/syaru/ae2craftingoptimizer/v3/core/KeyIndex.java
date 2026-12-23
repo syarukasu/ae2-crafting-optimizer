@@ -25,6 +25,8 @@ public final class KeyIndex<K> {
 
     private final Object2IntOpenHashMap<K> keyToId;
     private final ObjectArrayList<K> idToKey;
+    /** How many times this index was cleared: an id read under another generation names another key, or none. */
+    private int generation;
 
     /** Creates an empty key index. */
     public KeyIndex() {
@@ -83,5 +85,15 @@ public final class KeyIndex<K> {
     public void clear() {
         this.keyToId.clear();
         this.idToKey.clear();
+        this.generation++;
+    }
+
+    /**
+     * The index's generation: 0 at first, one more after each {@link #clear}. Whatever keeps ids beyond a server's
+     * life (a form cached on a pattern object AE2 may reuse) keeps the generation they were read under and reads them
+     * again when it differs.
+     */
+    public int generation() {
+        return this.generation;
     }
 }

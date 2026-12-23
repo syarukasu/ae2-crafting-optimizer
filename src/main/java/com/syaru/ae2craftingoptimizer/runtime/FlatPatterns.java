@@ -14,7 +14,7 @@ import java.util.Arrays;
 /**
  * The {@link FlatPattern#direct} form of AE2's plain processing patterns: one candidate per slot, no
  * container item, and pairwise distinct key types so that every key reaches its own handler of the target.
- * Built once and cached on the pattern object ({@link FlatPatternHolder}).
+ * Built once per {@link KeyIndex#GLOBAL} generation and cached on the pattern object ({@link FlatPatternHolder}).
  */
 public final class FlatPatterns {
     private static final boolean VETOED = ForeignMixins.patternVetoed(AEProcessingPattern.class);
@@ -37,11 +37,16 @@ public final class FlatPatterns {
         return exact && details instanceof FlatPatternHolder holder && !VETOED ? cached(holder, details) : null;
     }
 
-    private static FlatPattern cached(FlatPatternHolder holder, IPatternDetails details) {
+    /**
+     * The form cached on {@code holder}, built again when there is none or it was built under another generation of
+     * {@link KeyIndex#GLOBAL} (its ids those of a server whose ids were released).
+     */
+    static FlatPattern cached(FlatPatternHolder holder, IPatternDetails details) {
         FlatPattern flat = holder.aco$flat();
-        if (flat == null) {
+        int generation = KeyIndex.GLOBAL.generation();
+        if (flat == null || holder.aco$flatGeneration() != generation) {
             flat = build(details);
-            holder.aco$flat(flat);
+            holder.aco$flat(flat, generation);
         }
         return flat == NONE ? null : flat;
     }

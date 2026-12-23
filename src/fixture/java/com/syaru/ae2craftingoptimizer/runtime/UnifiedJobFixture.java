@@ -38,6 +38,7 @@ import net.minecraft.core.BlockPos;
 import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedStorage;
 import com.syaru.ae2craftingoptimizer.unified.OwedProbe;
+import com.syaru.ae2craftingoptimizer.unified.NeedBalanceProbe;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -86,6 +87,7 @@ public final class UnifiedJobFixture {
         insertRouteTakesOnlyAwaited();
         returnsAreBounded();
         substituteLeavesPlannedKey();
+        needBalanceNeverWraps();
         System.out.println("Unified job fixture passed (plan, submit, draws as needed, waits without polling, "
                 + "cached providers, save, cancel, return store, routing, substitutes off planned keys)");
     }
@@ -598,6 +600,35 @@ public final class UnifiedJobFixture {
         world.tickUntilIdle(2000);
         check(!world.slot.busy(), "the job runs to the end, no task waiting for ever");
         check(world.stock(gear).equals(plan.amount()), "the whole order delivered: " + world.stock(gear));
+    }
+
+    /**
+     * 3.0.3: a key's balance never wraps a long. The other tasks need 6e18 of a key, the pattern being chosen 6e18 more
+     * (6e18 executions left, one each), the job holds 100: in longs {@code 100 - 6e18 - 6e18} wraps to a positive room;
+     * the balance is exact from a quarter of the long range on, so there is no room and no copy. Random holdings and
+     * needs on both sides of that bound give the room the exact sum gives.
+     */
+    private static void needBalanceNeverWraps() {
+        AEKey key = World.key("wide", null);
+        BigWorld.Pattern pattern = new BigWorld.Pattern("wide", new GenericStack[] {new GenericStack(World.key("out", null), 1)},
+                new BigWorld.Input[] {World.input(key, 1)});
+        int id = KeyIndex.GLOBAL.idOf(key);
+        BigInteger six = BigInteger.valueOf(6_000_000_000_000_000_000L);
+        NeedBalanceProbe probe = new NeedBalanceProbe(BigInteger.valueOf(100), six, pattern, six, id);
+        check(probe.room(0L) == 0L && probe.room(1L) == 0L, "no room: the needs are 12e18 against 100 held");
+        check(probe.copies(1L, Long.MAX_VALUE) == 0L, "and no copy");
+        java.util.Random random = new java.util.Random(291);
+        for (int i = 0; i < 20_000; i++) {
+            long bound = random.nextBoolean() ? NeedBalanceProbe.limit() * 2 : 1_000_000L;
+            BigInteger held = BigInteger.valueOf(Math.floorMod(random.nextLong(), bound));
+            BigInteger others = BigInteger.valueOf(Math.floorMod(random.nextLong(), bound));
+            BigInteger rem = BigInteger.valueOf(1 + Math.floorMod(random.nextLong(), bound));
+            long thisCopy = Math.floorMod(random.nextLong(), 1000L);
+            long room = new NeedBalanceProbe(held, others, pattern, rem, id).room(thisCopy);
+            BigInteger exact = held.subtract(others).subtract(rem.subtract(BigInteger.ONE)).subtract(BigInteger.valueOf(thisCopy));
+            check(BigInteger.valueOf(room).equals(exact.max(BigInteger.ZERO).min(LONG_MAX)),
+                    "room " + room + " for held " + held + ", others " + others + ", rem " + rem + ", copy " + thisCopy);
+        }
     }
 
     private static void cancelReturnsEverything() {
