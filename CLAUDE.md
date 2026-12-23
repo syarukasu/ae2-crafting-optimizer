@@ -27,7 +27,7 @@
 
 # ACO 絶対制約（Non-Negotiable Constraints）
 
-以下 3 条は全 7 Mod（ACO / AQE / AE2 Machines / AAC / CrazyAE Bridge / AE2 Patterns / InsaneAE PR）共通の絶対制約である。
+以下 4 条は全 7 Mod（ACO / AQE / AE2 Machines / AAC / CrazyAE Bridge / AE2 Patterns / InsaneAE PR）共通の絶対制約である。
 **ms/tick や TPS が改善していても、これらに違反した実装は即不採用とする。**
 
 ## 1. BigInteger ネイティブ基盤の維持
@@ -43,3 +43,15 @@
 - 既存実装（素の AE2 / 対照ベースライン）と比べて **クラフト速度・搬入速度・所要 tick 数を遅くすることで負荷を下げるルートは絶対に取らない**。
 - 禁止手法：push 回数・ops の固定キャップ（例：64 回制限）、tick 間引き、並列度・コプロセッサ能力の制限（量子コンピュータのジョブ間 ops 分割を含む）、1 tick で搬入できる量の意図的な分割・先送り。
 - 定量合否基準：同一ワールド・同一負荷・同一 1,200 tick 比較において、全注文進捗量および未処理アイテム減少数（QIO 1,000 個等）が **対照と同等以上** であることを必須とする。
+
+## 4. ACO 完結原則（AE2 本来の重い経路を動かさない）
+- **最終目標**: 正常系において、AE2 本来の計画・実行・在庫台帳の重い経路を動かさず、**ACO の統一エンジン（`big/`・`v3/`・`runtime/`）で完結させる**こと。
+- **二重経路・途中フォールバックの禁止**: バニラ AE2 の計算・実行経路へのサイレントフォールバックや二重並走を新設・復活させない。バニラ経路と ACO 経路の二重保守・状態ズレを構造的に排除する。
+- **残すべき 2 つの境界（ここだけは壊さない）**:
+  1. **外部 Mod 向けの入口・出口（AE2 公開契約）**: `ICraftingService`・`IStorageService`・`ICraftingCPU`・`ICraftingPlan`・NBT 保存・GUI 等の外殻は AE2 互換を維持し、他 Mod（ExtendedAE / AdvancedAE / CC:Tweaked / KubeJS / 各機械 Mod）と問題なく接続できるようにする。
+  2. **未知の他 Mod Mixin への安全弁（Fail-Closed）**: `ForeignMixins` / `PlanningVetoes` による想定外 Mixin 検知時の安全退避だけは維持する（正常環境でのバニラ経路実行は 0 を維持）。
+- **Mixin とアダプタの薄化**: Mixin および AE2 アダプタ層は薄い接続殻に留め、ロジック本体は独立した ACO コア側へ置く。
+- **責務の境界（肥大化防止）**:
+  - ACO 本体の責務は「瞬時かつ詰まらない計画」「単一の統一実行エンジン」「低負荷な在庫・搬入・互換基盤」「`v3/api/v5` 公開契約」の 4 点に限定する。
+  - リッチな UI 操作やワールド可視化（例: CPU 画面から機械 GUI を開く・ブロック強調表示）は ME Access 側の責務とし、ACO は 0 tick オーバーヘッドの読み取り API・オンデマンド診断までに留める。
+  - 他 Mod 本体の内部最適化（GTCEu / Mekanism のマシン内部等）へ責務を広げない。
