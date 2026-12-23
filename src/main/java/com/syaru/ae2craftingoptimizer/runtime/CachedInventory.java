@@ -2,7 +2,6 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
-import com.syaru.ae2craftingoptimizer.api.LedgerHost;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 
 /** A grid's cached inventory ({@code cachedAvailableStacks} and {@code cachedAvailableAmounts}), as the ledger writes it. */

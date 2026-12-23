@@ -1,16 +1,20 @@
 package com.syaru.ae2craftingoptimizer;
 
 import com.syaru.ae2craftingoptimizer.compat.ChemicalTargets;
+import com.syaru.ae2craftingoptimizer.compat.ModTargets;
 import com.syaru.ae2craftingoptimizer.compat.TileContext;
 import com.syaru.ae2craftingoptimizer.order.OrderNetwork;
-import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
-import com.syaru.ae2craftingoptimizer.runtime.Diag;
+import com.syaru.ae2craftingoptimizer.runtime.SinkTargets;
 import com.syaru.ae2craftingoptimizer.runtime.StoreOwners;
+import com.syaru.ae2craftingoptimizer.unified.BigOrders;
 import com.syaru.ae2craftingoptimizer.unified.ReturnCommand;
 import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
 import com.syaru.ae2craftingoptimizer.unified.ServerIds;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedCommand;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoIds;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
@@ -22,11 +26,12 @@ import net.minecraftforge.fml.common.Mod;
  * the order channel and commands. */
 @Mod(AcoMod.MOD_ID)
 public final class AcoMod {
-    public static final String MOD_ID = "ae2_crafting_optimizer";
+    public static final String MOD_ID = AcoIds.MOD_ID;
 
     public AcoMod() {
-        OrderNetwork.register();
+        OrderNetwork.register(BigOrders::confirm);
         ChemicalTargets.install();
+        SinkTargets.install(ModTargets::kind);
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(this::onServerTick);
         MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {

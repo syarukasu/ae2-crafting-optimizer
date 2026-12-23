@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
@@ -9,7 +10,6 @@ import appeng.api.stacks.AEKey;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import com.mojang.logging.LogUtils;
 import com.syaru.ae2craftingoptimizer.api.CpuLogicOwner;
-import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 import org.slf4j.Logger;

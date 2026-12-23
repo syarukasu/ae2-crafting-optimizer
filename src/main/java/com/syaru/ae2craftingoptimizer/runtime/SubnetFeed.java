@@ -3,8 +3,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
-import com.syaru.ae2craftingoptimizer.api.LedgerHost;
-import com.syaru.ae2craftingoptimizer.api.MountTable;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectSet;
 

@@ -2,7 +2,6 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.config.Actionable;
 import appeng.helpers.patternprovider.PatternProviderTarget;
-import com.syaru.ae2craftingoptimizer.api.BulkPort;
 import net.minecraft.core.Direction;
 
 /**

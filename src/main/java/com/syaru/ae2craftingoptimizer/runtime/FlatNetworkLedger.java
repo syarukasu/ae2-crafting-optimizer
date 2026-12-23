@@ -1,11 +1,10 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
-import com.syaru.ae2craftingoptimizer.api.LedgerHost;
-import com.syaru.ae2craftingoptimizer.api.MountTable;
 
 /**
  * M3: replaces {@code StorageService.updateCachedStacks} by a per-mount difference update.

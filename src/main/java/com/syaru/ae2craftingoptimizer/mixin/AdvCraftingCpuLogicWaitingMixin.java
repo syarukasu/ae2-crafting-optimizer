@@ -2,8 +2,8 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.runtime.CpuWaiting;
+import com.syaru.ae2craftingoptimizer.runtime.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.Jobs;
 import net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob;

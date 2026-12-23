@@ -2,7 +2,6 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.api.LedgerHost;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import java.math.BigInteger;
 import java.util.Arrays;

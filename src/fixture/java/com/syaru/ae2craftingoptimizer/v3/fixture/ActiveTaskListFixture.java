@@ -1,10 +1,10 @@
 package com.syaru.ae2craftingoptimizer.v3.fixture;
 
+import com.syaru.ae2craftingoptimizer.v3.core.DispatchLane;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatSide;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchExecutor;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchSink;
-import com.syaru.ae2craftingoptimizer.v3.exec.DispatchLane;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatSide;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;

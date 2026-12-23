@@ -5,7 +5,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.helpers.patternprovider.PatternProviderTarget;
-import com.syaru.ae2craftingoptimizer.api.BulkPort;
+import com.syaru.ae2craftingoptimizer.runtime.BulkPort;
 import com.syaru.ae2craftingoptimizer.runtime.BulkTargets;
 import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
 import com.syaru.ae2craftingoptimizer.runtime.ExtraTanks;

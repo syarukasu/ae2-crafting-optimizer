@@ -6,7 +6,6 @@ import appeng.me.storage.DriveWatcher;
 import appeng.me.storage.MEInventoryHandler;
 import com.syaru.ae2craftingoptimizer.api.DelegateView;
 import com.syaru.ae2craftingoptimizer.api.FilterView;
-import com.syaru.ae2craftingoptimizer.api.TrackedCell;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectSet;

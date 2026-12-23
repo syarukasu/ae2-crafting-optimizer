@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 import appeng.api.config.Actionable;

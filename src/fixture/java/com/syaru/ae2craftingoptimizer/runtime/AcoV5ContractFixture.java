@@ -21,7 +21,7 @@ import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchPreparation;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchReceipt;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchRequest;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchTargetSpi;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;

@@ -7,7 +7,6 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderTarget;
-import com.syaru.ae2craftingoptimizer.api.BulkPort;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.ArrayList;
 import java.util.List;

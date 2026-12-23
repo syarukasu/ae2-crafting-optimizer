@@ -4,7 +4,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.compat.MatrixFeed;
 import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
-import com.syaru.ae2craftingoptimizer.runtime.Diag;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 
 /**
  * A {@link PushStep}'s side of a matrix batch ({@link ProviderPort#MATRIX_BATCH}): the step's one choice

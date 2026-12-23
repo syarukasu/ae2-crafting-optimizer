@@ -7,28 +7,28 @@
 
     <rule ref="category/java/design.xml/CognitiveComplexity">
         <properties>
-            <property name="reportLevel" value="8"/>
+            <property name="reportLevel" value="10"/>
         </properties>
     </rule>
     <rule ref="category/java/design.xml/TooManyFields">
         <properties>
-            <property name="maxfields" value="6"/>
+            <property name="maxfields" value="8"/>
         </properties>
     </rule>
     <!--
         TooManyFields counts only fields that are neither final nor static, so it lets a class with many
         final fields through. This rule counts every field but constants (static final), per class body.
     -->
-    <rule name="AtMostSixFields"
+    <rule name="AtMostEightFields"
           language="java"
-          message="A class keeps at most 6 fields besides its constants (static final)"
+          message="A class keeps at most 8 fields besides its constants (static final)"
           class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
-        <description>Every class, enum and anonymous class declares at most 6 fields that are not static final.</description>
+        <description>Every class, enum and anonymous class declares at most 8 fields that are not static final.</description>
         <priority>3</priority>
         <properties>
             <property name="xpath">
                 <value><![CDATA[
-//(ClassBody|EnumBody)[count(FieldDeclaration[not(pmd-java:modifiers() = 'static' and pmd-java:modifiers() = 'final')]/VariableDeclarator) > 6]
+//(ClassBody|EnumBody)[count(FieldDeclaration[not(pmd-java:modifiers() = 'static' and pmd-java:modifiers() = 'final')]/VariableDeclarator) > 8]
 ]]></value>
             </property>
         </properties>

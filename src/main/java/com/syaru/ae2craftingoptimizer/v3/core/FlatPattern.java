@@ -1,7 +1,6 @@
-package com.syaru.ae2craftingoptimizer.v3.exec;
+package com.syaru.ae2craftingoptimizer.v3.core;
 
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import java.util.Objects;
 
 /**
@@ -9,7 +8,7 @@ import java.util.Objects;
  *
  * <p>Multiple input slots referencing the same {@code keyId} are merged ahead of time into one
  * {@link FlatSide} entry. Only {@link DispatchLane#FAST_BATCH} patterns are guaranteed to have exact
- * inputs; for {@link DispatchLane#SLOW_AE2} patterns the {@link BatchSink} resolves the real inputs
+ * inputs; for {@link DispatchLane#SLOW_AE2} patterns the {@code BatchSink} resolves the real inputs
  * itself (substitutes, fuzzy matches, container items) exactly as AE2 does. A {@link #direct} pattern
  * (AE2's plain processing pattern: one candidate per slot, no container item, inputs of pairwise distinct
  * key types) may also be inserted whole through a verified direct sink; its key ids are

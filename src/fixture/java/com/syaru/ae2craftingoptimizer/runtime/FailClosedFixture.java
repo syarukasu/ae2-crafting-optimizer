@@ -1,17 +1,15 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
-import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
 import appeng.helpers.patternprovider.PatternProviderTarget;
-import com.syaru.ae2craftingoptimizer.api.BulkPort;
 import com.syaru.ae2craftingoptimizer.unified.FastLaneProbe;
 import com.syaru.ae2craftingoptimizer.unified.PatternIds;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -21,6 +19,8 @@ import java.math.BigInteger;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.Direction;
+
+import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 /**
  * 3.0.1, 7.2b: a target that throws in the middle of a push whose inputs the executor took out before, as

@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.big;
 
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
+import com.syaru.ae2craftingoptimizer.api.ProviderGenerationHost;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -10,11 +10,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Compiled recipe graphs per crafting service and root key, valid for one provider generation ({@link RuntimeHost}):
- * the first lookup under a new generation drops every graph of the old one. A graph read only from the answers of its
- * generation ({@link PlanAnswers}) is the graph a new compile would make, so later orders of the same key plan on it
- * at once, and the server thread snapshots only the families it reads ({@link BigStock#snapshot}). Services are held
- * weakly; a service without a generation is never cached here. Shared by the planner threads and the server thread.
+ * Compiled recipe graphs per crafting service and root key, valid for one provider generation ({@link
+ * ProviderGenerationHost}): the first lookup under a new generation drops every graph of the old one. A graph read
+ * only from the answers of its generation ({@link PlanAnswers}) is the graph a new compile would make, so later orders
+ * of the same key plan on it at once, and the server thread snapshots only the families it reads ({@link
+ * BigStock#snapshot}). Services are held weakly; a service without a generation is never cached here. Shared by the
+ * planner threads and the server thread.
  */
 final class RecipeCache {
     /** Nodes and slots kept per service at most; past it the generation's graphs are dropped and compiled anew. */
@@ -29,7 +30,7 @@ final class RecipeCache {
 
     /** The provider generation of {@code service}, or -1 when it has none. */
     static long generation(ICraftingService service) {
-        return service instanceof RuntimeHost host ? host.aco$providerGeneration() : -1L;
+        return service instanceof ProviderGenerationHost host ? host.aco$providerGeneration() : -1L;
     }
 
     /** The graph cached for {@code root} under {@code generation}, or null. */

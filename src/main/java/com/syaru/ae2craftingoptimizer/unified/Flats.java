@@ -5,10 +5,10 @@ import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.syaru.ae2craftingoptimizer.runtime.FlatPatterns;
+import com.syaru.ae2craftingoptimizer.v3.core.DispatchLane;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatSide;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
-import com.syaru.ae2craftingoptimizer.v3.exec.DispatchLane;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatPattern;
-import com.syaru.ae2craftingoptimizer.v3.exec.FlatSide;
 import it.unimi.dsi.fastutil.ints.Int2LongLinkedOpenHashMap;
 
 /**

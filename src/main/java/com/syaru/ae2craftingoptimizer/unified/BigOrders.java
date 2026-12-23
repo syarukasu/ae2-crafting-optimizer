@@ -7,7 +7,6 @@ import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocator;
 import appeng.menu.me.crafting.CraftAmountMenu;
 import appeng.menu.me.crafting.CraftConfirmMenu;
-import com.syaru.ae2craftingoptimizer.api.BigConfirmMenu;
 import com.syaru.ae2craftingoptimizer.order.OrderAmountMessage;
 import java.math.BigInteger;
 import net.minecraft.server.level.ServerPlayer;

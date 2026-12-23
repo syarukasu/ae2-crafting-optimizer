@@ -14,7 +14,6 @@ import appeng.me.storage.MEInventoryHandler;
 import appeng.util.prioritylist.DefaultPriorityList;
 import appeng.util.prioritylist.IPartitionList;
 import appeng.util.prioritylist.PrecisePriorityList;
-import com.syaru.ae2craftingoptimizer.api.CompositeView;
 import com.syaru.ae2craftingoptimizer.api.DelegateView;
 import com.syaru.ae2craftingoptimizer.api.FilterView;
 import java.lang.reflect.Field;

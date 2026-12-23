@@ -5,7 +5,7 @@ import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.GenericStack;
-import com.syaru.ae2craftingoptimizer.runtime.Diag;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 
 /**
  * The AE power of pushes, as AE2's {@code CraftingCpuLogic.executeCrafting} spends it: a copy is pushed

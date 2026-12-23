@@ -1,13 +1,12 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
-import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.service.StorageService;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.lang.reflect.Field;
@@ -17,6 +16,8 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import net.minecraft.network.chat.Component;
+
+import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 /**
  * 3.0.1: a polled mount (an external storage bus) is listed into the ledger's one reused counter, holding no

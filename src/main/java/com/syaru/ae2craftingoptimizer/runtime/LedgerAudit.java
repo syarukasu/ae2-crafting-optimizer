@@ -2,8 +2,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
-import com.syaru.ae2craftingoptimizer.api.LedgerHost;
-import com.syaru.ae2craftingoptimizer.api.MountTable;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 
 /** Diagnostics only ({@code -Daco.diag=true}): checks a ledger against AE2's listing and the independent truth. */

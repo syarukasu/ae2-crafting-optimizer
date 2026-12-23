@@ -1,8 +1,5 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
-import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.Actionable;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
@@ -14,6 +11,8 @@ import com.syaru.ae2craftingoptimizer.mixin.AEItemKeyFuzzyMaxCacheMixin;
 import com.syaru.ae2craftingoptimizer.unified.AcoV5;
 import com.syaru.ae2craftingoptimizer.unified.MatrixRowsFixture;
 import com.syaru.ae2craftingoptimizer.unified.SubmitProbe;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.function.IntSupplier;
@@ -22,6 +21,8 @@ import net.oktawia.crazyae2addons.tracking.TrackingMEStorage;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 /**
  * The three tick-cost fixes of the 1,200 t Spark profile, each without less work per tick:

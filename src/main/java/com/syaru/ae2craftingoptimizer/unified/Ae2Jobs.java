@@ -5,7 +5,7 @@ import appeng.api.networking.crafting.CraftingJobStatus;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.api.CpuLogicOwner;
-import com.syaru.ae2craftingoptimizer.api.CpuWaitingHost;
+import com.syaru.ae2craftingoptimizer.runtime.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoJobSnapshot;
@@ -54,7 +54,7 @@ final class Ae2Jobs {
         long started = tick - status.elapsedTimeNanos() / NANOS_PER_TICK;
         JobMeta meta = new JobMeta(job.aco$link().getCraftingID(), slotId, header, started);
         meta.addCompleted(BigInteger.valueOf(Math.max(0, output.amount() - job.aco$remainingAmount())));
-        return new AcoJobSnapshot(meta, tick);
+        return meta.snapshot(tick);
     }
 
     /** Cancels the own job {@code jobId} on {@code grid}; whether there was one. */

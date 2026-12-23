@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.v3.exec;
 
+import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
+
 /**
  * Which providers one dispatch of a task skips ({@link TaskDispatch}): a provider busy or that refused the pattern this
  * tick, and every provider once a push stopped for the network's energy alone. AE2's push loop meets the energy before

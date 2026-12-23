@@ -4,8 +4,6 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.api.InfinityCellView;
-import com.syaru.ae2craftingoptimizer.api.MountTable;
-import com.syaru.ae2craftingoptimizer.api.TrackedCell;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.math.BigInteger;

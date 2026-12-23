@@ -1,4 +1,4 @@
-package com.syaru.ae2craftingoptimizer.v3.exec;
+package com.syaru.ae2craftingoptimizer.v3.core;
 
 /**
  * Strict 95/5 lane classification for pattern dispatch.

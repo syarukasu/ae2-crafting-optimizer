@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.crafting.IPatternDetails;
-import com.syaru.ae2craftingoptimizer.api.BulkPort;
 import java.util.function.LongPredicate;
 
 /**

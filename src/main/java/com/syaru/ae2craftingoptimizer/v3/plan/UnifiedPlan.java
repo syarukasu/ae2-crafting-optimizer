@@ -7,7 +7,7 @@ import java.util.Objects;
 /**
  * Unified {@code BigInteger}-native crafting plan emitted by the planner or the AE2 planner port directly.
  *
- * <p>Feeds straight into {@link com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob} without any {@code long}
+ * <p>Feeds straight into a job ({@code UnifiedJob}) without any {@code long}
  * clamping or parent/child window splitting.</p>
  */
 public final class UnifiedPlan {

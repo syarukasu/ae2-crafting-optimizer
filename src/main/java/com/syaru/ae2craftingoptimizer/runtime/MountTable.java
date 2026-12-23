@@ -1,4 +1,4 @@
-package com.syaru.ae2craftingoptimizer.api;
+package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.storage.MEStorage;
 import java.util.List;

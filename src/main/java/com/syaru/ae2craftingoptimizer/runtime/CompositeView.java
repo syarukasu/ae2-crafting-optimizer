@@ -1,6 +1,4 @@
-package com.syaru.ae2craftingoptimizer.api;
-
-import com.syaru.ae2craftingoptimizer.runtime.CompositeSnapshot;
+package com.syaru.ae2craftingoptimizer.runtime;
 
 /** Internal bridge to AE2's own, already published external storage cache. */
 public interface CompositeView {

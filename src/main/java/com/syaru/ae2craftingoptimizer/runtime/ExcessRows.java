@@ -2,7 +2,6 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.api.InfinityCellView;
-import com.syaru.ae2craftingoptimizer.api.TrackedCell;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;

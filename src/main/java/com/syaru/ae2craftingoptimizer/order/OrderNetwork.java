@@ -1,7 +1,8 @@
 package com.syaru.ae2craftingoptimizer.order;
 
-import com.syaru.ae2craftingoptimizer.AcoMod;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoIds;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import net.minecraft.network.Connection;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,16 +19,17 @@ import net.minecraftforge.network.simple.SimpleChannel;
 public final class OrderNetwork {
     private static final String VERSION = "1";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            Objects.requireNonNull(ResourceLocation.tryBuild(AcoMod.MOD_ID, "order")), () -> VERSION,
+            Objects.requireNonNull(ResourceLocation.tryBuild(AcoIds.MOD_ID, "order")), () -> VERSION,
             NetworkRegistry.acceptMissingOr(VERSION), NetworkRegistry.acceptMissingOr(VERSION));
 
     private OrderNetwork() {
     }
 
-    public static void register() {
+    /** Opens the channel; {@code confirm} is the server side of an order beyond AE2's int ({@link OrderAmountMessage}). */
+    public static void register(BiConsumer<ServerPlayer, OrderAmountMessage> confirm) {
         CHANNEL.messageBuilder(OrderAmountMessage.class, 0, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(OrderAmountMessage::write).decoder(OrderAmountMessage::read)
-                .consumerMainThread(OrderAmountMessage::handle).add();
+                .consumerMainThread((message, context) -> message.handle(context, confirm)).add();
         CHANNEL.messageBuilder(PlanSummaryMessage.class, 1, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(PlanSummaryMessage::write).decoder(PlanSummaryMessage::read)
                 .consumerMainThread(PlanSummaryMessage::handle).add();

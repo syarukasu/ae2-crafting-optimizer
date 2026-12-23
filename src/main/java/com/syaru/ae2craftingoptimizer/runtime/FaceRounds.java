@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import com.syaru.ae2craftingoptimizer.api.BulkPort;
+import com.syaru.ae2craftingoptimizer.v3.exec.RoundRobinShares;
 
 /**
  * The copies of one bulk push ({@link ProviderBulk}) dealt over a provider's targets as AE2's push per copy deals

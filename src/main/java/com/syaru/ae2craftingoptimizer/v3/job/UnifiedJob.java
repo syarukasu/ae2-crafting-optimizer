@@ -244,6 +244,6 @@ public final class UnifiedJob {
 
     /** Builds an immutable snapshot for AQE / InsaneAE / UI display with no dual-counting. */
     public AcoJobSnapshot toSnapshot(final long currentTick) {
-        return new AcoJobSnapshot(this.meta, currentTick);
+        return this.meta.snapshot(currentTick);
     }
 }

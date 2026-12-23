@@ -1,10 +1,8 @@
-package com.syaru.ae2craftingoptimizer.api;
+package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderTarget;
-import com.syaru.ae2craftingoptimizer.runtime.BulkTargets;
-import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
 import net.minecraft.core.Direction;
 
 /**

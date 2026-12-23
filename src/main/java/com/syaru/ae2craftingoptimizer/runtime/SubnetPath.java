@@ -3,10 +3,8 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.MEInventoryHandler;
-import com.syaru.ae2craftingoptimizer.api.CompositeView;
 import com.syaru.ae2craftingoptimizer.api.DelegateView;
 import com.syaru.ae2craftingoptimizer.api.FilterView;
-import com.syaru.ae2craftingoptimizer.api.MountTable;
 
 /** Resolves the read-only listing path of a subnet and tracks its AE2 handler settings. */
 final class SubnetPath {
