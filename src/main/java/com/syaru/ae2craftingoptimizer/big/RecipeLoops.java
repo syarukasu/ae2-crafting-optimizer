@@ -135,14 +135,7 @@ final class RecipeLoops {
 
     /** What {@code proc}'s slots take of {@code node}'s own key in all. */
     private BigInteger budget(int proc, int node) {
-        BigInteger crafts = table.get(RecipeTable.CRAFTS, proc);
-        BigInteger total = BigInteger.ZERO;
-        for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
-            if (graph.edges().target(edge) == node) {
-                total = total.add(pass.takes().own(graph, edge, crafts));
-            }
-        }
-        return total;
+        return pass.takes().own(graph, proc, node, table.get(RecipeTable.CRAFTS, proc));
     }
 
     /** The keys the crafted processes below {@code giver} take, its own slots' keys first. */

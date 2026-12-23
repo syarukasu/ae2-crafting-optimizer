@@ -88,6 +88,17 @@ final class RecipeTakes {
         return all.subtract(units.getOrDefault(edge, BigInteger.ZERO)).multiply(BigInteger.valueOf(edges.template(edge)));
     }
 
+    /** What every slot of {@code crafts} crafts of {@code proc} that asks {@code node} took of its own key, in items. */
+    BigInteger own(RecipeGraph graph, int proc, int node, BigInteger crafts) {
+        BigInteger total = BigInteger.ZERO;
+        for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
+            if (graph.edges().target(edge) == node) {
+                total = total.add(own(graph, edge, crafts));
+            }
+        }
+        return total;
+    }
+
     /** The substitutes slot {@code edge} took, per key (null where none). */
     Map<AEKey, BigInteger> substitutes(int edge) {
         return substitutes.get(edge);

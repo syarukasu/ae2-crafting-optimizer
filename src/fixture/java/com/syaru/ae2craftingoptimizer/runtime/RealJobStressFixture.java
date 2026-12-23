@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
@@ -12,6 +13,8 @@ import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import java.math.BigInteger;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Every plan ACO's planner makes on the random networks of {@link VmNetworks} and {@link BigPlannerFixture} (seeds 4001
@@ -32,10 +35,61 @@ public final class RealJobStressFixture {
 
     public static void main(String[] args) {
         FixtureSupport.markBootstrapped();
+        sameKeySlots();
+        endlessLoop();
         int vm = run(false);
         int big = run(true);
         System.out.println("Real job fixture passed: " + vm + " plans of the VM networks and " + big
-                + " of the planner networks ran to their end as jobs, none stopped");
+                + " of the planner networks ran to their end as jobs, none stopped; two slots of one key on a loop, a "
+                + "loop of 10^30 rounds given up");
+    }
+
+    /**
+     * R takes K and C in two slots and gives 4 C back; K is made of A or of C; 3 A and 6 C are in stock. Five R need two K
+     * of C, and each R what its two slots of C take together: a plan that counts each slot alone stops as a job.
+     */
+    private static void sameKeySlots() {
+        BigWorld world = new BigWorld();
+        AEKey r = RecipeVmFixture.key("slots r");
+        AEKey k = RecipeVmFixture.key("slots k");
+        AEKey a = RecipeVmFixture.key("slots a");
+        AEKey c = RecipeVmFixture.key("slots c");
+        GenericStack[] made = {new GenericStack(r, 1), new GenericStack(c, 4)};
+        RecipeVmFixture.add(world, "slots r", made, RecipeVmFixture.in(k, 1), RecipeVmFixture.in(c, 1),
+                RecipeVmFixture.in(c, 1));
+        RecipeVmFixture.add(world, "slots k of a", RecipeVmFixture.out(k, 1), RecipeVmFixture.in(a, 1));
+        RecipeVmFixture.add(world, "slots k of c", RecipeVmFixture.out(k, 1), RecipeVmFixture.in(c, 1));
+        world.stock.add(a, 3);
+        world.stock.add(c, 6);
+        for (long amount = 1; amount <= 8; amount++) {
+            BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), r)
+                    .run(BigInteger.valueOf(amount), false);
+            String stopped = plan.is(BigPlan.SIMULATION) ? null : job(world, plan);
+            check(stopped == null, "two slots of one key, " + amount + " R: " + stopped);
+        }
+    }
+
+    /**
+     * M takes C and gives 2 C back beside it, R takes two M and gives 4 C: a few C go round for as many R as asked, a few
+     * R a round, so the job's run of 10^30 R would go on for as many rounds. The planner gives it up and answers.
+     */
+    private static void endlessLoop() {
+        BigWorld world = new BigWorld();
+        AEKey r = RecipeVmFixture.key("endless r");
+        AEKey m = RecipeVmFixture.key("endless m");
+        AEKey c = RecipeVmFixture.key("endless c");
+        RecipeVmFixture.add(world, "endless r", new GenericStack[] {new GenericStack(r, 1), new GenericStack(c, 4)},
+                RecipeVmFixture.in(m, 2));
+        RecipeVmFixture.add(world, "endless m", new GenericStack[] {new GenericStack(m, 1), new GenericStack(c, 2)},
+                RecipeVmFixture.in(c, 2), RecipeVmFixture.in(c, 1), RecipeVmFixture.in(c, 1));
+        RecipeVmFixture.add(world, "endless m again", new GenericStack[] {new GenericStack(m, 1), new GenericStack(c, 4)},
+                RecipeVmFixture.in(c, 1), RecipeVmFixture.in(c, 1));
+        world.stock.add(m, 6);
+        world.stock.add(c, 7);
+        BigCalculation order = new BigCalculation(world.service, null, BigStock.of(world.stock), r);
+        BigPlan plan = CompletableFuture.supplyAsync(() -> order.run(BigInteger.TEN.pow(30), false))
+                .orTimeout(30, TimeUnit.SECONDS).join();
+        check(plan.known(), "10^30 R of the loop are answered");
     }
 
     /** Runs every plan of one generator's networks; how many ran. */

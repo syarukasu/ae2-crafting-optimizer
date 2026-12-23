@@ -1,20 +1,26 @@
 package com.syaru.ae2craftingoptimizer.big;
 
 import appeng.api.stacks.AEKey;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.math.BigInteger;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
 /**
  * A pass's crafts run as the job runs them ({@link RecipeLoops}): from what the pass took of the stock and what it
  * emits, round after round each crafted process in the job's order (the keys below first, a key's patterns in turn)
- * runs as many crafts as its slots' budgets of their nodes' keys allow, out of what the crafts so far made; the order's
- * own crafts go to the requester. The plan's crafts all finish, or a round runs none and the rest wait forever. Every
- * round runs a craft at least, so the run ends; an order cancelled meanwhile ends it too.
+ * runs as many crafts as its slots' budgets of their nodes' keys allow (its slots of one key together), out of what the
+ * crafts so far made; the order's own crafts go to the requester. The plan's crafts all finish, or a round runs none and
+ * the rest wait forever. A loop with little of its key held runs few crafts a round, however many the order asks, so
+ * the run also gives up once its rounds looked at {@link #STEPS} unfinished processes in all: the plan then does not
+ * count as finishing, and is made again without the loops that may not close ({@link RecipeVm}). An order cancelled
+ * meanwhile ends it too.
  */
 final class RecipeJobRun {
+    /** The unfinished processes looked at, over every round, before a run gives up. */
+    private static final long STEPS = 1L << 16;
+
     private final RecipePass pass;
     private final RecipeGraph graph;
     private final BigInteger[] held;
@@ -26,7 +32,7 @@ final class RecipeJobRun {
         this.graph = pass.run().graph();
         this.held = new BigInteger[graph.size()];
         this.done = new BigInteger[graph.procs().size()];
-        this.slots = new RecipeJobSlots(pass);
+        this.slots = new RecipeJobSlots(pass, done);
         Arrays.fill(done, BigInteger.ZERO);
         for (int node = 0; node < held.length; node++) {
             held[node] = pass.ledger().took(graph.nodes().key(node));
@@ -56,36 +62,45 @@ final class RecipeJobRun {
     }
 
     private boolean run() throws PlanCancelled {
-        Integer[] order = new Integer[done.length];
-        for (int proc = 0; proc < order.length; proc++) {
-            order[proc] = proc;
-        }
-        Arrays.sort(order, Comparator.comparingLong(proc -> rank(graph, proc)));
-        boolean open = true;
+        int[] open = open();
+        int size = open.length;
         boolean ran = true;
-        while (open && ran) {
+        for (long steps = STEPS; size > 0 && ran && steps > 0L; steps -= size) {
             pass.run().step();
-            open = false;
+            int left = 0;
             ran = false;
-            for (int proc : order) {
-                boolean left = crafts(proc).compareTo(done[proc]) > 0;
-                open |= left;
-                ran |= left && step(proc);
+            for (int i = 0; i < size; i++) {
+                ran |= step(open[i]);
+                open[left] = open[i];
+                left += done[open[i]].compareTo(crafts(open[i])) < 0 ? 1 : 0;
+            }
+            size = left;
+        }
+        return size == 0;
+    }
+
+    /** The crafted processes, in the job's order. */
+    private int[] open() {
+        IntArrayList open = new IntArrayList();
+        for (int proc = 0; proc < done.length; proc++) {
+            if (crafts(proc).signum() > 0) {
+                open.add(proc);
             }
         }
-        return !open;
+        open.sort((a, b) -> Long.compare(rank(graph, a), rank(graph, b)));
+        return open.toIntArray();
     }
 
     private BigInteger crafts(int proc) {
         return pass.table().get(RecipeTable.CRAFTS, proc);
     }
 
-    /** Runs what {@code proc} can of its crafts left; whether it ran any. */
+    /** Runs what {@code proc}, unfinished, can of its crafts left; whether it ran any. */
     private boolean step(int proc) {
         BigInteger total = crafts(proc);
         BigInteger runs = total.subtract(done[proc]);
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc) && runs.signum() > 0; edge++) {
-            runs = runs.min(slots.runs(edge, total, done[proc], held[graph.edges().target(edge)]));
+            runs = slots.runs(proc, graph.edges().target(edge), runs, held[graph.edges().target(edge)]);
         }
         if (runs.signum() > 0) {
             apply(proc, total, runs);
@@ -117,12 +132,16 @@ final class RecipeJobRun {
     /** Per slot of the pass, its budget of its node's own key and what the crafts run so far took of it. */
     private static final class RecipeJobSlots {
         private final RecipePass pass;
+        private final RecipeGraph graph;
+        private final BigInteger[] done;
         private final BigInteger[] budget;
         private final BigInteger[] used;
 
-        RecipeJobSlots(RecipePass pass) {
-            RecipeGraph graph = pass.run().graph();
+        /** The slots of {@code pass}, {@code done} the crafts each process ran so far. */
+        RecipeJobSlots(RecipePass pass, BigInteger[] done) {
             this.pass = pass;
+            this.graph = pass.run().graph();
+            this.done = done;
             this.budget = new BigInteger[graph.edges().size()];
             this.used = new BigInteger[budget.length];
             Arrays.fill(used, BigInteger.ZERO);
@@ -136,7 +155,6 @@ final class RecipeJobRun {
 
         /** Hands {@code less} every substitute the crafted slots took from the stock, which no other slot gets. */
         void substitutes(BiConsumer<AEKey, BigInteger> less) {
-            RecipeGraph graph = pass.run().graph();
             for (int proc = 0; proc < graph.procs().size(); proc++) {
                 for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
                     Map<AEKey, BigInteger> took = pass.takes().substitutes(edge);
@@ -147,13 +165,50 @@ final class RecipeJobRun {
             }
         }
 
-        /** How many more of {@code total} crafts slot {@code edge} allows after {@code done}, out of {@code held}. */
-        BigInteger runs(int edge, BigInteger total, BigInteger done, BigInteger held) {
-            if (budget[edge].signum() == 0) {
-                return total;
+        /**
+         * The most crafts, up to {@code most}, {@code proc} can run now with {@code held} of {@code node}'s key for all its
+         * slots of it together. A slot's take is rounded up to whole items, so the most lies at or a little below the
+         * share of the budgets that {@code held} is, by less than an item a slot: it is searched for there.
+         */
+        BigInteger runs(int proc, int node, BigInteger most, BigInteger held) {
+            if (asked(proc, node, most).compareTo(held) <= 0) {
+                return most;
             }
-            BigInteger runs = held.add(used[edge]).multiply(total).divide(budget[edge]).subtract(done);
-            return runs.max(BigInteger.ZERO);
+            BigInteger total = pass.table().get(RecipeTable.CRAFTS, proc);
+            BigInteger budgets = sum(budget, proc, node);
+            BigInteger items = held.add(sum(used, proc, node));
+            BigInteger slots = BigInteger.valueOf(graph.procs().to(proc) - graph.procs().from(proc));
+            BigInteger low = items.subtract(slots).multiply(total).divide(budgets).subtract(done[proc]).max(BigInteger.ZERO);
+            BigInteger high = items.multiply(total).divide(budgets).subtract(done[proc]).min(most).add(BigInteger.ONE);
+            while (high.subtract(low).compareTo(BigInteger.ONE) > 0) {
+                BigInteger half = low.add(high).shiftRight(1);
+                boolean fits = asked(proc, node, half).compareTo(held) <= 0;
+                low = fits ? half : low;
+                high = fits ? high : half;
+            }
+            return low;
+        }
+
+        /** The sum of {@code amounts} over {@code proc}'s slots of {@code node}'s key. */
+        private BigInteger sum(BigInteger[] amounts, int proc, int node) {
+            BigInteger sum = BigInteger.ZERO;
+            for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
+                sum = graph.edges().target(edge) == node ? sum.add(amounts[edge]) : sum;
+            }
+            return sum;
+        }
+
+        /** What {@code proc}'s slots of {@code node}'s key take in all of {@code runs} more crafts. */
+        private BigInteger asked(int proc, int node, BigInteger runs) {
+            BigInteger total = pass.table().get(RecipeTable.CRAFTS, proc);
+            BigInteger asked = BigInteger.ZERO;
+            for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
+                if (graph.edges().target(edge) == node && budget[edge].signum() > 0) {
+                    BigInteger upTo = Exact.ceilDiv(budget[edge].multiply(done[proc].add(runs)), total);
+                    asked = asked.add(upTo.subtract(used[edge]));
+                }
+            }
+            return asked;
         }
 
         /** What slot {@code edge} takes more once {@code now} of {@code total} crafts ran. */

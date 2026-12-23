@@ -57,14 +57,18 @@ final class RecipeLoopSupply {
         return total;
     }
 
-    /** The crafts of {@code proc} its slots on the loop can be fed for without the loop (none for the giver). */
+    /**
+     * The crafts of {@code proc} its slots on the loop can be fed for without the loop (none for the giver), its slots of
+     * one key together.
+     */
     private BigInteger possible(int proc) {
         BigInteger all = pass.table().get(RecipeTable.CRAFTS, proc);
         BigInteger crafts = proc == giver ? BigInteger.ZERO : all;
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc) && crafts.signum() > 0; edge++) {
-            BigInteger own = loop.get(graph.edges().target(edge)) ? pass.takes().own(graph, edge, all) : BigInteger.ZERO;
+            int node = graph.edges().target(edge);
+            BigInteger own = loop.get(node) ? pass.takes().own(graph, proc, node, all) : BigInteger.ZERO;
             if (own.signum() > 0) {
-                crafts = crafts.min(got[graph.edges().target(edge)].multiply(all).divide(own));
+                crafts = crafts.min(got[node].multiply(all).divide(own));
             }
         }
         return crafts;
