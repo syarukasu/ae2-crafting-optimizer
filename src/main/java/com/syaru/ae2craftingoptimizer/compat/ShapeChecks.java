@@ -1,6 +1,8 @@
 package com.syaru.ae2craftingoptimizer.compat;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.objectweb.asm.Opcodes;
 
 /**
@@ -127,6 +129,21 @@ final class ShapeChecks {
                     Need.calls(STORAGE, "getAvailableStacks", COUNTED), Need.callsNone(COUNTER));
 
     private ShapeChecks() {
+    }
+
+    /**
+     * The methods of the class {@code owner} (its name with dots) the integration of {@code mixin} counts on: those its
+     * shapes require, forbid or allow alone to change a field. A foreign mixin that changes none of them leaves the
+     * integration as it was checked.
+     */
+    static Set<String> methods(String mixin, String owner) {
+        Set<String> names = new HashSet<>();
+        for (ClassShape shape : of(mixin)) {
+            if (shape.owner().equals(owner.replace('.', '/'))) {
+                shape.collectMethods(names);
+            }
+        }
+        return names;
     }
 
     /** The shapes {@code mixin} needs, or an empty list for an unknown mixin. */

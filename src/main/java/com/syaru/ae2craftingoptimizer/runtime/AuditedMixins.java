@@ -18,12 +18,11 @@ import org.objectweb.asm.tree.MethodNode;
 final class AuditedMixins {
     private static final String OVERWRITE = "Lorg/spongepowered/asm/mixin/Overwrite;";
     /**
-     * Neutral for the plan: ExtendedAE Plus (1.6.4) only changes how often {@code handlePausing} yields (time slices);
-     * InsaneAE batches {@code CraftingTreeProcess.request} calls AE2 makes one craft at a time, to the same amounts, and
+     * Neutral for the plan: AE2 Lightning Tech times {@code run} for its report of AE2's own calculations; InsaneAE batches {@code CraftingTreeProcess.request} calls AE2 makes one craft at a time, to the same amounts, and
      * stands down while ACO owns exact calculation.
      */
     private static final Map<String, Set<String>> NEUTRAL = Map.of(
-            "com.extendedae_plus.mixin.ae2.CraftingCalculationMixin", Set.of("ModifyExpressionValue:handlePausing"),
+            "com.moakiee.ae2lt.mixin.CraftingCalculationReportMixin", Set.of("Inject:run"),
             "jp.main.taikun.insaneae.mixin.crafting.CraftingTreeNodeMixin",
             Set.of("Inject:request", "ModifyVariable:request", "Redirect:request"));
     /**

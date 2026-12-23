@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.compat;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -40,6 +41,18 @@ final class ClassShape {
 
     List<Member> members() {
         return List.copyOf(members);
+    }
+
+    /** Adds the names of the methods this shape requires, forbids or confines a change to. */
+    void collectMethods(Set<String> names) {
+        for (Member member : members) {
+            if (member.kind() == Kind.METHOD || member.kind() == Kind.OPTIONAL || member.kind() == Kind.ABSENT) {
+                names.add(member.name());
+            }
+        }
+        for (Confined rule : confined) {
+            names.addAll(rule.allowed());
+        }
     }
 
     List<Confined> confined() {

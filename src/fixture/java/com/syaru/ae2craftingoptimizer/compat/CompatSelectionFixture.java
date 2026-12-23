@@ -39,11 +39,11 @@ public final class CompatSelectionFixture {
 
     private static void versions() {
         for (String old : List.of("1.20-1.4.15-forge", "1.20.1-1.4.16-forge", "1.4.9", "1.4.1", "unknown")) {
-            check(!CompatOptions.nativeMatrix(old), old);
+            check(!MatrixVersions.cached(old), old);
         }
         for (String current : List.of("1.20-1.4.17-forge", "1.4.17", "1.20.1-1.4.20-forge", "1.4.100",
                 "1.5.0", "2.0.0")) {
-            check(CompatOptions.nativeMatrix(current), current);
+            check(MatrixVersions.cached(current), current);
         }
     }
 
@@ -60,7 +60,7 @@ public final class CompatSelectionFixture {
             check(old.disabled(MATRIX).isEmpty() && old.disabled(CUTTER).isEmpty(), "pre-cache");
             check(!old.disabled("CutterLookupMixin").isEmpty(), "requires OC");
             CompatOptions modern = CompatOptions.read(config, Map.of(EAE, "1.20-1.4.17-forge"));
-            check(!modern.disabled(MATRIX).isEmpty() && modern.disabled(CUTTER).isEmpty(), "native cache only");
+            check(modern.disabled(MATRIX).isEmpty() && modern.disabled(CUTTER).isEmpty(), "the structure decides, no version");
             Files.writeString(config, "extendedae=false\nmekanism=auto\ngtceu=false\nMekSlotsMixin=false\n");
             CompatOptions toggled = CompatOptions.read(config, mods);
             check(!toggled.disabled(CUTTER).isEmpty() && !toggled.disabled(MATRIX).isEmpty(), "alias");

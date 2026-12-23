@@ -9,14 +9,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import net.minecraftforge.fml.loading.LoadingModList;
 
 /**
- * Forge's discovered mod IDs and versions, not jar names. Version selects the implementation;
- * each selected feature must also pass its own member checks. A setting can opt out, never force
- * an incompatible implementation. Read once before transforming classes.
+ * Forge's discovered mod IDs, not jar names. A mod's version is logged and decides nothing: each feature of an
+ * installed mod is selected by its own member checks ({@link ShapeChecks}). A setting can opt out, never force an
+ * incompatible implementation. Read once before transforming classes.
  */
 final class CompatOptions {
     private static final String EXTENDED = "expatternprovider";
@@ -32,8 +30,6 @@ final class CompatOptions {
     /** The mixins that apply together or not at all. */
     private static final List<List<String>> GROUPS = List.of(MatrixShapes.PRE_CACHE_MIXINS, AdvCpuShapes.MIXINS,
             INPUT_CACHE, InfinityShapes.LEGACY_MIXINS, InfinityShapes.SPLIT_MIXINS);
-    private static final Pattern EAE_VERSION =
-            Pattern.compile("^(?:1\\.20(?:\\.1)?-)?[vV]?(\\d{1,6})\\.(\\d{1,6})\\.(\\d{1,6})(?:[-+.].*)?$");
     private final Map<String, String> versions;
     private final Properties settings;
     private final boolean readable;
@@ -121,27 +117,12 @@ final class CompatOptions {
         return switch (mixin) {
             case "ApoExTileContextMixin", "MekTanksMixin" -> dependency("mekanism");
             case "CutterLookupMixin" -> dependency(OVERCLOCK);
-            case "MatrixInputsMixin", "MatrixBatchMixin", "MatrixClusterMixin", "MatrixCrafterMixin", "MatrixThreadMixin" ->
-                    nativeMatrix(versions.get(EXTENDED)) ? "native matrix cache" : "";
-            case "MatrixNativeBatchMixin" -> nativeMatrix(versions.get(EXTENDED)) ? "" : "pre-cache matrix";
             default -> "";
         };
     }
 
     private String dependency(String modId) {
         return versions.containsKey(modId) && enabled(modId) ? "" : modId + " unavailable";
-    }
-
-    /** Some distributions prefix the Minecraft version. A backport is also caught by MATRIX_BASE. */
-    static boolean nativeMatrix(String version) {
-        Matcher parts = EAE_VERSION.matcher(version);
-        if (!parts.matches()) {
-            return false;
-        }
-        int major = Integer.parseInt(parts.group(1));
-        int minor = Integer.parseInt(parts.group(2));
-        int patch = Integer.parseInt(parts.group(3));
-        return major > 1 || major == 1 && (minor > 4 || minor == 4 && patch >= 17);
     }
 
     private static String modId(String name) {

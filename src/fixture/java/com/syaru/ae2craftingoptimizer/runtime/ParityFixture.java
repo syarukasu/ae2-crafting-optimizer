@@ -12,6 +12,7 @@ public final class ParityFixture {
         net.minecraft.SharedConstants.setVersion(net.minecraft.DetectedVersion.BUILT_IN);
         FixtureSupport.markBootstrapped();
         AuditedMixinsCases.run();
+        MixinTouchCases.run();
         JobParityCases.run();
         com.syaru.ae2craftingoptimizer.unified.NormalStockCases.run();
         PushPartsCases.run();

@@ -34,9 +34,12 @@ public final class PlanningVetoes {
     private static final String[] PLANNING = {"appeng.crafting.CraftingCalculation", "appeng.crafting.CraftingTreeNode",
         "appeng.crafting.CraftingTreeProcess", "appeng.crafting.inv.CraftingSimulationState",
         "appeng.crafting.inv.ChildCraftingSimulationState", "appeng.crafting.inv.NetworkCraftingSimulationState"};
-    /** What still runs on the branch: AE2's constructors, its plan builder and the getters the builder reads. */
+    /**
+     * What still runs on the branch: AE2's constructors, its plan builder and the getters the builder reads; and
+     * {@code handlePausing}, which only yields the calculation's time slice and never changes a plan.
+     */
     private static final Set<String> ON_PATH = Set.of("<init>", "buildCraftingPlan", "isSimulation", "getOutput",
-            "getMissingItems", "hasMultiplePaths");
+            "getMissingItems", "hasMultiplePaths", "handlePausing");
     private PlanningVetoes() {
     }
 

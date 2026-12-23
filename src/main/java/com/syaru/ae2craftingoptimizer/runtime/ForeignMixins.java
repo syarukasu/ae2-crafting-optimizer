@@ -13,8 +13,10 @@ import org.spongepowered.asm.service.ServiceNotAvailableError;
 
 /**
  * Fail-closed guard against unknown mixins of other mods on the classes whose semantics a fast path
- * reproduces. Only mixins whose source was read and found compatible are listed; accessor-only
- * (interface) mixins never change behaviour. A class with any other foreign mixin keeps vanilla.
+ * reproduces. A gate that knows the methods its fast path stands for asks only whether a mixin changes one of them
+ * ({@link MixinTouch}), whatever mod and version it is of; of the mixins that do, those whose source was read and found
+ * compatible are listed by name. Accessor-only (interface) mixins never change behaviour. A class with any other
+ * foreign mixin keeps vanilla.
  *
  * <p>Each set of allowed mixins is a {@link Gate} with its own answers, so a class asked about under two sets is
  * scanned once for each and neither answer stands for the other. The answers are a concurrent map read by any thread
@@ -35,21 +37,24 @@ public final class ForeignMixins {
             "com.syaru.advancedquantumengineering.mixin.CraftingServiceAqeClustersMixin",
             TB + "ExtendedCraftingCpuServiceMixin", TB + "CraftingCpuLogicMixin", TB + "CraftingCpuLogicBatchMixin",
             TB + "AdvCraftingCpuLogicMixin", TB + "AdvCraftingCpuLogicBatchMixin",
-            LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin"));
-    /** Compatible with the network ledger: pattern migration refunds touch insert and mounting only. */
+            LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin"),
+            Set.of("insertIntoCpus", "insert", "postChange"));
+    /**
+     * Compatible with the network ledger: pattern migration refunds touch insert and mounting only, and Thunderbolt's
+     * listing adds each mount's amounts saturated, as the ledger's own totals show them.
+     */
     private static final Gate LEDGER = new Gate(Set.of(
-            LT + "PatternMigrationRefundMixin", LT + "PatternMigrationStorageMountMixin"));
+            LT + "PatternMigrationRefundMixin", LT + "PatternMigrationStorageMountMixin",
+            "com.moakiee.thunderbolt.mixin.ae2.storage.NetworkBigStorageMixin"), null);
     /** Compatible with batch replay of a pattern provider: pattern decoding and returned stacks only. */
     private static final Gate PROVIDER = new Gate(Set.of(
-            LT + "PatternProviderLogicMixin", LT + "PatternMigrationProviderBatchMixin"));
-    /**
-     * Compatible with the directional batch of an AdvancedAE provider: AppFlux's upgrades and energy hook its
-     * constructor, NBT, drops and clearing only, and add their own methods; none touches a push.
-     */
-    private static final Gate ADV_PROVIDER = new Gate(Set.of(
-            "net.pedroksl.advanced_ae.mixins.appflux.MixinAdvPatternProviderLogic"));
+            LT + "PatternProviderLogicMixin", LT + "PatternMigrationProviderBatchMixin"), PlainProviders.REPLACED);
+    /** A pattern's inputs, outputs, identity and external push. */
+    private static final Gate PATTERN = new Gate(Set.of(), Set.of("<init>", "getDefinition", "getInputs", "getOutputs",
+            "getPrimaryOutput", "getSparseInputs", "getSparseOutputs", "supportsPushInputsToExternalInventory",
+            "pushInputsToExternalInventory", "equals", "hashCode"));
     /** No foreign mixin allowed but accessors. */
-    private static final Gate NONE = new Gate(Set.of());
+    private static final Gate NONE = new Gate(Set.of(), null);
     /** Without a mixin service (plain JVM fixtures) no class can carry any mixin at all. */
     private static final boolean SERVICE = serviceAvailable();
 
@@ -88,12 +93,15 @@ public final class ForeignMixins {
 
     /** Whether a pattern class carries a mixin that could change its inputs or outputs. */
     public static boolean patternVetoed(Class<?> type) {
-        return vetoed(type.getName(), NONE);
+        return vetoed(type.getName(), PATTERN);
     }
 
-    /** Whether the AdvancedAE provider class named {@code className} carries a mixin that could change a push. */
-    public static boolean advProviderVetoed(String className) {
-        return vetoed(className, ADV_PROVIDER);
+    /**
+     * Whether the class named {@code className} (loaded or not) carries a mixin of another mod that changes one of the
+     * methods {@code guarded} (any mixin does where none is named). Scanned at every call: callers keep the answer.
+     */
+    public static boolean methodsVetoed(String className, Set<String> guarded) {
+        return SERVICE && scan(className, Set.of(), guarded.isEmpty() ? null : guarded);
     }
 
     /** Whether the class named {@code className} (loaded or not) carries a mixin of another mod. */
@@ -131,11 +139,12 @@ public final class ForeignMixins {
         return SERVICE && gate.vetoed(className);
     }
 
-    private static boolean scan(String className, Set<String> allowed) {
+    /** {@code guarded} null: any mixin but the allowed ones vetoes. */
+    private static boolean scan(String className, Set<String> allowed, Set<String> guarded) {
         boolean veto = false;
         for (IMixinInfo info : Mixins.getMixinsForClass(className)) {
             if (!info.getClassName().startsWith(OWN) && !allowed.contains(info.getClassName())
-                    && !accessorOnly(info)) {
+                    && !accessorOnly(info) && (guarded == null || MixinTouch.touches(info.getClassNode(0), guarded))) {
                 LOG.info("ACO v2 keeps vanilla on {} because of foreign mixin {}", className, info.getClassName());
                 veto = true;
             }
@@ -154,10 +163,13 @@ public final class ForeignMixins {
      */
     private static final class Gate {
         private final Set<String> allowed;
+        private final Set<String> guarded;
         private final ConcurrentHashMap<String, Boolean> answers = new ConcurrentHashMap<>();
 
-        Gate(Set<String> allowed) {
+        /** {@code guarded}: the methods the gate's fast path stands for, or null where any change counts. */
+        Gate(Set<String> allowed, Set<String> guarded) {
             this.allowed = allowed;
+            this.guarded = guarded;
         }
 
         boolean vetoed(String className) {
@@ -165,7 +177,7 @@ public final class ForeignMixins {
             if (known != null) {
                 return known;
             }
-            Boolean found = scan(className, allowed);
+            Boolean found = scan(className, allowed, guarded);
             Boolean first = answers.putIfAbsent(className, found);
             return first != null ? first : found;
         }

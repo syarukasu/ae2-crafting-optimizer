@@ -16,7 +16,7 @@ final class AuditedMixinsCases {
     private static final String REDIRECT = "Lorg/spongepowered/asm/mixin/injection/Redirect;";
     private static final String MODIFY_VARIABLE = "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;";
     private static final String MODIFY_EXPRESSION = "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;";
-    private static final String EAE_PLUS = "com.extendedae_plus.mixin.ae2.CraftingCalculationMixin";
+    private static final String REPORT = "com.moakiee.ae2lt.mixin.CraftingCalculationReportMixin";
     private static final String INSANE = "jp.main.taikun.insaneae.mixin.crafting.CraftingTreeNodeMixin";
     private static final String THUNDERBOLT = "com.moakiee.thunderbolt.ae2.mixin.CraftingCalculationMixin";
 
@@ -24,12 +24,10 @@ final class AuditedMixinsCases {
     }
 
     static void run() {
-        check(AuditedMixins.neutral(EAE_PLUS, mixin(method(MODIFY_EXPRESSION, "handlePausing"))),
-                "ExtendedAE Plus as read is neutral");
-        check(!AuditedMixins.neutral(EAE_PLUS, mixin(method(MODIFY_EXPRESSION, "handlePausing"),
-                method(INJECT, "computePlan"))), "an added injection makes ExtendedAE Plus unknown");
-        check(!AuditedMixins.neutral(EAE_PLUS, mixin(method(INJECT, "handlePausing"))),
-                "another injector kind makes ExtendedAE Plus unknown");
+        check(AuditedMixins.neutral(REPORT, mixin(method(INJECT, "run"))), "AE2 Lightning Tech's report timer is neutral");
+        check(!AuditedMixins.neutral(REPORT, mixin(method(INJECT, "run"), method(INJECT, "computePlan"))),
+                "an added injection makes it unknown");
+        check(!AuditedMixins.neutral(REPORT, mixin(method(REDIRECT, "run"))), "another injector kind makes it unknown");
         check(AuditedMixins.neutral(INSANE, mixin(method(INJECT, "request"), method(MODIFY_VARIABLE, "request"),
                 method(REDIRECT, "request"))), "InsaneAE as read is neutral");
         check(!AuditedMixins.neutral(INSANE, mixin(method(INJECT, "request"), method(REDIRECT, "request"))),
@@ -38,7 +36,7 @@ final class AuditedMixinsCases {
                 "Thunderbolt's calculation mixin as read acts for its own CPUs only");
         check(!AuditedMixins.forUnknownCpus(THUNDERBOLT, mixin(method(INJECT, "run"), method(INJECT, "runCraftAttempt"),
                 method(INJECT, "computePlan"))), "a Thunderbolt that targets more is unknown");
-        check(!AuditedMixins.neutral("other.Mixin", mixin(method(MODIFY_EXPRESSION, "handlePausing"))),
+        check(!AuditedMixins.neutral("other.Mixin", mixin(method(MODIFY_EXPRESSION, "run"))),
                 "a class never read is never neutral, whatever it injects");
         System.out.println("  audited planning mixins pass only as read");
     }

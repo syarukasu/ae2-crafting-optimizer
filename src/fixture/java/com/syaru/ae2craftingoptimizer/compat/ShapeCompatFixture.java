@@ -262,10 +262,10 @@ public final class ShapeCompatFixture {
             return InfinityModels.expected(mixin, source.eaePlus());
         }
         if (MatrixShapes.PRE_CACHE_MIXINS.contains(mixin) || "MatrixInputsMixin".equals(mixin)) {
-            return !CompatOptions.nativeMatrix(source.eae());
+            return !MatrixVersions.cached(source.eae());
         }
         if ("MatrixNativeBatchMixin".equals(mixin)) {
-            return CompatOptions.nativeMatrix(source.eae());
+            return MatrixVersions.cached(source.eae());
         }
         return supported(source);
     }
