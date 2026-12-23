@@ -19,8 +19,8 @@ import java.util.Random;
  * made, a catalyst's or a container's seed there before it goes round): a craft that makes more than a slot takes,
  * slots that take a key in different templates, a byproduct another branch consumes (in either request order), a
  * catalyst that comes back (100 crafts, one catalyst) and a container that goes round, a substitute in stock, a key whose
- * first pattern runs short or fails over a 64-level diamond, an order past floating point shared between two patterns, a
- * seed that multiplies, cycles; then the cases of
+ * first pattern runs short or fails over a 64-level diamond, an order past floating point shared between two patterns,
+ * both sides of the border of the program of patterns, a seed that multiplies, cycles; then the cases of
  * {@link GraphPlannerCases} (CRAFT_LESS, simulation, planner policies, the graph cache) and random networks.
  */
 public final class RecipeVmFixture {
@@ -43,14 +43,15 @@ public final class RecipeVmFixture {
         twoPatternsOverDiamond();
         firstPatternFails();
         hugeOrder();
+        border();
         seedLoop();
         cycle();
         cycleWithWayOut();
         GraphPlannerCases.run();
         randomNetworks();
         System.out.println("Graph planner fixture passed (remainders, mixed templates, byproducts in both orders, "
-                + "catalysts, containers that go round, substitutes, two patterns over a deep diamond, seeds that "
-                + "multiply, cycles, CRAFT_LESS, simulations, policies, the graph cache; random networks: every plan "
+                + "catalysts, containers that go round, substitutes, two patterns over a deep diamond, the border, "
+                + "seeds that multiply, cycles, CRAFT_LESS, simulations, policies, the graph cache; random networks: every plan "
                 + "runs as a job)");
     }
 
@@ -100,6 +101,20 @@ public final class RecipeVmFixture {
 
     static long used(BigPlan plan, AEKey key) {
         return plan.items().used().get(key).longValueExact();
+    }
+
+    /**
+     * The border of the program of patterns (3.0.3): on a layered network where every leaf runs out nearly together
+     * ({@link VmNetworks#layered}, 16 layers of 48 keys, two patterns each), the most the stock can plan lies between
+     * 876 and 878 million. 870 million plans and runs as a job; 880 million is proved short. Before, both lay in the
+     * band the mix could not decide (865 to 878 million shown short, unproved).
+     */
+    private static void border() {
+        VmNetworks.Layered network = VmNetworks.layered(new Random(7), 16, 48, 1_000_000_000L);
+        plan(network.world(), network.root(), 870_000_000L, false, "border: 870 million");
+        long proved = PlannerStats.PROVED.sum();
+        plan(network.world(), network.root(), 880_000_000L, true, "border: 880 million");
+        check(PlannerStats.PROVED.sum() == proved + 1, "border: 880 million is proved short");
     }
 
     /** One craft makes 3 X, the root takes 2 per craft: 5 roots take 10 X, 4 crafts (12 made, 2 left over). */

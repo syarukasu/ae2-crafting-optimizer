@@ -6,6 +6,8 @@ import java.util.concurrent.atomic.LongAdder;
 public final class PlannerStats {
     /** Plans made ({@code RecipeVm}). */
     public static final LongAdder PLANS = new LongAdder();
+    /** Orders shown short whose whole amount no choice of patterns can plan, as a proof showed ({@code RecipeVm}). */
+    public static final LongAdder PROVED = new LongAdder();
 
     private PlannerStats() {
     }
@@ -13,5 +15,6 @@ public final class PlannerStats {
     /** Resets every counter (fixtures). */
     public static void reset() {
         PLANS.reset();
+        PROVED.reset();
     }
 }
