@@ -25,10 +25,17 @@ final class RecipeLedger {
         this.world = world;
     }
 
-    /** What the network still holds of {@code key} for this pass. */
+    /**
+     * What the network still holds of {@code key} for this pass toward demand: none of the order's own key, which
+     * never meets the order (the planner's prices and shares read this too).
+     */
     BigInteger left(AEKey key) {
-        BigInteger amount = network.amount(key);
-        return amount.subtract(took(key));
+        return key.equals(root) ? BigInteger.ZERO : stock(key);
+    }
+
+    /** What the network still holds of {@code key} for a slot: the order's own key too ({@link RecipeSlotWalk}). */
+    BigInteger stock(AEKey key) {
+        return network.amount(key).subtract(took(key));
     }
 
     /** What this pass took of {@code key}. */
@@ -52,7 +59,7 @@ final class RecipeLedger {
         if (max.signum() <= 0) {
             return BigInteger.ZERO;
         }
-        BigInteger amount = left(key).min(max);
+        BigInteger amount = stock(key).min(max);
         if (amount.signum() > 0) {
             taken.merge(key, amount, BigInteger::add);
             return amount;

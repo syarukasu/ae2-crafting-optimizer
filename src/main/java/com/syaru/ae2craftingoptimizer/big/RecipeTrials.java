@@ -40,6 +40,11 @@ final class RecipeTrials {
         dropped.clear();
     }
 
+    /** Whether this attempt is a retry: an order's pattern dropped, or loops counted first. */
+    boolean retrying() {
+        return loopFirst || !dropped.isEmpty();
+    }
+
     /** Whether passes count a key's loops before its stock. */
     boolean loopFirst() {
         return loopFirst;

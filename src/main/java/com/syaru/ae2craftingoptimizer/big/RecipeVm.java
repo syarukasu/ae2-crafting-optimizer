@@ -69,10 +69,10 @@ final class RecipeVm {
     }
 
     private Chosen choose(BigInteger amount, boolean craftLess) throws PlanCancelled {
-        Chosen best = dropBranches(amount, craftLess, attempt(amount, craftLess));
+        Chosen best = dropBranches(amount, craftLess, tryPlan(amount, craftLess));
         if (fallsShort(best, amount)) {
             run.trials().loopFirst(true);
-            best = better(attempt(amount, craftLess), best);
+            best = better(tryPlan(amount, craftLess), best);
             run.trials().loopFirst(false);
         }
         return best;
@@ -87,7 +87,7 @@ final class RecipeVm {
             if (RecipeChoice.first(run, 0) < 0) {
                 break;
             }
-            Chosen next = attempt(amount, craftLess);
+            Chosen next = tryPlan(amount, craftLess);
             best = better(next, best);
             proc = fallsShort(next, amount) ? crafted(next.pass()) : -1;
         }
@@ -117,7 +117,7 @@ final class RecipeVm {
         return -1;
     }
 
-    private Chosen attempt(BigInteger amount, boolean craftLess) throws PlanCancelled {
+    private Chosen tryPlan(BigInteger amount, boolean craftLess) throws PlanCancelled {
         RecipePass greedy = pass(null, false);
         if (greedy.plan(amount)) {
             return new Chosen(greedy, amount, false);
@@ -133,9 +133,9 @@ final class RecipeVm {
         return less != null ? less : new Chosen(greedy, amount, true);
     }
 
-    /** Counts an order shown short that no choice of patterns can plan ({@link PlannerStats#PROVED}). */
+    /** Counts an order shown short that no choice of patterns can plan ({@link PlannerStats#PROVED}), once. */
     private void count(BigInteger amount, RecipeBound bound) throws PlanCancelled {
-        if (!run.graph().branches() || bound.rules(amount)) {
+        if (!run.trials().retrying() && (!run.graph().branches() || bound.rules(amount))) {
             PlannerStats.PROVED.increment();
         }
     }
@@ -171,9 +171,10 @@ final class RecipeVm {
         return run.graph().branches() && most.signum() > 0 && most.compareTo(amount) < 0;
     }
 
-    /** The plan of {@code most} by the shares of the mix the program was solved to, where they plan it; else null. */
+    /** The plan of {@code most} (above none) by the shares of the mix the program was solved to, where they plan it. */
     private Chosen closest(BigInteger most, RecipeMix mix) throws PlanCancelled {
-        RecipePass shared = mix.reach() != null ? planned(pass(mix.shares(), RecipePass.QUICK), most) : null;
+        boolean open = mix.reach() != null && most.signum() > 0;
+        RecipePass shared = open ? planned(pass(mix.shares(), RecipePass.QUICK), most) : null;
         return shared != null ? new Chosen(shared, most, false) : null;
     }
 

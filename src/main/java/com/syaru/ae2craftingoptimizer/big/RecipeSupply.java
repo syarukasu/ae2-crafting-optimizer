@@ -188,7 +188,7 @@ final class RecipeSupply {
                     : BigInteger.ZERO;
             pass.table().take(target, pooled.multiply(template));
             AEKey key = pass.run().graph().nodes().key(target);
-            BigInteger stocked = pass.ledger().left(key).divide(template).min(units.subtract(pooled));
+            BigInteger stocked = pass.ledger().stock(key).divide(template).min(units.subtract(pooled));
             pass.ledger().take(key, stocked.multiply(template));
             return pooled.add(stocked);
         }

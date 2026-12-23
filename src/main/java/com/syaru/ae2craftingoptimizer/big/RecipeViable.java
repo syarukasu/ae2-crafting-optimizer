@@ -7,10 +7,10 @@ import java.math.BigInteger;
 import java.util.BitSet;
 
 /**
- * Which keys of a graph a plan can get at all, amounts aside: a key in stock, one the network emits, or one with a usable
- * process each of whose slots can get some key it takes (its node, or a substitute in stock; a slot that takes the
- * order's own key only a whole template of a key in stock, the order's own key among them, as the job never holds the
- * order's crafts). The least such set, found from the keys in stock upward, each process looked at again only when one of
+ * Which keys of a graph a plan can get at all, amounts aside: a key in stock (the order's own key aside), one the network
+ * emits, or one with a usable process each of whose slots can get some key it takes (its node, or a substitute in stock;
+ * a slot that takes the order's own key only a whole template of another key in stock, as the job never holds the
+ * order's crafts, and the order's own stock is only a pass's last resort, {@link RecipeSlotWalk}). The least such set, found from the keys in stock upward, each process looked at again only when one of
  * its slots' keys turns viable, so a cycle with nothing in stock gets nothing. A pass gives a key's demand to its first
  * pattern that can run, in the service's order, before the patterns that cannot ({@link RecipeChoice}).
  */

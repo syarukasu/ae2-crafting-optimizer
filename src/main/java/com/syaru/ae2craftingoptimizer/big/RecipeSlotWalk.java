@@ -89,7 +89,7 @@ final class RecipeSlotWalk {
 
     /** Takes whole templates of substitute {@code key}, {@code each} per unit, for the open units. */
     private void substitute(AEKey key, BigInteger each, boolean passed) {
-        BigInteger whole = ledger.left(key).divide(each).min(open);
+        BigInteger whole = ledger.stock(key).divide(each).min(open);
         ledger.take(key, whole.multiply(each));
         own.took(key, whole.multiply(each), whole);
         open = open.subtract(whole);
