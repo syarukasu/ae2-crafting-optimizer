@@ -17,7 +17,7 @@ final class RecipeScarcity {
     private static final double CLIP = 4;
     private static final double NONE = 1e6;
     private static final int BITS = 960;
-    private final RecipeNodes nodes;
+    private final RecipeGraph.Nodes nodes;
     private final double[] left;
     private final double[] taken;
     private final BitSet weighed;
@@ -28,7 +28,7 @@ final class RecipeScarcity {
      * The scarcity of the stock {@code left} (counted as {@link #count} counts), the keys {@code weighed} weighing from
      * the start; every count is taken {@code shift} bits down.
      */
-    RecipeScarcity(RecipeNodes nodes, double[] left, BitSet weighed, int shift) {
+    RecipeScarcity(RecipeGraph.Nodes nodes, double[] left, BitSet weighed, int shift) {
         this.nodes = nodes;
         this.shift = shift;
         this.left = left;
@@ -79,7 +79,7 @@ final class RecipeScarcity {
     void learn(RecipeFlow.Need need) {
         for (int node = 0; node < left.length; node++) {
             double took = took(need, node);
-            if (took > 0 && nodes.kind(node) != RecipeNodes.EMIT) {
+            if (took > 0 && nodes.kind(node) != RecipeGraph.Nodes.EMIT) {
                 double times = took / Math.max(left[node], 1);
                 taken[node] += Math.min(CLIP, times);
                 weighed.set(node, weighed.get(node) || times > 1);
@@ -100,7 +100,7 @@ final class RecipeScarcity {
     double[] loads(double[] use) {
         double[] loads = new double[left.length];
         for (int node = 0; node < left.length; node++) {
-            boolean counts = use[node] > 0 && nodes.kind(node) != RecipeNodes.EMIT;
+            boolean counts = use[node] > 0 && nodes.kind(node) != RecipeGraph.Nodes.EMIT;
             loads[node] = !counts ? 0 : left[node] > 0 ? use[node] / left[node] : use[node] * NONE;
         }
         return loads;
@@ -163,7 +163,7 @@ final class RecipeScarcity {
     /** Weighs every key an exact pass ran short of ({@code table}) as one a plan wanted far more of than there is. */
     void learn(RecipeTable table) {
         for (int node = 0; node < left.length; node++) {
-            if (nodes.kind(node) != RecipeNodes.EMIT && table.get(RecipeTable.LACK, node).signum() > 0) {
+            if (nodes.kind(node) != RecipeGraph.Nodes.EMIT && table.get(RecipeTable.LACK, node).signum() > 0) {
                 taken[node] += CLIP;
                 weighed.set(node);
             }
@@ -179,7 +179,7 @@ final class RecipeScarcity {
     double load(double[] use, int plans) {
         double most = 0;
         for (int node = 0; node < left.length; node++) {
-            if (use[node] > 0 && nodes.kind(node) != RecipeNodes.EMIT) {
+            if (use[node] > 0 && nodes.kind(node) != RecipeGraph.Nodes.EMIT) {
                 most = Math.max(most, left[node] > 0 ? use[node] / plans / left[node] : Double.POSITIVE_INFINITY);
             }
         }

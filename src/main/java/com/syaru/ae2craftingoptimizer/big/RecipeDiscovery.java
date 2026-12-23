@@ -10,16 +10,16 @@ import java.util.List;
 /**
  * Walks the keys reachable from a root over every pattern of every key (depth first, in slot order, iteratively), each
  * key registered once with all its processes and their slots. A slot that reaches a key still on the walk (grey) closes
- * a cycle: it is a back slot ({@link RecipeEdges}). However many keys and slots the patterns reach, the walk takes
- * them all; it checks its order's cancel at each key.
+ * a cycle: it is a back slot ({@link RecipeGraph.Edges}). However many keys and slots the patterns reach, the walk
+ * takes them all; it checks its order's cancel at each key.
  */
 final class RecipeDiscovery {
     private static final int GRAY = 1;
     private static final int BLACK = 2;
     private final PlanWorld world;
-    private final RecipeNodes nodes = RecipeNodes.empty();
-    private final RecipeProcs procs = RecipeProcs.empty();
-    private final RecipeEdges edges = RecipeEdges.empty();
+    private final RecipeGraph.Nodes nodes = RecipeGraph.Nodes.empty();
+    private final RecipeGraph.Procs procs = RecipeGraph.Procs.empty();
+    private final RecipeGraph.Edges edges = RecipeGraph.Edges.empty();
     private final IntArrayList colours = new IntArrayList();
     private final IntArrayList postorder = new IntArrayList();
 
@@ -60,7 +60,7 @@ final class RecipeDiscovery {
         AEKey key = edges.keys().get(edge);
         int id = nodes.id(key);
         if (id < 0) {
-            Guard.check();
+            PlanCancelled.check();
             id = register(key);
             edges.targets().set(edge, id);
             push(stack, cursor, id);
@@ -98,9 +98,9 @@ final class RecipeDiscovery {
 
     private static int kind(boolean emits, List<IPatternDetails> patterns) {
         if (emits) {
-            return RecipeNodes.EMIT;
+            return RecipeGraph.Nodes.EMIT;
         }
-        return patterns.isEmpty() ? RecipeNodes.LEAF : RecipeNodes.CRAFT;
+        return patterns.isEmpty() ? RecipeGraph.Nodes.LEAF : RecipeGraph.Nodes.CRAFT;
     }
 
     private void addProcess(int node, AEKey key, IPatternDetails pattern) {
@@ -113,7 +113,7 @@ final class RecipeDiscovery {
         }
         procs.edgeTo().add(edges.size());
         BigInteger made = made(pattern, key);
-        procs.yields().add(new RecipeProcs.Yield(made, null));
+        procs.yields().add(new RecipeGraph.Procs.Yield(made, null));
         if (made.signum() <= 0) {
             procs.excluded().set(proc);
         }

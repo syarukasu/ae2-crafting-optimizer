@@ -2,9 +2,14 @@ package com.syaru.ae2craftingoptimizer.big;
 
 import java.math.BigInteger;
 
-/** Exact ceilings of a division. */
+/** Exact arithmetic of a plan's amounts. */
 final class Exact {
     private Exact() {
+    }
+
+    /** Whether {@code value} lies outside the range of {@code long}. */
+    static boolean outside(BigInteger value) {
+        return value.bitLength() > Long.SIZE - 1;
     }
 
     /** {@code ceil(a / b)} for positive {@code b}. */

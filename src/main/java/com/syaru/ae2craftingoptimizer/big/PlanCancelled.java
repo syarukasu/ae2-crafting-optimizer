@@ -12,4 +12,14 @@ public final class PlanCancelled extends Exception {
     private PlanCancelled() {
         super("crafting calculation cancelled", null, false, false);
     }
+
+    /**
+     * One more step of a plan (a node visit, a round): it ends here once its planner thread was interrupted. No count
+     * of steps ends one.
+     */
+    static void check() throws PlanCancelled {
+        if (Thread.currentThread().isInterrupted()) {
+            throw INSTANCE;
+        }
+    }
 }

@@ -55,9 +55,9 @@ final class RecipePrices {
             int kind = graph.nodes().kind(node);
             chosen[node] = -1;
             choice.stocked()[node] = scarcity.spent(node) ? Double.POSITIVE_INFINITY : scarcity.stocked(node, top);
-            proof.price()[node] = kind == RecipeNodes.LEAF ? scarcity.weight(node, top) : 0;
+            proof.price()[node] = kind == RecipeGraph.Nodes.LEAF ? scarcity.weight(node, top) : 0;
             choice.price()[node] = proof.price()[node];
-            if (kind == RecipeNodes.CRAFT) {
+            if (kind == RecipeGraph.Nodes.CRAFT) {
                 choose(node, top, proving);
             }
         }
@@ -101,7 +101,7 @@ final class RecipePrices {
     }
 
     private void choose(int node, double top, boolean proving) {
-        RecipeNodes nodes = run.graph().nodes();
+        RecipeGraph.Nodes nodes = run.graph().nodes();
         boolean chooses = run.chooses(node);
         double least = Double.POSITIVE_INFINITY;
         double best = Double.POSITIVE_INFINITY;
@@ -149,7 +149,7 @@ final class RecipePrices {
      * ({@link RecipeSlots#substitute}), as a plan takes it. One walk of its slots.
      */
     private void costs(int proc, double[] costs, boolean proving) {
-        RecipeProcs procs = run.graph().procs();
+        RecipeGraph.Procs procs = run.graph().procs();
         double plain = 0;
         double any = 0;
         for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
@@ -184,7 +184,7 @@ final class RecipePrices {
      */
     private double alone(int proc, double top) {
         RecipeGraph graph = run.graph();
-        RecipeEdges edges = graph.edges();
+        RecipeGraph.Edges edges = graph.edges();
         int owner = graph.procs().owner(proc);
         double cost = slots.seed(proc) > 0 ? slots.seed(proc) * scarcity.weight(owner, top) : 0;
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
@@ -238,7 +238,8 @@ final class RecipePrices {
     }
 
     private boolean weighs(int node) {
-        return proof.price()[node] > 0 && (proof.capped()[node] || run.graph().nodes().kind(node) == RecipeNodes.LEAF);
+        return proof.price()[node] > 0
+                && (proof.capped()[node] || run.graph().nodes().kind(node) == RecipeGraph.Nodes.LEAF);
     }
 
     /** {@code value} times 2 to the {@code bits}, rounded down. */

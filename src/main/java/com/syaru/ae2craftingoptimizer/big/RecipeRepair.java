@@ -24,7 +24,7 @@ final class RecipeRepair {
         int[] order = graph.order();
         for (int at = order.length - 1; at >= 0; at--) {
             int node = order[at];
-            boolean lacking = graph.nodes().kind(node) != RecipeNodes.EMIT
+            boolean lacking = graph.nodes().kind(node) != RecipeGraph.Nodes.EMIT
                     && pass.table().get(RecipeTable.LACK, node).signum() > 0;
             cost[node] = (lacking ? scarcity.unit(node) : 0) + least(node, cost);
             if (run.chooses(node)) {
@@ -36,7 +36,7 @@ final class RecipeRepair {
 
     /** The least a usable pattern of {@code node} costs per item at {@code cost} (none: zero). */
     private double least(int node, double[] cost) {
-        RecipeNodes nodes = run.graph().nodes();
+        RecipeGraph.Nodes nodes = run.graph().nodes();
         double least = Double.POSITIVE_INFINITY;
         for (int proc = nodes.procFrom().getInt(node); proc < nodes.procTo().getInt(node); proc++) {
             least = run.graph().procs().usable(proc) ? Math.min(least, craft(proc, cost) / net(proc)) : least;
@@ -47,7 +47,7 @@ final class RecipeRepair {
     /** What one craft of {@code proc} takes at {@code cost}, every forward slot, no byproduct taken off. */
     private double craft(int proc, double[] cost) {
         RecipeGraph graph = run.graph();
-        RecipeEdges edges = graph.edges();
+        RecipeGraph.Edges edges = graph.edges();
         double craft = 0;
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             boolean forward = edges.forward(edge) && edges.target(edge) >= 0;
@@ -65,7 +65,7 @@ final class RecipeRepair {
      * {@code cost}, where any costs anything.
      */
     private void repick(RecipePass pass, int node, double[] cost, RecipeShares.Pick pick) {
-        RecipeNodes nodes = run.graph().nodes();
+        RecipeGraph.Nodes nodes = run.graph().nodes();
         double items = items(pass, node);
         int best = -1;
         double least = Double.POSITIVE_INFINITY;
@@ -83,7 +83,7 @@ final class RecipeRepair {
 
     /** What {@code node}'s processes crafted in {@code pass}, net items of its key. */
     private double items(RecipePass pass, int node) {
-        RecipeNodes nodes = run.graph().nodes();
+        RecipeGraph.Nodes nodes = run.graph().nodes();
         double items = 0;
         for (int proc = nodes.procFrom().getInt(node); proc < nodes.procTo().getInt(node); proc++) {
             items += scarcity.count(pass.table().get(RecipeTable.CRAFTS, proc).multiply(run.graph().net(proc)));

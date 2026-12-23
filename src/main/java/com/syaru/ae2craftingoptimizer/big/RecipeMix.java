@@ -46,7 +46,7 @@ final class RecipeMix {
         BitSet lacking = new BitSet();
         for (int node = 1; node < graph.size(); node++) {
             left[node] = RecipeScarcity.count(stock.left(graph.nodes().key(node)), shift);
-            lacking.set(node, graph.nodes().kind(node) != RecipeNodes.EMIT
+            lacking.set(node, graph.nodes().kind(node) != RecipeGraph.Nodes.EMIT
                     && greedy.table().get(RecipeTable.LACK, node).signum() > 0);
         }
         RecipeScarcity scarcity = new RecipeScarcity(graph.nodes(), left, lacking, shift);
@@ -103,7 +103,7 @@ final class RecipeMix {
         RecipeScarcity scarcity = parts.scarcity();
         double[] mine = new double[made.length];
         RecipeFlow.Need need = parts.flow().plan(parts.prices(), want, mine);
-        RecipeNodes nodes = parts.run().graph().nodes();
+        RecipeGraph.Nodes nodes = parts.run().graph().nodes();
         double[] alone = new double[use.length];
         for (int node = 0; node < use.length; node++) {
             alone[node] = need.alone(nodes, node);

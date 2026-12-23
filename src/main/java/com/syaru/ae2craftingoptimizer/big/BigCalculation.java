@@ -81,7 +81,7 @@ public final class BigCalculation {
         }
         try {
             return RecipeVm.plan(this, network, amount, craftLess);
-        } catch (WorldMiss miss) {
+        } catch (PlanWorld.Miss miss) {
             return BigPlan.stale(output, amount);
         }
     }

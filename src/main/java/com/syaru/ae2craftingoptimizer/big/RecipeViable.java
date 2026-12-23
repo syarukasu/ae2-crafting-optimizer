@@ -12,7 +12,7 @@ import java.util.BitSet;
  * a slot that takes the order's own key only a whole template of another key in stock, as the job never holds the
  * order's crafts, and the order's own stock is only a pass's last resort, {@link RecipeSlotWalk}). The least such set, found from the keys in stock upward, each process looked at again only when one of
  * its slots' keys turns viable, so a cycle with nothing in stock gets nothing. A pass gives a key's demand to its first
- * pattern that can run, in the service's order, before the patterns that cannot ({@link RecipeChoice}).
+ * pattern that can run, in the service's order, before the patterns that cannot ({@link RecipePass}).
  */
 final class RecipeViable {
     private final RecipeGraph graph;
@@ -40,9 +40,9 @@ final class RecipeViable {
 
     /** Marks the keys in stock and emitted, then the owners of the processes that run already. */
     private void seed(RecipeLedger ledger) {
-        RecipeNodes nodes = graph.nodes();
+        RecipeGraph.Nodes nodes = graph.nodes();
         for (int node = 0; node < graph.size(); node++) {
-            if (nodes.kind(node) == RecipeNodes.EMIT || ledger.left(nodes.key(node)).signum() > 0) {
+            if (nodes.kind(node) == RecipeGraph.Nodes.EMIT || ledger.left(nodes.key(node)).signum() > 0) {
                 mark(node);
             }
         }
@@ -80,7 +80,7 @@ final class RecipeViable {
      * root's key gets only substitutes: the job hands every product of that key to the requester.
      */
     private boolean runs(int proc) {
-        RecipeProcs procs = graph.procs();
+        RecipeGraph.Procs procs = graph.procs();
         for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
             int target = graph.edges().target(edge);
             if (!(target != 0 && viable.get(target)) && !substituted.get(edge)) {
@@ -93,7 +93,7 @@ final class RecipeViable {
     /** The processes whose slots take each node. */
     private static IntArrayList[] consumers(RecipeGraph graph) {
         IntArrayList[] consumers = new IntArrayList[graph.size()];
-        RecipeProcs procs = graph.procs();
+        RecipeGraph.Procs procs = graph.procs();
         for (int proc = 0; proc < procs.size(); proc++) {
             for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
                 int target = graph.edges().target(edge);

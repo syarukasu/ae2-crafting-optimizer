@@ -89,10 +89,10 @@ final class RecipeSeeds {
      */
     private void expand(int node) {
         given(node);
-        if (graph.nodes().kind(node) != RecipeNodes.CRAFT) {
+        if (graph.nodes().kind(node) != RecipeGraph.Nodes.CRAFT) {
             return;
         }
-        RecipeNodes nodes = graph.nodes();
+        RecipeGraph.Nodes nodes = graph.nodes();
         for (int proc = nodes.procFrom().getInt(node); proc < nodes.procTo().getInt(node); proc++) {
             if (graph.procs().usable(proc)) {
                 request(proc, Exact.ceilDiv(need[node], graph.net(proc)));
@@ -113,12 +113,12 @@ final class RecipeSeeds {
 
     /** Whether {@code giver} is another process than the walk's, below it. */
     private boolean below(int giver) {
-        RecipeProcs procs = graph.procs();
+        RecipeGraph.Procs procs = graph.procs();
         return giver != walk.proc() && graph.position()[procs.owner(giver)] > graph.position()[procs.owner(walk.proc())];
     }
 
     private void request(int proc, BigInteger crafts) {
-        RecipeEdges edges = graph.edges();
+        RecipeGraph.Edges edges = graph.edges();
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             if (edges.forward(edge)) {
                 BigInteger items = crafts.multiply(BigInteger.valueOf(edges.units(edge)))

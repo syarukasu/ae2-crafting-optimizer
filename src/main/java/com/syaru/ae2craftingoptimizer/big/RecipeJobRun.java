@@ -40,7 +40,7 @@ final class RecipeJobRun {
         Arrays.fill(done, BigInteger.ZERO);
         for (int node = 0; node < held.length; node++) {
             held[node] = pass.ledger().took(graph.nodes().key(node));
-            if (graph.nodes().kind(node) == RecipeNodes.EMIT) {
+            if (graph.nodes().kind(node) == RecipeGraph.Nodes.EMIT) {
                 held[node] = held[node].add(pass.table().get(RecipeTable.LACK, node));
             }
         }
@@ -86,14 +86,23 @@ final class RecipeJobRun {
         BigInteger[] start = held.clone();
         BigInteger[] before = done.clone();
         Arrays.fill(runs, BigInteger.ZERO);
-        int left = 0;
         for (int i = 0; i < size; i++) {
             runs[open[i]] = step(open[i]);
+        }
+        int left = unfinished(open, size);
+        if (left > 0 && ran()) {
+            rounds.repeat(new RecipeJobRounds.Round(start, before, runs, slots.seen()), held, done);
+            left = unfinished(open, left);
+        }
+        return left;
+    }
+
+    /** Moves the unfinished of the first {@code size} processes of {@code open} to its front, in order; how many. */
+    private int unfinished(int[] open, int size) {
+        int left = 0;
+        for (int i = 0; i < size; i++) {
             open[left] = open[i];
             left += done[open[i]].compareTo(crafts(open[i])) < 0 ? 1 : 0;
-        }
-        if (left > 0 && ran()) {
-            rounds.repeat(new RecipeJobRound(start, before, runs, slots.seen()), held, done);
         }
         return left;
     }

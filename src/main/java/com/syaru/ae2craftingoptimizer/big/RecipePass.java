@@ -7,12 +7,12 @@ import java.math.BigInteger;
  * it is visited (every path's requests of the key added up), and is met from the key's pool (the products crafts gave
  * it), then the network's stock, then what loops give back (only where the stock is short, as AE2 never counts on a
  * craft's later products: a loop the job may not close as planned is left out, {@link RecipeLoops}; a plan made again
- * counts the loops before the stock, {@link RecipeTrials}), then by crafting, or else lacks (missing for a leaf,
+ * counts the loops before the stock, {@link RecipeRun.Trials}), then by crafting, or else lacks (missing for a leaf,
  * emitted for an emitter). The root's demand never comes from the stock (AE2 ignores the output's stock). A
  * process crafts what its node lacks over what one craft makes of the key net of what its slots take of it,
  * {@code ceil(rest / net)}; what the crafts make beyond the demand goes to the key's pool, and so does every other
  * product of a craft ({@link RecipeSupply}). A key with several patterns that can run gives all to the first, or, in a
- * pass with shares ({@link RecipeShares}), shares it between them as the shares say ({@link RecipeChoice}); a planner
+ * pass with shares ({@link RecipeShares}), shares it between them as the shares say; a planner
  * policy that controls the key splits it as it says ({@link RecipePolicies}).
  */
 final class RecipePass {
@@ -28,7 +28,7 @@ final class RecipePass {
     /** A pass that shares keys' demand by {@code shares} (null: each key's first pattern). */
     RecipePass(RecipeRun run, RecipeLedger ledger, RecipeShares shares, boolean quick) {
         this.run = run;
-        this.table = new RecipeDenseTable(run.graph());
+        this.table = new RecipeTable(run.graph());
         this.ledger = ledger;
         this.shares = shares;
         this.quick = quick;
@@ -86,8 +86,8 @@ final class RecipePass {
         if (rest.signum() == 0) {
             return;
         }
-        if (run.graph().nodes().kind(node) == RecipeNodes.CRAFT && run.graph().usable(node) > 0) {
-            craft(node, new RecipeWant(rest.add(takes.reclaim(node, need, ledger)), stocked));
+        if (run.graph().nodes().kind(node) == RecipeGraph.Nodes.CRAFT && run.graph().usable(node) > 0) {
+            craft(node, new Want(rest.add(takes.reclaim(node, need, ledger)), stocked));
         } else {
             table.add(RecipeTable.LACK, node, rest);
         }
@@ -103,24 +103,51 @@ final class RecipePass {
         return node == 0 ? BigInteger.ZERO : ledger.take(run.graph().nodes().key(node), max);
     }
 
-    private void craft(int node, RecipeWant want) throws PlanCancelled {
+    private void craft(int node, Want want) throws PlanCancelled {
         BigInteger open = RecipePolicies.distribute(this, node, want);
         if (open != null) {
             table.add(RecipeTable.LACK, node, open);
         } else if (shares == null || !run.chooses(node)) {
-            allot(RecipeChoice.first(run, node), want);
+            allot(run.first(node), want);
         } else {
-            RecipeChoice.split(this, node, want, shares);
+            split(node, want);
         }
     }
 
+    /**
+     * Shares {@code want}'s items of {@code node} between its processes as the pass's shares say, in the service's
+     * order (their priority): each but the last that takes a share gets the crafts that make its share, the last the
+     * rest.
+     */
+    private void split(int node, Want want) {
+        RecipeGraph.Nodes nodes = run.graph().nodes();
+        int last = shares.last(run, node);
+        Want open = want;
+        for (int proc = nodes.procFrom().getInt(node); proc < last && open.items().signum() > 0; proc++) {
+            if (run.candidate(proc)) {
+                open = part(proc, open, shares.items(run, proc, want.items()));
+            }
+        }
+        if (open.items().signum() > 0) {
+            allot(last, open);
+        }
+    }
+
+    /** Gives {@code proc} the crafts that make {@code items} of {@code open} (at most all of it); what stays open. */
+    private Want part(int proc, Want open, BigInteger items) {
+        BigInteger crafts = crafts(proc, items.min(open.items()));
+        apply(proc, crafts, open);
+        BigInteger made = crafts.multiply(run.graph().net(proc));
+        return open.open(open.items().subtract(open.items().min(made)));
+    }
+
     /** Crafts {@code want}'s items by {@code proc}: as many crafts as cover them net. */
-    void allot(int proc, RecipeWant want) {
+    void allot(int proc, Want want) {
         apply(proc, crafts(proc, want.items()), want);
     }
 
     /** The crafts of {@code proc} that cover {@code items} of its key net. */
-    BigInteger crafts(int proc, BigInteger items) {
+    private BigInteger crafts(int proc, BigInteger items) {
         return Exact.ceilDiv(items, run.graph().net(proc));
     }
 
@@ -129,7 +156,7 @@ final class RecipePass {
      * key's pool, their other products are given, their slots requested, and the first craft's own key, where a slot
      * takes it back, comes from what the node holds, else the network's stock, else it lacks.
      */
-    void apply(int proc, BigInteger crafts, RecipeWant want) {
+    private void apply(int proc, BigInteger crafts, Want want) {
         if (crafts.signum() <= 0) {
             return;
         }
@@ -173,5 +200,17 @@ final class RecipePass {
     /** What its slots took ({@link RecipeTakes}), and the substitutes they took after their node's place. */
     RecipeTakes takes() {
         return takes;
+    }
+
+    /**
+     * What a node asks of its crafts when it is visited: the items its pool and the network's stock left open, and what
+     * it took from the network's stock ({@code held}), which seeds the first craft of a process that takes its own key
+     * back (its pool may come from crafts that need that very seed, so it seeds nothing).
+     */
+    record Want(BigInteger items, BigInteger held) {
+        /** The same holding with {@code open} items left. */
+        Want open(BigInteger open) {
+            return new Want(open, held);
+        }
     }
 }

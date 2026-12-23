@@ -15,7 +15,7 @@ import java.util.BitSet;
  * requests from every path are one demand, so a diamond of any depth plans in one visit per key, never one per path.
  * An attempt that falls short is made again without the first of the order's patterns it crafted, in turn, as AE2 tries
  * an order's patterns and drops one that cannot make it, and then once more counting loops before the stock
- * ({@link RecipeTrials}); the best attempt is kept.
+ * ({@link RecipeRun.Trials}); the best attempt is kept.
  */
 final class RecipeVm {
     private static final BigInteger NEAR = BigInteger.valueOf(63);
@@ -84,7 +84,7 @@ final class RecipeVm {
         int proc = fallsShort(first, amount) ? crafted(first.pass()) : -1;
         while (proc >= 0) {
             run.trials().drop(proc);
-            if (RecipeChoice.first(run, 0) < 0) {
+            if (run.first(0) < 0) {
                 break;
             }
             Chosen next = tryPlan(amount, craftLess);
@@ -108,7 +108,7 @@ final class RecipeVm {
 
     /** The first of the order's patterns {@code pass} crafted that is not dropped yet, or -1. */
     private int crafted(RecipePass pass) {
-        RecipeNodes nodes = run.graph().nodes();
+        RecipeGraph.Nodes nodes = run.graph().nodes();
         for (int proc = nodes.procFrom().getInt(0); proc < nodes.procTo().getInt(0); proc++) {
             if (!run.trials().dropped(proc) && pass.table().get(RecipeTable.CRAFTS, proc).signum() > 0) {
                 return proc;

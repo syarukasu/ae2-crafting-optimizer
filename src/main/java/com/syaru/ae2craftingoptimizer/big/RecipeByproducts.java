@@ -35,7 +35,7 @@ record RecipeByproducts(IntArrayList from, IntArrayList to, IntArrayList targets
         return gifts;
     }
 
-    private void outputs(RecipeNodes nodes, RecipeProcs procs, int proc) {
+    private void outputs(RecipeGraph.Nodes nodes, RecipeGraph.Procs procs, int proc) {
         AEKey own = nodes.key(procs.owner(proc));
         for (GenericStack output : procs.pattern(proc).getOutputs()) {
             int target = own.matches(output) ? -1 : nodes.id(output.what());
@@ -46,7 +46,7 @@ record RecipeByproducts(IntArrayList from, IntArrayList to, IntArrayList targets
     }
 
     private void containers(PlanWorld world, RecipeGraph graph, int proc) {
-        RecipeEdges edges = graph.edges();
+        RecipeGraph.Edges edges = graph.edges();
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             AEKey left = world.remaining(edges.input(edge), edges.keys().get(edge));
             int target = left == null ? -1 : graph.nodes().id(left);

@@ -22,7 +22,7 @@ final class RecipeSlots {
 
     RecipeSlots(RecipeRun run, RecipeLedger stock) {
         this.graph = run.graph();
-        RecipeEdges edges = graph.edges();
+        RecipeGraph.Edges edges = graph.edges();
         this.others = new int[edges.size()][];
         this.slot = new double[edges.size()];
         for (int edge = 0; edge < others.length; edge++) {
@@ -41,7 +41,7 @@ final class RecipeSlots {
 
     /** Whether a back slot of {@code proc} takes a key other than its own (a key round a cycle). */
     private boolean rounds(int proc) {
-        RecipeEdges edges = graph.edges();
+        RecipeGraph.Edges edges = graph.edges();
         int owner = graph.procs().owner(proc);
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             if (edges.target(edge) >= 0 && !edges.forward(edge) && edges.target(edge) != owner) {

@@ -5,12 +5,14 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
+import java.util.List;
 import java.util.Map;
 
 /**
  * What each slot of a pass took, per key, in items: the substitutes it met in stock ({@link RecipeSlotWalk}) less those
- * it gave back to its node ({@link RecipeReclaims}), and its node's key for every other unit (from the key's pool, the
+ * it gave back to its node ({@link Reclaims}), and its node's key for every other unit (from the key's pool, the
  * stock, its crafts or its emitter: a unit nothing meets leaves the plan a simulation). Only substitutes are recorded as
  * the pass goes; a slot's node key is its crafts' units less its substitutes' when the plan is built. The plan hands it
  * to the job per pattern and input slot ({@link BigPlan.Items#slots}), so a slot that could take several keys takes what
@@ -21,7 +23,7 @@ final class RecipeTakes {
     private final Int2ObjectOpenHashMap<Object2ObjectLinkedOpenHashMap<AEKey, BigInteger>> substitutes =
             new Int2ObjectOpenHashMap<>();
     private final Int2ObjectOpenHashMap<BigInteger> units = new Int2ObjectOpenHashMap<>();
-    private final RecipeReclaims reclaims = new RecipeReclaims();
+    private final Reclaims reclaims = new Reclaims();
 
     /** Slot {@code edge} took {@code amount} more of substitute {@code key} for {@code met} of its units (fewer, negative). */
     void substitute(int edge, AEKey key, BigInteger amount, BigInteger met) {
@@ -30,17 +32,17 @@ final class RecipeTakes {
         units.merge(edge, met, BigInteger::add);
     }
 
-    RecipeReclaims reclaims() {
+    Reclaims reclaims() {
         return reclaims;
     }
 
     /**
      * Gives back to {@code ledger} what slots took after {@code node}'s place where another slot asks it too
-     * ({@link RecipeReclaims#reclaim}); those slots take the node's key instead. The items of the node they met.
+     * ({@link Reclaims#reclaim}); those slots take the node's key instead. The items of the node they met.
      */
     BigInteger reclaim(int node, BigInteger demand, RecipeLedger ledger) {
         BigInteger items = BigInteger.ZERO;
-        for (RecipeReclaims.Taken taken : reclaims.reclaim(node, demand)) {
+        for (Reclaims.Taken taken : reclaims.reclaim(node, demand)) {
             ledger.giveBack(taken.key(), taken.amount());
             substitute(taken.edge(), taken.key(), taken.amount().negate(), taken.units().negate());
             items = items.add(taken.items());
@@ -83,7 +85,7 @@ final class RecipeTakes {
 
     /** What slot {@code edge} of {@code crafts} crafts took of its node's own key, in items. */
     BigInteger own(RecipeGraph graph, int edge, BigInteger crafts) {
-        RecipeEdges edges = graph.edges();
+        RecipeGraph.Edges edges = graph.edges();
         BigInteger all = crafts.multiply(BigInteger.valueOf(edges.units(edge)));
         return all.subtract(units.getOrDefault(edge, BigInteger.ZERO)).multiply(BigInteger.valueOf(edges.template(edge)));
     }
@@ -116,5 +118,65 @@ final class RecipeTakes {
     static boolean asks(IPatternDetails.IInput input) {
         GenericStack[] possible = input.getPossibleInputs();
         return possible.length > 0 && possible[0].amount() > 0 && input.getMultiplier() > 0;
+    }
+
+    /**
+     * The substitutes a pass's slots took from the stock after their node's own place in the job's order
+     * ({@link RecipeSlotWalk.Own#after}), per node, with how many such slots asked it and how much. Where the node is
+     * then crafted and another slot asks it too (two such slots, or a demand beyond theirs), the job holds its crafts
+     * before it reaches those substitutes and takes them first, so a slot the plan gave a substitute would eat crafts
+     * the other slot waits for: the pass gives the substitutes back and asks the node for the units they met, so the
+     * plan takes what the job will take. A node only one slot asks keeps them: whichever of the key and the substitutes
+     * that slot's crafts take first, they take them all.
+     */
+    static final class Reclaims {
+        private final Int2ObjectOpenHashMap<Asked> nodes = new Int2ObjectOpenHashMap<>();
+
+        /**
+         * A substitute's {@code amount} that met {@code units} units ({@code items} of a node's key) in slot
+         * {@code edge}.
+         */
+        record Taken(AEKey key, BigInteger amount, BigInteger units, BigInteger items, int edge) {
+        }
+
+        /**
+         * The slots that took substitutes after a node's place: what they took, how many, and what they asked of it.
+         */
+        private static final class Asked {
+            private final ObjectArrayList<Taken> taken = new ObjectArrayList<>();
+            private int slots;
+            private BigInteger demand = BigInteger.ZERO;
+        }
+
+        private Asked of(int node) {
+            return nodes.computeIfAbsent(node, ignored -> new Asked());
+        }
+
+        /** Whether no slot holds substitutes it may give back. */
+        boolean none() {
+            return nodes.isEmpty();
+        }
+
+        /** Counts a slot that took substitutes after {@code node}'s place and asked {@code demand} of it. */
+        void asked(int node, BigInteger demand) {
+            Asked asked = of(node);
+            asked.slots++;
+            asked.demand = asked.demand.add(demand);
+        }
+
+        /** Records what slot {@code edge} took after {@code node}'s place ({@link Taken}). */
+        void add(int node, Taken taken) {
+            of(node).taken.add(taken);
+        }
+
+        /**
+         * What slots took after {@code node}'s place, to be given back where another slot asks it too (the node's whole
+         * {@code demand} is more than those slots asked, or two slots took); none else ({@link RecipeTakes#reclaim}).
+         */
+        List<Taken> reclaim(int node, BigInteger demand) {
+            Asked asked = nodes.isEmpty() ? null : nodes.remove(node);
+            boolean shared = asked != null && (asked.slots > 1 || demand.compareTo(asked.demand) > 0);
+            return shared ? asked.taken : List.of();
+        }
     }
 }

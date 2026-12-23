@@ -92,7 +92,7 @@ final class RecipeSupply {
 
     /** Asks every slot of {@code crafts} crafts of {@code proc}. */
     static void request(RecipePass pass, int proc, BigInteger crafts) {
-        RecipeProcs procs = pass.run().graph().procs();
+        RecipeGraph.Procs procs = pass.run().graph().procs();
         for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
             BigInteger units = crafts.multiply(BigInteger.valueOf(pass.run().graph().edges().units(edge)));
             if (pass.run().graph().edges().forward(edge)) {
@@ -109,7 +109,7 @@ final class RecipeSupply {
      */
     private static void forward(RecipePass pass, int edge, BigInteger units) {
         RecipeGraph graph = pass.run().graph();
-        RecipeEdges edges = graph.edges();
+        RecipeGraph.Edges edges = graph.edges();
         int target = edges.target(edge);
         BigInteger template = BigInteger.valueOf(edges.template(edge));
         BigInteger demand = units.multiply(template);
@@ -127,7 +127,7 @@ final class RecipeSupply {
 
     /**
      * A forward slot's own key: counted in whole templates of the stock (its node takes it when visited); substitutes
-     * met after its place are recorded, given back where the node is crafted ({@link RecipeReclaims}).
+     * met after its place are recorded, given back where the node is crafted ({@link RecipeTakes.Reclaims}).
      */
     private static final class ForwardSlot implements RecipeSlotWalk.Own {
         private final RecipePass pass;
@@ -141,7 +141,7 @@ final class RecipeSupply {
 
         @Override
         public BigInteger own(BigInteger open) {
-            RecipeEdges edges = pass.run().graph().edges();
+            RecipeGraph.Edges edges = pass.run().graph().edges();
             AEKey key = pass.run().graph().nodes().key(edges.target(edge));
             return pass.ledger().left(key).divide(BigInteger.valueOf(edges.template(edge))).min(open);
         }
@@ -154,9 +154,10 @@ final class RecipeSupply {
         @Override
         public void after(AEKey key, BigInteger amount, BigInteger units) {
             took = true;
-            RecipeEdges edges = pass.run().graph().edges();
+            RecipeGraph.Edges edges = pass.run().graph().edges();
             BigInteger items = units.multiply(BigInteger.valueOf(edges.template(edge)));
-            pass.takes().reclaims().add(edges.target(edge), new RecipeReclaims.Taken(key, amount, units, items, edge));
+            pass.takes().reclaims().add(edges.target(edge),
+                    new RecipeTakes.Reclaims.Taken(key, amount, units, items, edge));
         }
     }
 
@@ -168,7 +169,7 @@ final class RecipeSupply {
      */
     private static void back(RecipePass pass, int edge, BigInteger units, int owner) {
         RecipeGraph graph = pass.run().graph();
-        RecipeEdges edges = graph.edges();
+        RecipeGraph.Edges edges = graph.edges();
         int target = edges.target(edge);
         BackSlot slot = new BackSlot(pass, edge, target == owner && owner != 0);
         BigInteger open = pass.run().plain(edge, pass.ledger()) ? units.subtract(slot.own(units))
@@ -181,7 +182,7 @@ final class RecipeSupply {
     private record BackSlot(RecipePass pass, int edge, boolean self) implements RecipeSlotWalk.Own {
         @Override
         public BigInteger own(BigInteger units) {
-            RecipeEdges edges = pass.run().graph().edges();
+            RecipeGraph.Edges edges = pass.run().graph().edges();
             int target = edges.target(edge);
             BigInteger template = BigInteger.valueOf(edges.template(edge));
             BigInteger pooled = self ? pass.table().get(RecipeTable.POOL, target).divide(template).min(units)

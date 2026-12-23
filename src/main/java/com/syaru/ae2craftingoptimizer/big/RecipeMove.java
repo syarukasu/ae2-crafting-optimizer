@@ -25,7 +25,7 @@ final class RecipeMove {
         this.lack = new double[graph.size()];
         this.left = new double[graph.size()];
         for (int node = 0; node < graph.size(); node++) {
-            boolean counts = graph.nodes().kind(node) != RecipeNodes.EMIT;
+            boolean counts = graph.nodes().kind(node) != RecipeGraph.Nodes.EMIT;
             lack[node] = counts ? scarcity.count(pass.table().get(RecipeTable.LACK, node)) * MARGIN : 0;
             left[node] = counts ? scarcity.count(pass.ledger().left(graph.nodes().key(node))) : 0;
         }
@@ -42,7 +42,7 @@ final class RecipeMove {
 
     /** The shares of the moves, from the pass's own crafts; {@code chosen} where a key crafted none. */
     RecipeShares shares(int[] chosen) {
-        RecipeProcs procs = run.graph().procs();
+        RecipeGraph.Procs procs = run.graph().procs();
         for (int proc = 0; proc < items.length; proc++) {
             if (items[proc] > 0 && run.chooses(procs.owner(proc))) {
                 relieve(proc);
@@ -53,7 +53,7 @@ final class RecipeMove {
 
     /** Moves items off {@code proc} for each key it takes that ran short. */
     private void relieve(int proc) {
-        RecipeProcs procs = run.graph().procs();
+        RecipeGraph.Procs procs = run.graph().procs();
         for (int edge = procs.from(proc); edge < procs.to(proc) && items[proc] > 0; edge++) {
             int key = run.graph().edges().target(edge);
             double each = each(edge, proc);
@@ -67,7 +67,7 @@ final class RecipeMove {
 
     /** The pattern of {@code proc}'s key that takes nothing short and whose slots the stock left covers most of. */
     private int other(int proc) {
-        RecipeNodes nodes = run.graph().nodes();
+        RecipeGraph.Nodes nodes = run.graph().nodes();
         int owner = run.graph().procs().owner(proc);
         int best = -1;
         double most = 0;
@@ -84,8 +84,8 @@ final class RecipeMove {
      * numbers (none where a slot takes a key short).
      */
     private double covered(int proc) {
-        RecipeProcs procs = run.graph().procs();
-        RecipeEdges edges = run.graph().edges();
+        RecipeGraph.Procs procs = run.graph().procs();
+        RecipeGraph.Edges edges = run.graph().edges();
         double covered = Double.POSITIVE_INFINITY;
         for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
             double each = each(edge, proc);
@@ -109,8 +109,8 @@ final class RecipeMove {
 
     /** What {@code moved} items of {@code proc} take of each slot's key: off its stock left, or off its shortage. */
     private void take(int proc, double moved) {
-        RecipeProcs procs = run.graph().procs();
-        RecipeEdges edges = run.graph().edges();
+        RecipeGraph.Procs procs = run.graph().procs();
+        RecipeGraph.Edges edges = run.graph().edges();
         for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
             int key = edges.target(edge);
             double units = moved * each(edge, proc);
@@ -126,7 +126,7 @@ final class RecipeMove {
 
     /** What one item of {@code proc}'s key takes by forward slot {@code edge} of a key (else zero). */
     private double each(int edge, int proc) {
-        RecipeEdges edges = run.graph().edges();
+        RecipeGraph.Edges edges = run.graph().edges();
         boolean forward = edges.forward(edge) && edges.target(edge) >= 0;
         return forward ? (double) edges.units(edge) * edges.template(edge) / run.graph().net(proc).doubleValue() : 0;
     }

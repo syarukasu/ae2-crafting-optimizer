@@ -38,10 +38,10 @@ final class RecipeBound {
         this.lacking = lacking(run.graph().nodes(), greedy);
     }
 
-    private static BitSet lacking(RecipeNodes nodes, RecipePass greedy) {
+    private static BitSet lacking(RecipeGraph.Nodes nodes, RecipePass greedy) {
         BitSet lacking = new BitSet();
         for (int node = 0; node < nodes.size(); node++) {
-            if (nodes.kind(node) == RecipeNodes.LEAF && greedy.table().get(RecipeTable.LACK, node).signum() > 0) {
+            if (nodes.kind(node) == RecipeGraph.Nodes.LEAF && greedy.table().get(RecipeTable.LACK, node).signum() > 0) {
                 lacking.set(node);
             }
         }
@@ -116,7 +116,7 @@ final class RecipeBound {
     }
 
     private BigInteger weight(int node, BigInteger[] weight, BigInteger[] leaves) {
-        if (run.graph().nodes().kind(node) != RecipeNodes.CRAFT) {
+        if (run.graph().nodes().kind(node) != RecipeGraph.Nodes.CRAFT) {
             return leaves[node] != null ? leaves[node] : BigInteger.ZERO;
         }
         BigInteger least = least(node, weight);
@@ -168,7 +168,7 @@ final class RecipeBound {
 
     /** What one craft's slot {@code edge} costs: its key's weight per item, 0 for a slot back or with substitutes. */
     private BigInteger slot(int edge, BigInteger[] weight) {
-        RecipeEdges edges = run.graph().edges();
+        RecipeGraph.Edges edges = run.graph().edges();
         int target = edges.target(edge);
         if (!edges.forward(edge) || target < 0 || !run.plain(edge, stock)) {
             return BigInteger.ZERO;

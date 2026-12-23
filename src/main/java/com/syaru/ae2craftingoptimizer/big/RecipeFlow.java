@@ -30,8 +30,8 @@ final class RecipeFlow {
         }
 
         /** What the plan needs of {@code node}'s stock alone: a leaf's demand, a key's back slots and seeds. */
-        double alone(RecipeNodes nodes, int node) {
-            return nodes.kind(node) == RecipeNodes.LEAF ? demand[node] + back[node] : back[node];
+        double alone(RecipeGraph.Nodes nodes, int node) {
+            return nodes.kind(node) == RecipeGraph.Nodes.LEAF ? demand[node] + back[node] : back[node];
         }
     }
 
@@ -47,7 +47,7 @@ final class RecipeFlow {
         for (int node : graph.order()) {
             double rest = need.demand()[node] - need.pool()[node] - left[node];
             int proc = chosen[node];
-            if (rest > 0 && proc >= 0 && graph.nodes().kind(node) == RecipeNodes.CRAFT) {
+            if (rest > 0 && proc >= 0 && graph.nodes().kind(node) == RecipeGraph.Nodes.CRAFT) {
                 made[proc] += rest;
                 need.back()[node] += slots.seed(proc);
                 double crafts = Math.ceil(rest / slots.net(proc));
@@ -60,7 +60,7 @@ final class RecipeFlow {
 
     private void ask(int proc, double crafts, Need need, RecipePrices prices) {
         RecipeGraph graph = run.graph();
-        RecipeEdges edges = graph.edges();
+        RecipeGraph.Edges edges = graph.edges();
         int owner = graph.procs().owner(proc);
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             int target = edges.target(edge);
