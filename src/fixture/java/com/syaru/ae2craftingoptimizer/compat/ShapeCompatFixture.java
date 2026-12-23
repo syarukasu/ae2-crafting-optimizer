@@ -55,6 +55,9 @@ public final class ShapeCompatFixture {
         }
     }
 
+    /** The name of a source of an earlier build of a mod than the one the others hold. */
+    private static final String EARLY = "early ";
+
     private ShapeCompatFixture() {
     }
 
@@ -79,7 +82,8 @@ public final class ShapeCompatFixture {
                                 + ClassShape.problem(ShapeChecks.of(mixin), source.lookup()));
                 checks++;
                 seen.add(mixin);
-                String kind = mixin + (source.ae2() == null ? " dev" : " production") + source.eae() + source.eaePlus();
+                String kind = mixin + (source.ae2() == null ? " dev" : " production") + source.eae() + source.eaePlus()
+                        + source.name().startsWith(EARLY);
                 if (expected && mutated.add(kind)) {
                     broken += mutations(mixin, source);
                 }
@@ -144,7 +148,7 @@ public final class ShapeCompatFixture {
                 mixins.add(entry.group(1));
             }
         }
-        check(mixins.size() == 50, "the compat mixins and accessors: " + mixins);
+        check(mixins.size() == 52, "the compat mixins and accessors: " + mixins);
         check(mixins.containsAll(AdvCpuShapes.MIXINS), "the quantum computer's eleven, its accessors included: " + mixins);
         for (String mixin : mixins) {
             check(!ShapeChecks.of(mixin).isEmpty(), mixin + " has a structural check");
@@ -169,10 +173,16 @@ public final class ShapeCompatFixture {
         }
     }
 
+    /** The shapes {@code mixin} applies by on {@code source}: its own, or those of an earlier build it serves too. */
+    private static List<ClassShape> shapes(String mixin, Source source) {
+        List<ClassShape> own = ShapeChecks.of(mixin);
+        return ClassShape.problem(own, source.lookup()).isEmpty() ? own : ShapeChecks.earlier(mixin);
+    }
+
     /** Every single break of the shapes of {@code mixin} turns it off; unrelated edits keep it on. */
     private static int mutations(String mixin, Source source) {
         int count = 0;
-        for (ClassShape shape : ShapeChecks.of(mixin)) {
+        for (ClassShape shape : shapes(mixin, source)) {
             ClassNode original = Bytecode.read(source.lookup(), shape.owner());
             check(original != null, shape.owner() + " readable in " + source.name());
             for (ShapeMutations.Mutation mutation : ShapeMutations.broken(shape, original)) {
@@ -267,6 +277,9 @@ public final class ShapeCompatFixture {
         if ("MatrixNativeBatchMixin".equals(mixin)) {
             return MatrixVersions.cached(source.eae());
         }
+        if ("DrawerPeekMixin".equals(mixin) || "DrawerPeekEarlyMixin".equals(mixin)) {
+            return source.name().startsWith(EARLY) == "DrawerPeekEarlyMixin".equals(mixin);
+        }
         return supported(source);
     }
 
@@ -303,6 +316,10 @@ public final class ShapeCompatFixture {
                 chain.add(core);
                 sources.add(new Source(name(base) + " + " + name(eae), chained(chain), version(eae), name(base)));
             }
+        }
+        for (String path : paths("aco.earlyJars")) {
+            sources.add(new Source(EARLY + name(path), chained(List.of(classes(path), classes(ae2.get(0)))), null,
+                    name(ae2.get(0))));
         }
         return sources;
     }

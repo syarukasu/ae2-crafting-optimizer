@@ -297,6 +297,11 @@ final class AdvModel {
         }
 
         @Override
+        public void aco$repeated(IPatternDetails pattern, long times) {
+            throw new AssertionError("nothing counts pushes here");
+        }
+
+        @Override
         public AdvTargets aco$targets() {
             return targets;
         }

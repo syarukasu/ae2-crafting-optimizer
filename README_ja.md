@@ -44,14 +44,14 @@ API v5は、クラスタ容量、出力台帳、一括搬入、計画方針の4�
 
 - [Advanced Quantum Engineering](https://github.com/syarukasu/advanced-quantum-engineering) 3.0.0はAPI v5で容量を連携し、3種類の量子コアを1×1×1の単体設置で登録できます。
 - ACO v5連携パッチを含むInsaneAE 1.1.4は、加工パターンプロバイダをContract 3へ登録できます。
-- ExtendedAE PlusのInfinityセルや、対応する追跡可能なストレージは、在庫台帳に変更を反映できます。ExtendedAE Plus 1.5.4〜1.6.2（`BigInteger` のマップ 1 つ）と 1.6.3 以降（行を `longAmounts` と `bigAmounts` に分けて保持）には、それぞれ専用の Mixin 2 つを用意しています。前者は `InfinityCellTrackingMixin` と `InfinityStorageManagerGenMixin`、後者は `InfinitySplitCellTrackingMixin` と `InfinitySplitStorageManagerGenMixin` です。起動時に対象クラスの形を検査してどちらの組を当てるかを決めます。どちらの形にも合わない版ではどちらも当てず、セルは ExtendedAE Plus 本来の列挙のまま、ゲームは通常どおり起動します。組の一方を `false` にすると 2 つとも止まり、`extendedae_plus=false` で 4 つとも止まります。
+- ExtendedAE PlusのInfinityセルや、対応する追跡可能なストレージは、在庫台帳に変更を反映できます。ExtendedAE Plus 1.5.1〜1.5.3（セルが行を直接保持、`InfinityEarlyCellTrackingMixin`）、1.5.4〜1.6.2（`BigInteger` のマップ 1 つ）、1.6.3 以降（行を `longAmounts` と `bigAmounts` に分けて保持）のそれぞれに対応します。1.5.4〜1.6.2 は `InfinityCellTrackingMixin` と `InfinityStorageManagerGenMixin`、1.6.3 以降は `InfinitySplitCellTrackingMixin` と `InfinitySplitStorageManagerGenMixin` です。起動時に対象クラスの形を検査して当てる組を決めます。どの形にも合わない版では何も当てず、セルは ExtendedAE Plus 本来の列挙のまま、ゲームは通常どおり起動します。組の一方を `false` にすると 2 つとも止まり、`extendedae_plus=false` ですべて止まります。
 
 ### ほかの Mod の Mixin との共存
 
 ACO は、相手の Mod の版や Mixin の名前ではなく、実際に適用された Mixin がどのメソッドを変えるかを見て、高速経路を使うかどうかを決めます。
 
-- **CPU ロジック**。ほかの Mod が AE2 や AdvancedAE の CPU ロジックに処理を入れている場合、注文の開始と終了は AE2 本来のコードを通り、その Mod の処理もすべて動きます。実行は統一エンジンが受け持ち、CPU のジョブとタスクはほかの Mod から AE2 と同じ形で見えます。その Mod 独自の計画で始まる注文（材料不足のまま始めるクラフトなど）と、独自の実行経路を持つプロバイダの注文は、CPU 側に残します。
-- **パターンプロバイダ**。`pushPattern` に入る処理のうち、ExtendedAE Plus、Modern AE2 Additions、Programmed Circuit Card、Expanded AE、NeoECOAE のものは内容を確認済みです。まとめて搬入する分の最初と最後の 1 回は本来の `pushPattern` を通し、間だけを一括で搬入します。確認していない処理があるときは 1 回ずつ搬入します。
+- **CPU ロジック**。ほかの Mod が AE2 や AdvancedAE の CPU ロジックに処理を入れている場合、注文の開始と終了は AE2 本来のコードを通り、その Mod の処理もすべて動きます。実行は統一エンジンが受け持ち、CPU のジョブとタスクはほかの Mod から AE2 と同じ形で見えます。その Mod 独自の計画で始まる注文（材料不足のまま始めるクラフトなど）、独自の実行経路を持つプロバイダの注文、AE2 Utility の NBT カードを挿したプロバイダを使う注文は、CPU 側に残します。
+- **パターンプロバイダ**。`pushPattern` に入る処理のうち、ExtendedAE Plus、Modern AE2 Additions、Programmed Circuit Card、Expanded AE、NeoECOAE、AE2 Utility のものは内容を確認済みです。まとめて搬入する分の最初と最後の 1 回は本来の `pushPattern` を通し、間だけを一括で搬入します。確認していない処理があるときは 1 回ずつ搬入します。
 - **合成済みパターンの保存**。ほかの Mod が複数回分をまとめたパターンは、再読込後も残りの回数どおりに作ります。
 
 ## 導入

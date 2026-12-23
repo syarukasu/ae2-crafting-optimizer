@@ -51,9 +51,11 @@
     "CompositeStorageViewMixin",
     "CompositeCacheMixin",
     "compat.HandlerSlotsMixin",
+    "compat.DrawerPeekEarlyMixin",
     "compat.DrawerPeekMixin",
     "DrawerExtractionMixin",
     "InfinityCellTrackingMixin",
+    "InfinityEarlyCellTrackingMixin",
     "InfinityStorageManagerGenMixin",
     "InfinitySplitCellTrackingMixin",
     "InfinitySplitStorageManagerGenMixin"

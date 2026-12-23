@@ -43,6 +43,13 @@ public final class AdvDirectionalBatch {
         return AdvBatchPatterns.batchable(details) && port.aco$open(details) && port.aco$plain() && AdvDirectionalVetoes.clear();
     }
 
+    /** Tells hooks that count each push of the {@code copies} the last batch handed over; it told them of one. */
+    public void tell(AdvDirectionalPort port, IPatternDetails details) {
+        if (delivered > 1L && AdvDirectionalVetoes.counted()) {
+            port.aco$repeated(details, delivered - 1L);
+        }
+    }
+
     /** Whether the first and last copy of a batch go through the provider's own push ({@code PushHooks.EDGED}). */
     public static boolean edged() {
         return AdvDirectionalVetoes.edged();

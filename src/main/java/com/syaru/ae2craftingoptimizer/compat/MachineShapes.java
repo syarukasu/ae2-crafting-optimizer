@@ -67,6 +67,27 @@ final class MachineShapes {
                     Need.calls("net/minecraftforge/items/IItemHandler", "getStackInSlot", null),
                     Need.calls("appeng/api/stacks/AEItemKey", "matches", null)),
                     Need.calls(null, "wrapHandlerExtract", null));
+    /** Storage Drawers before 12.14: no drawer is ever suspended, all else as after it. */
+    private static final ClassShape EARLY_DRAWER_API = new ClassShape(DRAWER)
+            .method("isEnabled", "()Z")
+            .method("isEmpty", "()Z")
+            .absent("getAttributes", "()L" + ATTRIBUTES + ";")
+            .method("getStoredItemPrototype", "()" + STACK)
+            .method("getStoredItemCount", "()I");
+    private static final Need[] EARLY_TESTS = {Need.calls(GROUP, "isGroupValid", "()Z"),
+        Need.calls(HANDLER, "slotIsVirtual", "(I)Z"), Need.calls(GROUP, "getAccessibleDrawerSlots", "()[I"),
+        Need.calls(GROUP, "getDrawer", null), Need.calls(DRAWER, "isEnabled", "()Z"),
+        Need.calls(DRAWER, "isEmpty", "()Z"), Need.calls(DRAWER, "getStoredItemCount", "()I")};
+    private static final ClassShape EARLY_DRAWER_HANDLER = new ClassShape(HANDLER)
+            .field("group", "L" + GROUP + ";")
+            .method("extractItem", "(IIZ)" + STACK, EARLY_TESTS)
+            .method("getStackInSlot", "(I)" + STACK, Need.calls(DRAWER, "getStoredItemPrototype", null))
+            .method("getStackInSlot", "(I)" + STACK, EARLY_TESTS)
+            .absent("isSuspended", "()Z")
+            .method("slotIsVirtual", "(I)Z", Need.prefix("is slot 0 alone", Opcodes.ILOAD, Opcodes.IFNE,
+                    Opcodes.ICONST_1));
+    static final List<ClassShape> DRAWER_EARLY = List.of(EARLY_DRAWER_API, DRAWER_GROUP, EARLY_DRAWER_HANDLER, PLATFORM,
+            FACADE);
     private static final List<ClassShape> DRAWER_SKIP = List.of(DRAWER_API, DRAWER_ATTRIBUTES, DRAWER_GROUP,
             DRAWER_HANDLER, PLATFORM, FACADE);
 
@@ -135,6 +156,7 @@ final class MachineShapes {
     static List<ClassShape> of(String mixin) {
         return switch (mixin) {
             case "DrawerPeekMixin", "DrawerExtractionMixin" -> DRAWER_SKIP;
+            case "DrawerPeekEarlyMixin" -> DRAWER_EARLY;
             case "CutterInputsMixin" -> CUTTER_INPUTS;
             case "CutterLookupMixin" -> CUTTER_LOOKUP;
             case "ExtendedInscriberWorkMixin" -> INSCRIBER;

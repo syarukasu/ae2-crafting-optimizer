@@ -3,9 +3,11 @@ package com.syaru.ae2craftingoptimizer.compat;
 import java.util.List;
 
 /**
- * Structural checks of the ExtendedAE Plus infinity cell hooks ({@link ClassShape}). Two builds keep the cell rows
- * differently, and each has its own pair of mixins, applied together or not at all ({@link CompatOptions}):
+ * Structural checks of the ExtendedAE Plus infinity cell hooks ({@link ClassShape}). Three builds keep the cell rows
+ * differently, and each has its own mixins, applied together or not at all ({@link CompatOptions}):
  * <ul>
+ *   <li>Early ({@code InfinityEarlyCellTrackingMixin}, 1.5.1 to 1.5.3): each cell inventory holds its rows itself
+ *       ({@code AEKey2AmountsMap}), filled from the table once and changed by its own insert and extract alone.</li>
  *   <li>Legacy ({@code InfinityCellTrackingMixin}, {@code InfinityStorageManagerGenMixin}, ExtendedAE Plus up to 1.6.2):
  *       one BigInteger map ({@code amounts}, no {@code longAmounts}); the cell reads its storage through
  *       {@code getCellStoredMap}, and the UUID table's {@code Map} changes only in {@code updateCell} and
@@ -16,13 +18,15 @@ import java.util.List;
  *       table ({@code Object2ObjectMap}) and its revision change only in {@code updateCell}, {@code removeCell} and
  *       {@code getOrCreateCell}.</li>
  * </ul>
- * The two data shapes exclude each other, so at most one pair applies; any other build (a field renamed or retyped, a
- * constructor changed) matches neither, and the cells keep ExtendedAE Plus's own listing. Audited against the
+ * The shapes exclude each other, so at most one set applies; any other build (a field renamed or retyped, a
+ * constructor changed) matches none, and the cells keep ExtendedAE Plus's own listing. Audited against the
  * ExtendedAE Plus sources of 1.5.5 and 1.6.4, checked on the releases 1.5.1 to 1.6.4 ({@code GaLicn/ExtendedAE_Plus}).
  */
 final class InfinityShapes {
     /** The pair of 1.5.x to 1.6.2. */
     static final List<String> LEGACY_MIXINS = List.of("InfinityCellTrackingMixin", "InfinityStorageManagerGenMixin");
+    /** The one of 1.5.1 to 1.5.3. */
+    static final List<String> EARLY_MIXINS = List.of("InfinityEarlyCellTrackingMixin");
     /** The pair from 1.6.3 on. */
     static final List<String> SPLIT_MIXINS =
             List.of("InfinitySplitCellTrackingMixin", "InfinitySplitStorageManagerGenMixin");
@@ -123,12 +127,34 @@ final class InfinityShapes {
                     "getOrCreateCell");
     private static final List<ClassShape> SPLIT = List.of(SPLIT_CELL, SPLIT_DATA, SPLIT_MANAGER);
 
+    private static final String ROWS = "AEKey2AmountsMap";
+    /** The cell holds its rows itself, read from the table once; only its own moves change them. */
+    private static final ClassShape EARLY_CELL = new ClassShape(CELL)
+            .field(ROWS, OBJECTS)
+            .method("getCellStoredMap", "()" + OBJECTS, Need.reads(CELL, ROWS), Need.calls(CELL, "loadCellStoredMap", "()V"))
+            .method("getAvailableStacks", "(L" + COUNTER + ";)V", Need.calls(CELL, "getCellStoredMap", null),
+                    LISTS, SATURATES, ADDS)
+            .method("insert", MOVE, Need.calls(CELL, "getCellStoredMap", null))
+            .method("extract", MOVE, Need.calls(CELL, "getCellStoredMap", null))
+            .absent("getExistingCellStorage", STORAGE)
+            .confine("writes " + ROWS, Need.writes(CELL, ROWS), "<init>", "getCellStoredMap")
+            .confine("changes " + ROWS, Need.changes(CELL, ROWS, "it/unimi/dsi/fastutil/objects/Object2ObjectMap",
+                    "java/util/Map"), "loadCellStoredMap");
+    /** The table keeps the rows as tags. */
+    private static final ClassShape EARLY_DATA = new ClassShape(DATA)
+            .field("keys", "Lnet/minecraft/nbt/ListTag;")
+            .field("amounts", "Lnet/minecraft/nbt/ListTag;");
+    private static final List<ClassShape> EARLY = List.of(EARLY_CELL, EARLY_DATA);
+
     private InfinityShapes() {
     }
 
     static List<ClassShape> of(String mixin) {
         if (LEGACY_MIXINS.contains(mixin)) {
             return LEGACY;
+        }
+        if (EARLY_MIXINS.contains(mixin)) {
+            return EARLY;
         }
         return SPLIT_MIXINS.contains(mixin) ? SPLIT : IndustrialShapes.of(mixin);
     }

@@ -29,7 +29,8 @@ final class CompatOptions {
     private static final List<String> INPUT_CACHE = List.of("MekInputCacheMixin", "MekRecipeFlushMixin");
     /** The mixins that apply together or not at all. */
     private static final List<List<String>> GROUPS = List.of(MatrixShapes.PRE_CACHE_MIXINS, AdvCpuShapes.MIXINS,
-            INPUT_CACHE, InfinityShapes.LEGACY_MIXINS, InfinityShapes.SPLIT_MIXINS);
+            INPUT_CACHE, InfinityShapes.LEGACY_MIXINS, InfinityShapes.SPLIT_MIXINS,
+            InfinityShapes.EARLY_MIXINS);
     private final Map<String, String> versions;
     private final Properties settings;
     private final boolean readable;
@@ -131,7 +132,7 @@ final class CompatOptions {
                     "MatrixBatchMixin", "MatrixClusterMixin", "MatrixCrafterMixin", "MatrixThreadMixin",
                     "MatrixNativeBatchMixin" -> EXTENDED;
             case "OverclockFilterMixin", "EnergyCardLookupMixin" -> OVERCLOCK;
-            case "DrawerPeekMixin", "DrawerExtractionMixin" -> "storagedrawers";
+            case "DrawerPeekMixin", "DrawerPeekEarlyMixin", "DrawerExtractionMixin" -> "storagedrawers";
             case "HandlerSlotsMixin" -> "mbd2";
             case "CrazyTrackingStorageViewMixin" -> "crazyae2addons";
             case "ApoExTileContextMixin" -> "apoex";
@@ -142,7 +143,7 @@ final class CompatOptions {
             case "LdlibPayloadMixin", "LdlibTrackingSendMixin" -> "ldlib";
             case "AdvDirectionalBatchMixin" -> "advanced_ae";
             case "InfinityCellTrackingMixin", "InfinityStorageManagerGenMixin", "InfinitySplitCellTrackingMixin",
-                    "InfinitySplitStorageManagerGenMixin" -> EXTENDED_PLUS;
+                    "InfinitySplitStorageManagerGenMixin", "InfinityEarlyCellTrackingMixin" -> EXTENDED_PLUS;
             default -> AdvCpuShapes.MIXINS.contains(name) ? "advanced_ae" : "ae2";
         };
     }

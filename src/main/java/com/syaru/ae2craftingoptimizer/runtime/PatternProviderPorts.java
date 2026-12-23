@@ -160,6 +160,23 @@ public final class PatternProviderPorts {
         }
     }
 
+    /** What AE2 runs after a push, {@code times} times more where a hook counts pushes ({@link PushHooks#counts}). */
+    public static void repeated(Object provider, IPatternDetails details, long times) {
+        if (provider instanceof ProviderAccess access && Counted.PUSHES) {
+            for (long i = 0; i < times; i++) {
+                access.aco$onPushPatternSuccess(details);
+            }
+        }
+    }
+
+    /** Read at the first batch, after every mod's mixins were applied. */
+    private static final class Counted {
+        static final boolean PUSHES = PushHooks.counts(PatternProviderLogic.class.getName());
+
+        private Counted() {
+        }
+    }
+
     /** A push that took nothing: AE2's push only reduced the round robin index. */
     public static void rotated(Object provider, int advance) {
         if (provider instanceof ProviderAccess access) {

@@ -38,10 +38,10 @@ public final class FrontMixins {
     /**
      * Mixins whose hooks act only while their mod's own job runs on the logic and pass every other call
      * through: Advanced Quantum Engineering's exact jobs (submitted with a plan of no patterns, which the
-     * v3 engine leaves to the logic, see {@code JobClaims}).
+     * v3 engine leaves to the logic, see {@code JobClaims}) and AE2 Utility's with an NBT tear card (left to it too).
      */
     private static final Set<String> OWN_JOBS_ONLY = Set.of(
-            "com.syaru.advancedquantumengineering.mixin.AdvCraftingExactLogicMixin");
+            "com.syaru.advancedquantumengineering.mixin.AdvCraftingExactLogicMixin", ForeignMixins.TEAR_LOGIC);
     private static final ConcurrentHashMap<String, Verdict> CACHE = new ConcurrentHashMap<>();
     private static final Verdict UNSEEN = new Verdict(false, false, Set.of());
 

@@ -52,6 +52,9 @@ public interface AdvDirectionalPort {
      */
     void aco$finished(IPatternDetails pattern, Direction side, int rotation);
 
+    /** What a push runs at its end, {@code times} times more, for hooks that count each push. */
+    void aco$repeated(IPatternDetails pattern, long times);
+
     /** Its push targets, resolved at most once per server tick. */
     AdvTargets aco$targets();
 }

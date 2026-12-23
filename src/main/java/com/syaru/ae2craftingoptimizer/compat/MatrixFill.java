@@ -11,8 +11,8 @@ import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
  * threads free.
  * <p>A visit takes copies into one crafter while the cluster still offers it after each refile (its hash set
  * may reorder a refiled crafter, so it is asked after every copy). The visit counts the crafter's used threads
- * once ({@code usedThread}) and then follows them thread by thread with that method's own test, so each refile
- * gets the count the cluster's own {@code updateCrafter} would read three times, and does the same cache and set
+ * once ({@code usedThread}) and then one more per thread it fills, as that method would (a free thread with a plan
+ * left is counted anew), so each refile gets the count the cluster's own {@code updateCrafter} would read three times, and does the same cache and set
  * operations. A crafter's threads before the last one it filled stay taken, so the next free one is searched
  * after it. A crafter saves on the first copy of a visit; the saves its later copies would add in the same tick
  * change nothing.
@@ -68,14 +68,14 @@ final class MatrixFill {
 
     /** One copy into {@code thread} of {@code core}, then its refile; returns the crafter's used threads after. */
     private int place(MatrixViews.Crafter core, MatrixViews.Worker thread, int used, boolean first) {
-        int before = thread.aco$counted() ? 1 : 0;
+        boolean planned = thread.aco$planned();
         feed.handing();
         thread.aco$load(pattern, grid);
         if (first) {
             core.aco$changed();
         }
         thread.aco$wake();
-        int now = used - before + (thread.aco$counted() ? 1 : 0);
+        int now = planned ? core.aco$used() : used + 1;
         if (!cluster.aco$filed(core, now)) {
             cluster.aco$refile(core, now, now < MatrixViews.THREADS);
         }

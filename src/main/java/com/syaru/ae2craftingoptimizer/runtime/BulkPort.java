@@ -60,6 +60,11 @@ public interface BulkPort {
         return false;
     }
 
+    /** {@code times} copies more of the last bulk push, for hooks that count each push ({@link PushHooks#counts}). */
+    default void aco$bulkRepeated(IPatternDetails details, long times) {
+        // Nothing counts the copies of a bulk push.
+    }
+
     /** Whether the provider is in blocking mode: AE2's push passes over a target that holds a pattern input. */
     default boolean aco$bulkBlocking() {
         return false;

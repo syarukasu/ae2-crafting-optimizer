@@ -29,6 +29,18 @@ final class AdvDirectionalVetoes {
         return HOOKS == PushHooks.EDGED;
     }
 
+    /** Whether a hook counts each push. */
+    static boolean counted() {
+        return Counted.PUSHES;
+    }
+
+    private static final class Counted {
+        static final boolean PUSHES = PushHooks.counts(PROVIDER);
+
+        private Counted() {
+        }
+    }
+
     private static int hooks() {
         int hooks = PushHooks.of(PROVIDER, ShapeChecks.methods(MIXIN, PROVIDER));
         for (String name : AUDITED) {

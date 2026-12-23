@@ -36,10 +36,12 @@ public final class PushHooks {
     /**
      * Mods whose push hooks were read: ExtendedAE Plus (virtual crafting card, scaled patterns, advanced blocking), Modern
      * AE2 Additions (its P2P tunnels told of blocking mode), Programmed Circuit Card (the machine's circuit set at a push),
-     * Expanded AE (AE2's push with more blocking modes, auto-complete card), NeoECOAE (the last push's target).
+     * Expanded AE (AE2's push with more blocking modes, auto-complete card), NeoECOAE (the last push's target), AE2
+     * Utility (redstone card: the outputs each push awaits, {@link #counts}).
      */
     private static final Set<String> READ = Set.of("com.extendedae_plus.mixin", "stone.mae2.mixins",
-            "yuuki1293.pccard.mixins", "lu.kolja.expandedae", "cn.dancingsnow.neoecoae");
+            "yuuki1293.pccard.mixins", "lu.kolja.expandedae", "cn.dancingsnow.neoecoae", "com.lhy.ae2utility");
+    private static final Set<String> SUCCESS = Set.of("onPushPatternSuccess");
     private static final List<String> POINTS = List.of("Ljava/util/List;contains(", ";containsPatternInput(");
 
     private PushHooks() {
@@ -54,6 +56,21 @@ public final class PushHooks {
             }
         }
         return worst;
+    }
+
+    /**
+     * Whether a foreign mixin hooks what AE2 runs after each push on the class named {@code className}: a batch then runs it
+     * once per copy.
+     */
+    public static boolean counts(String className) {
+        if (ForeignMixins.serviceRunning()) {
+            for (AppliedMixins.Applied mixin : AppliedMixins.of(className)) {
+                if (!ForeignMixins.own(mixin.name()) && MixinTouch.touches(mixin.node(), SUCCESS)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static int of(String className, AppliedMixins.Applied mixin, Set<String> guarded) {

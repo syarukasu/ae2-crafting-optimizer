@@ -24,6 +24,12 @@ public final class ForeignMixins {
     private static final String OWN = "com.syaru.ae2craftingoptimizer.";
     private static final String TB = "com.moakiee.thunderbolt.ae2.mixin.";
     private static final String LT = "com.moakiee.ae2lt.mixin.";
+    private static final String LOGIC = "appeng.crafting.execution.CraftingCpuLogic";
+    private static final String UTILITY = "com.lhy.ae2utility.mixin.";
+    /** AE2 Utility's hooks that do nothing but for a provider holding its NBT tear card ({@code compat.TearCards}). */
+    static final String TEAR_LOGIC = UTILITY + "MixinCraftingCpuLogicGroup";
+    private static final Set<String> TEAR_ONLY = Set.of(UTILITY + "MixinCraftingCpuHelper",
+            UTILITY + "MixinProcessingStylePatternPushInputs", UTILITY + "MixinNetworkCraftingProviders");
     /**
      * Compatible with the insertIntoCpus gate (overloads are probed, extra CPUs are listed by getCpus)
      * and with the executeCrafting gate: their push wrappers keep the vanilla call, their batch
@@ -44,7 +50,7 @@ public final class ForeignMixins {
             LT + "PatternMigrationRefundMixin", LT + "PatternMigrationStorageMountMixin",
             "com.moakiee.thunderbolt.mixin.ae2.storage.NetworkBigStorageMixin"), null);
     /** A pattern's inputs, outputs, identity and external push. */
-    private static final Gate PATTERN = new Gate(Set.of(), Set.of("<init>", "getDefinition", "getInputs", "getOutputs",
+    private static final Gate PATTERN = new Gate(TEAR_ONLY, Set.of("<init>", "getDefinition", "getInputs", "getOutputs",
             "getPrimaryOutput", "getSparseInputs", "getSparseOutputs", "supportsPushInputsToExternalInventory",
             "pushInputsToExternalInventory", "equals", "hashCode"));
     /** No foreign mixin allowed but accessors. */
@@ -90,7 +96,7 @@ public final class ForeignMixins {
      * methods {@code guarded} (any mixin does where none is named). Scanned at every call: callers keep the answer.
      */
     public static boolean methodsVetoed(String className, Set<String> guarded) {
-        return SERVICE && scan(className, Set.of(), guarded.isEmpty() ? null : guarded);
+        return SERVICE && scan(className, TEAR_ONLY, guarded.isEmpty() ? null : guarded);
     }
 
     /** Whether the class named {@code className} (loaded or not) carries a mixin of another mod. */
@@ -108,6 +114,27 @@ public final class ForeignMixins {
             }
         }
         return true;
+    }
+
+    /** Whether AE2 Utility's NBT tear card hooks AE2's CPU logic. */
+    public static boolean tearCards() {
+        return applied(LOGIC, TEAR_LOGIC);
+    }
+
+    /** Whether ExtendedAE Plus takes the power of one craft for a push of its scaled matrix patterns. */
+    public static boolean singleCraftPower() {
+        return applied(LOGIC, "com.extendedae_plus.mixin.ae2.autopattern.CraftingCpuLogicPatternPowerMixin");
+    }
+
+    private static boolean applied(String className, String name) {
+        if (SERVICE) {
+            for (AppliedMixins.Applied mixin : AppliedMixins.of(className)) {
+                if (name.equals(mixin.name())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean serviceAvailable() {

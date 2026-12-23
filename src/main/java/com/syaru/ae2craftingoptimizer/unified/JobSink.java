@@ -5,6 +5,7 @@ import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
+import com.syaru.ae2craftingoptimizer.compat.SingleCraftPower;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -179,7 +180,7 @@ public final class JobSink implements BatchSink {
         if (limit <= 0L) {
             return 0L;
         }
-        double perCopy = slow.resolution().power();
+        double perCopy = slow.resolution().power() / SingleCraftPower.crafts(details);
         long copies = JobEnergy.affordable(energy(), perCopy, limit);
         context.starved(copies <= 0L);
         if (copies > 0L) {

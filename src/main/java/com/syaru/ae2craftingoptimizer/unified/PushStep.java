@@ -97,9 +97,10 @@ final class PushStep {
 
     private void between(ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
         if (provider instanceof BulkPort port) {
-            bulk(port, details, copies, tick);
+            port.aco$bulkRepeated(details, bulk(port, details, copies, tick) - 1L);
         } else if (provider instanceof AdvDirectionalPort adv) {
             directional(adv, details, copies, tick);
+            tell(adv, details);
         }
     }
 
@@ -119,6 +120,12 @@ final class PushStep {
             }
         }
         return copies(provider, details, copies, ProviderPort.AE2);
+    }
+
+    private void tell(AdvDirectionalPort port, IPatternDetails details) {
+        if (directional != null) {
+            directional.tell(port, details);
+        }
     }
 
     /** The whole copies that surely fit, booked in the receipt; {@link #copies} pushes on from there. */
