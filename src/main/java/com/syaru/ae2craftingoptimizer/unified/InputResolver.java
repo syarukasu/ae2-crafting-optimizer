@@ -16,19 +16,27 @@ import net.minecraft.world.level.Level;
  * one key, the next copies choose the same keys for as long as every key covers them (what a slot
  * skipped stays short, as counts only fall): the batch is that many copies, taken at once. A slot that
  * splits over keys makes the copy a batch of one, the next batch choosing again. A pattern short of
- * any slot is a batch of none, and nothing was taken.
+ * any slot is a batch of none, and nothing was taken. One thing differs from AE2: a slot that could take
+ * something else leaves what the job's other slots still need of a key alone or first ({@link ReservedTakes}),
+ * so a substitute never takes a key a task was planned to wait for.
  */
 final class InputResolver {
     private final JobInventory inventory;
     private final BigCountTable table;
     private final Resolution into;
+    private final ReservedTakes reserved;
     private Level level;
     private IPatternDetails.IInput input;
 
     InputResolver(BigCountTable table, Resolution into) {
+        this(table, into, new JobNeeds(null));
+    }
+
+    InputResolver(BigCountTable table, Resolution into, JobNeeds needs) {
         this.inventory = new JobInventory(table);
         this.table = table;
         this.into = into;
+        this.reserved = new ReservedTakes(needs);
     }
 
     /** Chooses one copy of {@code details}; returns the copies the choice covers, at most {@code max}. */
@@ -36,8 +44,10 @@ final class InputResolver {
         IPatternDetails.IInput[] inputs = details.getInputs();
         level = world;
         into.begin();
+        reserved.begin(details);
         for (int slot = 0; slot < inputs.length; slot++) {
             into.slot(slot);
+            reserved.slot(slot);
             if (!slot(inputs[slot])) {
                 return 0L;
             }
@@ -82,7 +92,8 @@ final class InputResolver {
         }
         CopyInputs merged = into.merged();
         int index = merged.indexOfId(id);
-        long available = stock(id) - (index < 0 ? 0L : merged.amount(index));
+        long taken = index < 0 ? 0L : merged.amount(index);
+        long available = Math.min(stock(id) - taken, reserved.room(key, id, taken));
         if (available < amount) {
             if (available > 0L) {
                 into.row(key, 0L);
@@ -92,6 +103,7 @@ final class InputResolver {
         long multiples = Math.min(remaining, available / amount);
         long total = multiples * amount;
         into.take(key, total, id, index);
+        reserved.took(key, id);
         into.container(input, key, multiples);
         return multiples;
     }
@@ -102,7 +114,7 @@ final class InputResolver {
         for (int i = 0; i < merged.size() && copies > 0L; i++) {
             copies = Math.min(copies, stock(merged.keyId(i)) / merged.amount(i));
         }
-        return copies;
+        return copies > 0L ? reserved.copies(merged, copies) : 0L;
     }
 
     private long stock(int id) {

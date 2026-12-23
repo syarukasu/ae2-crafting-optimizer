@@ -40,7 +40,7 @@ public final class JobSink implements BatchSink {
 
     public JobSink(UnifiedJob job, BigCountTable owed, Providers providers) {
         this.job = job;
-        this.slow = new SlowInputs(job.cpuInventory());
+        this.slow = new SlowInputs(job.cpuInventory(), new JobNeeds(job));
         this.push = new PushStep(slow);
         this.fast = new FastLane(new Bindings(providers), job);
         this.draws = new JobDraws(owed, job);

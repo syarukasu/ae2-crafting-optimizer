@@ -20,8 +20,13 @@ final class SlowInputs {
     private long reserved;
 
     SlowInputs(BigCountTable table) {
+        this(table, new JobNeeds(null));
+    }
+
+    /** The inputs of a job whose unfinished tasks' needs a choice leaves ({@link ReservedTakes}). */
+    SlowInputs(BigCountTable table, JobNeeds needs) {
         this.table = table;
-        this.resolver = new InputResolver(table, resolution);
+        this.resolver = new InputResolver(table, resolution, needs);
     }
 
     /** Chooses anew the inputs of pattern {@code id}; returns the copies covered, at most {@code max}. */

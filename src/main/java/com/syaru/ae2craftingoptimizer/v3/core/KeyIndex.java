@@ -9,7 +9,8 @@ import java.util.Objects;
  * Bidirectional mapping between external keys and dense {@code int} ids, the one key index of ACO.
  * {@link #GLOBAL} serves the server-wide waiting mask, the v3 jobs and their tables, which stay valid across
  * grids; each network ledger owns a private index so that its arrays stay proportional to its own keys.
- * Lookups neither box nor allocate. Server thread only.
+ * Lookups neither box nor allocate. Server thread only. {@link #GLOBAL} is cleared when the server stops, so a world
+ * entered again starts from id 0 and the keys of the world left are not kept.
  *
  * @param <K> key type ({@code appeng.api.stacks.AEKey} for every live index)
  */
@@ -73,5 +74,14 @@ public final class KeyIndex<K> {
     /** One past the largest id handed out. */
     public int size() {
         return this.idToKey.size();
+    }
+
+    /**
+     * Forgets every key: the next id handed out is 0 again. Only once nothing holds an id of this index any more
+     * (for {@link #GLOBAL}: the server stopped, its jobs, CPUs and grids gone, {@code ServerIds#release}).
+     */
+    public void clear() {
+        this.keyToId.clear();
+        this.idToKey.clear();
     }
 }

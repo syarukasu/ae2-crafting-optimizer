@@ -170,8 +170,8 @@ public final class AcoV5 {
         return host == null ? Map.of() : host.aco$jobs().engine().accounting().exportOrderReservationMap();
     }
 
-    /** The key of a snapshot's {@code targetKeyId}, or null. */
+    /** The key of a snapshot's {@code targetKeyId}, or null (an id of a server that stopped, its ids released). */
     public static AEKey keyOf(int keyId) {
-        return KeyIndex.GLOBAL.keyOf(keyId);
+        return keyId >= 0 && keyId < KeyIndex.GLOBAL.size() ? KeyIndex.GLOBAL.keyOf(keyId) : null;
     }
 }

@@ -85,8 +85,9 @@ public final class UnifiedJobFixture {
         withheldDrawIsRefused();
         insertRouteTakesOnlyAwaited();
         returnsAreBounded();
+        substituteLeavesPlannedKey();
         System.out.println("Unified job fixture passed (plan, submit, draws as needed, waits without polling, "
-                + "cached providers, save, cancel, return store, routing)");
+                + "cached providers, save, cancel, return store, routing, substitutes off planned keys)");
     }
 
     private static void amountsParse() {
@@ -109,7 +110,7 @@ public final class UnifiedJobFixture {
         static final int GENERATION = 3;
         static final int DIRTY = 4;
         final int number = ++WORLDS[0];
-        final BigWorld planner = new BigWorld();
+        final BigWorld planner;
         final Map<AEKey, BigInteger> stock = new LinkedHashMap<>();
         final AEKey top = key("top", null);
         final AEKey mid = key("mid", null);
@@ -163,15 +164,24 @@ public final class UnifiedJobFixture {
 
         /** A world whose CPU holds {@code jobs}: an AE2 CPU's, or a quantum computer's. */
         World(ClusterJobs jobs) {
+            this(jobs, new BigWorld(), true);
+        }
+
+        /** A world over {@code network}'s patterns, emitters and stock, with no patterns of its own. */
+        World(BigWorld network) {
+            this(ClusterJobs.cpu(), network, false);
+        }
+
+        private World(ClusterJobs jobs, BigWorld network, boolean own) {
             slot = jobs;
-            planner.add(new BigWorld.Pattern("mid", new GenericStack[] {new GenericStack(mid, 1)},
-                    new BigWorld.Input[] {new BigWorld.Input(new GenericStack[] {new GenericStack(leaf, 1)}, 3, bucket,
-                            false)}));
-            planner.add(new BigWorld.Pattern("top", new GenericStack[] {new GenericStack(top, 1)},
-                    new BigWorld.Input[] {input(mid, 2), new BigWorld.Input(new GenericStack[] {
-                        new GenericStack(subA, 1)}, 1, null, true)}));
-            stock.put(leaf, BigInteger.valueOf(1000));
-            stock.put(subB, BigInteger.valueOf(100));
+            planner = network;
+            if (own) {
+                ownPatterns();
+            } else {
+                for (var entry : network.stock) {
+                    stock.put(entry.getKey(), BigInteger.valueOf(entry.getLongValue()));
+                }
+            }
             ICraftingProvider provider = proxy(ICraftingProvider.class, (m, a) -> switch (m.getName()) {
                 case "pushPattern" -> !refusePushes && craft((IPatternDetails) a[0], (KeyCounter[]) a[1]);
                 case "isBusy" -> false;
@@ -212,6 +222,17 @@ public final class UnifiedJobFixture {
             cpus = holder;
             cpu = host(slot, () -> gone);
             holder[1] = cpu;
+        }
+
+        private void ownPatterns() {
+            planner.add(new BigWorld.Pattern("mid", new GenericStack[] {new GenericStack(mid, 1)},
+                    new BigWorld.Input[] {new BigWorld.Input(new GenericStack[] {new GenericStack(leaf, 1)}, 3, bucket,
+                            false)}));
+            planner.add(new BigWorld.Pattern("top", new GenericStack[] {new GenericStack(top, 1)},
+                    new BigWorld.Input[] {input(mid, 2), new BigWorld.Input(new GenericStack[] {
+                        new GenericStack(subA, 1)}, 1, null, true)}));
+            stock.put(leaf, BigInteger.valueOf(1000));
+            stock.put(subB, BigInteger.valueOf(100));
         }
 
         /**
@@ -545,6 +566,38 @@ public final class UnifiedJobFixture {
             }
             return null;
         }
+    }
+
+    /**
+     * 3.0.3: a slot that could take a substitute leaves what another task was planned to take. Gear takes 2 ingots
+     * (each leaves a mold), 3 more, and 2 dust; dust is made from a mold or an ingot, and an ingot. The plan makes
+     * dust from the molds the gears give back. AE2's choice, which takes the first input the job holds, made dust from
+     * ingots whenever the molds were out, and the last gears waited for ever on ingots the dust took (seen in the random
+     * networks run as jobs); the job now runs to the end and delivers the whole order.
+     */
+    private static void substituteLeavesPlannedKey() {
+        BigWorld network = new BigWorld();
+        AEKey gear = World.key("gear", null);
+        AEKey dust = World.key("dust", null);
+        AEKey ingot = World.key("ingot", null);
+        AEKey mold = World.key("mold", null);
+        network.add(new BigWorld.Pattern("gear", new GenericStack[] {new GenericStack(gear, 1), new GenericStack(dust, 1)},
+                new BigWorld.Input[] {new BigWorld.Input(new GenericStack[] {new GenericStack(ingot, 1)}, 2, mold, false),
+                    new BigWorld.Input(new GenericStack[] {new GenericStack(ingot, 3), new GenericStack(ingot, 4)}, 1,
+                            null, false), World.input(dust, 2)}));
+        network.add(new BigWorld.Pattern("dust", new GenericStack[] {new GenericStack(dust, 1)}, new BigWorld.Input[] {
+            new BigWorld.Input(new GenericStack[] {new GenericStack(mold, 1), new GenericStack(ingot, 1)}, 1, null, false),
+            new BigWorld.Input(new GenericStack[] {new GenericStack(ingot, 1)}, 1, ingot, false)}));
+        network.stock.add(mold, 10);
+        network.stock.add(ingot, 165);
+        World world = new World(network);
+        BigPlan plan = new BigCalculation(network.service, null, BigStock.of(network.stock), gear)
+                .run(BigInteger.valueOf(31), true);
+        check(!plan.is(BigPlan.SIMULATION), "the plan makes dust from the molds given back: " + plan.items().crafts());
+        check(UnifiedSubmit.submit(world.grid, UnifiedPlanner.convert(plan), -1, 0).isAccepted(), "submitted");
+        world.tickUntilIdle(2000);
+        check(!world.slot.busy(), "the job runs to the end, no task waiting for ever");
+        check(world.stock(gear).equals(plan.amount()), "the whole order delivered: " + world.stock(gear));
     }
 
     private static void cancelReturnsEverything() {
