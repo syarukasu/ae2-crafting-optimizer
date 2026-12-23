@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.runtime.Diag;
 import com.syaru.ae2craftingoptimizer.runtime.StoreOwners;
 import com.syaru.ae2craftingoptimizer.unified.ReturnCommand;
 import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
+import com.syaru.ae2craftingoptimizer.unified.ServerIds;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedCommand;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import net.minecraftforge.common.MinecraftForge;
@@ -37,6 +38,7 @@ public final class AcoMod {
             UnifiedTicker.clear();
             ReturnStores.detach();
             StoreOwners.clear();
+            ServerIds.release();
         });
     }
 

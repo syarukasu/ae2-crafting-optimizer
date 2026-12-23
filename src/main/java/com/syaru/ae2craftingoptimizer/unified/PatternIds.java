@@ -7,8 +7,8 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 
 /**
  * Server-wide dense ids of the patterns that v3 jobs run, each with its flat form for the v3 executor.
- * Like the key ids of {@code KeyIndex.GLOBAL}, they stay valid when a job's CPU moves between grids.
- * Server thread only.
+ * Like the key ids of {@code KeyIndex.GLOBAL}, they stay valid when a job's CPU moves between grids, and like them
+ * they are forgotten when the server stops ({@link ServerIds}). Server thread only.
  */
 public final class PatternIds {
     private static final KeyIndex<IPatternDetails> IDS = new KeyIndex<>();
@@ -32,6 +32,12 @@ public final class PatternIds {
     /** The pattern of {@code id}, or null. */
     public static IPatternDetails details(int id) {
         return id >= 0 && id < IDS.size() ? IDS.keyOf(id) : null;
+    }
+
+    /** Forgets every pattern and its flat form, once no job runs any more (the server stopped): ids start from 0 again. */
+    static void clear() {
+        IDS.clear();
+        FLATS.clear();
     }
 
     /** The flat form of {@code id}, or null. */

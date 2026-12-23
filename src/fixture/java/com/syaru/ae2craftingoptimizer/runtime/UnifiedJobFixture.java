@@ -38,6 +38,7 @@ import net.minecraft.core.BlockPos;
 import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedStorage;
 import com.syaru.ae2craftingoptimizer.unified.OwedProbe;
+import com.syaru.ae2craftingoptimizer.unified.NeedBalanceProbe;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -85,8 +86,10 @@ public final class UnifiedJobFixture {
         withheldDrawIsRefused();
         insertRouteTakesOnlyAwaited();
         returnsAreBounded();
+        substituteLeavesPlannedKey();
+        needBalanceNeverWraps();
         System.out.println("Unified job fixture passed (plan, submit, draws as needed, waits without polling, "
-                + "cached providers, save, cancel, return store, routing)");
+                + "cached providers, save, cancel, return store, routing, substitutes off planned keys)");
     }
 
     private static void amountsParse() {
@@ -109,7 +112,7 @@ public final class UnifiedJobFixture {
         static final int GENERATION = 3;
         static final int DIRTY = 4;
         final int number = ++WORLDS[0];
-        final BigWorld planner = new BigWorld();
+        final BigWorld planner;
         final Map<AEKey, BigInteger> stock = new LinkedHashMap<>();
         final AEKey top = key("top", null);
         final AEKey mid = key("mid", null);
@@ -163,15 +166,24 @@ public final class UnifiedJobFixture {
 
         /** A world whose CPU holds {@code jobs}: an AE2 CPU's, or a quantum computer's. */
         World(ClusterJobs jobs) {
+            this(jobs, new BigWorld(), true);
+        }
+
+        /** A world over {@code network}'s patterns, emitters and stock, with no patterns of its own. */
+        World(BigWorld network) {
+            this(ClusterJobs.cpu(), network, false);
+        }
+
+        private World(ClusterJobs jobs, BigWorld network, boolean own) {
             slot = jobs;
-            planner.add(new BigWorld.Pattern("mid", new GenericStack[] {new GenericStack(mid, 1)},
-                    new BigWorld.Input[] {new BigWorld.Input(new GenericStack[] {new GenericStack(leaf, 1)}, 3, bucket,
-                            false)}));
-            planner.add(new BigWorld.Pattern("top", new GenericStack[] {new GenericStack(top, 1)},
-                    new BigWorld.Input[] {input(mid, 2), new BigWorld.Input(new GenericStack[] {
-                        new GenericStack(subA, 1)}, 1, null, true)}));
-            stock.put(leaf, BigInteger.valueOf(1000));
-            stock.put(subB, BigInteger.valueOf(100));
+            planner = network;
+            if (own) {
+                ownPatterns();
+            } else {
+                for (var entry : network.stock) {
+                    stock.put(entry.getKey(), BigInteger.valueOf(entry.getLongValue()));
+                }
+            }
             ICraftingProvider provider = proxy(ICraftingProvider.class, (m, a) -> switch (m.getName()) {
                 case "pushPattern" -> !refusePushes && craft((IPatternDetails) a[0], (KeyCounter[]) a[1]);
                 case "isBusy" -> false;
@@ -212,6 +224,17 @@ public final class UnifiedJobFixture {
             cpus = holder;
             cpu = host(slot, () -> gone);
             holder[1] = cpu;
+        }
+
+        private void ownPatterns() {
+            planner.add(new BigWorld.Pattern("mid", new GenericStack[] {new GenericStack(mid, 1)},
+                    new BigWorld.Input[] {new BigWorld.Input(new GenericStack[] {new GenericStack(leaf, 1)}, 3, bucket,
+                            false)}));
+            planner.add(new BigWorld.Pattern("top", new GenericStack[] {new GenericStack(top, 1)},
+                    new BigWorld.Input[] {input(mid, 2), new BigWorld.Input(new GenericStack[] {
+                        new GenericStack(subA, 1)}, 1, null, true)}));
+            stock.put(leaf, BigInteger.valueOf(1000));
+            stock.put(subB, BigInteger.valueOf(100));
         }
 
         /**
@@ -544,6 +567,67 @@ public final class UnifiedJobFixture {
                 }
             }
             return null;
+        }
+    }
+
+    /**
+     * 3.0.3: a slot that could take a substitute leaves what another task was planned to take. Gear takes 2 ingots
+     * (each leaves a mold), 3 more, and 2 dust; dust is made from a mold or an ingot, and an ingot. The plan makes
+     * dust from the molds the gears give back. AE2's choice, which takes the first input the job holds, made dust from
+     * ingots whenever the molds were out, and the last gears waited for ever on ingots the dust took (seen in the random
+     * networks run as jobs); the job now runs to the end and delivers the whole order.
+     */
+    private static void substituteLeavesPlannedKey() {
+        BigWorld network = new BigWorld();
+        AEKey gear = World.key("gear", null);
+        AEKey dust = World.key("dust", null);
+        AEKey ingot = World.key("ingot", null);
+        AEKey mold = World.key("mold", null);
+        network.add(new BigWorld.Pattern("gear", new GenericStack[] {new GenericStack(gear, 1), new GenericStack(dust, 1)},
+                new BigWorld.Input[] {new BigWorld.Input(new GenericStack[] {new GenericStack(ingot, 1)}, 2, mold, false),
+                    new BigWorld.Input(new GenericStack[] {new GenericStack(ingot, 3), new GenericStack(ingot, 4)}, 1,
+                            null, false), World.input(dust, 2)}));
+        network.add(new BigWorld.Pattern("dust", new GenericStack[] {new GenericStack(dust, 1)}, new BigWorld.Input[] {
+            new BigWorld.Input(new GenericStack[] {new GenericStack(mold, 1), new GenericStack(ingot, 1)}, 1, null, false),
+            new BigWorld.Input(new GenericStack[] {new GenericStack(ingot, 1)}, 1, ingot, false)}));
+        network.stock.add(mold, 10);
+        network.stock.add(ingot, 165);
+        World world = new World(network);
+        BigPlan plan = new BigCalculation(network.service, null, BigStock.of(network.stock), gear)
+                .run(BigInteger.valueOf(31), true);
+        check(!plan.is(BigPlan.SIMULATION), "the plan makes dust from the molds given back: " + plan.items().crafts());
+        check(UnifiedSubmit.submit(world.grid, UnifiedPlanner.convert(plan), -1, 0).isAccepted(), "submitted");
+        world.tickUntilIdle(2000);
+        check(!world.slot.busy(), "the job runs to the end, no task waiting for ever");
+        check(world.stock(gear).equals(plan.amount()), "the whole order delivered: " + world.stock(gear));
+    }
+
+    /**
+     * 3.0.3: a key's balance never wraps a long. The other tasks need 6e18 of a key, the pattern being chosen 6e18 more
+     * (6e18 executions left, one each), the job holds 100: in longs {@code 100 - 6e18 - 6e18} wraps to a positive room;
+     * the balance is exact from a quarter of the long range on, so there is no room and no copy. Random holdings and
+     * needs on both sides of that bound give the room the exact sum gives.
+     */
+    private static void needBalanceNeverWraps() {
+        AEKey key = World.key("wide", null);
+        BigWorld.Pattern pattern = new BigWorld.Pattern("wide", new GenericStack[] {new GenericStack(World.key("out", null), 1)},
+                new BigWorld.Input[] {World.input(key, 1)});
+        int id = KeyIndex.GLOBAL.idOf(key);
+        BigInteger six = BigInteger.valueOf(6_000_000_000_000_000_000L);
+        NeedBalanceProbe probe = new NeedBalanceProbe(BigInteger.valueOf(100), six, pattern, six, id);
+        check(probe.room(0L) == 0L && probe.room(1L) == 0L, "no room: the needs are 12e18 against 100 held");
+        check(probe.copies(1L, Long.MAX_VALUE) == 0L, "and no copy");
+        java.util.Random random = new java.util.Random(291);
+        for (int i = 0; i < 20_000; i++) {
+            long bound = random.nextBoolean() ? NeedBalanceProbe.limit() * 2 : 1_000_000L;
+            BigInteger held = BigInteger.valueOf(Math.floorMod(random.nextLong(), bound));
+            BigInteger others = BigInteger.valueOf(Math.floorMod(random.nextLong(), bound));
+            BigInteger rem = BigInteger.valueOf(1 + Math.floorMod(random.nextLong(), bound));
+            long thisCopy = Math.floorMod(random.nextLong(), 1000L);
+            long room = new NeedBalanceProbe(held, others, pattern, rem, id).room(thisCopy);
+            BigInteger exact = held.subtract(others).subtract(rem.subtract(BigInteger.ONE)).subtract(BigInteger.valueOf(thisCopy));
+            check(BigInteger.valueOf(room).equals(exact.max(BigInteger.ZERO).min(LONG_MAX)),
+                    "room " + room + " for held " + held + ", others " + others + ", rem " + rem + ", copy " + thisCopy);
         }
     }
 
