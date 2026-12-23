@@ -13,6 +13,9 @@ import java.util.BitSet;
  * ({@link RecipeBound}). The simulation is the greedy pass, each key's first pattern with what it lacks, as AE2
  * simulates an order it cannot plan. A key's
  * requests from every path are one demand, so a diamond of any depth plans in one visit per key, never one per path.
+ * An attempt that falls short is made again without the first of the order's patterns it crafted, in turn, as AE2 tries
+ * an order's patterns and drops one that cannot make it, and then once more counting loops before the stock
+ * ({@link RecipeTrials}); the best attempt is kept.
  */
 final class RecipeVm {
     private static final BigInteger NEAR = BigInteger.valueOf(63);
@@ -55,7 +58,7 @@ final class RecipeVm {
      */
     private BigPlan run(BigInteger amount, boolean craftLess) throws PlanCancelled {
         Chosen chosen = choose(amount, craftLess);
-        while (!chosen.simulate() && run.ban(RecipeLoops.unsafe(chosen.pass()))) {
+        while (!chosen.simulate() && run.trials().ban(RecipeLoops.unsafe(chosen.pass()))) {
             chosen = choose(amount, craftLess);
         }
         return RecipePlan.build(chosen.pass(), chosen.amount(), chosen.simulate());
@@ -66,6 +69,55 @@ final class RecipeVm {
     }
 
     private Chosen choose(BigInteger amount, boolean craftLess) throws PlanCancelled {
+        Chosen best = dropBranches(amount, craftLess, attempt(amount, craftLess));
+        if (fallsShort(best, amount)) {
+            run.trials().loopFirst(true);
+            best = better(attempt(amount, craftLess), best);
+            run.trials().loopFirst(false);
+        }
+        return best;
+    }
+
+    /** While the attempt falls short, drops the first of the order's patterns it crafted and tries again; the best. */
+    private Chosen dropBranches(BigInteger amount, boolean craftLess, Chosen first) throws PlanCancelled {
+        Chosen best = first;
+        int proc = fallsShort(first, amount) ? crafted(first.pass()) : -1;
+        while (proc >= 0) {
+            run.trials().drop(proc);
+            if (RecipeChoice.first(run, 0) < 0) {
+                break;
+            }
+            Chosen next = attempt(amount, craftLess);
+            best = better(next, best);
+            proc = fallsShort(next, amount) ? crafted(next.pass()) : -1;
+        }
+        run.trials().restore();
+        return best;
+    }
+
+    private static boolean fallsShort(Chosen chosen, BigInteger amount) {
+        return chosen.simulate() || !chosen.amount().equals(amount);
+    }
+
+    /** {@code next} where it plans more than {@code best} (a plan beats a simulation), else {@code best}. */
+    private static Chosen better(Chosen next, Chosen best) {
+        boolean more = next.amount().compareTo(best.amount()) > 0;
+        boolean wins = next.simulate() ? best.simulate() && more : best.simulate() || more;
+        return wins ? next : best;
+    }
+
+    /** The first of the order's patterns {@code pass} crafted that is not dropped yet, or -1. */
+    private int crafted(RecipePass pass) {
+        RecipeNodes nodes = run.graph().nodes();
+        for (int proc = nodes.procFrom().getInt(0); proc < nodes.procTo().getInt(0); proc++) {
+            if (!run.trials().dropped(proc) && pass.table().get(RecipeTable.CRAFTS, proc).signum() > 0) {
+                return proc;
+            }
+        }
+        return -1;
+    }
+
+    private Chosen attempt(BigInteger amount, boolean craftLess) throws PlanCancelled {
         RecipePass greedy = pass(null, false);
         if (greedy.plan(amount)) {
             return new Chosen(greedy, amount, false);

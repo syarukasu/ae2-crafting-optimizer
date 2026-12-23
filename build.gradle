@@ -262,8 +262,8 @@ def fixtureClasses = [
     'UsedStockFixture': [:],
     'UnifiedJobFixture': [:],
     // 3.0.3: every plan of 16,000 random networks runs to its end as a real job (no job stops with crafts left): the
-    // order's own key never seeds or feeds a slot, each slot takes what the plan gave it, loops the CPU may not close are
-    // not counted on.
+    // order's own key feeds a slot only from the stock and only where the order's crafts make up for it, each slot takes
+    // what the plan gave it, loops the CPU may not close are not counted on.
     'RealJobStressFixture': [:],
     // 3.0.3: when the server stops, the server-wide key and pattern ids are released; a saved job reads back onto fresh
     // ids, a world entered again counts from 0 and runs its jobs.

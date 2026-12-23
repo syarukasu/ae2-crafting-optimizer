@@ -7,10 +7,10 @@ import java.math.BigInteger;
 import java.util.BitSet;
 
 /**
- * Which keys of a graph a plan can get at all, amounts aside: a key in stock (the order's own key aside), one the
- * network emits, or one with a usable process each of whose slots can get some key it takes (its node, or a whole
- * template of a substitute in stock; a slot that takes the order's own key only a substitute, as the job never holds
- * that key). The least such set, found from the keys in stock upward, each process looked at again only when one of
+ * Which keys of a graph a plan can get at all, amounts aside: a key in stock, one the network emits, or one with a usable
+ * process each of whose slots can get some key it takes (its node, or a substitute in stock; a slot that takes the
+ * order's own key only a whole template of a key in stock, the order's own key among them, as the job never holds the
+ * order's crafts). The least such set, found from the keys in stock upward, each process looked at again only when one of
  * its slots' keys turns viable, so a cycle with nothing in stock gets nothing. A pass gives a key's demand to its first
  * pattern that can run, in the service's order, before the patterns that cannot ({@link RecipeChoice}).
  */
@@ -106,12 +106,15 @@ final class RecipeViable {
         return consumers;
     }
 
-    /** The slots for which the stock holds a whole template of a key of their families that they take. */
+    /**
+     * The slots for which the stock holds a key of their families that they take: a whole template of it for a slot that
+     * takes the order's own key, which only the stock can meet.
+     */
     private static BitSet substituted(RecipeGraph graph, RecipeLedger ledger) {
         BitSet found = new BitSet(graph.edges().size());
         for (int edge = 0; edge < graph.edges().size(); edge++) {
             for (GenericStack stack : graph.edges().input(edge).getPossibleInputs()) {
-                if (stocked(ledger, graph.edges().input(edge), stack)) {
+                if (stocked(ledger, graph.edges().input(edge), stack, graph.edges().target(edge) == 0)) {
                     found.set(edge);
                 }
             }
@@ -119,10 +122,10 @@ final class RecipeViable {
         return found;
     }
 
-    /** Whether the stock holds at least one whole template of {@code stack} in a key of its family the slot takes. */
+    /** Whether the stock holds some of {@code stack} (a whole template where {@code whole}) in a key the slot takes. */
     private static boolean stocked(RecipeLedger ledger, appeng.api.crafting.IPatternDetails.IInput input,
-            GenericStack stack) {
-        BigInteger template = BigInteger.valueOf(stack.amount());
+            GenericStack stack, boolean whole) {
+        BigInteger template = whole ? BigInteger.valueOf(stack.amount()) : BigInteger.ONE;
         for (AEKey key : ledger.family(stack.what())) {
             if (ledger.left(key).compareTo(template) >= 0 && ledger.valid(input, key)) {
                 return true;

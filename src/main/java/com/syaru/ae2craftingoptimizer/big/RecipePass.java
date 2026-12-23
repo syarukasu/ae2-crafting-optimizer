@@ -6,8 +6,9 @@ import java.math.BigInteger;
  * One pass of the recipe VM over the graph in its visit order ({@link RecipeOrder}): each node's demand is whole when
  * it is visited (every path's requests of the key added up), and is met from the key's pool (the products crafts gave
  * it), then the network's stock, then what loops give back (only where the stock is short, as AE2 never counts on a
- * craft's later products: a loop the job may not close as planned is left out, {@link RecipeLoops}), then by
- * crafting, or else lacks (missing for a leaf, emitted for an emitter). A
+ * craft's later products: a loop the job may not close as planned is left out, {@link RecipeLoops}; a plan made again
+ * counts the loops before the stock, {@link RecipeTrials}), then by crafting, or else lacks (missing for a leaf,
+ * emitted for an emitter). The root's demand never comes from the stock (AE2 ignores the output's stock). A
  * process crafts what its node lacks over what one craft makes of the key net of what its slots take of it,
  * {@code ceil(rest / net)}; what the crafts make beyond the demand goes to the key's pool, and so does every other
  * product of a craft ({@link RecipeSupply}). A key with several patterns that can run gives all to the first, or, in a
@@ -42,15 +43,45 @@ final class RecipePass {
                 visit(order[at]);
             }
         }
+        repay();
         return !missing();
+    }
+
+    /**
+     * The order's own key that slots took from the stock: the job hands every craft of that key to the requester and
+     * ends once the order is in, so the order's crafts make up for it only where they make at least that much more than
+     * the order, and less than one more craft's worth (else the job ends before the craft that makes up for it). Else
+     * the stock's key goes back and lacks, as in AE2's simulation, which reads none of the order's stock.
+     */
+    private void repay() {
+        BigInteger taken = ledger.took(ledger.root());
+        BigInteger surplus = table.get(RecipeTable.POOL, 0);
+        if (taken.signum() > 0 && (taken.compareTo(surplus) > 0 || surplus.compareTo(smallestCraft()) >= 0)) {
+            ledger.giveBack(ledger.root(), taken);
+            table.add(RecipeTable.LACK, 0, taken);
+        }
+    }
+
+    /** The least one crafted process of the root makes. */
+    private BigInteger smallestCraft() {
+        RecipeGraph graph = run.graph();
+        BigInteger least = BigInteger.ZERO;
+        for (int proc = graph.nodes().procFrom().getInt(0); proc < graph.nodes().procTo().getInt(0); proc++) {
+            BigInteger made = graph.procs().made(proc);
+            if (table.get(RecipeTable.CRAFTS, proc).signum() > 0 && (least.signum() == 0 || made.compareTo(least) < 0)) {
+                least = made;
+            }
+        }
+        return least;
     }
 
     private void visit(int node) throws PlanCancelled {
         run.step();
         BigInteger need = table.get(RecipeTable.DEMAND, node);
-        BigInteger pooled = table.take(node, need);
-        BigInteger stocked = ledger.take(run.graph().nodes().key(node), need.subtract(pooled));
-        BigInteger looped = table.fromLoop(node, need, pooled.add(stocked));
+        BigInteger early = loops(node, need, BigInteger.ZERO, true);
+        BigInteger pooled = table.take(node, need.subtract(early));
+        BigInteger stocked = stock(node, need.subtract(early).subtract(pooled));
+        BigInteger looped = early.add(loops(node, need, pooled.add(stocked), false));
         BigInteger rest = need.subtract(pooled).subtract(stocked).subtract(looped);
         if (rest.signum() == 0) {
             return;
@@ -60,6 +91,16 @@ final class RecipePass {
         } else {
             table.add(RecipeTable.LACK, node, rest);
         }
+    }
+
+    /** What loops give back toward {@code need} beyond {@code met}, where the pass counts them {@code first} or not. */
+    private BigInteger loops(int node, BigInteger need, BigInteger met, boolean first) {
+        return run.trials().loopFirst() == first ? table.fromLoop(node, need, met) : BigInteger.ZERO;
+    }
+
+    /** Up to {@code max} of the node's key from the stock (none for the root). */
+    private BigInteger stock(int node, BigInteger max) {
+        return node == 0 ? BigInteger.ZERO : ledger.take(run.graph().nodes().key(node), max);
     }
 
     private void craft(int node, RecipeWant want) throws PlanCancelled {

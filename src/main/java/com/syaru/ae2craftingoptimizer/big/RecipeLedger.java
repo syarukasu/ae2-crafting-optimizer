@@ -8,9 +8,10 @@ import java.math.BigInteger;
 
 /**
  * What a recipe pass takes from the network: the snapshot's amounts less what the pass took so far. The root's own key
- * is never taken, neither toward its demand (an order crafts what it asks for, as AE2 ignores the output's stock) nor
- * as a seed: the job hands every product of that key to the requester, so a seed lent to it would never come back.
- * A slot walks its valid stock before its node is asked to craft ({@link RecipeSlotWalk}).
+ * never meets the root's demand (an order crafts what it asks for, as AE2 ignores the output's stock); a slot may take
+ * it from the stock as a last resort ({@link RecipeSlotWalk}), which the order's crafts must make up for, as the job
+ * hands every product of that key to the requester ({@link RecipePass}). A slot walks its valid stock before its node
+ * is asked to craft.
  */
 final class RecipeLedger {
     private final BigStock network;
@@ -26,14 +27,19 @@ final class RecipeLedger {
 
     /** What the network still holds of {@code key} for this pass. */
     BigInteger left(AEKey key) {
-        return key.equals(root) ? BigInteger.ZERO : available(key);
+        BigInteger amount = network.amount(key);
+        return amount.subtract(took(key));
     }
 
-    /** What is left of {@code key}. */
-    private BigInteger available(AEKey key) {
-        BigInteger amount = network.amount(key);
+    /** What this pass took of {@code key}. */
+    BigInteger took(AEKey key) {
         BigInteger used = taken.get(key);
-        return used == null ? amount : amount.subtract(used);
+        return used == null ? BigInteger.ZERO : used;
+    }
+
+    /** The order's own key. */
+    AEKey root() {
+        return root;
     }
 
     /** Takes up to {@code max} of {@code key}; what it took. */
@@ -41,12 +47,12 @@ final class RecipeLedger {
         return lend(key, max);
     }
 
-    /** Takes up to {@code max} of {@code key} as a seed that comes back; what it took (none of the root's key). */
+    /** Takes up to {@code max} of {@code key} as a seed that comes back; what it took. */
     BigInteger lend(AEKey key, BigInteger max) {
-        if (max.signum() <= 0 || key.equals(root)) {
+        if (max.signum() <= 0) {
             return BigInteger.ZERO;
         }
-        BigInteger amount = available(key).min(max);
+        BigInteger amount = left(key).min(max);
         if (amount.signum() > 0) {
             taken.merge(key, amount, BigInteger::add);
             return amount;

@@ -1,23 +1,28 @@
 package com.syaru.ae2craftingoptimizer.big;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import java.math.BigInteger;
 import java.util.BitSet;
 
 /**
  * Which loops a pass counted on that the job may not close as planned. A loop gives a key back to the crafts below the
  * process that makes it (a container that goes round, a byproduct the process needs below it), so the job holds it
- * only once those crafts ran; AE2's CPU runs every task that can, as far as it can, so a key of the loop that a second
- * crafted process also takes may be taken there first and the loop never comes round. A loop is kept where every key on
- * it (every key below the giving process that leads to the key given back, and that key) is taken by one crafted
- * process only; else its gift is banned and the plan made again without it ({@link RecipeVm}).
+ * only once those crafts ran; AE2's CPU runs every task that can, as far as it can, so a key of the loop that another
+ * crafted process also takes may be taken there first and the loop never comes round. A loop is kept where, at every
+ * key on it (every key below the giving process that leads to the key given back, and that key), what the loop does not
+ * make ({@link RecipeLoopSupply}) holds one craft's need of the giver after the takers the job runs first, or after all
+ * the takers but the largest one that may wait for the loop; or where the job, run in its order, finishes every craft
+ * of the plan ({@link RecipeJobRun}). Else its gift is banned and the plan made again without it ({@link RecipeVm}).
  */
 final class RecipeLoops {
     private final RecipeGraph graph;
+    private final RecipePass pass;
     private final RecipeTable table;
     private final IntArrayList[] takers;
 
     private RecipeLoops(RecipePass pass) {
         this.graph = pass.run().graph();
+        this.pass = pass;
         this.table = pass.table();
         this.takers = takers(graph, table);
     }
@@ -30,18 +35,14 @@ final class RecipeLoops {
     }
 
     /** The loop gifts {@code pass} counted on that the job may not close as planned. */
-    static BitSet unsafe(RecipePass pass) {
-        RecipeGraph graph = pass.run().graph();
-        BitSet counted = new BitSet();
-        for (int gift = 0; gift < graph.gifts().targets().size(); gift++) {
-            counted.set(gift, counted(pass, gift));
-        }
+    static BitSet unsafe(RecipePass pass) throws PlanCancelled {
+        RecipeByproducts gifts = pass.run().graph().gifts();
         BitSet unsafe = new BitSet();
-        RecipeLoops loops = counted.isEmpty() ? null : new RecipeLoops(pass);
-        for (int gift = counted.nextSetBit(0); gift >= 0; gift = counted.nextSetBit(gift + 1)) {
-            unsafe.set(gift, !loops.closes(graph.gifts().giver(gift), graph.gifts().target(gift)));
+        RecipeLoops loops = new RecipeLoops(pass);
+        for (int gift = 0; gift < gifts.targets().size(); gift++) {
+            unsafe.set(gift, counted(pass, gift) && !loops.closes(gifts.giver(gift), gifts.target(gift)));
         }
-        return unsafe;
+        return unsafe.isEmpty() || RecipeJobRun.finishes(pass) ? new BitSet() : unsafe;
     }
 
     /** Whether the pass counted on loop gift {@code gift}: its process crafted, its key met from loops. */
@@ -53,17 +54,95 @@ final class RecipeLoops {
                 && table.get(RecipeTable.CRAFTS, graph.gifts().giver(gift)).signum() > 0;
     }
 
-    /** Whether every key on the loop from {@code giver} back to {@code target} has one crafted taker. */
+    /** Whether the loop from {@code giver} back to {@code target} closes (one that does not lead back closes). */
     private boolean closes(int giver, int target) {
         BitSet loop = below(giver);
+        if (!loop.get(target)) {
+            return true;
+        }
         loop.and(above(target));
         loop.set(target);
+        BigInteger[] got = new RecipeLoopSupply(pass, giver, loop).got();
         for (int node = loop.nextSetBit(0); node >= 0; node = loop.nextSetBit(node + 1)) {
-            if (takers[node] != null && takers[node].size() > 1) {
+            if (!covered(giver, node, loop, got[node])) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** Whether loop key {@code node}'s takers leave one craft's need of the giver out of {@code supply}. */
+    private boolean covered(int giver, int node, BitSet loop, BigInteger supply) {
+        BigInteger need = pass.run().seeds().need(giver, node, BigInteger.ONE);
+        if (takers[node] == null || need.signum() == 0 || ordered(giver, node, loop, need.subtract(supply))) {
+            return true;
+        }
+        BigInteger others = othersThanKept(giver, node, loop);
+        return others.signum() == 0 || others.add(need).compareTo(supply) <= 0;
+    }
+
+    /**
+     * Whether every taker of {@code node} on the loop finds one craft's need of the giver left after the takers the job
+     * runs before it took their whole budgets ({@code lack} is that need less the supply).
+     */
+    private boolean ordered(int giver, int node, BitSet loop, BigInteger lack) {
+        IntArrayList procs = takers[node];
+        for (int i = 0; i < procs.size(); i++) {
+            int taker = procs.getInt(i);
+            if (onLoop(taker, giver, loop) && before(taker, node).add(lack).signum() > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** What the takers of {@code node} the job runs before {@code taker} take of it in all. */
+    private BigInteger before(int taker, int node) {
+        IntArrayList procs = takers[node];
+        BigInteger before = BigInteger.ZERO;
+        for (int i = 0; i < procs.size(); i++) {
+            int other = procs.getInt(i);
+            if (other != taker && rank(other) < rank(taker)) {
+                before = before.add(budget(other, node));
+            }
+        }
+        return before;
+    }
+
+    /** What the takers of {@code node} take of it in all but the largest one on the loop, which waits for the loop. */
+    private BigInteger othersThanKept(int giver, int node, BitSet loop) {
+        IntArrayList procs = takers[node];
+        BigInteger all = BigInteger.ZERO;
+        BigInteger kept = BigInteger.ZERO;
+        for (int i = 0; i < procs.size(); i++) {
+            int taker = procs.getInt(i);
+            BigInteger budget = budget(taker, node);
+            all = all.add(budget);
+            kept = onLoop(taker, giver, loop) ? kept.max(budget) : kept;
+        }
+        return all.subtract(kept);
+    }
+
+    /** Whether {@code taker} is the giver or crafts a key on the loop. */
+    private boolean onLoop(int taker, int giver, BitSet loop) {
+        return taker == giver || loop.get(graph.procs().owner(taker));
+    }
+
+    /** The job runs the crafts in the plan's order: the keys after the keys their crafts take, a key's patterns in turn. */
+    private long rank(int proc) {
+        return RecipeJobRun.rank(graph, proc);
+    }
+
+    /** What {@code proc}'s slots take of {@code node}'s own key in all. */
+    private BigInteger budget(int proc, int node) {
+        BigInteger crafts = table.get(RecipeTable.CRAFTS, proc);
+        BigInteger total = BigInteger.ZERO;
+        for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
+            if (graph.edges().target(edge) == node) {
+                total = total.add(pass.takes().own(graph, edge, crafts));
+            }
+        }
+        return total;
     }
 
     /** The keys the crafted processes below {@code giver} take, its own slots' keys first. */

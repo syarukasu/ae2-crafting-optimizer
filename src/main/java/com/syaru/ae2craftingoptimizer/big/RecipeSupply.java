@@ -197,6 +197,11 @@ final class RecipeSupply {
         public void took(AEKey key, BigInteger amount, BigInteger units) {
             pass.takes().substitute(edge, key, amount, units);
         }
+
+        @Override
+        public boolean back() {
+            return true;
+        }
     }
 
     /** The crafts of a process after its first {@code from} up to {@code to}. */

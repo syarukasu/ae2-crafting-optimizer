@@ -336,11 +336,30 @@ public final class RecipeVmFixture {
         check(crafts(plan, "grow") == 9 && used(plan, x) == 9 && used(plan, a) == 1, "9 crafts on one seed: "
                 + plan.items().crafts() + " " + plan.items().used().entries());
         rootSeed(world, a, x);
+        rootStock();
     }
 
     /**
-     * The order's own key never seeds its loop: the job hands every key it makes of the order to the requester, and AE2
-     * reads none of the order's stock, so AE2's own simulation is the answer (5 crafts that lack the 5 seeds).
+     * The order's own key in stock meets the order's own slot as a last resort (C makes 2 C from 1 C): one order of C
+     * takes the stock's C and hands both made to the requester, one more than the stock lost; three would need a second
+     * craft fed by the first one's C, which the requester gets, so the second craft's C lacks.
+     */
+    private static void rootStock() {
+        BigWorld world = new BigWorld();
+        AEKey c = key("c");
+        add(world, "dup", out(c, 2), in(c, 1));
+        world.stock.add(c, 1);
+        BigPlan one = plan(world, c, 1, false, "an order fed by its own stock");
+        check(crafts(one, "dup") == 1 && used(one, c) == 1, "one craft on the stock's C: " + one.items().crafts());
+        BigPlan three = plan(world, c, 3, true, "an order its own stock cannot feed");
+        check(three.items().missing().get(c).longValueExact() == 1, "the second craft's C lacks: "
+                + three.items().missing().entries());
+    }
+
+    /**
+     * The order's own key never seeds its loop: the job hands every key it makes of the order to the requester, so the
+     * one A in stock a slot may take must be made up for by more crafts, which the same slots would take again; AE2's
+     * own simulation is the answer (5 crafts that lack the 5 seeds, none of the order's stock used).
      */
     private static void rootSeed(BigWorld world, AEKey a, AEKey x) {
         BigPlan plan = plan(world, a, 10, true, "an order seeded by itself");

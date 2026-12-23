@@ -81,11 +81,20 @@ final class RecipeTakes {
         }
     }
 
-    private void fill(BigCounter counter, RecipeGraph graph, int edge, BigInteger crafts) {
+    /** What slot {@code edge} of {@code crafts} crafts took of its node's own key, in items. */
+    BigInteger own(RecipeGraph graph, int edge, BigInteger crafts) {
         RecipeEdges edges = graph.edges();
         BigInteger all = crafts.multiply(BigInteger.valueOf(edges.units(edge)));
-        BigInteger own = all.subtract(units.getOrDefault(edge, BigInteger.ZERO));
-        counter.add(graph.nodes().key(edges.target(edge)), own.multiply(BigInteger.valueOf(edges.template(edge))));
+        return all.subtract(units.getOrDefault(edge, BigInteger.ZERO)).multiply(BigInteger.valueOf(edges.template(edge)));
+    }
+
+    /** The substitutes slot {@code edge} took, per key (null where none). */
+    Map<AEKey, BigInteger> substitutes(int edge) {
+        return substitutes.get(edge);
+    }
+
+    private void fill(BigCounter counter, RecipeGraph graph, int edge, BigInteger crafts) {
+        counter.add(graph.nodes().key(graph.edges().target(edge)), own(graph, edge, crafts));
         Object2ObjectLinkedOpenHashMap<AEKey, BigInteger> took = substitutes.get(edge);
         if (took != null) {
             took.forEach(counter::add);
