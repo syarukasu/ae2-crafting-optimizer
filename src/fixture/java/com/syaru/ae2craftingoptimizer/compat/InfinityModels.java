@@ -33,6 +33,7 @@ import org.objectweb.asm.tree.MethodNode;
  * other on at most one pair.
  */
 final class InfinityModels {
+    static final String EARLY = "1.5.3";
     static final String LEGACY = "1.5.5";
     static final String SPLIT = "1.6.4";
     private static final String ROOT = "com/extendedae_plus/";
@@ -58,7 +59,8 @@ final class InfinityModels {
     }
 
     static boolean infinity(String mixin) {
-        return InfinityShapes.LEGACY_MIXINS.contains(mixin) || InfinityShapes.SPLIT_MIXINS.contains(mixin);
+        return InfinityShapes.LEGACY_MIXINS.contains(mixin) || InfinityShapes.SPLIT_MIXINS.contains(mixin)
+                || InfinityShapes.EARLY_MIXINS.contains(mixin);
     }
 
     /** An infinity hook on a source of no known ExtendedAE Plus build: checked on the models and jars instead. */
@@ -68,12 +70,16 @@ final class InfinityModels {
 
     /** The 1.5.5 pair on 1.5.5 only, the 1.6.4 pair on 1.6.4 only, neither on anything else. */
     static boolean expected(String mixin, String eaePlus) {
+        if (InfinityShapes.EARLY_MIXINS.contains(mixin)) {
+            return EARLY.equals(eaePlus);
+        }
         return InfinityShapes.LEGACY_MIXINS.contains(mixin) ? LEGACY.equals(eaePlus) : SPLIT.equals(eaePlus);
     }
 
     /** Each model's classes by entry name, keyed by its version (or what makes it unknown). */
     static Map<String, Map<String, byte[]>> models() {
         Map<String, Map<String, byte[]>> models = new LinkedHashMap<>();
+        models.put(EARLY, build(earlyCell(), earlyData(), legacyManager()));
         models.put(LEGACY, build(legacyCell(), data("amounts"), legacyManager()));
         models.put(SPLIT, build(splitCell(), data("longAmounts", "bigAmounts"), splitManager()));
         models.put("unknown (1.6.4 cells over the 1.5.5 table)",
@@ -148,6 +154,33 @@ final class InfinityModels {
             classes.put(node.name + ".class", writer.toByteArray());
         }
         return classes;
+    }
+
+    /** 1.5.3: the rows held by the cell, read from the table's tags once. */
+    private static ClassNode earlyCell() {
+        String rows = "AEKey2AmountsMap";
+        ClassNode cell = type(CELL);
+        field(cell, "self", STACK);
+        field(cell, rows, "L" + OBJECTS + ";");
+        method(cell, "<init>", "()V", put(CELL, rows, "L" + OBJECTS + ";"));
+        method(cell, "getCellStoredMap", "()L" + OBJECTS + ";", get(CELL, rows, "L" + OBJECTS + ";"),
+                put(CELL, rows, "L" + OBJECTS + ";"), call(CELL, "loadCellStoredMap", "()V"));
+        method(cell, "loadCellStoredMap", "()V", get(DATA, "keys", "Lnet/minecraft/nbt/ListTag;"),
+                get(CELL, rows, "L" + OBJECTS + ";"),
+                call(OBJECTS, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"));
+        method(cell, "getAvailableStacks", "(L" + COUNTER + ";)V", call(CELL, "getCellStoredMap", "()L" + OBJECTS + ";"),
+                call(COUNTER, "set", "(" + KEY + "J)V"), call(COUNTER, "get", "(" + KEY + ")J"),
+                call(COUNTER, "add", "(" + KEY + "J)V"));
+        method(cell, "insert", MOVE, call(CELL, "getCellStoredMap", "()L" + OBJECTS + ";"));
+        method(cell, "extract", MOVE, call(CELL, "getCellStoredMap", "()L" + OBJECTS + ";"));
+        return cell;
+    }
+
+    private static ClassNode earlyData() {
+        ClassNode data = type(DATA);
+        field(data, "keys", "Lnet/minecraft/nbt/ListTag;");
+        field(data, "amounts", "Lnet/minecraft/nbt/ListTag;");
+        return data;
     }
 
     /** 1.5.5: the UUID read from the stack, the storage through {@code hasUUID} and {@code getOrCreateCell}. */

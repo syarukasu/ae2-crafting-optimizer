@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.compat;
 
 import com.mojang.logging.LogUtils;
+import com.syaru.ae2craftingoptimizer.runtime.AppliedMixins;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -22,6 +23,7 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
+        AppliedMixins.install();
         options = CompatOptions.discover(Path.of("config", "ae2_crafting_optimizer-compat.properties"));
         shaped.clear();
     }
@@ -46,7 +48,9 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
             return SortOnceShape.problem(AcoCompatMixinPlugin::resource);
         }
         List<ClassShape> shapes = ShapeChecks.of(simple);
-        return shapes.isEmpty() ? "unknown feature" : shapeProblem(shapes);
+        String problem = shapes.isEmpty() ? "unknown feature" : shapeProblem(shapes);
+        List<ClassShape> earlier = ShapeChecks.earlier(simple);
+        return problem.isEmpty() || earlier.isEmpty() || !shapeProblem(earlier).isEmpty() ? problem : "";
     }
 
     /** The first problem of {@code shapes}, each class checked once per load whichever mixin asks. */
@@ -73,7 +77,10 @@ public final class AcoCompatMixinPlugin implements IMixinConfigPlugin {
         if (SortOnceShape.MIXIN.equals(simpleName(mixin))) {
             return SortOnceShape.problem(lookup).isEmpty();
         }
-        List<ClassShape> shapes = ShapeChecks.of(simpleName(mixin));
+        return matches(ShapeChecks.of(simpleName(mixin)), lookup) || matches(ShapeChecks.earlier(simpleName(mixin)), lookup);
+    }
+
+    private static boolean matches(List<ClassShape> shapes, Function<String, InputStream> lookup) {
         return !shapes.isEmpty() && ClassShape.problem(shapes, lookup).isEmpty();
     }
 

@@ -19,7 +19,8 @@ import org.objectweb.asm.Opcodes;
  *   <li>Inputs ({@code MatrixInputsMixin}, pre-cache): the push path ends in that whole-consuming fill, and AE2's
  *       {@code KeyCounter} keeps its variant tables in {@code lists}, unlinked by {@code removeZeros} when empty.</li>
  * </ul>
- * Audited against ExtendedAE 1.4.10 to 1.4.12 and 1.4.18 with AE2 15.4.10, 15.4.12 and AE2-UELM 15.5.0.
+ * 1.4.2 has no {@code CraftingMatrixThread}: its crafters make the thread itself and count it by its grid alone.
+ * Audited against ExtendedAE 1.4.2, 1.4.9 to 1.4.12 and 1.4.18 with AE2 15.4.10, 15.4.12 and AE2-UELM 15.5.0.
  */
 final class MatrixShapes {
     private static final String ROOT = "com/glodblock/github/extendedae/";
@@ -147,6 +148,18 @@ final class MatrixShapes {
                     Need.stores("notifyingChanges", Opcodes.ICONST_0))
             .method("eventsEnabled", "()Z")
             .absent("isEmpty", "()Z");
+    /** 1.4.2 and like it: no thread class of the matrix's own, and {@code usedThread} by grid stack alone. */
+    private static final ClassShape EARLY_CRAFTER = new ClassShape(CRAFTER)
+            .method("pushJob", PUSH, Need.readsOnly(CRAFTER, "threads", "cluster"))
+            .method("usedThread", "()I", Need.reads(CRAFTER, "threads"), Need.callsOnly(THREAD, "getInternalInventory"),
+                    Need.calls("appeng/api/inventories/InternalInventory", "isEmpty", "()Z"))
+            .method("onChangeInventory", "(Lappeng/api/inventories/InternalInventory;I)V",
+                    Need.calls(THREAD, "getInternalInventory", null), Need.calls(THREAD, "recalculatePlan", "()V"))
+            .method("<init>", "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
+                    Need.creates(THREAD))
+            .absent("saveChanges", "()V");
+    static final List<ClassShape> EARLY_BATCH = List.of(PATTERN_PUSH, CLUSTER_PUSH, CRAFTER_PUSH, THREAD_FILL,
+            PRE_BASE, PRE_FUNCTION, PRE_CLUSTER, EARLY_CRAFTER, PRE_THREAD, PRE_INVENTORY, AeShapes.SAVE_ONCE);
     private static final List<ClassShape> PRE_CACHE = List.of(PATTERN_PUSH, CLUSTER_PUSH, CRAFTER_PUSH, THREAD_FILL,
             PRE_BASE, PRE_FUNCTION, PRE_CLUSTER, PRE_CRAFTER, PRE_THREAD, PRE_MATRIX_THREAD, PRE_INVENTORY,
             AeShapes.SAVE_ONCE);
@@ -188,6 +201,8 @@ final class MatrixShapes {
     private static final List<ClassShape> INPUTS = List.of(PATTERN_PUSH, CLUSTER_PUSH, CRAFTER_PUSH, THREAD_FILL,
             new ClassShape(MATRIX_THREAD).parent(THREAD).absent("acceptJob", ACCEPT).absent("fillGrid", FILL),
             KEY_COUNTER, VARIANT_COUNTER, UNORDERED);
+    static final List<ClassShape> EARLY_INPUTS = List.of(PATTERN_PUSH, CLUSTER_PUSH, CRAFTER_PUSH, THREAD_FILL,
+            EARLY_CRAFTER, KEY_COUNTER, VARIANT_COUNTER, UNORDERED);
     /** The mixins of the pre-cache batch: they apply together or not at all. */
     static final List<String> PRE_CACHE_MIXINS =
             List.of("MatrixBatchMixin", "MatrixClusterMixin", "MatrixCrafterMixin", "MatrixThreadMixin");

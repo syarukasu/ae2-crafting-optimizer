@@ -55,6 +55,9 @@ public final class ShapeCompatFixture {
         }
     }
 
+    /** The name of a source of an earlier build of a mod than the one the others hold. */
+    private static final String EARLY = "early ";
+
     private ShapeCompatFixture() {
     }
 
@@ -79,7 +82,8 @@ public final class ShapeCompatFixture {
                                 + ClassShape.problem(ShapeChecks.of(mixin), source.lookup()));
                 checks++;
                 seen.add(mixin);
-                String kind = mixin + (source.ae2() == null ? " dev" : " production") + source.eae() + source.eaePlus();
+                String kind = mixin + (source.ae2() == null ? " dev" : " production") + source.eae() + source.eaePlus()
+                        + source.name().startsWith(EARLY);
                 if (expected && mutated.add(kind)) {
                     broken += mutations(mixin, source);
                 }
@@ -95,8 +99,8 @@ public final class ShapeCompatFixture {
     }
 
     /**
-     * The quantum computer's ten mixins (three of them accessors) apply together or not at all: {@code advanced_ae=false}
-     * turns every one off, and so does turning off any single one of them by name; with no setting all ten stay on.
+     * The quantum computer's eleven mixins (three of them accessors) apply together or not at all: {@code advanced_ae=false}
+     * turns every one off, and so does turning off any single one of them by name; with no setting all eleven stay on.
      */
     private static void quantumGroup() {
         Path config;
@@ -107,7 +111,7 @@ public final class ShapeCompatFixture {
         }
         try {
             Map<String, String> installed = Map.of("advanced_ae", "1.3.6-1.20.1", "ae2", "15.4.10");
-            check(AdvCpuShapes.MIXINS.size() == 10, "ten quantum computer mixins: " + AdvCpuShapes.MIXINS);
+            check(AdvCpuShapes.MIXINS.size() == 11, "eleven quantum computer mixins: " + AdvCpuShapes.MIXINS);
             quantumLine(config, "", installed, "");
             quantumLine(config, "advanced_ae=false", installed, "configuration");
             for (String member : AdvCpuShapes.MIXINS) {
@@ -122,7 +126,7 @@ public final class ShapeCompatFixture {
         }
     }
 
-    /** With the settings {@code line}, every one of the ten answers {@code expected} ("" for on). */
+    /** With the settings {@code line}, every one of the eleven answers {@code expected} ("" for on). */
     private static void quantumLine(Path config, String line, Map<String, String> installed, String expected) {
         try {
             Files.writeString(config, line + "\n", StandardCharsets.UTF_8);
@@ -144,8 +148,8 @@ public final class ShapeCompatFixture {
                 mixins.add(entry.group(1));
             }
         }
-        check(mixins.size() == 49, "the compat mixins and accessors: " + mixins);
-        check(mixins.containsAll(AdvCpuShapes.MIXINS), "the quantum computer's ten, its accessors included: " + mixins);
+        check(mixins.size() == 52, "the compat mixins and accessors: " + mixins);
+        check(mixins.containsAll(AdvCpuShapes.MIXINS), "the quantum computer's eleven, its accessors included: " + mixins);
         for (String mixin : mixins) {
             check(!ShapeChecks.of(mixin).isEmpty(), mixin + " has a structural check");
             check(!AcoCompatMixinPlugin.compatible(mixin, name -> null), mixin + " off with its classes missing");
@@ -169,10 +173,16 @@ public final class ShapeCompatFixture {
         }
     }
 
+    /** The shapes {@code mixin} applies by on {@code source}: its own, or those of an earlier build it serves too. */
+    private static List<ClassShape> shapes(String mixin, Source source) {
+        List<ClassShape> own = ShapeChecks.of(mixin);
+        return ClassShape.problem(own, source.lookup()).isEmpty() ? own : ShapeChecks.earlier(mixin);
+    }
+
     /** Every single break of the shapes of {@code mixin} turns it off; unrelated edits keep it on. */
     private static int mutations(String mixin, Source source) {
         int count = 0;
-        for (ClassShape shape : ShapeChecks.of(mixin)) {
+        for (ClassShape shape : shapes(mixin, source)) {
             ClassNode original = Bytecode.read(source.lookup(), shape.owner());
             check(original != null, shape.owner() + " readable in " + source.name());
             for (ShapeMutations.Mutation mutation : ShapeMutations.broken(shape, original)) {
@@ -262,10 +272,13 @@ public final class ShapeCompatFixture {
             return InfinityModels.expected(mixin, source.eaePlus());
         }
         if (MatrixShapes.PRE_CACHE_MIXINS.contains(mixin) || "MatrixInputsMixin".equals(mixin)) {
-            return !CompatOptions.nativeMatrix(source.eae());
+            return !MatrixVersions.cached(source.eae());
         }
         if ("MatrixNativeBatchMixin".equals(mixin)) {
-            return CompatOptions.nativeMatrix(source.eae());
+            return MatrixVersions.cached(source.eae());
+        }
+        if ("DrawerPeekMixin".equals(mixin) || "DrawerPeekEarlyMixin".equals(mixin)) {
+            return source.name().startsWith(EARLY) == "DrawerPeekEarlyMixin".equals(mixin);
         }
         return supported(source);
     }
@@ -303,6 +316,10 @@ public final class ShapeCompatFixture {
                 chain.add(core);
                 sources.add(new Source(name(base) + " + " + name(eae), chained(chain), version(eae), name(base)));
             }
+        }
+        for (String path : paths("aco.earlyJars")) {
+            sources.add(new Source(EARLY + name(path), chained(List.of(classes(path), classes(ae2.get(0)))), null,
+                    name(ae2.get(0))));
         }
         return sources;
     }

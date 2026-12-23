@@ -28,6 +28,14 @@ public interface BatchSink {
     }
 
     /**
+     * The executions of a task, at most {@code available}, that leave the tasks which give back what they take one
+     * execution's need of it; asked only of a task the fold marks seeded.
+     */
+    default long leaveSeeds(int index, long available) {
+        return available;
+    }
+
+    /**
      * The version of the network storage the job draws from; it changes whenever that storage
      * changes. A task waiting for materials is skipped until this or the job's inventory changes.
      *

@@ -12,6 +12,7 @@
     "CraftingCpuClusterLogicMixin",
     "CraftingCpuClusterUnifiedMixin",
     "CraftingCpuLogicFrontMixin",
+    "CraftingCpuLogicShownMixin",
     "CraftingCpuLogicUnifiedMixin",
     "CraftingCpuLogicWaitingMixin",
     "CraftingGridFillMixin",

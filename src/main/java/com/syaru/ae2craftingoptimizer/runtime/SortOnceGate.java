@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import java.util.Set;
+
 /**
  * Fail-closed gate of {@code CraftingSortOnceMixin}: a mixin of another mod on AE2's crafting provider index (its
  * pattern set, its provider states or the index itself) may change how the set changes or is sorted, so the sorted
@@ -7,6 +9,8 @@ package com.syaru.ae2craftingoptimizer.runtime;
  */
 public final class SortOnceGate {
     private static final String ROOT = "appeng.me.service.helpers.NetworkCraftingProviders";
+    /** The index's methods that change the pattern sets or read them sorted; the sets' own classes stay whole. */
+    private static final Set<String> INDEX = Set.of("addProvider", "removeProvider", "getCraftingFor");
 
     private SortOnceGate() {
     }
@@ -17,7 +21,7 @@ public final class SortOnceGate {
     }
 
     private static final class Holder {
-        static final boolean OPEN = !ForeignMixins.classVetoed(ROOT) && !ForeignMixins.classVetoed(ROOT + "$PatternsForKey")
+        static final boolean OPEN = !ForeignMixins.methodsVetoed(ROOT, INDEX) && !ForeignMixins.classVetoed(ROOT + "$PatternsForKey")
                 && !ForeignMixins.classVetoed(ROOT + "$ProviderState");
 
         private Holder() {

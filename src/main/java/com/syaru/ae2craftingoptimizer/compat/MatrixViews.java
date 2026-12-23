@@ -54,7 +54,7 @@ public final class MatrixViews {
 
     /** A crafter core: {@code TileAssemblerMatrixCrafter}. */
     public interface Crafter {
-        /** {@code usedThread}: its threads holding a plan or any grid stack ({@link Worker#aco$counted}). */
+        /** {@code usedThread}: its threads holding any grid stack, or a plan (not in ExtendedAE 1.4.2). */
         int aco$used();
 
         /**
@@ -76,10 +76,10 @@ public final class MatrixViews {
         boolean aco$free();
 
         /**
-         * Whether its crafter's {@code usedThread} counts it, by that method's own test: a current pattern, or
-         * a stack in its internal inventory.
+         * Whether it still has a current pattern ({@code getCurrentPattern}). A free thread has none but after a load
+         * that went wrong; {@code usedThread} then counts it or not, by the ExtendedAE build.
          */
-        boolean aco$counted();
+        boolean aco$planned();
 
         /**
          * The state its {@code acceptJob} leaves after the grid fill, the grid's change events included

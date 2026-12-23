@@ -71,6 +71,17 @@ public final class BatchExecutor {
         }
         this.guard.resetForTick();
         final TaskStep step = new TaskStep(this, job, sink, mask);
+        long remainingOps = passes(step, opsBudget);
+        if (remainingOps == opsBudget && step.liftSeeds()) {
+            remainingOps = passes(step, opsBudget);
+        }
+        this.idle = step.finishedTasks();
+        this.lastTaskVisits = this.idle.visits();
+        return opsBudget - remainingOps;
+    }
+
+    /** Runs passes until one pushes nothing or {@code opsBudget} is spent; returns what is left of it. */
+    private static long passes(final TaskStep step, final long opsBudget) {
         long remainingOps = opsBudget;
         while (remainingOps > 0L) {
             final long executed = step.runPass(remainingOps);
@@ -80,9 +91,7 @@ public final class BatchExecutor {
             }
             remainingOps -= executed;
         }
-        this.idle = step.finishedTasks();
-        this.lastTaskVisits = this.idle.visits();
-        return opsBudget - remainingOps;
+        return remainingOps;
     }
 
     /** Nested callbacks take independent buffers. A throwing step never publishes its unfinished work. */

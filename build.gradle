@@ -309,6 +309,10 @@ def fixtureClasses = [
     'ProviderModesFixture': [:],
     // One task over several providers of its pattern equals AE2's sweeps of one copy per provider.
     'com.syaru.ae2craftingoptimizer.v3.fixture.ProviderRoundRobinFixture': [:],
+    // Orders over recipes that give back what they take: none stands still.
+    LoopJobFixture: [:],
+    // AE2 and Advanced AE with their mixins applied by Mixin itself: ACO's, an add-on's, both and none.
+    'com.syaru.ae2craftingoptimizer.live.LiveFixture': [:],
     // A bulk push into slotted inventories never queues more than AE2's push per copy: one slot or tank shared by two
     // keys of one type takes one copy; real item stack sizes; random slotted targets equal to AE2's push per copy.
     'SharedSlotFillFixture': [:],
@@ -385,12 +389,14 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
             systemProperty 'aco.ae2Jar', configurations.ae2Production.singleFile.absolutePath
             // ExtendedAE before and after its 1.4.17 recipe cache, one detached configuration each (one version per
             // configuration): the pre-cache and the cached matrix batch must each select exactly its own build.
-            def eaeJars = ['1.20-1.4.12-forge', '1.20-1.4.18-forge'].collectMany { version ->
+            def eaeJars = ['1.20-1.4.2-forge', '1.20-1.4.12-forge', '1.20-1.4.18-forge'].collectMany { version ->
                 configurations.detachedConfiguration(project.dependencies.create("maven.modrinth:extended-ae:${version}") {
                     transitive = false
                 }).files
             }
             systemProperty 'aco.compatJars', (configurations.compatProduction.files + eaeJars)*.absolutePath.join(File.pathSeparator)
+            // Storage Drawers before 12.14 (1.20.1-12.13.1, Forge).
+            systemProperty 'aco.earlyJars', configurations.detachedConfiguration(project.dependencies.create('maven.modrinth:storagedrawers:vggtFL7A') { transitive = false }).files*.absolutePath.join(File.pathSeparator)
             systemProperty 'aco.advancedAeDeobfJar', configurations.testRuntimeClasspath.files.find { it.name.startsWith('advancedae-1084104') }?.absolutePath ?: ''
             systemProperty 'aco.eaeJars', fileTree(dir: 'libs', include: 'ExtendedAE*.jar').files*.absolutePath.join(File.pathSeparator)
             // Every jar in libs/: an ExtendedAE Plus jar there has its infinity cell pair checked as it is (1.5.5 or 1.6.4).

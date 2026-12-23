@@ -10,8 +10,10 @@ import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.plan.PlanHeader;
 import com.syaru.ae2craftingoptimizer.v3.plan.SlotTakes;
+import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -28,6 +30,7 @@ public final class JobCodec {
     private static final String AMOUNT = "a";
     private static final String SLOTS = "s";
     private static final String SLOT = "i";
+    private static final String CRAFTS = "x";
 
     private JobCodec() {
     }
@@ -56,7 +59,7 @@ public final class JobCodec {
         PlanHeader header = new PlanHeader(KeyIndex.GLOBAL.idOf(target), total, BigInteger.ZERO, false);
         JobMeta meta = new JobMeta(tag.getUUID("id"), slotId, header, tag.getLong("started"));
         meta.addCompleted(big(tag, "done"));
-        UnifiedJob job = new UnifiedJob(meta, readTasks(tag.getList("tasks", Tag.TAG_COMPOUND), level, codecs));
+        UnifiedJob job = new UnifiedJob(meta, readTasks(tag, level, codecs));
         readTable(tag.getList("inv", Tag.TAG_COMPOUND), job.cpuInventory(), codecs);
         BigCountTable waiting = new BigCountTable();
         readTable(tag.getList("wait", Tag.TAG_COMPOUND), waiting, codecs);
@@ -67,32 +70,66 @@ public final class JobCodec {
     private static ListTag writeTasks(UnifiedJob job, JobCodecs codecs) {
         ListTag list = new ListTag();
         for (TaskState task : job.tasks()) {
-            IPatternDetails details = PatternIds.details(task.patternId());
-            if (!task.isDone() && details != null) {
-                CompoundTag entry = entry(codecs.patternTag(details), task.remainingExecutions());
-                if (task.budget() != null) {
-                    entry.put(SLOTS, writeTakes(task.budget().remaining(), codecs));
-                }
-                list.add(entry);
+            if (!task.isDone() && PatternIds.details(task.patternId()) != null) {
+                list.add(writeTask(task, codecs));
             }
         }
         return list;
     }
 
-    private static ObjectArrayList<TaskState> readTasks(ListTag list, Level level, JobCodecs codecs) {
-        ObjectArrayList<TaskState> tasks = new ObjectArrayList<>(list.size());
-        TaskRows rows = new TaskRows(list.size());
+    private static CompoundTag writeTask(TaskState task, JobCodecs codecs) {
+        IPatternDetails details = PatternIds.details(task.patternId());
+        CompoundTag entry = entry(codecs.patternTag(details), task.remainingExecutions());
+        long crafts = codecs.crafts(details);
+        if (crafts != MadePatterns.ENCODED) {
+            entry.putLong(CRAFTS, crafts);
+        }
+        if (task.budget() != null) {
+            entry.put(SLOTS, writeTakes(task.budget().remaining(), codecs));
+        }
+        return entry;
+    }
+
+    private static ObjectArrayList<TaskState> readTasks(CompoundTag tag, Level level, JobCodecs codecs) {
+        ListTag list = tag.getList("tasks", Tag.TAG_COMPOUND);
+        Int2ObjectLinkedOpenHashMap<SavedTask> found = new Int2ObjectLinkedOpenHashMap<>();
         for (int i = 0; i < list.size(); i++) {
-            CompoundTag entry = list.getCompound(i);
-            IPatternDetails details = codecs.pattern(entry.getCompound(KEY), level);
-            BigInteger remaining = big(entry, AMOUNT);
-            if (details != null && remaining.signum() > 0) {
-                SlotTakes takes = entry.contains(SLOTS) ? readTakes(entry.getList(SLOTS, Tag.TAG_COMPOUND), codecs)
-                        : null;
-                tasks.add(rows.add(PatternIds.id(details), remaining, takes));
+            SavedTask task = readTask(tag.getUUID("id"), list.getCompound(i), level, codecs);
+            if (task != null) {
+                found.merge(task.patternId(), task, SavedTask::plus);
             }
         }
+        ObjectArrayList<TaskState> tasks = new ObjectArrayList<>(found.size());
+        TaskRows rows = new TaskRows(found.size());
+        for (SavedTask task : found.values()) {
+            tasks.add(rows.add(task.patternId(), task.remaining(), task.takes()));
+        }
         return tasks;
+    }
+
+    /** A saved task: crafts left of a pattern, and what its slots may still take (null: as AE2's CPU chooses). */
+    private record SavedTask(int patternId, BigInteger remaining, SlotTakes takes) {
+        /** Both tasks as one, where a made pattern came back as the encoded one another task crafts. */
+        SavedTask plus(SavedTask other) {
+            return new SavedTask(patternId, remaining.add(other.remaining), null);
+        }
+    }
+
+    /**
+     * The task of {@code entry}, or null where its pattern no longer decodes or nothing is left. One of a pattern another
+     * mod made goes on with that pattern where it is known, else with as many crafts of the encoded one.
+     */
+    private static SavedTask readTask(UUID jobId, CompoundTag entry, Level level, JobCodecs codecs) {
+        IPatternDetails encoded = codecs.pattern(entry.getCompound(KEY), level);
+        BigInteger remaining = big(entry, AMOUNT);
+        if (encoded == null || remaining.signum() <= 0) {
+            return null;
+        }
+        SlotTakes takes = entry.contains(SLOTS) ? readTakes(entry.getList(SLOTS, Tag.TAG_COMPOUND), codecs) : null;
+        long crafts = entry.getLong(CRAFTS);
+        IPatternDetails made = crafts > 0L ? codecs.made(jobId, encoded, crafts) : encoded;
+        return made != null ? new SavedTask(PatternIds.id(made), remaining, takes)
+                : new SavedTask(PatternIds.id(encoded), remaining.multiply(BigInteger.valueOf(crafts)), takes);
     }
 
     /** What a task's slots may still take, per slot and key ({@code SlotBudget}). */

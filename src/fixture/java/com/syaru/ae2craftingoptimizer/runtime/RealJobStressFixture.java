@@ -134,7 +134,7 @@ public final class RealJobStressFixture {
     }
 
     /** Null when {@code plan} runs to its end on {@code network} and delivers its amount; else why not. */
-    private static String job(BigWorld network, BigPlan plan) {
+    static String job(BigWorld network, BigPlan plan) {
         UnifiedJobFixture.World world = new UnifiedJobFixture.World(network);
         BigInteger before = world.stock(plan.what());
         var submitted = UnifiedSubmit.submit(world.grid, UnifiedPlanner.convert(plan), -1, 0);

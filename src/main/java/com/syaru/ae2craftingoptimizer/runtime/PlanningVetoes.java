@@ -7,8 +7,6 @@ import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.slf4j.Logger;
-import org.spongepowered.asm.mixin.Mixins;
-import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 /**
  * Fail-closed gate of a normal order planned on the DAG VM ({@code NormalOrders}): the VM stands for AE2's
@@ -28,15 +26,17 @@ public final class PlanningVetoes {
     /** A mixin of another mod changes what the branch would skip: AE2's own calculation. */
     public static final int VETOED = 2;
     private static final Logger LOG = LogUtils.getLogger();
-    private static final String OWN = "com.syaru.ae2craftingoptimizer.";
     private static final String SERVICE = "appeng.me.service.CraftingService";
     private static final String BEGIN = "beginCraftingCalculation";
     private static final String[] PLANNING = {"appeng.crafting.CraftingCalculation", "appeng.crafting.CraftingTreeNode",
         "appeng.crafting.CraftingTreeProcess", "appeng.crafting.inv.CraftingSimulationState",
         "appeng.crafting.inv.ChildCraftingSimulationState", "appeng.crafting.inv.NetworkCraftingSimulationState"};
-    /** What still runs on the branch: AE2's constructors, its plan builder and the getters the builder reads. */
+    /**
+     * What still runs on the branch: AE2's constructors, its plan builder and the getters the builder reads; and
+     * {@code handlePausing}, which only yields the calculation's time slice and never changes a plan.
+     */
     private static final Set<String> ON_PATH = Set.of("<init>", "buildCraftingPlan", "isSimulation", "getOutput",
-            "getMissingItems", "hasMultiplePaths");
+            "getMissingItems", "hasMultiplePaths", "handlePausing");
     private PlanningVetoes() {
     }
 
@@ -62,17 +62,15 @@ public final class PlanningVetoes {
 
     private static int classVerdict(String className, boolean service) {
         int verdict = CLEAR;
-        for (IMixinInfo info : Mixins.getMixinsForClass(className)) {
-            if (!info.getClassName().startsWith(OWN) && !ForeignMixins.accessorOnly(info)) {
-                verdict = Math.max(verdict, mixinVerdict(info, service));
+        for (AppliedMixins.Applied mixin : AppliedMixins.of(className)) {
+            if (!ForeignMixins.own(mixin.name()) && !mixin.accessorOnly()) {
+                verdict = Math.max(verdict, mixinVerdict(mixin.name(), mixin.node(), service));
             }
         }
         return verdict;
     }
 
-    private static int mixinVerdict(IMixinInfo info, boolean service) {
-        String name = info.getClassName();
-        ClassNode node = info.getClassNode(0);
+    private static int mixinVerdict(String name, ClassNode node, boolean service) {
         if (!skipped(node, service) || AuditedMixins.neutral(name, node)) {
             return CLEAR;
         }

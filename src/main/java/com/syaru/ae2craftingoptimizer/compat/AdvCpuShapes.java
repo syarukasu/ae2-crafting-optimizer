@@ -6,7 +6,7 @@ import java.util.List;
  * Structural checks of the AdvancedAE quantum computer hooks ({@link ClassShape}): every member their mixins shadow,
  * access or inject into, on the CPU logic, the sub-CPU, the cluster, the core block entity and the executing job, and
  * on AE2's crafting service, where the quantum computer's ACO orders are reported as AdvancedAE reports its sub-CPUs'
- * jobs ({@code CraftingServiceQuantumWaitsMixin}). The ten mixins apply together or not at all ({@link
+ * jobs ({@code CraftingServiceQuantumWaitsMixin}). The eleven mixins apply together or not at all ({@link
  * CompatOptions}): with any member changed in another AdvancedAE (or AE2) build they all stay off, and the quantum
  * computer keeps AdvancedAE's own crafting, never half hooked and never a failed start. Audited against AdvancedAE
  * 1.3.5 and 1.3.6 (the same members).
@@ -15,8 +15,8 @@ final class AdvCpuShapes {
     /** The quantum computer's mixins, one group. */
     static final List<String> MIXINS = List.of("AdvCraftingBlockEntityBreakMixin", "AdvCraftingCpuClusterAccessor",
             "AdvCraftingCpuClusterUnifiedMixin", "AdvCraftingCpuLogicCancelMixin", "AdvCraftingCpuLogicFrontMixin",
-            "AdvCraftingCpuLogicOwnerMixin", "AdvCraftingCpuLogicWaitingMixin", "AdvExecutingCraftingJobAccessor",
-            "AdvTaskProgressAccessor", "CraftingServiceQuantumWaitsMixin");
+            "AdvCraftingCpuLogicOwnerMixin", "AdvCraftingCpuLogicShownMixin", "AdvCraftingCpuLogicWaitingMixin",
+            "AdvExecutingCraftingJobAccessor", "AdvTaskProgressAccessor", "CraftingServiceQuantumWaitsMixin");
     private static final String AAE = "net/pedroksl/advanced_ae/common/";
     private static final String LOGIC = AAE + "logic/AdvCraftingCPULogic";
     private static final String CPU = AAE + "cluster/AdvCraftingCPU";
@@ -47,7 +47,8 @@ final class AdvCpuShapes {
             .method("readFromNBT", NBT)
             .method("cancel", "()V")
             .method("postChange", null)
-            .method("finishJob", null)
+            .method("finishJob", "(Z)V")
+            .method("executeCrafting", null)
             .method("insert", "(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;)J");
     private static final ClassShape CPU_SHAPE = new ClassShape(CPU)
             .field("cluster", "L" + CLUSTER + ";")

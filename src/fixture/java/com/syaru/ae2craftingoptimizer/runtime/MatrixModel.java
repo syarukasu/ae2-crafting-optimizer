@@ -296,7 +296,6 @@ final class MatrixModel {
             return host.isClientSide() ? null : (IMolecularAssemblerSupportedPattern) get("myPlan");
         }
 
-        @Override
         public InternalInventory getInternalInventory() {
             return gridInv();
         }

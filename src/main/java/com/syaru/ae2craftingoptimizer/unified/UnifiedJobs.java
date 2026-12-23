@@ -178,16 +178,32 @@ public final class UnifiedJobs {
         ClusterDriver driver = new ClusterDriver(host, null);
         boolean any = false;
         for (UUID jobId : jobs.liveIds()) {
-            any |= jobs.engine().cancelJob(jobId, driver);
+            any |= PushScope.defers(jobs.slot(jobId).job(), false) || jobs.engine().cancelJob(jobId, driver);
         }
         return any;
     }
 
     /** Cancels the job of {@code jobId} if it runs on {@code host}. */
     public static boolean cancel(UnifiedHost host, UUID jobId) {
+        return finish(host, jobId, false);
+    }
+
+    /**
+     * Ends the job of {@code jobId} if it runs on {@code host}, its held items back in the network: as done where {@code
+     * success}, else as cancelled. A job being pushed ends once that push is booked ({@link PushScope}).
+     */
+    static boolean finish(UnifiedHost host, UUID jobId, boolean success) {
         ClusterJobs jobs = host.aco$jobs();
         restoreOnGrid(host, jobs);
-        return jobs.slot(jobId) != null && jobs.engine().cancelJob(jobId, new ClusterDriver(host, null));
+        UnifiedSlot slot = jobs.slot(jobId);
+        if (slot == null) {
+            return false;
+        }
+        if (PushScope.defers(slot.job(), success)) {
+            return true;
+        }
+        slot.endAsDone(success);
+        return jobs.engine().cancelJob(jobId, new ClusterDriver(host, null));
     }
 
     /** Saved jobs of a CPU on a grid, active or not, join its runtime first, so a cancel or break reaches them. */

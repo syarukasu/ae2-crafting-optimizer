@@ -1,6 +1,9 @@
 package com.syaru.ae2craftingoptimizer.compat;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.objectweb.asm.Opcodes;
 
 /**
@@ -10,6 +13,13 @@ import org.objectweb.asm.Opcodes;
  * 1.2.2-fix1 to 1.2.3-fix3, Multiblocked2 1.0.39.a and 1.0.40, Crazy AE2 Addons 3.2.4 and 3.2.5.
  */
 final class ShapeChecks {
+    /** What earlier builds of a mod look like where one mixin serves both, by mixin ({@link #earlier}). */
+    private static final Map<String, List<ClassShape>> EARLIER = Map.of(
+            "DrawerExtractionMixin", MachineShapes.DRAWER_EARLY,
+            "MatrixBatchMixin", MatrixShapes.EARLY_BATCH, "MatrixClusterMixin", MatrixShapes.EARLY_BATCH,
+            "MatrixCrafterMixin", MatrixShapes.EARLY_BATCH, "MatrixThreadMixin", MatrixShapes.EARLY_BATCH,
+            "MatrixInputsMixin", MatrixShapes.EARLY_INPUTS);
+
     private static final String STORAGE = "appeng/api/storage/MEStorage";
     private static final String COUNTER = "appeng/api/stacks/KeyCounter";
     private static final String COUNTED = "(L" + COUNTER + ";)V";
@@ -127,6 +137,26 @@ final class ShapeChecks {
                     Need.calls(STORAGE, "getAvailableStacks", COUNTED), Need.callsNone(COUNTER));
 
     private ShapeChecks() {
+    }
+
+    /**
+     * The methods of the class {@code owner} (its name with dots) the integration of {@code mixin} counts on: those its
+     * shapes require, forbid or allow alone to change a field. A foreign mixin that changes none of them leaves the
+     * integration as it was checked.
+     */
+    static Set<String> methods(String mixin, String owner) {
+        Set<String> names = new HashSet<>();
+        for (ClassShape shape : of(mixin)) {
+            if (shape.owner().equals(owner.replace('.', '/'))) {
+                shape.collectMethods(names);
+            }
+        }
+        return names;
+    }
+
+    /** The shapes of the earlier builds {@code mixin} also serves, or none: it applies where these or {@link #of} match. */
+    static List<ClassShape> earlier(String mixin) {
+        return EARLIER.getOrDefault(mixin, List.of());
     }
 
     /** The shapes {@code mixin} needs, or an empty list for an unknown mixin. */

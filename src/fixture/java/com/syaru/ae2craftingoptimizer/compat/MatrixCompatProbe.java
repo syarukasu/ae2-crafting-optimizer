@@ -94,14 +94,13 @@ public final class MatrixCompatProbe {
     private static void selection() throws IOException {
         Path config = Files.createTempFile("aco-matrix", ".properties");
         try {
-            CompatOptions old = CompatOptions.read(config, Map.of(EAE, "1.20-1.4.15-forge"));
-            CompatOptions modern = CompatOptions.read(config, Map.of(EAE, "1.20-1.4.18-forge"));
-            for (String member : GROUP) {
-                check(old.disabled(member).isEmpty(), member + " on before 1.4.17");
-                check("native matrix cache".equals(modern.disabled(member)), member + " off from 1.4.17");
+            for (String version : List.of("1.20-1.4.15-forge", "1.20-1.4.18-forge", "a version of tomorrow")) {
+                CompatOptions options = CompatOptions.read(config, Map.of(EAE, version));
+                for (String member : GROUP) {
+                    check(options.disabled(member).isEmpty(), member + ": its shapes decide, not version " + version);
+                }
+                check(options.disabled(NATIVE).isEmpty(), NATIVE + ": its shapes decide, not version " + version);
             }
-            check("pre-cache matrix".equals(old.disabled(NATIVE)) && modern.disabled(NATIVE).isEmpty(),
-                    "the cached batch from 1.4.17 only");
             check(!CompatOptions.read(config, Map.of()).disabled(NATIVE).isEmpty(), "absent mod");
             for (String member : GROUP) {
                 Files.writeString(config, member + "=false\n", StandardCharsets.UTF_8);
@@ -128,7 +127,7 @@ public final class MatrixCompatProbe {
             return own != null ? own : ae2.apply(name);
         };
         String version = version(path);
-        boolean cached = CompatOptions.nativeMatrix(version);
+        boolean cached = MatrixVersions.cached(version);
         for (String member : GROUP) {
             check(AcoCompatMixinPlugin.compatible(member, both) != cached, member + " on " + version);
         }

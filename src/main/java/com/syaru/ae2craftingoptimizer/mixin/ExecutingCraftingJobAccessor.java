@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Read access to the AE2 job's waiting list, task map, remaining output, link, output, owner and tracker. */
+/** Access to the AE2 job's waiting list, task map, remaining output, link, output, owner and tracker. */
 @Mixin(value = ExecutingCraftingJob.class, remap = false)
 public interface ExecutingCraftingJobAccessor extends JobAccess {
     @Override
@@ -30,6 +30,10 @@ public interface ExecutingCraftingJobAccessor extends JobAccess {
     @Override
     @Accessor("remainingAmount")
     long aco$remainingAmount();
+
+    @Override
+    @Accessor("remainingAmount")
+    void aco$remainingAmount(long amount);
 
     @Override
     @Accessor("link")

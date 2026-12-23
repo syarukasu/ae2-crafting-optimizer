@@ -22,7 +22,8 @@ final class TaskStep {
     private final BatchSink sink;
     /** The tasks the passes still visit: see {@link ActiveTasks}. */
     private final ActiveTasks active;
-    private final PassFold fold;
+    /** The job's fold; without its seeds once {@link #liftSeeds} let them go for the tick. */
+    private PassFold fold;
     private final TaskDispatch pushes;
 
     TaskStep(final BatchExecutor owner, final UnifiedJob job, final BatchSink sink, final WaitingBitMask mask) {
@@ -92,10 +93,45 @@ final class TaskStep {
             return 0L;
         }
         final long available = bound(task, pattern, providers.size(), remainingOps);
-        final long bound = firstBatch(index, available);
+        final long bound = firstBatch(index, leaveSeeds(index, task, available));
         final long pushed = bound <= 0L ? bound : this.pushes.dispatch(task, pattern, providers, bound);
         this.sink.releaseSlowInputs();
         return pushed;
+    }
+
+    /**
+     * What of {@code available} leaves the tasks that give back what they take one execution's need ({@link
+     * BatchSink#leaveSeeds}); a task left with nothing waits for anything to arrive.
+     */
+    private long leaveSeeds(final int index, final TaskState task, final long available) {
+        if (available <= 0L || !this.fold.seeded(index)) {
+            return available;
+        }
+        final long left = this.sink.leaveSeeds(index, available);
+        if (left > 0L) {
+            return left;
+        }
+        task.markBlockedAtVersions(this.job.cpuInventory().version(), this.sink.networkVersion());
+        return WAITING;
+    }
+
+    /**
+     * After passes that pushed nothing with nothing awaited: seeds nobody takes hold up the job for nothing, so the tick
+     * runs again without them; whether there were any.
+     */
+    boolean liftSeeds() {
+        final PassFold free = this.job.waitingFor().nonZeroCount() > 0 ? null : this.fold.unseeded();
+        if (free == null) {
+            return false;
+        }
+        for (int index = 0; index < this.job.tasks().size(); index++) {
+            if (this.fold.seeded(index)) {
+                this.job.tasks().get(index).clearBlockedVersion();
+            }
+        }
+        this.fold = free;
+        this.active.start(this.job.tasks().size(), free.turns());
+        return true;
     }
 
     /** Only a task of an alternating group shares its first turn; an independent one takes what it may. */

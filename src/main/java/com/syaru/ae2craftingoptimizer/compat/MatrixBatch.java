@@ -41,12 +41,12 @@ public final class MatrixBatch {
     private MatrixBatch() {
     }
 
-    /** Whether no class of a pre-cache matrix push carries a foreign mixin. */
+    /** Whether no foreign mixin changes a method a pre-cache matrix batch stands for. */
     public static boolean preCacheReady() {
         return Vetoes.PRE_CACHE_CLEAR;
     }
 
-    /** Whether no class of a cached matrix push carries a foreign mixin. */
+    /** Whether no foreign mixin changes a method a cached matrix batch counts on. */
     public static boolean nativeReady() {
         return Vetoes.NATIVE_CLEAR;
     }
@@ -101,16 +101,16 @@ public final class MatrixBatch {
 
     /** Read once, after the mixins of every mod were applied. */
     private static final class Vetoes {
-        static final boolean PRE_CACHE_CLEAR = clear(PRE_CACHE);
-        static final boolean NATIVE_CLEAR = clear(NATIVE);
+        static final boolean PRE_CACHE_CLEAR = clear("MatrixBatchMixin", PRE_CACHE);
+        static final boolean NATIVE_CLEAR = clear("MatrixNativeBatchMixin", NATIVE);
 
         private Vetoes() {
         }
 
-        private static boolean clear(String[] classes) {
+        private static boolean clear(String mixin, String[] classes) {
             boolean clear = true;
             for (String name : classes) {
-                clear &= !ForeignMixins.classVetoed(name);
+                clear &= !ForeignMixins.methodsVetoed(name, ShapeChecks.methods(mixin, name));
             }
             return clear;
         }

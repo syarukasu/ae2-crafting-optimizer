@@ -5,6 +5,7 @@ import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
+import com.syaru.ae2craftingoptimizer.compat.SingleCraftPower;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -51,6 +52,11 @@ public final class JobSink implements BatchSink {
         context.set(host, mask, serverTick);
     }
 
+    /** Whether another mod asked for the job's end in the middle of a push, and how: it then pushes nothing more. */
+    int asked() {
+        return push.receipt().asked();
+    }
+
     void prepareTurns(boolean competing) {
         draws.planner().prepare(competing);
     }
@@ -63,6 +69,11 @@ public final class JobSink implements BatchSink {
     @Override
     public long firstBatch(int index, long available) {
         return draws.planner().firstBatch(index, available);
+    }
+
+    @Override
+    public long leaveSeeds(int index, long available) {
+        return draws.planner().leaveSeeds(index, available);
     }
 
     @Override
@@ -92,7 +103,7 @@ public final class JobSink implements BatchSink {
 
     @Override
     public boolean providerBusy(ProviderBinding binding) {
-        return fast.bindings().provider(binding).isBusy();
+        return asked() != PushScope.NONE || fast.bindings().provider(binding).isBusy();
     }
 
     /** What the binding's target takes now ({@link FastLane#capacity}). */
@@ -164,18 +175,20 @@ public final class JobSink implements BatchSink {
             fast.bindings().invalidate(pattern.patternId());
         }
         context.starved(false);
-        long limit = details == null || entry.provider().isBusy() ? 0L
+        long limit = details == null || asked() != PushScope.NONE || entry.provider().isBusy() ? 0L
                 : slow.covering(pattern.patternId(), details, context.level(), max);
         if (limit <= 0L) {
             return 0L;
         }
-        double perCopy = slow.resolution().power();
+        double perCopy = slow.resolution().power() / SingleCraftPower.crafts(details);
         long copies = JobEnergy.affordable(energy(), perCopy, limit);
         context.starved(copies <= 0L);
         if (copies > 0L) {
+            PushScope scope = PushScope.enter(job, pattern.patternId(), push.receipt());
             try {
                 push.push(entry.provider(), details, copies, context.tick());
             } finally {
+                push.receipt().asked(PushScope.leave(scope));
                 slow.finish(push.receipt());
                 booked(details, push.receipt().taken(), perCopy);
             }

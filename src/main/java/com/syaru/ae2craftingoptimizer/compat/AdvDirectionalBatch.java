@@ -40,7 +40,19 @@ public final class AdvDirectionalBatch {
      * open, unlocked and not blocking, no foreign mixin on the classes whose push this reproduces. Resolves no target.
      */
     public static boolean ready(AdvDirectionalPort port, IPatternDetails details) {
-        return AdvBatchPatterns.batchable(details) && port.aco$open(details) && port.aco$plain() && AdvDirectionalVetoes.CLEAR;
+        return AdvBatchPatterns.batchable(details) && port.aco$open(details) && port.aco$plain() && AdvDirectionalVetoes.clear();
+    }
+
+    /** Tells hooks that count each push of the {@code copies} the last batch handed over; it told them of one. */
+    public void tell(AdvDirectionalPort port, IPatternDetails details) {
+        if (delivered > 1L && AdvDirectionalVetoes.counted()) {
+            port.aco$repeated(details, delivered - 1L);
+        }
+    }
+
+    /** Whether the first and last copy of a batch go through the provider's own push ({@code PushHooks.EDGED}). */
+    public static boolean edged() {
+        return AdvDirectionalVetoes.edged();
     }
 
     /** Pushes up to {@code copies} whole copies of {@code details} into {@code port}; returns the copies pushed. */

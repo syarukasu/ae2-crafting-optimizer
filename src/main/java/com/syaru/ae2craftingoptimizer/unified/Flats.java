@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.crafting.pattern.AEProcessingPattern;
@@ -10,6 +11,7 @@ import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatSide;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import it.unimi.dsi.fastutil.ints.Int2LongLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 
 /**
  * The flat form of an AE2 pattern. A plain processing pattern takes its cached direct form
@@ -47,6 +49,32 @@ final class Flats {
             }
         }
         return FlatSide.of(sums.keySet().toIntArray(), sums.values().toLongArray(), exact);
+    }
+
+    /**
+     * What one craft of {@code details} gives back of its own inputs: the outputs and the containers its slots' first
+     * choices leave, of the keys {@code flat} takes.
+     */
+    static FlatSide returned(IPatternDetails details, FlatPattern flat) {
+        Int2LongOpenHashMap gives = new Int2LongOpenHashMap();
+        for (int i = 0; i < flat.outputCount(); i++) {
+            gives.addTo(flat.outputKeyId(i), flat.outputPerExec(i));
+        }
+        for (IPatternDetails.IInput input : details.getInputs()) {
+            GenericStack[] options = input.getPossibleInputs();
+            AEKey left = options.length == 0 ? null : input.getRemainingKey(options[0].what());
+            if (left != null) {
+                gives.addTo(KeyIndex.GLOBAL.idOf(left), input.getMultiplier());
+            }
+        }
+        Int2LongLinkedOpenHashMap back = new Int2LongLinkedOpenHashMap();
+        for (int i = 0; i < flat.inputCount(); i++) {
+            long amount = gives.get(flat.inputKeyId(i));
+            if (amount > 0L) {
+                back.put(flat.inputKeyId(i), amount);
+            }
+        }
+        return FlatSide.of(back.keySet().toIntArray(), back.values().toLongArray());
     }
 
     /** An AE2 crafting pattern without substitutes: each slot then accepts its one listed key only. */

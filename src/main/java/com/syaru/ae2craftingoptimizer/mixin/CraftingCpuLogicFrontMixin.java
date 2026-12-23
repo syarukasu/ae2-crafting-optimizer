@@ -19,6 +19,7 @@ import com.syaru.ae2craftingoptimizer.unified.Fronts;
 import com.syaru.ae2craftingoptimizer.unified.OrderWaits;
 import com.syaru.ae2craftingoptimizer.unified.OwnJob;
 import com.syaru.ae2craftingoptimizer.unified.OwnJobs;
+import com.syaru.ae2craftingoptimizer.unified.ShownLogic;
 import com.syaru.ae2craftingoptimizer.unified.StandardFront;
 import com.syaru.ae2craftingoptimizer.unified.StandardSubmit;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
@@ -82,12 +83,15 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
         }
     }
 
-    @Inject(method = "tickCraftingLogic", at = @At("HEAD"), require = 1)
+    @Inject(method = "tickCraftingLogic", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$tickFront(IEnergyService energy, CraftingService crafting, CallbackInfo ci) {
         OwnJobs.adopt(this);
         Fronts.tick(this);
         UnifiedTicker.tickHost(aco$host(), TickHandler.instance().getCurrentTick());
         Fronts.refresh(this);
+        if (((ShownLogic) this).aco$shows()) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "hasJob", at = @At("HEAD"), cancellable = true, require = 1)
@@ -177,7 +181,7 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
 
     @Override
     public boolean aco$ownJob() {
-        return job != null;
+        return job != null && !((ShownLogic) this).aco$shows();
     }
 
     @Override

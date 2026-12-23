@@ -185,10 +185,18 @@ public final class GridWaiting {
         report(what, cause);
     }
 
-    /** The CPU's logic when its {@code waitingFor} list is mirrored and no unknown mixin changes insert. */
+    /**
+     * The CPU's logic when its {@code waitingFor} list is mirrored and no unknown mixin acts on its insert: a callback
+     * there takes keys for the logic's own job, and leaves an insert alone while the logic runs none.
+     */
     private static CpuWaitingHost trackable(ICraftingCPU cpu) {
         Object logic = cpu instanceof CpuLogicOwner owner ? owner.aco$craftingLogic() : null;
-        return logic instanceof CpuWaitingHost host && !ForeignMixins.waitingVetoed(logic.getClass()) ? host : null;
+        return logic instanceof CpuWaitingHost host && mirrored(host) ? host : null;
+    }
+
+    private static boolean mirrored(CpuWaitingHost host) {
+        Class<?> logic = host.getClass();
+        return !ForeignMixins.waitingVetoed(logic) || !host.aco$hasJob() && !FrontMixins.vetoed(logic);
     }
 
     private boolean anyOverloadPending() {

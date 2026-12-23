@@ -2,6 +2,8 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingPlan;
+import appeng.api.networking.crafting.ICraftingSubmitResult;
 import appeng.api.stacks.AEKey;
 import appeng.me.service.CraftingService;
 import com.mojang.logging.LogUtils;
@@ -47,6 +49,29 @@ public final class OwnJobs {
 
     /** The logic's {@code tickCraftingLogic}: its own job, if any, moves to the v3 engine. */
     public static void adopt(FrontLogic logic) {
+        adopt(logic, null);
+    }
+
+    /**
+     * The end of the logic's {@code trySubmitJob}, where another mod looks at the logic: AE2's code started the craft of
+     * {@code plan}, every hook on it included, and the v3 engine takes it over at once. One it does not take stays the
+     * logic's for good, as the mod that hooks the logic may count on it from now on.
+     */
+    public static void submitted(FrontLogic logic, ICraftingPlan plan, ICraftingSubmitResult result) {
+        if (ShownJob.wanted(logic) && result != null && result.successful() && logic.aco$front() == null) {
+            adopt(logic, plan);
+            keep(logic);
+        }
+    }
+
+    /** The logic's own job, if it holds one, stays on it. */
+    static void keep(FrontLogic logic) {
+        if (logic.aco$ownJob()) {
+            KEPT.add(logic.aco$ownJobParts().job());
+        }
+    }
+
+    private static void adopt(FrontLogic logic, ICraftingPlan plan) {
         OwnJob own = pending(logic);
         UnifiedHost host = own == null ? null : logic.aco$host();
         GridRuntime<AEKey> runtime = host == null ? null : RuntimeHost.of(host.aco$grid());
@@ -58,13 +83,13 @@ public final class OwnJobs {
             warnKept(job, "cluster has pending saved slots or no room");
             return;
         }
-        String reason = rejection(logic, host.aco$grid(), job);
+        String reason = rejection(logic, host.aco$grid(), job, plan);
         if (reason != null) {
             warnKept(job, reason);
             KEPT.add(job);
             return;
         }
-        start(logic, host, runtime, own);
+        start(logic, host, runtime, own, plan);
     }
 
     /** The job the logic of an active CPU runs itself and that was not kept on it before, or null. */
@@ -84,7 +109,7 @@ public final class OwnJobs {
         return jobs.accepts();
     }
 
-    private static String rejection(FrontLogic logic, IGrid grid, JobAccess job) {
+    private static String rejection(FrontLogic logic, IGrid grid, JobAccess job, ICraftingPlan plan) {
         if (!AcoFlags.ENABLE_STANDARD_V3) {
             return "standard v3 execution is disabled";
         }
@@ -97,7 +122,8 @@ public final class OwnJobs {
         if (FrontMixins.vetoed(logic.getClass())) {
             return "incompatible CPU logic mixin";
         }
-        return taskRejection(job);
+        String claim = JobClaims.reason(logic, grid, plan, job.aco$tasks().keySet());
+        return claim != null ? claim : taskRejection(job);
     }
 
     private static String taskRejection(JobAccess job) {
@@ -122,12 +148,13 @@ public final class OwnJobs {
         }
     }
 
-    private static void start(FrontLogic logic, UnifiedHost host, GridRuntime<AEKey> runtime, OwnJob own) {
+    private static void start(FrontLogic logic, UnifiedHost host, GridRuntime<AEKey> runtime, OwnJob own,
+            ICraftingPlan source) {
         ClusterJobs jobs = host.aco$jobs();
         JobAccess access = own.job();
         UUID craftId = access.aco$link().getCraftingID();
         long started = AeUnifiedApi.now() - own.tracker().getLong("elapsedTime") / NANOS_PER_TICK;
-        UnifiedJob job = runtime.submitDirect(craftId, jobs.slotId(), plan(own), started);
+        UnifiedJob job = runtime.submitDirect(craftId, jobs.slotId(), plan(own, source), started);
         if (!jobs.engine().trySubmit(jobs.reservation(job, BigInteger.ZERO, true))) {
             runtime.jobs().remove(craftId);
             warnKept(access, "cluster rejected the reservation");
@@ -139,7 +166,11 @@ public final class OwnJobs {
                         runtime.waitingMask());
             }
         }
-        logic.aco$dropOwnJob();
+        if (ShownJob.wanted(logic)) {
+            ShownJob.keep(logic, own);
+        } else {
+            logic.aco$dropOwnJob();
+        }
         Integer player = access.aco$playerId();
         StandardFront front = new StandardFront(logic, new FrontInfo(access.aco$link(),
                 player == null ? -1 : player, access.aco$finalOutput(), own.tracker().getCompound("startedWork")));
@@ -152,18 +183,27 @@ public final class OwnJobs {
         host.aco$capacityChanged();
         UnifiedTicker.register(host);
         logic.aco$touch();
-        LOG.info("ACO moved the job {} ({} x{} left, {} tasks) of a {} to the unified engine", craftId,
+        if (source == null) {
+            LOG.info("ACO moved the job {} ({} x{} left, {} tasks) of a {} to the unified engine", craftId,
                 access.aco$finalOutput().what(), access.aco$remainingAmount(), job.tasks().size(),
                 logic.getClass().getSimpleName());
+        }
     }
 
-    /** The job as a v3 plan: what is left of its output, the CPU's items held, its tasks in its order. */
-    private static UnifiedPlan plan(OwnJob own) {
+    /**
+     * The job as a v3 plan: what is left of its output, the CPU's items held, its tasks in its order; those of the plan
+     * {@code source} it was just submitted with in that plan's order, with what ACO's planner chose for their slots.
+     */
+    private static UnifiedPlan plan(OwnJob own, ICraftingPlan source) {
         JobAccess access = own.job();
         UnifiedPlanBuilder builder = new UnifiedPlanBuilder(KeyIndex.GLOBAL.idOf(access.aco$finalOutput().what()),
                 BigInteger.valueOf(access.aco$remainingAmount()));
         held(own, builder);
-        tasks(access, builder);
+        if (source == null) {
+            tasks(access, builder);
+        } else {
+            StandardSubmit.tasks(source, builder);
+        }
         return builder.build(BigInteger.ZERO, false);
     }
 

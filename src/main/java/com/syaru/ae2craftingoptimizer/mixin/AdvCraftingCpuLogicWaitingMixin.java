@@ -6,6 +6,7 @@ import com.syaru.ae2craftingoptimizer.runtime.CpuWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.Jobs;
+import com.syaru.ae2craftingoptimizer.unified.ShownLogic;
 import net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -33,12 +34,12 @@ public abstract class AdvCraftingCpuLogicWaitingMixin implements CpuWaitingHost 
 
     @Override
     public boolean aco$hasJob() {
-        return job != null;
+        return job != null && !((ShownLogic) this).aco$shows();
     }
 
     @Override
     public Object aco$job() {
-        return job;
+        return aco$hasJob() ? job : null;
     }
 
     @Shadow

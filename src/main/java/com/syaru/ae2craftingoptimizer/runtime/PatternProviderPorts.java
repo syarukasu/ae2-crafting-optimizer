@@ -36,7 +36,17 @@ public final class PatternProviderPorts {
     }
 
     private static boolean open(PatternProviderLogic logic, ProviderAccess access, IPatternDetails details) {
-        return Lanes.standard(logic) && idle(access) && logic.getAvailablePatterns().contains(details);
+        return batches(logic) && idle(access) && logic.getAvailablePatterns().contains(details);
+    }
+
+    /** Whether a batch stands for the provider's pushes: all of them, or those between its first and last ({@link #edged}). */
+    private static boolean batches(PatternProviderLogic logic) {
+        return Lanes.standard(logic) || edged(logic) && !logic.isBlocking();
+    }
+
+    /** Whether the first and last copy of a batch go through the provider's own push ({@link PushHooks#EDGED}). */
+    public static boolean edged(Object provider) {
+        return PlainProviders.edged(provider.getClass());
     }
 
     /**
@@ -147,6 +157,23 @@ public final class PatternProviderPorts {
             access.aco$setSendDirection(side);
             access.aco$sendStacksOut();
             access.aco$setRoundRobin(access.aco$roundRobin() + advance);
+        }
+    }
+
+    /** What AE2 runs after a push, {@code times} times more where a hook counts pushes ({@link PushHooks#counts}). */
+    public static void repeated(Object provider, IPatternDetails details, long times) {
+        if (provider instanceof ProviderAccess access && Counted.PUSHES) {
+            for (long i = 0; i < times; i++) {
+                access.aco$onPushPatternSuccess(details);
+            }
+        }
+    }
+
+    /** Read at the first batch, after every mod's mixins were applied. */
+    private static final class Counted {
+        static final boolean PUSHES = PushHooks.counts(PatternProviderLogic.class.getName());
+
+        private Counted() {
         }
     }
 

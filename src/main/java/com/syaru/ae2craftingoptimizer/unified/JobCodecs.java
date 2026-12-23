@@ -4,6 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 
@@ -31,6 +32,11 @@ public interface JobCodecs {
             return AEKey.fromTagGeneric(tag) instanceof AEItemKey definition
                     ? PatternDetailsHelper.decodePattern(definition, level) : null;
         }
+
+        @Override
+        public long crafts(IPatternDetails details) {
+            return MadePatterns.crafts(details);
+        }
     };
 
     CompoundTag keyTag(AEKey key);
@@ -42,4 +48,14 @@ public interface JobCodecs {
 
     /** The pattern of {@code tag}, or null if it no longer decodes. */
     IPatternDetails pattern(CompoundTag tag, Level level);
+
+    /** How many crafts of the pattern {@link #patternTag} saves are one of {@code details}; 0 if it is that pattern. */
+    default long crafts(IPatternDetails details) {
+        return MadePatterns.ENCODED;
+    }
+
+    /** The pattern the job {@code jobId} had for {@code crafts} crafts of {@code encoded} in one, if known, else null. */
+    default IPatternDetails made(UUID jobId, IPatternDetails encoded, long crafts) {
+        return null;
+    }
 }

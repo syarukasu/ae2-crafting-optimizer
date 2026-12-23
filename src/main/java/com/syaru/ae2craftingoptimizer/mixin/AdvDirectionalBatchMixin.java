@@ -159,6 +159,13 @@ public abstract class AdvDirectionalBatchMixin implements AdvDirectionalPort {
         roundRobinIndex = rotation;
     }
 
+    @Override
+    public void aco$repeated(IPatternDetails pattern, long times) {
+        for (long i = 0; i < times; i++) {
+            onPushPatternSuccess(pattern);
+        }
+    }
+
     /** As the provider's push sets it: a directional pattern's direction map, none after a push to the default face. */
     @Unique
     private static HashMap<AEKey, Direction> aco$directionMap(IPatternDetails pattern) {

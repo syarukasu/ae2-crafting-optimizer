@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.core.FlatSide;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 
@@ -13,6 +14,8 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 public final class PatternIds {
     private static final KeyIndex<IPatternDetails> IDS = new KeyIndex<>();
     private static final ObjectArrayList<FlatPattern> FLATS = new ObjectArrayList<>();
+    /** What a craft gives back of its own inputs, by pattern id; null where nobody asked yet. */
+    private static final ObjectArrayList<FlatSide> RETURNED = new ObjectArrayList<>();
 
     private PatternIds() {
     }
@@ -38,6 +41,23 @@ public final class PatternIds {
     static void clear() {
         IDS.clear();
         FLATS.clear();
+        RETURNED.clear();
+    }
+
+    /**
+     * What a craft of the pattern {@code id} gives back of its own input keys ({@link Flats#returned}), asked of the
+     * pattern once: a crafting pattern runs its recipe to answer.
+     */
+    static FlatSide returned(int id) {
+        while (RETURNED.size() <= id) {
+            RETURNED.add(null);
+        }
+        FlatSide known = RETURNED.get(id);
+        if (known == null) {
+            known = Flats.returned(details(id), flat(id));
+            RETURNED.set(id, known);
+        }
+        return known;
     }
 
     /** The flat form of {@code id}, or null. */

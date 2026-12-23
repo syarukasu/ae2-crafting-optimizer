@@ -52,6 +52,19 @@ public interface BulkPort {
         return Long.MAX_VALUE;
     }
 
+    /**
+     * Whether another mod's hooks act on the first and last copy of a run of pushes: those two go through the provider's
+     * own {@code pushPattern}, a bulk push stands for the copies between them.
+     */
+    default boolean aco$bulkEdged() {
+        return false;
+    }
+
+    /** {@code times} copies more of the last bulk push, for hooks that count each push ({@link PushHooks#counts}). */
+    default void aco$bulkRepeated(IPatternDetails details, long times) {
+        // Nothing counts the copies of a bulk push.
+    }
+
     /** Whether the provider is in blocking mode: AE2's push passes over a target that holds a pattern input. */
     default boolean aco$bulkBlocking() {
         return false;

@@ -52,6 +52,10 @@ final class ClusterDriver implements QuantumJobDriver {
         sink.begin(host, runtime.waitingMask(), serverTick);
         sink.prepareTurns(host.aco$jobs().engine().activeJobCount() > 1);
         long pushed = runtime.tickJob(jobId, opsBudget, sink, UnifiedJobs.storage(host, slot));
+        if (sink.asked() != PushScope.NONE && runtime.jobs().get(jobId) != null) {
+            slot.endAsDone(sink.asked() == PushScope.DONE);
+            UnifiedJobs.releaseLive(host, slot);
+        }
         if (runtime.jobs().get(jobId) == null) {
             endInCpu(jobId);
             return new TickOutcome(pushed, true, true, BigInteger.ZERO, sink.assembled());

@@ -35,6 +35,8 @@ import com.syaru.ae2craftingoptimizer.v3.core.Diag;
  * booking puts back what this push did not hand over.
  */
 final class PushStep {
+    /** The copies of a batch that go through a hooked provider's own push: the first and the last. */
+    private static final long EDGES = 2L;
     private final SlowInputs slow;
     private final ProviderBulk bulk;
     private final PushReceipt receipt = new PushReceipt();
@@ -45,7 +47,7 @@ final class PushStep {
 
     PushStep(SlowInputs slow) {
         this.slow = slow;
-        this.bulk = new ProviderBulk(slow.resolution().merged(), slow::reserve);
+        this.bulk = new ProviderBulk(slow.resolution().merged(), copies -> receipt.taken() > 0L || slow.reserve(copies));
         this.feed = new BatchFeed(receipt, slow.resolution());
     }
 
@@ -58,6 +60,9 @@ final class PushStep {
     long push(ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
         receipt.reset();
         ProviderPort port = ProviderPort.slow(provider, details, tick);
+        if (edged(port, provider)) {
+            return edged(provider, details, copies, tick);
+        }
         if (port == ProviderPort.BULK && provider instanceof BulkPort bulkPort) {
             return bulk(bulkPort, details, copies, tick);
         }
@@ -65,6 +70,38 @@ final class PushStep {
             return directionalPush(provider, details, copies, tick);
         }
         return slow.reserve(copies) ? copies(provider, details, copies, port) : 0L;
+    }
+
+    private static boolean edged(ProviderPort port, ICraftingProvider provider) {
+        return port == ProviderPort.BULK && provider instanceof BulkPort bulkPort && bulkPort.aco$bulkEdged()
+                || port == ProviderPort.ADV_DIRECTIONAL && AdvDirectionalBatch.edged();
+    }
+
+    /**
+     * A batch into a provider whose push another mod hooks ({@code PushHooks.EDGED}): its first copy and its last through
+     * the provider's own push, the hooks with it, those between in one call; what that call left goes on per copy.
+     */
+    private long edged(ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
+        if (!slow.reserve(copies)) {
+            return 0L;
+        }
+        slow.resolution().resolveContainers();
+        if (!one(provider, details, slow.resolution().counters(details.getInputs().length))) {
+            return 0L;
+        }
+        if (copies > EDGES) {
+            between(provider, details, copies - EDGES, tick);
+        }
+        return perCopy(provider, details, copies, ProviderPort.AE2);
+    }
+
+    private void between(ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
+        if (provider instanceof BulkPort port) {
+            port.aco$bulkRepeated(details, bulk(port, details, copies, tick) - 1L);
+        } else if (provider instanceof AdvDirectionalPort adv) {
+            directional(adv, details, copies, tick);
+            tell(adv, details);
+        }
     }
 
     /**
@@ -83,6 +120,12 @@ final class PushStep {
             }
         }
         return copies(provider, details, copies, ProviderPort.AE2);
+    }
+
+    private void tell(AdvDirectionalPort port, IPatternDetails details) {
+        if (directional != null) {
+            directional.tell(port, details);
+        }
     }
 
     /** The whole copies that surely fit, booked in the receipt; {@link #copies} pushes on from there. */

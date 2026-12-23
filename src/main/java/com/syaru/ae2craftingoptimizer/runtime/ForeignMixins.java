@@ -4,17 +4,16 @@ import com.mojang.logging.LogUtils;
 import cpw.mods.modlauncher.Launcher;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import org.objectweb.asm.Opcodes;
 import org.slf4j.Logger;
-import org.spongepowered.asm.mixin.Mixins;
-import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.service.MixinService;
 import org.spongepowered.asm.service.ServiceNotAvailableError;
 
 /**
  * Fail-closed guard against unknown mixins of other mods on the classes whose semantics a fast path
- * reproduces. Only mixins whose source was read and found compatible are listed; accessor-only
- * (interface) mixins never change behaviour. A class with any other foreign mixin keeps vanilla.
+ * reproduces. A gate that knows the methods its fast path stands for asks only whether a mixin changes one of them
+ * ({@link MixinTouch}), whatever mod and version it is of; of the mixins that do, those whose source was read and found
+ * compatible are listed by name. Accessor-only (interface) mixins never change behaviour. A class with any other
+ * foreign mixin keeps vanilla.
  *
  * <p>Each set of allowed mixins is a {@link Gate} with its own answers, so a class asked about under two sets is
  * scanned once for each and neither answer stands for the other. The answers are a concurrent map read by any thread
@@ -25,6 +24,12 @@ public final class ForeignMixins {
     private static final String OWN = "com.syaru.ae2craftingoptimizer.";
     private static final String TB = "com.moakiee.thunderbolt.ae2.mixin.";
     private static final String LT = "com.moakiee.ae2lt.mixin.";
+    private static final String LOGIC = "appeng.crafting.execution.CraftingCpuLogic";
+    private static final String UTILITY = "com.lhy.ae2utility.mixin.";
+    /** AE2 Utility's hooks that do nothing but for a provider holding its NBT tear card ({@code compat.TearCards}). */
+    static final String TEAR_LOGIC = UTILITY + "MixinCraftingCpuLogicGroup";
+    private static final Set<String> TEAR_ONLY = Set.of(UTILITY + "MixinCraftingCpuHelper",
+            UTILITY + "MixinProcessingStylePatternPushInputs", UTILITY + "MixinNetworkCraftingProviders");
     /**
      * Compatible with the insertIntoCpus gate (overloads are probed, extra CPUs are listed by getCpus)
      * and with the executeCrafting gate: their push wrappers keep the vanilla call, their batch
@@ -35,21 +40,21 @@ public final class ForeignMixins {
             "com.syaru.advancedquantumengineering.mixin.CraftingServiceAqeClustersMixin",
             TB + "ExtendedCraftingCpuServiceMixin", TB + "CraftingCpuLogicMixin", TB + "CraftingCpuLogicBatchMixin",
             TB + "AdvCraftingCpuLogicMixin", TB + "AdvCraftingCpuLogicBatchMixin",
-            LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin"));
-    /** Compatible with the network ledger: pattern migration refunds touch insert and mounting only. */
-    private static final Gate LEDGER = new Gate(Set.of(
-            LT + "PatternMigrationRefundMixin", LT + "PatternMigrationStorageMountMixin"));
-    /** Compatible with batch replay of a pattern provider: pattern decoding and returned stacks only. */
-    private static final Gate PROVIDER = new Gate(Set.of(
-            LT + "PatternProviderLogicMixin", LT + "PatternMigrationProviderBatchMixin"));
+            LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin"),
+            Set.of("insertIntoCpus", "insert", "postChange"));
     /**
-     * Compatible with the directional batch of an AdvancedAE provider: AppFlux's upgrades and energy hook its
-     * constructor, NBT, drops and clearing only, and add their own methods; none touches a push.
+     * Compatible with the network ledger: pattern migration refunds touch insert and mounting only, and Thunderbolt's
+     * listing adds each mount's amounts saturated, as the ledger's own totals show them.
      */
-    private static final Gate ADV_PROVIDER = new Gate(Set.of(
-            "net.pedroksl.advanced_ae.mixins.appflux.MixinAdvPatternProviderLogic"));
+    private static final Gate LEDGER = new Gate(Set.of(
+            LT + "PatternMigrationRefundMixin", LT + "PatternMigrationStorageMountMixin",
+            "com.moakiee.thunderbolt.mixin.ae2.storage.NetworkBigStorageMixin"), null);
+    /** A pattern's inputs, outputs, identity and external push. */
+    private static final Gate PATTERN = new Gate(TEAR_ONLY, Set.of("<init>", "getDefinition", "getInputs", "getOutputs",
+            "getPrimaryOutput", "getSparseInputs", "getSparseOutputs", "supportsPushInputsToExternalInventory",
+            "pushInputsToExternalInventory", "equals", "hashCode"));
     /** No foreign mixin allowed but accessors. */
-    private static final Gate NONE = new Gate(Set.of());
+    private static final Gate NONE = new Gate(Set.of(), null);
     /** Without a mixin service (plain JVM fixtures) no class can carry any mixin at all. */
     private static final boolean SERVICE = serviceAvailable();
 
@@ -66,14 +71,9 @@ public final class ForeignMixins {
         return vetoed(type.getName(), LEDGER);
     }
 
-    /** Whether a pattern provider class carries a mixin that could change a push. */
-    public static boolean providerVetoed(Class<?> type) {
-        return vetoed(type.getName(), PROVIDER);
-    }
-
-    /** Whether a CPU logic class carries a mixin that could change its executeCrafting pass. */
-    public static boolean cpuVetoed(Class<?> type) {
-        return vetoed(type.getName(), WAITING);
+    /** Whether {@code mixinClass} is ACO's own. */
+    static boolean own(String mixinClass) {
+        return mixinClass.startsWith(OWN);
     }
 
     /** Whether {@code mixinClass} is a mixin of another mod read and found compatible with the CPU gates. */
@@ -88,12 +88,15 @@ public final class ForeignMixins {
 
     /** Whether a pattern class carries a mixin that could change its inputs or outputs. */
     public static boolean patternVetoed(Class<?> type) {
-        return vetoed(type.getName(), NONE);
+        return vetoed(type.getName(), PATTERN);
     }
 
-    /** Whether the AdvancedAE provider class named {@code className} carries a mixin that could change a push. */
-    public static boolean advProviderVetoed(String className) {
-        return vetoed(className, ADV_PROVIDER);
+    /**
+     * Whether the class named {@code className} (loaded or not) carries a mixin of another mod that changes one of the
+     * methods {@code guarded} (any mixin does where none is named). Scanned at every call: callers keep the answer.
+     */
+    public static boolean methodsVetoed(String className, Set<String> guarded) {
+        return SERVICE && scan(className, TEAR_ONLY, guarded.isEmpty() ? null : guarded);
     }
 
     /** Whether the class named {@code className} (loaded or not) carries a mixin of another mod. */
@@ -104,8 +107,8 @@ public final class ForeignMixins {
     /** Cold path for add-ons. A foreign injection may make an otherwise constant predicate dynamic. */
     public static boolean untouched(Class<?> type) {
         if (SERVICE) {
-            for (IMixinInfo info : Mixins.getMixinsForClass(type.getName())) {
-                if (!info.getClassName().startsWith(OWN) && !accessorOnly(info)) {
+            for (AppliedMixins.Applied mixin : AppliedMixins.of(type.getName())) {
+                if (!own(mixin.name()) && !mixin.accessorOnly()) {
                     return false;
                 }
             }
@@ -113,15 +116,30 @@ public final class ForeignMixins {
         return true;
     }
 
-    /** Whether the extraction helper or the CPU inventory carry a foreign mixin. */
-    static boolean gateVetoed() {
-        return vetoed("appeng.crafting.execution.CraftingCpuHelper", NONE)
-                | vetoed("appeng.crafting.inv.ListCraftingInventory", NONE);
+    /** Whether AE2 Utility's NBT tear card hooks AE2's CPU logic. */
+    public static boolean tearCards() {
+        return applied(LOGIC, TEAR_LOGIC);
+    }
+
+    /** Whether ExtendedAE Plus takes the power of one craft for a push of its scaled matrix patterns. */
+    public static boolean singleCraftPower() {
+        return applied(LOGIC, "com.extendedae_plus.mixin.ae2.autopattern.CraftingCpuLogicPatternPowerMixin");
+    }
+
+    private static boolean applied(String className, String name) {
+        if (SERVICE) {
+            for (AppliedMixins.Applied mixin : AppliedMixins.of(className)) {
+                if (name.equals(mixin.name())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean serviceAvailable() {
         try {
-            return Launcher.INSTANCE != null && MixinService.getService() != null;
+            return Launcher.INSTANCE != null && MixinService.getService() != null && AppliedMixins.installed();
         } catch (ServiceNotAvailableError absent) {
             return false;
         }
@@ -131,20 +149,17 @@ public final class ForeignMixins {
         return SERVICE && gate.vetoed(className);
     }
 
-    private static boolean scan(String className, Set<String> allowed) {
+    /** {@code guarded} null: any mixin but the allowed ones vetoes. */
+    private static boolean scan(String className, Set<String> allowed, Set<String> guarded) {
         boolean veto = false;
-        for (IMixinInfo info : Mixins.getMixinsForClass(className)) {
-            if (!info.getClassName().startsWith(OWN) && !allowed.contains(info.getClassName())
-                    && !accessorOnly(info)) {
-                LOG.info("ACO v2 keeps vanilla on {} because of foreign mixin {}", className, info.getClassName());
+        for (AppliedMixins.Applied mixin : AppliedMixins.of(className)) {
+            if (!own(mixin.name()) && !allowed.contains(mixin.name()) && !mixin.accessorOnly()
+                    && (guarded == null || MixinTouch.touches(mixin.node(), guarded))) {
+                LOG.info("ACO v2 keeps vanilla on {} because of foreign mixin {}", className, mixin.name());
                 veto = true;
             }
         }
         return veto;
-    }
-
-    static boolean accessorOnly(IMixinInfo info) {
-        return (info.getClassNode(0).access & Opcodes.ACC_INTERFACE) != 0;
     }
 
     /**
@@ -154,10 +169,13 @@ public final class ForeignMixins {
      */
     private static final class Gate {
         private final Set<String> allowed;
+        private final Set<String> guarded;
         private final ConcurrentHashMap<String, Boolean> answers = new ConcurrentHashMap<>();
 
-        Gate(Set<String> allowed) {
+        /** {@code guarded}: the methods the gate's fast path stands for, or null where any change counts. */
+        Gate(Set<String> allowed, Set<String> guarded) {
             this.allowed = allowed;
+            this.guarded = guarded;
         }
 
         boolean vetoed(String className) {
@@ -165,7 +183,7 @@ public final class ForeignMixins {
             if (known != null) {
                 return known;
             }
-            Boolean found = scan(className, allowed);
+            Boolean found = scan(className, allowed, guarded);
             Boolean first = answers.putIfAbsent(className, found);
             return first != null ? first : found;
         }
