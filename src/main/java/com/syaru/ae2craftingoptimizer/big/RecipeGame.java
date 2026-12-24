@@ -90,7 +90,7 @@ final class RecipeGame {
         int leave = leaving(false);
         int enter = leave < 0 ? -1 : entering(table.rows()[leave]);
         while (enter >= 0 && pivots < most) {
-            Guard.check();
+            PlanCancelled.check();
             pivot(leave, enter);
             pivots++;
             leave = leaving(pivots > keys + count);

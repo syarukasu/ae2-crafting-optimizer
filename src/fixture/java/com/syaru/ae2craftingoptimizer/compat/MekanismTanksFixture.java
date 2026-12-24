@@ -253,7 +253,7 @@ public final class MekanismTanksFixture {
 
     private static final class ModelType extends AEKeyType {
         ModelType(String name) {
-            super(new ResourceLocation("aco_fixture", name), Key.class, Component.literal(name));
+            super(ResourceLocation.tryBuild("aco_fixture", name), Key.class, Component.literal(name));
         }
 
         @Override
@@ -301,7 +301,7 @@ public final class MekanismTanksFixture {
 
         @Override
         public ResourceLocation getId() {
-            return new ResourceLocation("aco_fixture", name);
+            return ResourceLocation.tryBuild("aco_fixture", name);
         }
 
         @Override

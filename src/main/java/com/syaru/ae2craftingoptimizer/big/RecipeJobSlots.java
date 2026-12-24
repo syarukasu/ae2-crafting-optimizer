@@ -113,14 +113,14 @@ final class RecipeJobSlots {
      * holds enough. Each slot's share of its budget must be whole for the crafts before the round, in it and in the
      * block, so that each repeat takes the same.
      */
-    BigInteger rounds(int proc, RecipeJobRound round, RecipeJobBlock block) {
+    BigInteger rounds(int proc, RecipeJobRounds.Round round, RecipeJobRounds.Block block) {
         if (round.runs(proc).signum() > 0) {
             return running(proc, round, block);
         }
         return round.before(proc).compareTo(crafts(proc)) >= 0 ? null : waiting(proc, round, block);
     }
 
-    private BigInteger waiting(int proc, RecipeJobRound round, RecipeJobBlock block) {
+    private BigInteger waiting(int proc, RecipeJobRounds.Round round, RecipeJobRounds.Block block) {
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             int node = graph.edges().target(edge);
             BigInteger gap = asked(proc, node, round.before(proc), BigInteger.ONE).subtract(round.seen(edge));
@@ -132,7 +132,7 @@ final class RecipeJobSlots {
         return BigInteger.ZERO;
     }
 
-    private BigInteger running(int proc, RecipeJobRound round, RecipeJobBlock block) {
+    private BigInteger running(int proc, RecipeJobRounds.Round round, RecipeJobRounds.Block block) {
         BigInteger total = crafts(proc);
         BigInteger before = round.before(proc);
         BigInteger runs = round.runs(proc);
@@ -154,7 +154,7 @@ final class RecipeJobSlots {
      * The repeats slot {@code edge}'s key, changing by {@code more} each, still gives {@code proc} as many crafts as in
      * {@code round} ({@code null}: any): none where the key held it to them and grows, else while it holds enough.
      */
-    private BigInteger lasting(int proc, int edge, RecipeJobRound round, BigInteger more) {
+    private BigInteger lasting(int proc, int edge, RecipeJobRounds.Round round, BigInteger more) {
         int node = graph.edges().target(edge);
         BigInteger runs = round.runs(proc);
         BigInteger seen = round.seen(edge);

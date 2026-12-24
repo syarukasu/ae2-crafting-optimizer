@@ -58,7 +58,7 @@ final class RecipeSettle {
     private boolean closer(RecipePass pass) {
         double lacking = 0;
         for (int node = 0; node < run.graph().size(); node++) {
-            lacking += run.graph().nodes().kind(node) == RecipeNodes.EMIT ? 0
+            lacking += run.graph().nodes().kind(node) == RecipeGraph.Nodes.EMIT ? 0
                     : scarcity.count(pass.table().get(RecipeTable.LACK, node));
         }
         boolean closer = lacking < lack;

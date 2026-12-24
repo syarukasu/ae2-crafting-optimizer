@@ -17,7 +17,7 @@ final class RecipePolicies {
     }
 
     /** What the policy's split leaves of {@code want}, or null when no policy controls the node's output. */
-    static BigInteger distribute(RecipePass pass, int node, RecipeWant want) {
+    static BigInteger distribute(RecipePass pass, int node, RecipePass.Want want) {
         PolicySessions policies = pass.run().policies();
         AEKey what = pass.run().graph().nodes().key(node);
         if (!policies.any() || !policies.controls(what)) {
@@ -30,7 +30,7 @@ final class RecipePolicies {
     }
 
     private static BigInteger shares(RecipePass pass, List<Integer> procs, AcoDistributionPlan plan,
-            RecipeWant want) {
+            RecipePass.Want want) {
         BigInteger left = want.items();
         for (int i = 0; i < procs.size() && left.signum() > 0; i++) {
             int proc = procs.get(i);

@@ -11,7 +11,7 @@ import net.minecraft.world.level.Level;
  * patterns' {@code isValid} and {@code getRemainingKey}. The thread that made the world (the server thread, where the
  * stock is snapshot) puts each question to the service or the pattern itself. Any other thread, a planner thread,
  * only reads the answers the server thread gave ({@link PlanAnswers}), walked ahead for the calculation's key
- * ({@link PlanWalk}); a question with no answer yet ends the attempt ({@link WorldMiss}), the server thread answers it
+ * ({@link PlanWalk}); a question with no answer yet ends the attempt ({@link Miss}), the server thread answers it
  * ({@link #answerMissed}) and the calculation runs again from the start ({@link BigCalculation#retry}). A planner
  * thread so never touches a pattern or the crafting service while the server thread may use them, as AE2's own
  * calculation never does.
@@ -131,9 +131,9 @@ public final class PlanWorld {
         return Thread.currentThread() == owner;
     }
 
-    private WorldMiss miss(int kind, IPatternDetails.IInput input, AEKey key) {
+    private Miss miss(int kind, IPatternDetails.IInput input, AEKey key) {
         missed = new Question(kind, input, key);
-        return WorldMiss.INSTANCE;
+        return Miss.INSTANCE;
     }
 
     /** Whether the last attempt ended on a question not answered yet. */
@@ -187,6 +187,20 @@ public final class PlanWorld {
     void askTemplate(IPatternDetails.IInput input, AEKey key) {
         if (askValid(input, key)) {
             askRemainder(input, key);
+        }
+    }
+
+    /**
+     * A question a planner thread asked that the server thread has not answered yet ({@link PlanWorld}): the attempt
+     * ends where it stands, the question is kept, and the calculation runs again once the server thread has answered it
+     * ({@link BigCalculation#retry}). Never a failure of the plan, so no branch catches it.
+     */
+    static final class Miss extends RuntimeException {
+        static final Miss INSTANCE = new Miss();
+        private static final long serialVersionUID = 1L;
+
+        private Miss() {
+            super("planner question not answered on the server thread yet", null, false, false);
         }
     }
 }

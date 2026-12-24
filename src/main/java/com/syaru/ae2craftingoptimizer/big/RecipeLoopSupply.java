@@ -42,7 +42,7 @@ final class RecipeLoopSupply {
     private BigInteger own(int node) {
         RecipeTable table = pass.table();
         BigInteger total = pass.ledger().took(graph.nodes().key(node));
-        if (graph.nodes().kind(node) == RecipeNodes.EMIT) {
+        if (graph.nodes().kind(node) == RecipeGraph.Nodes.EMIT) {
             total = total.add(table.get(RecipeTable.LACK, node));
         }
         for (int proc = graph.nodes().procFrom().getInt(node); proc < graph.nodes().procTo().getInt(node); proc++) {

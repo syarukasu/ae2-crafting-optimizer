@@ -8,10 +8,10 @@ import java.math.BigInteger;
  * ({@link #LOOP}: products of crafts that need the key below them, {@link RecipeSupply}) and the part of its demand
  * those may not meet ({@link #FLOOR}: the seeds of the loops, {@link RecipeSeeds}), what of its demand loops met
  * ({@link #LOOPED}, checked by {@link RecipeLoops}), and what it lacked ({@link #LACK}: missing for a leaf, emitted
- * for an emitter); per process its crafts ({@link #CRAFTS}), kept in arrays ({@link RecipeDenseTable}). Absent reads as
+ * for an emitter); per process its crafts ({@link #CRAFTS}), kept in one array per kind. Absent reads as
  * zero. A table knows whether a leaf lacks anything yet ({@link #lacks}; an emitter's lack is emitted, not missing).
  */
-abstract class RecipeTable {
+final class RecipeTable {
     static final int DEMAND = 0;
     static final int POOL = 1;
     static final int FLOOR = 2;
@@ -20,25 +20,28 @@ abstract class RecipeTable {
     static final int LOOP = 5;
     static final int LOOPED = 6;
     static final int KINDS = 7;
-    private final RecipeNodes nodes;
+    private final RecipeGraph.Nodes nodes;
+    private final BigInteger[][] values = new BigInteger[KINDS][];
     private boolean lacks;
 
-    RecipeTable(RecipeNodes nodes) {
-        this.nodes = nodes;
+    RecipeTable(RecipeGraph graph) {
+        this.nodes = graph.nodes();
+        for (int kind = 0; kind < KINDS; kind++) {
+            values[kind] = new BigInteger[kind == CRAFTS ? graph.procs().size() : graph.size()];
+        }
     }
 
-    abstract BigInteger get(int kind, int index);
+    BigInteger get(int kind, int index) {
+        return get(values[kind], index);
+    }
 
-    /** Stores {@code value}. */
-    abstract void put(int kind, int index, BigInteger value);
-
-    final void set(int kind, int index, BigInteger value) {
-        lacks |= kind == LACK && value.signum() > 0 && nodes.kind(index) != RecipeNodes.EMIT;
-        put(kind, index, value);
+    void set(int kind, int index, BigInteger value) {
+        lacks |= kind == LACK && value.signum() > 0 && nodes.kind(index) != RecipeGraph.Nodes.EMIT;
+        values[kind][index] = value;
     }
 
     /** Whether a leaf lacks anything. */
-    final boolean lacks() {
+    boolean lacks() {
         return lacks;
     }
 

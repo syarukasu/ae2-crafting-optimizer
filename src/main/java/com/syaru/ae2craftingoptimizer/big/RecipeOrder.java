@@ -14,14 +14,15 @@ import java.util.PriorityQueue;
  * waited for go to its pool when they come. Every pick costs a logarithm of the graph, never a walk of it.
  */
 final class RecipeOrder {
-    private final RecipeNodes nodes;
-    private final RecipeProcs procs;
-    private final RecipeEdges edges;
+    private final RecipeGraph.Nodes nodes;
+    private final RecipeGraph.Procs procs;
+    private final RecipeGraph.Edges edges;
     private final RecipeByproducts gifts;
     private final int[] requests;
     private final int[] waits;
 
-    private RecipeOrder(RecipeNodes nodes, RecipeProcs procs, RecipeEdges edges, RecipeByproducts gifts) {
+    private RecipeOrder(RecipeGraph.Nodes nodes, RecipeGraph.Procs procs, RecipeGraph.Edges edges,
+            RecipeByproducts gifts) {
         this.nodes = nodes;
         this.procs = procs;
         this.edges = edges;

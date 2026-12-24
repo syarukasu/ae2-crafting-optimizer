@@ -4,18 +4,18 @@ import java.math.BigInteger;
 
 /**
  * Where a mix's own rounds ended undecided ({@link RecipeMix}), the linear program of patterns solved by column
- * generation: the plans found so far are the columns of a master game ({@link RecipeColumns}, {@link RecipeGame})
- * whose exact solution is the mix that needs the least of the most needed stock, and whose dual weighs every key's
- * stock. Each round prices the keys at weights between the master's and those whose cheapest plan cost most so far
+ * generation: the plans found so far are the columns of a master game ({@link RecipeColumns}, {@link RecipeGame}) whose
+ * exact solution is the mix that needs the least of the most needed stock, and whose dual weighs every key's stock.
+ * Each round prices the keys at weights between the master's and those whose cheapest plan cost most so far
  * ({@link Center}; one walk up) and walks down the plan by the cheapest patterns at those prices: what it costs is a
- * lower bound on the program. Where that is more than the stock is worth, the weights' proof prices are checked
- * exactly as a proof ({@link RecipeBound}). Else the plan is the next column, until the lower bound meets the master's
- * mix (no plan can do better: the program is solved), a plan comes back that was kept already at the master's own
- * weights, or the rounds stall ({@link RecipeStall}). A mix within 1/32 of the stock is tried as an exact pass, with local moves of what it ran short of
- * ({@link RecipeSettle}), each time it needs 1/64 less than the last tried; the last mix, if better than every one
- * tried, gets one exact pass when the rounds end. Unlike the rounds before it, the master is solved exactly, so the
- * rounds close in on the border itself: an amount the program can plan is planned, one it cannot is proved short,
- * save where whole crafts or the proof's own limits (substitutes, byproducts) part from the program.
+ * lower bound on the program. Where that is more than the stock is worth, the weights' proof prices are checked exactly
+ * as a proof ({@link RecipeBound}). Else the plan is the next column, until the lower bound meets the master's mix (no
+ * plan can do better: the program is solved), a plan comes back that was kept already at the master's own weights, or
+ * the rounds stall ({@link Stall}). A mix within 1/32 of the stock is tried as an exact pass, with local moves of what
+ * it ran short of ({@link RecipeSettle}), each time it needs 1/64 less than the last tried; the last mix, if better
+ * than every one tried, gets one exact pass when the rounds end. Unlike the rounds before it, the master is solved
+ * exactly, so the rounds close in on the border itself: an amount the program can plan is planned, one it cannot is
+ * proved short, save where whole crafts or the proof's own limits (substitutes, byproducts) part from the program.
  */
 final class RecipeBorder {
     private static final double SOLVED = 1e-9;
@@ -127,7 +127,7 @@ final class RecipeBorder {
 
     /** What {@code need} needs of each key's stock alone ({@link RecipeFlow.Need#alone}). */
     private double[] alone(RecipeFlow.Need need) {
-        RecipeNodes nodes = parts.run().graph().nodes();
+        RecipeGraph.Nodes nodes = parts.run().graph().nodes();
         double[] alone = new double[nodes.size()];
         for (int node = 0; node < alone.length; node++) {
             alone[node] = need.alone(nodes, node);
@@ -144,7 +144,7 @@ final class RecipeBorder {
      */
     private final class Center {
         private static final double KEEP = 0.95;
-        private final RecipeStall stall = new RecipeStall();
+        private final Stall stall = new Stall();
         private double[] best;
         private double bound = -1;
         private boolean plain;
@@ -232,6 +232,37 @@ final class RecipeBorder {
             }
             proved = cost;
             return true;
+        }
+    }
+
+    /**
+     * Whether the border's rounds ({@link RecipeBorder}) have stalled: at each doubling of the rounds from
+     * {@value #FIRST} on, neither the master's value has fallen nor the best lower bound risen by {@value #MOVE} of
+     * itself since the doubling before. Rounds that close in move one or the other far more than that over so many
+     * rounds, so they never stall; rounds that only go round (rounding at the program's limits, a plan dropped from the
+     * master and found again) end there, as solved, and the mix and the lower bound they reached are used as if the
+     * program were.
+     */
+    private static final class Stall {
+        private static final int FIRST = 16;
+        private static final double MOVE = 1e-5;
+        private int rounds;
+        private double value = Double.POSITIVE_INFINITY;
+        private double bound = Double.NEGATIVE_INFINITY;
+
+        /**
+         * Takes in one more round, its master needing {@code now} and the best lower bound {@code low}; whether
+         * stalled.
+         */
+        boolean stalled(double now, double low) {
+            rounds++;
+            if (rounds < FIRST || Integer.bitCount(rounds) != 1) {
+                return false;
+            }
+            boolean moved = now < value * (1 - MOVE) || low > bound + MOVE * Math.abs(bound);
+            value = now;
+            bound = low;
+            return !moved;
         }
     }
 }

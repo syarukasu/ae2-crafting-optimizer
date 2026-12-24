@@ -28,7 +28,7 @@ public final class BigCounter {
     public void set(AEKey key, BigInteger value) {
         values.put(key, value);
         keys.set(key, value.signum());
-        if (Guard.outside(value)) {
+        if (Exact.outside(value)) {
             wide = true;
         }
     }

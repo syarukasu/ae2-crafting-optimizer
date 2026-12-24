@@ -24,12 +24,12 @@ final class RecipePlan {
                 pass.takes().slots(graph, pass.table()));
         BigInteger bytes = bytes(pass).exact();
         PlannerStats.PLANS.increment();
-        long saturated = Guard.outside(bytes) ? Long.MAX_VALUE : bytes.longValue();
+        long saturated = Exact.outside(bytes) ? Long.MAX_VALUE : bytes.longValue();
         return new BigPlan(graph.nodes().key(0), amount, bytes, saturated, flags(pass, items, bytes, simulate), items);
     }
 
     private static int flags(RecipePass pass, BigPlan.Items items, BigInteger bytes, boolean simulate) {
-        boolean safe = !Guard.outside(bytes) && narrow(pass, items);
+        boolean safe = !Exact.outside(bytes) && narrow(pass, items);
         return (simulate ? BigPlan.SIMULATION : 0) | (safe ? BigPlan.LONG_SAFE : 0)
                 | (branched(pass) ? BigPlan.MULTIPLE_PATHS : 0);
     }
@@ -37,10 +37,10 @@ final class RecipePlan {
     /** What emitters emitted ({@code emitted}) or leaves lacked. */
     private static BigCounter lacks(RecipePass pass, boolean emitted) {
         BigCounter lacks = new BigCounter();
-        RecipeNodes nodes = pass.run().graph().nodes();
+        RecipeGraph.Nodes nodes = pass.run().graph().nodes();
         for (int node = 0; node < nodes.size(); node++) {
             BigInteger lack = pass.table().get(RecipeTable.LACK, node);
-            if (lack.signum() > 0 && (nodes.kind(node) == RecipeNodes.EMIT) == emitted) {
+            if (lack.signum() > 0 && (nodes.kind(node) == RecipeGraph.Nodes.EMIT) == emitted) {
                 lacks.add(nodes.key(node), lack);
             }
         }
@@ -78,7 +78,7 @@ final class RecipePlan {
 
     private static BigBytes bytes(RecipePass pass) {
         BigBytes bytes = new BigBytes();
-        RecipeNodes nodes = pass.run().graph().nodes();
+        RecipeGraph.Nodes nodes = pass.run().graph().nodes();
         long requested = 0;
         for (int node = 0; node < nodes.size(); node++) {
             BigInteger demand = pass.table().get(RecipeTable.DEMAND, node);
@@ -103,10 +103,10 @@ final class RecipePlan {
     private static boolean narrow(RecipePass pass, BigPlan.Items items) {
         boolean narrow = !items.used().wide() && !items.emitted().wide() && !items.missing().wide();
         for (BigInteger count : items.crafts().values()) {
-            narrow &= !Guard.outside(count);
+            narrow &= !Exact.outside(count);
         }
         for (int node = 0; node < pass.run().graph().size(); node++) {
-            narrow &= !Guard.outside(pass.table().get(RecipeTable.DEMAND, node));
+            narrow &= !Exact.outside(pass.table().get(RecipeTable.DEMAND, node));
         }
         return narrow;
     }
