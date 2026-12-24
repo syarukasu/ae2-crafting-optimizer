@@ -4,11 +4,9 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.me.helpers.IGridConnectedBlockEntity;
 import com.glodblock.github.extendedae.common.tileentities.matrix.TileAssemblerMatrixBase;
-import com.syaru.ae2craftingoptimizer.compat.MatrixBatch;
-import com.syaru.ae2craftingoptimizer.compat.MatrixBatchPort;
-import com.syaru.ae2craftingoptimizer.compat.MatrixFeed;
-import com.syaru.ae2craftingoptimizer.compat.MatrixInputs;
-import com.syaru.ae2craftingoptimizer.compat.MatrixViews;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatch;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixViews;
 import java.util.List;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,7 +18,7 @@ import org.spongepowered.asm.mixin.Shadow;
  * {@code pushPattern} is unchanged; this only exposes the gate that method runs before each copy.
  */
 @Pseudo
-@Mixin(targets = MatrixInputs.PROVIDER, remap = false)
+@Mixin(targets = MatrixViews.Inputs.PROVIDER, remap = false)
 public abstract class MatrixBatchMixin implements MatrixBatchPort, MatrixViews.Host {
     @Shadow
     @Final
@@ -32,7 +30,7 @@ public abstract class MatrixBatchMixin implements MatrixBatchPort, MatrixViews.H
     }
 
     @Override
-    public long aco$pushCopies(AECraftingPattern pattern, long copies, MatrixFeed feed) {
+    public long aco$pushCopies(AECraftingPattern pattern, long copies, MatrixBatchPort.Feed feed) {
         return MatrixBatch.push(this, pattern, copies, feed);
     }
 

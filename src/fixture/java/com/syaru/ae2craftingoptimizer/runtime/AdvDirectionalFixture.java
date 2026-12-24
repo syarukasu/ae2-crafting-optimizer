@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvDirectionalBatch;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.LockCraftingMode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEFluidKey;
@@ -12,7 +12,6 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AEProcessingPattern;
 import com.google.gson.internal.UnsafeAllocator;
-import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalBatch;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -80,7 +79,7 @@ public final class AdvDirectionalFixture {
         plainProcessing();
         fallbacks();
         lockConfigured();
-        com.syaru.ae2craftingoptimizer.compat.AdvCompatProbe.verify();
+        com.syaru.ae2craftingoptimizer.compat.shape.AdvCompatProbe.verify();
         System.out.println("Adv directional fixture passed (400 worlds, every one equal to the provider's push per "
                 + "copy: " + totals[0] + " copies: " + totals[1] + " by batch in " + totals[2] + " inserts, " + totals[3]
                 + " per copy after it; " + totals[4] + " worlds with key types sharing one inventory went one copy at "

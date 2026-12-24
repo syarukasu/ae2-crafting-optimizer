@@ -6,8 +6,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AECraftingPattern;
-import com.syaru.ae2craftingoptimizer.compat.MatrixBatchPort;
-import com.syaru.ae2craftingoptimizer.compat.MatrixFeed;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
 import com.syaru.ae2craftingoptimizer.runtime.CraftingLayout;
 import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
 import com.google.gson.internal.UnsafeAllocator;
@@ -42,7 +41,7 @@ public final class MatrixFeedProbe {
         check(!exact(grid, new AEKey[] {stone}, new long[] {6}, new int[] {0}), "a slot missing");
         Resolution choice = resolution(new AEKey[] {stone, iron}, new long[] {6, 3}, new int[] {0, 1});
         PushReceipt receipt = new PushReceipt();
-        MatrixFeed feed = new BatchFeed(receipt, choice).bind(pattern);
+        MatrixBatchPort.Feed feed = new BatchFeed(receipt, choice).bind(pattern);
         check(feed.exactGrid() == null, "no layout kept for the pattern (no CraftingGridFillMixin here): per copy");
         check(!feed.leavesContainers(), "no container items");
         KeyCounter[] rows = feed.rows();
@@ -112,7 +111,7 @@ public final class MatrixFeedProbe {
         }
 
         @Override
-        public long aco$pushCopies(AECraftingPattern pattern, long copies, MatrixFeed feed) {
+        public long aco$pushCopies(AECraftingPattern pattern, long copies, MatrixBatchPort.Feed feed) {
             return UNSUPPORTED;
         }
 

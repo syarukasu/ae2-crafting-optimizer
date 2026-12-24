@@ -4,7 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import com.syaru.ae2craftingoptimizer.api.StorageVersion;
-import com.syaru.ae2craftingoptimizer.compat.TearCards;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import java.util.UUID;
 import net.minecraft.world.level.Level;

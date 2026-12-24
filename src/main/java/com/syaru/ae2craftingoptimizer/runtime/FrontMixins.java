@@ -39,7 +39,7 @@ public final class FrontMixins {
      * Mixins whose hooks act only while their mod's own job runs on the logic and pass every other call
      * through: Advanced Quantum Engineering's exact jobs (submitted with a plan of no patterns, which the
      * v3 engine leaves to the logic) and AE2 Utility's for what a provider with an NBT tear card gives back, which ACO
-     * matches itself ({@code compat.TearCards}).
+     * matches itself ({@code compat.extendedae.TearCards}).
      */
     private static final Set<String> OWN_JOBS_ONLY = Set.of(
             "com.syaru.advancedquantumengineering.mixin.AdvCraftingExactLogicMixin", ForeignMixins.TEAR_LOGIC);

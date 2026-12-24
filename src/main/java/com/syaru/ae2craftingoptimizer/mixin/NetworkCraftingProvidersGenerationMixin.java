@@ -4,8 +4,7 @@ import appeng.api.networking.IGridNode;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.helpers.NetworkCraftingProviders;
 import com.syaru.ae2craftingoptimizer.api.ProviderGeneration;
-import com.syaru.ae2craftingoptimizer.compat.CardWatch;
-import com.syaru.ae2craftingoptimizer.compat.TearCards;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import java.util.Map;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -31,7 +30,7 @@ public abstract class NetworkCraftingProvidersGenerationMixin implements Provide
     private Map<IGridNode, ?> craftingProviders;
 
     @Unique
-    private final CardWatch aco$cards = new CardWatch();
+    private final TearCards.Watch aco$cards = new TearCards.Watch();
 
     @Override
     public long aco$generation() {

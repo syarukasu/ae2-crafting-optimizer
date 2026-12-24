@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.lowdragmc.lowdraglib.networking.s2c.SPacketManagedPayload;
 import com.lowdragmc.lowdraglib.syncdata.blockentity.IAutoSyncBlockEntity;
-import com.syaru.ae2craftingoptimizer.compat.LdlibSync;
+import com.syaru.ae2craftingoptimizer.compat.machines.LdlibSync;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;

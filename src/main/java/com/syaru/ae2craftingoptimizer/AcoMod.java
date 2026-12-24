@@ -1,8 +1,8 @@
 package com.syaru.ae2craftingoptimizer;
 
-import com.syaru.ae2craftingoptimizer.compat.ChemicalTargets;
 import com.syaru.ae2craftingoptimizer.compat.ModTargets;
-import com.syaru.ae2craftingoptimizer.compat.TileContext;
+import com.syaru.ae2craftingoptimizer.compat.machines.TileContext;
+import com.syaru.ae2craftingoptimizer.compat.mekanism.ChemicalTargets;
 import com.syaru.ae2craftingoptimizer.order.OrderNetwork;
 import com.syaru.ae2craftingoptimizer.runtime.SinkTargets;
 import com.syaru.ae2craftingoptimizer.runtime.StoreOwners;

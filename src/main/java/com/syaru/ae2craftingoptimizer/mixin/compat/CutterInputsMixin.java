@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin.compat;
 
 import com.glodblock.github.extendedae.common.tileentities.TileCircuitCutter;
 import com.glodblock.github.extendedae.recipe.CircuitCutterRecipe;
-import com.syaru.ae2craftingoptimizer.compat.CutterInputs;
+import com.syaru.ae2craftingoptimizer.compat.machines.CutterInputs;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.item.crafting.Recipe;
 import org.spongepowered.asm.mixin.Final;
