@@ -13,6 +13,7 @@ import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import com.syaru.ae2craftingoptimizer.api.TaskProgressAccess;
 import com.syaru.ae2craftingoptimizer.compat.neoecoae.EcoCrafting;
 import com.syaru.ae2craftingoptimizer.runtime.audit.FrontMixins;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.PlainProviders;
 import com.syaru.ae2craftingoptimizer.unified.exec.JobSink;
 import com.syaru.ae2craftingoptimizer.unified.exec.PatternIds;
 import com.syaru.ae2craftingoptimizer.unified.exec.RuntimeHost;
@@ -279,9 +280,17 @@ public final class OwnJobs {
             String found = null;
             for (ICraftingProvider provider : JobSink.Providers.AE2.of(grid, details)) {
                 String name = provider.getClass().getName();
-                found = owners.contains(FrontMixins.root(name)) && !EcoCrafting.knows(provider) ? name : found;
+                found = owners.contains(FrontMixins.root(name)) && runsItself(provider) ? name : found;
             }
             return found;
+        }
+
+        /**
+         * Whether its mod's push loop may hand {@code provider} crafts by a way of its own. One of AE2's providers with
+         * more slots or another look takes them by AE2's {@code pushPattern} alone, whoever pushes.
+         */
+        private static boolean runsItself(ICraftingProvider provider) {
+            return !EcoCrafting.knows(provider) && !PlainProviders.pushedByAe2(provider.getClass());
         }
     }
 }

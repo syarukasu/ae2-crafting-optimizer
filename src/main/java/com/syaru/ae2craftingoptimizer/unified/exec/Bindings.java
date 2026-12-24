@@ -12,6 +12,7 @@ import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -91,28 +92,19 @@ final class Bindings {
         }
     }
 
-    /** Puts {@code task}'s cursor where the round robin of its pattern stands on the grid; where it is without one. */
-    void joinCycle(TaskState task, List<ProviderBinding> providers) {
+    /** Puts {@code task}'s cursor where AE2's round robin over the pattern's providers stands. */
+    void joinCycle(TaskState task, int count) {
         ProviderCycle cycle = cycle(task);
-        Object next = cycle == null ? null : cycle.aco$next();
-        if (next == null) {
-            return;
-        }
-        int count = providers.size();
-        int from = task.roundRobinCursor() % count;
-        for (int step = 0; step < count; step++) {
-            if (provider(providers.get((from + step) % count)) == next) {
-                task.advanceCursor(step, count);
-                return;
-            }
+        if (cycle != null) {
+            task.advanceCursor(Math.floorMod(cycle.aco$at() - task.roundRobinCursor(), count), count);
         }
     }
 
-    /** The round robin of {@code task}'s pattern on the grid goes on where its cursor stands. */
-    void leaveCycle(TaskState task, List<ProviderBinding> providers) {
+    /** AE2's round robin goes on where {@code task}'s cursor stands. */
+    void leaveCycle(TaskState task, int count) {
         ProviderCycle cycle = cycle(task);
         if (cycle != null) {
-            cycle.aco$next(provider(providers.get(task.roundRobinCursor() % providers.size())));
+            cycle.aco$at(task.roundRobinCursor() % count);
         }
     }
 
@@ -132,7 +124,14 @@ final class Bindings {
             entries.add(new BindingEntry(provider, details));
             list.add(binding(entries.size() - 1, provider));
         }
-        return new Served(list, served instanceof ProviderCycle cycle ? cycle : null);
+        return served instanceof ProviderCycle cycle ? new Served(inOrder(list, cycle.aco$at()), cycle)
+                : new Served(list, null);
+    }
+
+    /** {@code list}, read from AE2's turn {@code at} on, in the order of AE2's own list. */
+    private static List<ProviderBinding> inOrder(List<ProviderBinding> list, int at) {
+        Collections.rotate(list, at);
+        return list;
     }
 
     private ProviderBinding binding(int id, ICraftingProvider provider) {
@@ -154,7 +153,7 @@ final class Bindings {
         return entry(binding.providerId()).sink();
     }
 
-    /** A pattern's providers, and the grid's round robin over them (null: the grid keeps none, each task has its own). */
+    /** A pattern's providers in the order of AE2's list, and AE2's round robin over them (null: each task has its own). */
     private static final class Served {
         private final List<ProviderBinding> list;
         private final ProviderCycle cycle;

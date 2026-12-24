@@ -90,6 +90,16 @@ public interface BatchSink {
     default void leaveCycle(TaskState task, List<ProviderBinding> providers) {
     }
 
+    /** {@code turns} providers of {@code task}'s pattern had their turn and got nothing, as the task lacked its inputs. */
+    default void passTurns(TaskState task, long turns) {
+        List<ProviderBinding> providers = providersFor(task.patternId());
+        if (providers.size() > 1) {
+            joinCycle(task, providers);
+            task.advanceCursor(turns, providers.size());
+            leaveCycle(task, providers);
+        }
+    }
+
     /**
      * Whether the binding's provider is busy ({@code ICraftingProvider.isBusy}: items left in its send
      * list). A busy provider takes no push of any pattern, so it is skipped as a whole for the tick.

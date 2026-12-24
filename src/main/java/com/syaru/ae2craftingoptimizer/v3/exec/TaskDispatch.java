@@ -69,6 +69,13 @@ final class TaskDispatch {
         return rounds.dealt();
     }
 
+    /** Counts the sweeps over {@code count} providers the last {@link #dispatch}, of {@code pushed} copies, stands for. */
+    void swept(final SweepCount sweeps, final int index, final int count, final long pushed) {
+        final ProviderRounds rounds = this.owner.rounds();
+        final boolean one = count == 1;
+        sweeps.swept(index, one ? pushed : rounds.sweeps(), !one && !this.saturated && rounds.endsAmid());
+    }
+
     /** Whether a provider of the task takes batches that count as one operation. */
     static boolean takesWhole(final List<ProviderBinding> providers) {
         for (int i = 0; i < providers.size(); i++) {

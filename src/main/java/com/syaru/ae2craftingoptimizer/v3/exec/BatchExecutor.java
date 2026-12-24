@@ -75,7 +75,7 @@ public final class BatchExecutor {
         if (remainingOps == opsBudget && step.liftSeeds()) {
             remainingOps = passes(step, opsBudget);
         }
-        this.idle = step.finishedTasks();
+        this.idle = step.finishedTasks(remainingOps <= 0L);
         this.lastTaskVisits = this.idle.visits();
         return opsBudget - remainingOps;
     }

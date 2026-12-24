@@ -53,6 +53,20 @@ final class ProviderRounds {
         return dealt < total;
     }
 
+    /** The sweeps over the providers AE2 makes for the copies dealt. */
+    long sweeps() {
+        long most = 0L;
+        for (int offset = 0; offset < count; offset++) {
+            most = Math.max(most, given[offset]);
+        }
+        return most;
+    }
+
+    /** Whether the last copy went to a provider before the last of its sweep. */
+    boolean endsAmid() {
+        return lastCopy + 1 < count;
+    }
+
     /** What the provider at {@code offset} is still to be given under the last {@link #plan}. */
     long need(int offset) {
         return Math.max(0L, planned[offset] - given[offset]);

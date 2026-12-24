@@ -71,13 +71,15 @@ final class TaskStep {
             return pushed;
         }
         if (pushed == WAITING) {
+            this.active.sweeps().starved(index);
             this.active.park(index, task.blockerKeyId(), this.sink);
         }
         return 0L;
     }
 
-    /** Return just the buffers after the last pass. */
-    ActiveTasks finishedTasks() {
+    /** The tick is over, for want of operations ({@code spent}) or not: return just the buffers after the last pass. */
+    ActiveTasks finishedTasks(final boolean spent) {
+        this.active.sweeps().settle(this.job.tasks(), this.sink, spent);
         return this.active;
     }
 
@@ -99,17 +101,20 @@ final class TaskStep {
     /** The copies of the task's step, each an operation. */
     private long copies(final int index, final TaskState task, final FlatPattern pattern,
             final List<ProviderBinding> providers, final long remainingOps) {
-        final long available = bound(task, pattern, providers.size(), remainingOps);
+        final long available = bound(task, pattern, remainingOps);
         final long bound = firstBatch(index, leaveSeeds(index, task, available));
         final long pushed = bound <= 0L ? bound : this.pushes.dispatch(task, pattern, providers, bound);
         this.sink.releaseSlowInputs();
+        if (pushed > 0L) {
+            this.pushes.swept(this.active.sweeps(), index, providers.size(), pushed);
+        }
         return pushed;
     }
 
     /** One batch that counts as one operation, of all the job's stock covers: 1 where one went, else 0 or {@link #WAITING}. */
     private long whole(final int index, final TaskState task, final FlatPattern pattern,
             final List<ProviderBinding> providers) {
-        final long most = leaveSeeds(index, task, bound(task, pattern, providers.size(), Long.MAX_VALUE));
+        final long most = leaveSeeds(index, task, bound(task, pattern, Long.MAX_VALUE));
         if (most <= 0L) {
             return most;
         }
@@ -162,14 +167,12 @@ final class TaskStep {
     /**
      * How many executions the task's inputs and the network's energy allow, at most {@code remainingOps};
      * short of inputs the task waits for them ({@link #WAITING}; the provider cycle moves on as AE2's
-     * would).
+     * would at the end of the tick, {@link SweepCount}).
      */
-    private long bound(final TaskState task, final FlatPattern pattern, final int providers,
-            final long remainingOps) {
+    private long bound(final TaskState task, final FlatPattern pattern, final long remainingOps) {
         final long maxByStock = stocked(task, pattern, remainingOps);
         if (maxByStock <= 0L) {
             markBlocked(task, pattern);
-            task.advanceCursor(1L, providers);
             return WAITING;
         }
         task.clearBlockedVersion();

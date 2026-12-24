@@ -32,7 +32,7 @@ public final class LiveFixture {
             run(args[0], new TreeSet<>(List.of(args).subList(1, args.length)));
             return;
         }
-        List<Mix> mixes = new ArrayList<>(List.of(new Mix("LiveAddons", "known"), new Mix("LiveDeal", ""), new Mix("LiveFactory", "slots"),
+        List<Mix> mixes = new ArrayList<>(List.of(new Mix("LiveAddons", "known"), new Mix("LiveDeal", ""), new Mix("LiveFactory", "slots"), new Mix("LiveSpread", ""),
                 new Mix("LivePause", "pause"),
                 new Mix("LivePause", "pause addon")));
         for (String name : List.of("LiveOrders", "LiveQuantum")) {
@@ -41,6 +41,7 @@ public final class LiveFixture {
             }
         }
         Process stalls = start("LiveStalls", "pause", "aco");
+        Process claims = start("LiveClaims", "loop", "aco");
         for (int from = 0; from < mixes.size(); from += AT_ONCE) {
             List<Mix> together = mixes.subList(from, Math.min(from + AT_ONCE, mixes.size()));
             List<Process> alone = new ArrayList<>();
@@ -53,10 +54,11 @@ public final class LiveFixture {
                 together.get(i).compare(alone.get(i), aco.get(i));
             }
         }
-        if (results(stalls).size() != 1) {
-            throw new AssertionError("LiveStalls ended early");
+        if (results(stalls).size() != 1 || results(claims).size() != 1) {
+            throw new AssertionError("LiveStalls or LiveClaims ended early");
         }
         System.out.println("  LiveStalls: every reason told apart, asking changes nothing");
+        System.out.println("  LiveClaims: an add-on's providers that push as AE2's run on ACO's engine");
         System.out.println("Live fixture passed");
     }
 
@@ -128,6 +130,10 @@ public final class LiveFixture {
             mixins.config("live.addon.json", "net.example.addon.mixin",
                     quantum ? List.of("QuantumLogicMixin") : List.of("LogicMixin", "JobPatternsMixin", "JobTasks", "TaskCount"));
             configs.add("live.addon.json");
+        }
+        if (with.contains("loop")) {
+            mixins.config("live.loop.json", "net.example.addon.mixin", List.of("LoopMixin"));
+            configs.add("live.loop.json");
         }
         if (with.contains("slots")) {
             mixins.config("live.slots.json", "net.example.addon.mixin", List.of("BigSlotsMixin"));

@@ -117,12 +117,12 @@ public final class JobSink implements BatchSink {
 
     @Override
     public void joinCycle(TaskState task, List<ProviderBinding> providers) {
-        fast.bindings().joinCycle(task, providers);
+        fast.bindings().joinCycle(task, providers.size());
     }
 
     @Override
     public void leaveCycle(TaskState task, List<ProviderBinding> providers) {
-        fast.bindings().leaveCycle(task, providers);
+        fast.bindings().leaveCycle(task, providers.size());
     }
 
     @Override
