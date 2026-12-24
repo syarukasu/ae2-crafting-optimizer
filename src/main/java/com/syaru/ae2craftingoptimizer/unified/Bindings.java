@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingProvider;
+import com.syaru.ae2craftingoptimizer.api.ProviderCycle;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.compat.neoecoae.EcoCrafting;
 import com.syaru.ae2craftingoptimizer.runtime.DirectBatchSink;
@@ -28,7 +29,7 @@ final class Bindings {
     /** Entries beyond which a rebuild starts from scratch, so repeated rebuilds cannot grow the cache. */
     private static final int MAX_ENTRIES = 4096;
     private final Providers source;
-    private final Int2ObjectOpenHashMap<List<ProviderBinding>> byPattern = new Int2ObjectOpenHashMap<>();
+    private final Int2ObjectOpenHashMap<Served> byPattern = new Int2ObjectOpenHashMap<>();
     private final ObjectArrayList<BindingEntry> entries = new ObjectArrayList<>();
     private IGrid grid;
     private long generation = Long.MIN_VALUE;
@@ -47,12 +48,12 @@ final class Bindings {
             byPattern.clear();
             entries.clear();
         }
-        List<ProviderBinding> found = byPattern.get(patternId);
-        if (found == null) {
+        Served found = byPattern.get(patternId);
+        if (found == null || found.stale) {
             found = build(patternId, currentGrid);
             byPattern.put(patternId, found);
         }
-        return found;
+        return found.list;
     }
 
     /**
@@ -84,20 +85,54 @@ final class Bindings {
 
     /** The pattern's list is rebuilt at its next use. */
     void invalidate(int patternId) {
-        byPattern.remove(patternId);
+        Served found = byPattern.get(patternId);
+        if (found != null) {
+            found.stale = true;
+        }
     }
 
-    private List<ProviderBinding> build(int patternId, IGrid currentGrid) {
+    /** Puts {@code task}'s cursor where the round robin of its pattern stands on the grid; where it is without one. */
+    void joinCycle(TaskState task, List<ProviderBinding> providers) {
+        ProviderCycle cycle = cycle(task);
+        Object next = cycle == null ? null : cycle.aco$next();
+        if (next == null) {
+            return;
+        }
+        int count = providers.size();
+        int from = task.roundRobinCursor() % count;
+        for (int step = 0; step < count; step++) {
+            if (provider(providers.get((from + step) % count)) == next) {
+                task.advanceCursor(step, count);
+                return;
+            }
+        }
+    }
+
+    /** The round robin of {@code task}'s pattern on the grid goes on where its cursor stands. */
+    void leaveCycle(TaskState task, List<ProviderBinding> providers) {
+        ProviderCycle cycle = cycle(task);
+        if (cycle != null) {
+            cycle.aco$next(provider(providers.get(task.roundRobinCursor() % providers.size())));
+        }
+    }
+
+    private ProviderCycle cycle(TaskState task) {
+        Served found = byPattern.get(task.patternId());
+        return found == null ? null : found.cycle;
+    }
+
+    private Served build(int patternId, IGrid currentGrid) {
         IPatternDetails details = PatternIds.details(patternId);
         if (details == null || currentGrid == null) {
-            return List.of();
+            return new Served(List.of(), null);
         }
         ObjectArrayList<ProviderBinding> list = new ObjectArrayList<>();
-        for (ICraftingProvider provider : source.of(currentGrid, details)) {
+        Iterable<ICraftingProvider> served = source.of(currentGrid, details);
+        for (ICraftingProvider provider : served) {
             entries.add(new BindingEntry(provider, details));
             list.add(binding(entries.size() - 1, provider));
         }
-        return list;
+        return new Served(list, served instanceof ProviderCycle cycle ? cycle : null);
     }
 
     private ProviderBinding binding(int id, ICraftingProvider provider) {
@@ -117,5 +152,18 @@ final class Bindings {
     /** The binding's direct sink, or null on the slow lane. */
     DirectBatchSink sink(ProviderBinding binding) {
         return entry(binding.providerId()).sink();
+    }
+
+    /** A pattern's providers, and the grid's round robin over them (null: the grid keeps none, each task has its own). */
+    private static final class Served {
+        private final List<ProviderBinding> list;
+        private final ProviderCycle cycle;
+        /** A push found a cached lane stale: the list is built again at its next use. */
+        private boolean stale;
+
+        Served(List<ProviderBinding> list, ProviderCycle cycle) {
+            this.list = list;
+            this.cycle = cycle;
+        }
     }
 }

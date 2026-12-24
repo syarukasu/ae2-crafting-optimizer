@@ -16,6 +16,7 @@ import com.syaru.ae2craftingoptimizer.v3.exec.PassFold;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchSink;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
+import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
@@ -110,6 +111,16 @@ public final class JobSink implements BatchSink {
     @Override
     public List<ProviderBinding> providersFor(int patternId) {
         return fast.bindings().of(patternId, context.grid());
+    }
+
+    @Override
+    public void joinCycle(TaskState task, List<ProviderBinding> providers) {
+        fast.bindings().joinCycle(task, providers);
+    }
+
+    @Override
+    public void leaveCycle(TaskState task, List<ProviderBinding> providers) {
+        fast.bindings().leaveCycle(task, providers);
     }
 
     @Override

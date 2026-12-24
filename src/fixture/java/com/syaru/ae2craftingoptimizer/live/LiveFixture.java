@@ -32,7 +32,7 @@ public final class LiveFixture {
             run(args[0], new TreeSet<>(List.of(args).subList(1, args.length)));
             return;
         }
-        List<Mix> mixes = new ArrayList<>(List.of(new Mix("LiveAddons", "known"), new Mix("LivePause", "pause"),
+        List<Mix> mixes = new ArrayList<>(List.of(new Mix("LiveAddons", "known"), new Mix("LiveDeal", ""), new Mix("LivePause", "pause"),
                 new Mix("LivePause", "pause addon")));
         for (String name : List.of("LiveOrders", "LiveQuantum")) {
             for (String addon : List.of("", "addon")) {
