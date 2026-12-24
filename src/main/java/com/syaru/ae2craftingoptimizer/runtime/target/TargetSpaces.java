@@ -19,17 +19,15 @@ import net.minecraftforge.fluids.capability.IFluidHandler;
  */
 public final class TargetSpaces {
     private final TargetCells[] cells;
-    private final ForgeTanks[] tanks;
-    private final ExtraTanks[] extras;
-    private final TankGroups[] groups;
+    private final SlotRooms[] rooms;
+    private final Views[] views;
     private final BlockEntity[] blocks;
     private final Direction[] faces;
 
     public TargetSpaces(int slots) {
         this.cells = new TargetCells[slots];
-        this.tanks = new ForgeTanks[slots];
-        this.extras = new ExtraTanks[slots];
-        this.groups = new TankGroups[slots];
+        this.rooms = new SlotRooms[slots];
+        this.views = new Views[slots];
         this.blocks = new BlockEntity[slots];
         this.faces = new Direction[slots];
     }
@@ -62,17 +60,24 @@ public final class TargetSpaces {
         return cells[slot];
     }
 
+    /** How much one of the target's item slots takes; {@link SlotRooms#STACKS} without a view. */
+    public SlotRooms rooms(int slot) {
+        return rooms[slot];
+    }
+
     /** Slot {@code slot} is face {@code face} of {@code block}, looked up when first used. */
     public void lookUp(int slot, BlockEntity block, Direction face) {
         cells[slot] = null;
         blocks[slot] = block;
         faces[slot] = face;
+        rooms[slot] = views(slot).slots.bind(block, face);
     }
 
     /** Keeps {@code view} (a fixture's target) in slot {@code slot}. */
     public void keep(int slot, TargetCells view) {
         cells[slot] = view;
         blocks[slot] = null;
+        rooms[slot] = SlotRooms.own(view);
     }
 
     private TargetCells find(int slot, BlockEntity block, Direction face) {
@@ -89,31 +94,25 @@ public final class TargetSpaces {
     /** The target's tanks: its fluid handler's and those of another kind an integration reads, either, both or none. */
     private TargetCells tanks(int slot, BlockEntity block, Direction face) {
         LazyOptional<IFluidHandler> fluids = block.getCapability(ForgeCapabilities.FLUID_HANDLER, face);
-        TargetCells fluid = fluids.isPresent() ? tanks(slot).bind(fluids.orElseThrow(IllegalStateException::new)) : null;
-        ExtraTanks other = extras(slot);
-        boolean shown = other != null && other.bind(block, face);
-        return TankGroups.of(groups(slot), fluid, shown ? other : null);
+        Views own = views(slot);
+        TargetCells fluid = fluids.isPresent() ? own.tanks.bind(fluids.orElseThrow(IllegalStateException::new)) : null;
+        boolean shown = own.extras != null && own.extras.bind(block, face);
+        return TankGroups.of(own.groups, fluid, shown ? own.extras : null);
     }
 
-    /** The slot's view of other tanks, made at its first use; null without an integration ({@link ExtraTanks.Sources}). */
-    private ExtraTanks extras(int slot) {
-        if (extras[slot] == null) {
-            extras[slot] = ExtraTanks.Sources.create();
+    private Views views(int slot) {
+        if (views[slot] == null) {
+            views[slot] = new Views();
         }
-        return extras[slot];
+        return views[slot];
     }
 
-    private TankGroups groups(int slot) {
-        if (groups[slot] == null) {
-            groups[slot] = new TankGroups();
-        }
-        return groups[slot];
-    }
-
-    private ForgeTanks tanks(int slot) {
-        if (tanks[slot] == null) {
-            tanks[slot] = new ForgeTanks();
-        }
-        return tanks[slot];
+    /** One slot's reusable views, made at its first use. */
+    private static final class Views {
+        private final ForgeTanks tanks = new ForgeTanks();
+        /** Null without an integration ({@link ExtraTanks.Sources}). */
+        private final ExtraTanks extras = ExtraTanks.Sources.create();
+        private final TankGroups groups = new TankGroups();
+        private final ForgeSlots slots = new ForgeSlots();
     }
 }

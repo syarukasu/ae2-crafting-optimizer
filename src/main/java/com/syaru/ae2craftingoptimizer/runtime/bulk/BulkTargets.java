@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.runtime.bulk;
 import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.target.SlotRooms;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetSpaces;
 import net.minecraft.core.Direction;
@@ -64,6 +65,11 @@ public final class BulkTargets {
     /** What is known of target {@code index}'s space. */
     public TargetCells cells(int index) {
         return spaces.cells(index);
+    }
+
+    /** How much one item slot of target {@code index} takes. */
+    public SlotRooms rooms(int index) {
+        return spaces.rooms(index);
     }
 
     /**

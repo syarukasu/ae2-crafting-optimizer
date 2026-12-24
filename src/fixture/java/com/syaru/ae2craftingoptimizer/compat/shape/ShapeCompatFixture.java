@@ -149,7 +149,7 @@ public final class ShapeCompatFixture {
                 mixins.add(entry.group(1));
             }
         }
-        check(mixins.size() == 53, "the compat mixins and accessors: " + mixins);
+        check(mixins.size() == 54, "the compat mixins and accessors: " + mixins);
         check(mixins.containsAll(AdvShapes.Cpu.MIXINS), "the quantum computer's eleven, its accessors included: " + mixins);
         for (String mixin : mixins) {
             check(!ShapeChecks.of(mixin).isEmpty(), mixin + " has a structural check");

@@ -85,15 +85,15 @@ public final class CopyInputs {
 
     /**
      * What to ask a target to take of key {@code index} (SIMULATE) to learn whether {@code ask} copies fit
-     * beside the other keys of its type: {@code ask} copies for each of them, and for items in whole stacks,
-     * as {@link CopyTargets#jointCopies} counts whole free stacks.
+     * beside the other keys of its type: {@code ask} copies for each of them, and for items in whole slots
+     * ({@code slots}), as {@link CopyTargets#jointCopies} counts whole free slots.
      */
-    public long request(int index, long ask) {
+    public long request(int index, long ask, SlotRooms slots) {
         int same = sameType(index);
         long need = AmountMath.saturatingMultiply(ask, amount(index));
         if (same > 1 && key(index) instanceof AEItemKey item) {
-            long stack = stackSize(item);
-            need = AmountMath.saturatingMultiply(need / stack + (need % stack == 0L ? 0L : 1L), stack);
+            long slot = slots.of(item);
+            need = AmountMath.saturatingMultiply(need / slot + (need % slot == 0L ? 0L : 1L), slot);
         }
         return AmountMath.saturatingMultiply(need, same);
     }

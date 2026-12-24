@@ -137,7 +137,8 @@ public final class CompatOptions {
             case "CrazyTrackingStorageViewMixin" -> "crazyae2addons";
             case "ApoExTileContextMixin" -> "apoex";
             case "MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin", "MekOutputsMixin",
-                    "MekInputCacheMixin", "MekRecipeFlushMixin", "MekEjectorMixin" -> "mekanism";
+                    "MekInputCacheMixin", "MekRecipeFlushMixin", "MekEjectorMixin",
+                    "MekFactorySortMixin" -> "mekanism";
             case "MekTanksMixin" -> "appmek";
             case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin" -> "gtceu";
             case "LdlibPayloadMixin", "LdlibTrackingSendMixin" -> "ldlib";
@@ -163,6 +164,7 @@ public final class CompatOptions {
             case "MekTanksMixin" -> "compat.mekanism.tanks";
             case "MekInputCacheMixin", "MekRecipeFlushMixin" -> "compat.mekanism.inputCache";
             case "MekEjectorMixin" -> "compat.mekanism.machineTick";
+            case "MekFactorySortMixin" -> "compat.mekanism.factorySort";
             default -> modId(name);
         };
     }

@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 import com.syaru.ae2craftingoptimizer.runtime.audit.PushHooks;
 import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 import com.syaru.ae2craftingoptimizer.runtime.target.CopyTargets;
+import com.syaru.ae2craftingoptimizer.runtime.target.SlotRooms;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
 import net.minecraft.core.Direction;
 import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
@@ -152,8 +153,9 @@ public final class AdvDirectionalBatch {
             if (face == null || seated && measures.unseen(index, i)) {
                 return 0L;
             }
-            long fit = face.insert(inputs().key(i), inputs().request(i, ask), Actionable.SIMULATE);
-            joint = Math.min(joint, measures.jointCopies(index, i, fit, seated));
+            SlotRooms slots = targets.rooms(port, index, faces[i]);
+            long fit = face.insert(inputs().key(i), inputs().request(i, ask, slots), Actionable.SIMULATE);
+            joint = Math.min(joint, measures.jointCopies(index, i, fit, seated, slots));
         }
         return measures.capped(index, Math.max(joint, 0L));
     }

@@ -44,7 +44,7 @@ import net.minecraft.world.item.Items;
  */
 public final class MekanismCompatFixture {
     private static final List<String> FEATURES = List.of("MekTanksMixin", "MekInputCacheMixin", "MekRecipeFlushMixin",
-            "MekEjectorMixin");
+            "MekEjectorMixin", "MekFactorySortMixin");
 
     private MekanismCompatFixture() {
     }
@@ -75,6 +75,7 @@ public final class MekanismCompatFixture {
             offAlone(config, both, "compat.mekanism.inputCache=false\n", Set.of("MekInputCacheMixin",
                     "MekRecipeFlushMixin"));
             offAlone(config, both, "compat.mekanism.machineTick=false\n", Set.of("MekEjectorMixin"));
+            offAlone(config, both, "compat.mekanism.factorySort=false\n", Set.of("MekFactorySortMixin"));
             offAlone(config, both, "MekRecipeFlushMixin=false\n", Set.of("MekInputCacheMixin", "MekRecipeFlushMixin"));
             offAlone(config, both, "MekInputCacheMixin=false\n", Set.of("MekInputCacheMixin", "MekRecipeFlushMixin"));
             offAlone(config, both, "mekanism=false\n", Set.copyOf(FEATURES));

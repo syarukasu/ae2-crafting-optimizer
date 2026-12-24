@@ -7,7 +7,8 @@ import org.objectweb.asm.Opcodes;
 /**
  * Structural checks of the Mekanism and Applied Mekanistics integrations of 3.0.3 (see {@link ClassShape}): the
  * chemical tank read ({@code MekTanksMixin}), the factory input answers ({@code MekInputCacheMixin} with
- * {@code MekRecipeFlushMixin}) and the idle ejection skip ({@code MekEjectorMixin}). Only mod-owned names are checked.
+ * {@code MekRecipeFlushMixin}), the idle ejection skip ({@code MekEjectorMixin}) and the factory sort that loses nothing
+ * ({@code MekFactorySortMixin}). Only mod-owned names are checked.
  * Audited against Mekanism 1.20.1-10.4.16.80 and Applied Mekanistics 1.4.3 (their release jars).
  */
 final class MekanismShapes {
@@ -26,6 +27,10 @@ final class MekanismShapes {
     private static final String RECIPES = "mekanism/common/recipe/MekanismRecipeType";
     private static final String INPUTS = "mekanism/common/recipe/lookup/cache/IInputRecipeCache";
     private static final String CONFIG = "mekanism/common/tile/component/config/";
+    private static final String TILE = FACTORY + "TileEntityFactory";
+    private static final String PROCESS = TILE + "$ProcessInfo";
+    private static final String PROCESS_INPUT = "(ILnet/minecraft/world/item/ItemStack;Lmekanism/api/inventory/IInventorySlot;"
+            + "Lmekanism/api/inventory/IInventorySlot;Z)";
     private static final String EJECTOR = "mekanism/common/tile/component/TileComponentEjector";
 
     /** Applied Mekanistics' key: its form by the stack's class (gas 0 to slurry 3), compared by chemical alone. */
@@ -108,6 +113,21 @@ final class MekanismShapes {
     private static final List<ClassShape> EJECTION = List.of(EJECT, SLOT_INFO, CAN_OUTPUT, holder("ChemicalSlotInfo",
             "tanks"), holder("FluidSlotInfo", "tanks"), holder("EnergySlotInfo", "containers"));
 
+    /** The factory's sort, its slots in the order of its processes, and what our own sort asks and sets. */
+    private static final List<ClassShape> SORT = List.of(new ClassShape(TILE)
+            .field("inputSlots", "Ljava/util/List;")
+            .field("outputSlots", "Ljava/util/List;")
+            .method("<init>", null, Need.before(Need.calls(PROCESS, "inputSlot", null), Need.calls(PROCESS, "outputSlot",
+                    null)), Need.before(Need.calls(PROCESS, "outputSlot", null), Need.calls(PROCESS, "secondaryOutputSlot",
+                    null)), Need.reads(TILE, "processInfoSlots"))
+            .method("sortInventory", "()V", Need.reads(TILE, "processInfoSlots"),
+                    Need.calls(TILE, "addEmptySlotsAsTargets", null), Need.calls(TILE, "distributeItems", null))
+            .method("inputProducesOutput", PROCESS_INPUT + "Z")
+            .method("getRecipeForInput", PROCESS_INPUT + "Lmekanism/api/recipes/MekanismRecipe;")
+            .method("getNeededInput", "(Lmekanism/api/recipes/MekanismRecipe;Lnet/minecraft/world/item/ItemStack;)I"),
+            new ClassShape("mekanism/common/inventory/slot/FactoryInputInventorySlot").method("setStackUnchecked",
+                    "(Lnet/minecraft/world/item/ItemStack;)V"));
+
     private MekanismShapes() {
     }
 
@@ -145,6 +165,7 @@ final class MekanismShapes {
             case "MekTanksMixin" -> TANKS;
             case "MekInputCacheMixin", "MekRecipeFlushMixin" -> INPUT_CACHE;
             case "MekEjectorMixin" -> EJECTION;
+            case "MekFactorySortMixin" -> SORT;
             default -> IndustrialShapes.Sync.of(mixin);
         };
     }

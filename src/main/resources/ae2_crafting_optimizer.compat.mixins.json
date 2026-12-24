@@ -19,6 +19,7 @@
     "compat.MekInputCacheMixin",
     "MekRecipeFlushMixin",
     "compat.MekEjectorMixin",
+    "compat.MekFactorySortMixin",
     "LdlibPayloadMixin",
     "LdlibTrackingSendMixin",
     "compat.MatrixInputsMixin",
