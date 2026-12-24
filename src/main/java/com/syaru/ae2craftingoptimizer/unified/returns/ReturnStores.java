@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified.returns;
 
 import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.math.BigInteger;
@@ -17,16 +18,21 @@ public final class ReturnStores {
     private ReturnStores() {
     }
 
-    public static ReturnStore active() {
+    static ReturnStore active() {
         return active;
     }
 
-    /** Loads the server's store; call when the server has started. */
+    /** Moves {@code leftovers} of a job on {@code grid} into the store; they are empty afterwards. */
+    public static void stash(IGrid grid, Level level, BigCountTable leftovers) {
+        active.stash(grid, level, leftovers);
+    }
+
     /** The automatic returns due in {@code serverTick} (every {@link ReturnStore#RETRY_PERIOD} ticks). */
     public static void retry(long serverTick) {
         active.retry(serverTick);
     }
 
+    /** Loads the server's store; call when the server has started. */
     public static void attach(MinecraftServer server) {
         active = ReturnStore.of(server);
     }

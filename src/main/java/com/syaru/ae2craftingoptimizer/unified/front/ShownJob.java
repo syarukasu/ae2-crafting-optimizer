@@ -40,9 +40,11 @@ public final class ShownJob {
 
     /** The v3 engine took the logic's own job over: the logic keeps the job, emptied, to show the v3 job. */
     public static void keep(FrontLogic logic, FrontLogic.OwnJob own) {
-        own.job().aco$waitingFor().clear();
-        own.inventory().clear();
-        ((FrontLogic.Shown) logic).aco$shows(true);
+        if (logic instanceof FrontLogic.Shown shown) {
+            own.job().aco$waitingFor().clear();
+            own.inventory().clear();
+            shown.aco$shows(true);
+        }
     }
 
     /** What other mods put into the inventory of a logic that shows {@code job} is the job's: it takes it over. */

@@ -51,7 +51,7 @@ final class SubmitRollback {
         job.release(runtime.waitingMask());
         host.aco$jobs().engine().finish(job.meta().jobId());
         runtime.jobs().remove(job.meta().jobId());
-        ReturnStores.active().stash(host.aco$grid(), host.aco$level(), rollback.leftovers);
+        ReturnStores.stash(host.aco$grid(), host.aco$level(), rollback.leftovers);
         host.aco$capacityChanged();
         return rollback.failure;
     }
@@ -80,7 +80,7 @@ final class SubmitRollback {
         for (var held : taken) {
             rollback.back(KeyIndex.GLOBAL.idOf(held.getKey()), BigInteger.valueOf(held.getLongValue()));
         }
-        ReturnStores.active().stash(host.aco$grid(), host.aco$level(), rollback.leftovers);
+        ReturnStores.stash(host.aco$grid(), host.aco$level(), rollback.leftovers);
         if (rollback.failure != null) {
             failure.addSuppressed(rollback.failure);
         }

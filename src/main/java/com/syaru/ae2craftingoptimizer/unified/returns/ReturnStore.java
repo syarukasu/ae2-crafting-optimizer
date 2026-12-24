@@ -52,7 +52,7 @@ public final class ReturnStore extends SavedData {
     }
 
     /** Moves {@code leftovers} of a job on {@code grid} here; they are empty afterwards. */
-    public void stash(IGrid grid, Level level, BigCountTable leftovers) {
+    void stash(IGrid grid, Level level, BigCountTable leftovers) {
         if (leftovers.nonZeroCount() == 0) {
             return;
         }

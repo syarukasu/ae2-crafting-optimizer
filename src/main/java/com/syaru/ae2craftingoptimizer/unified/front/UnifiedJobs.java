@@ -148,7 +148,7 @@ public final class UnifiedJobs {
         for (UnifiedSlot slot : jobs.takeSaved()) {
             any |= releaseSaved(host, slot);
             dropLeftovers(drops, slot);
-            ReturnStores.active().stash(host.aco$grid(), host.aco$level(), slot.tables().leftovers());
+            ReturnStores.stash(host.aco$grid(), host.aco$level(), slot.tables().leftovers());
         }
         if (any) {
             host.aco$markDirty();
@@ -252,7 +252,7 @@ public final class UnifiedJobs {
         boolean success = slot.job() != null && !slot.job().isCancelled();
         slot.unbind();
         slot.tables().owed().clearAll();
-        ReturnStores.active().stash(host.aco$grid(), host.aco$level(), slot.tables().leftovers());
+        ReturnStores.stash(host.aco$grid(), host.aco$level(), slot.tables().leftovers());
         jobs.engine().finish(jobId);
         host.aco$markDirty();
         host.aco$capacityChanged();
