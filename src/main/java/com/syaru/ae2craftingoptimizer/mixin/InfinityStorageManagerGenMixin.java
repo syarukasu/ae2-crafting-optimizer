@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import com.syaru.ae2craftingoptimizer.runtime.InfinityStores;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.InfinityData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,11 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class InfinityStorageManagerGenMixin {
     @Inject(method = {"updateCell", "removeCell"}, at = @At("HEAD"), require = 2)
     private void aco$cellsChanged(CallbackInfo ci) {
-        InfinityStores.bump();
+        InfinityData.Stores.bump();
     }
 
     @Inject(method = {"<init>()V", "<init>(Ljava/util/Map;)V"}, at = @At("RETURN"), require = 2)
     private void aco$managerCreated(CallbackInfo ci) {
-        InfinityStores.bump();
+        InfinityData.Stores.bump();
     }
 }

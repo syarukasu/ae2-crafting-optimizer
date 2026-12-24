@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 
 /** Fixture access to a push's receipt and the booking that reads it ({@link PushReceipt}, {@link CpuTakes}). */

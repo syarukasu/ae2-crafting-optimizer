@@ -2,13 +2,17 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.CompositeListingFixture;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.GridTickFixture;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.InfinityData;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.PreferredStorage;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.StoreOwners;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
-
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 /**
@@ -179,7 +183,7 @@ public final class FlatNetworkLedgerFixture {
      * value saturated (AE2 posts no watcher update), yet the storage version moves, so a task waiting for
      * materials at the old version wakes; an idle update leaves the version alone (no polling).
      */
-    static void saturatedInfinityWakesWaiters() throws ReflectiveOperationException {
+    public static void saturatedInfinityWakesWaiters() throws ReflectiveOperationException {
         LedgerWorld world = new LedgerWorld();
         LedgerWorld.Infinity cell = new LedgerWorld.Infinity(new LedgerWorld.Registry());
         AEKey key = new FixtureSupport.Key("saturated");
@@ -327,7 +331,7 @@ public final class FlatNetworkLedgerFixture {
         }
         long detected = Diag.get(Diag.Counter.LEDGER_BIGINT_ERRORS) - before;
         check(detected > 0, "a stale cached storage is caught by the independent reconciliation");
-        InfinityStores.bump();
+        InfinityData.Stores.bump();
         long settled = Diag.get(Diag.Counter.LEDGER_BIGINT_ERRORS);
         for (int i = 0; i < 100; i++) {
             world.ledger.update(world.host, ++world.tick);

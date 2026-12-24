@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 import com.syaru.ae2craftingoptimizer.v3.job.SlotBudget;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;

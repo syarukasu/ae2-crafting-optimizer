@@ -5,7 +5,7 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.NetworkStorage;
-import com.syaru.ae2craftingoptimizer.runtime.ExtractionOrder;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.ExtractionOrder;
 import java.util.List;
 import java.util.NavigableMap;
 import org.spongepowered.asm.mixin.Final;

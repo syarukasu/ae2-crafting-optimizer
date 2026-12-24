@@ -1,7 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.runtime.ledger.InfinityData;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.InfinityRows;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;

@@ -320,7 +320,7 @@ final class AdvModel {
     }
 
     /** A neighbour block: each face reaches one inventory (or none); faces may share one. */
-    static final class Machine {
+    public static final class Machine {
         final Map<Direction, Inventory> faces = new EnumMap<>(Direction.class);
         int throwAt = -1;
         int modulates;

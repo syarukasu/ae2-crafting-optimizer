@@ -29,7 +29,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 /**
@@ -114,9 +113,9 @@ public final class HighLoadBenchFixture {
         final WaitingBitMask mask = new WaitingBitMask();
         final BatchExecutor executor;
         final Map<AEKey, BigInteger> initial = new java.util.HashMap<>();
-        final IGrid grid = grid();
+        public final IGrid grid = grid();
 
-        World() {
+        public World() {
             alloy = new BigWorld.Pattern("alloy", new GenericStack[] {new GenericStack(out, 1)}, new BigWorld.Input[] {
                 input(a, 2, null, false), input(b, 1, null, false), input(fluid, 250, null, false)});
             gearing = new BigWorld.Pattern("gear", new GenericStack[] {new GenericStack(gear, 1)}, new BigWorld.Input[] {

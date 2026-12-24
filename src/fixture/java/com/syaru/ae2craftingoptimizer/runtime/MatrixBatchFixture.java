@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatch;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.CraftingSlots;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
@@ -485,7 +486,7 @@ public final class MatrixBatchFixture {
         final AEItemKey[] keys;
         final int cells;
 
-        Pattern(int[] layout, boolean substitutes, AEItemKey... keys) throws Exception {
+        public Pattern(int[] layout, boolean substitutes, AEItemKey... keys) throws Exception {
             this.layout = layout;
             this.keys = keys;
             this.details = pattern(layout, keys);

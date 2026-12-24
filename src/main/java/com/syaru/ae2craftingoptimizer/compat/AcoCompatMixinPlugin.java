@@ -5,7 +5,7 @@ import com.syaru.ae2craftingoptimizer.compat.shape.ClassShape;
 import com.syaru.ae2craftingoptimizer.compat.shape.CompatOptions;
 import com.syaru.ae2craftingoptimizer.compat.shape.ShapeChecks;
 import com.syaru.ae2craftingoptimizer.compat.shape.SortOnceShape;
-import com.syaru.ae2craftingoptimizer.runtime.AppliedMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.AppliedMixins;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.HashMap;

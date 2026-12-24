@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 import appeng.blockentity.misc.InscriberBlockEntity;
 import appeng.recipes.handlers.InscriberRecipe;
 import appeng.util.inv.AppEngInternalInventory;
-import com.syaru.ae2craftingoptimizer.runtime.InventoryProbe;
+import com.syaru.ae2craftingoptimizer.runtime.target.InventoryProbe;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

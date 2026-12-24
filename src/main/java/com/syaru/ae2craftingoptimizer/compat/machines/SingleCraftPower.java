@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.compat.machines;
 import appeng.api.crafting.IPatternDetails;
 import com.extendedae_plus.api.crafting.ScaledMolecularAssemblerPattern;
 import com.extendedae_plus.util.crafting.StrictMolecularAssemblerPattern;
-import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 
 /**
  * Patterns a push of which takes the power of a single craft: several crafts as one in ExtendedAE Plus' own assembler

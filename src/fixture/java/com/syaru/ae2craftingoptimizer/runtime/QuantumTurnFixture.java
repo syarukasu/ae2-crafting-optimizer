@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import com.syaru.ae2craftingoptimizer.v3.quantum.JobOrigin;
 import com.syaru.ae2craftingoptimizer.v3.quantum.JobReservation;
 import com.syaru.ae2craftingoptimizer.v3.quantum.QuantumClusterEngine;

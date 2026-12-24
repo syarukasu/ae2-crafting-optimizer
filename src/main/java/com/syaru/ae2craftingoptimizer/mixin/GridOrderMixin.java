@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.me.Grid;
-import com.syaru.ae2craftingoptimizer.runtime.GridOrder;
+import com.syaru.ae2craftingoptimizer.runtime.waiting.GridOrder;
 import it.unimi.dsi.fastutil.objects.ObjectSet;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;

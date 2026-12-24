@@ -233,14 +233,14 @@ tasks.named('spotbugsMain') {
 }
 
 // --- Non-startup fixtures: plain main classes, no Minecraft bootstrap, no mixins applied. ---
-// They live in the runtime package (src/fixture/java) to reach its package-private seams.
+// They live in the runtime packages (src/fixture/java); those in a subpackage reach its package-private seams.
 // R01 and SB01 are the regression fixtures of the 2.0.6 baseline, re-expressed on the v2 classes.
 def fixtureClasses = [
     'WaitingBitMaskFixture': [:],
     'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
     'NestedSkipFixture': [:],
     'MixinTargetFixture': [:],
-    'SingleCraftingProviderExecutionFixture': [:],
+    'com.syaru.ae2craftingoptimizer.runtime.bulk.SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
     // Review item 1: plans made on a planner thread that asks nothing of the patterns or the crafting service equal the
@@ -268,12 +268,12 @@ def fixtureClasses = [
     'RealJobStressFixture': [:],
     // 3.0.3: when the server stops, the server-wide key and pattern ids are released; a saved job reads back onto fresh
     // ids, a world entered again counts from 0 and runs its jobs.
-    'ServerIdsFixture': [:],
+    'com.syaru.ae2craftingoptimizer.runtime.bulk.ServerIdsFixture': [:],
     'QuantumUnifiedFixture': [:],
     'QuantumEmittedFixture': [:],
     'QuantumTurnFixture': [:],
     'RecipeTurnFixture': [:],
-    'LiveStorageFixture': [:],
+    'com.syaru.ae2craftingoptimizer.runtime.ledger.LiveStorageFixture': [:],
     'StorageCompatFixture': [:],
     'com.syaru.ae2craftingoptimizer.compat.machines.CompatSelectionFixture': [:],
     // 3.0.1 item 6: GT foreign capabilities fall back at once without a second scan; Mekanism outputs opt-in
@@ -286,7 +286,7 @@ def fixtureClasses = [
     // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
     'StandardFrontFixture': [:],
     // Issue #262 audit regressions: field budget (ASM), saturated wake, sided remainder, dirty draw, break/unload.
-    'Audit262RegressionFixture': [:],
+    'com.syaru.ae2craftingoptimizer.runtime.bulk.Audit262RegressionFixture': [:],
     'BreakDropFixture': [:],
     'CraftingSlotsFixture': [:],
     'MachineWorkFixture': [:],
@@ -300,7 +300,7 @@ def fixtureClasses = [
     'AccountingContractFixture': ['aco.diag': 'true'],
     // 3.0.1 item 7.2b: a target that throws mid-push books the keys handed over and the key in flight, and
     // the job gives up its fast lane.
-    'FailClosedFixture': ['aco.diag': 'true'],
+    'com.syaru.ae2craftingoptimizer.runtime.bulk.FailClosedFixture': ['aco.diag': 'true'],
     'SharedInputFixture': ['aco.diag': 'true'],
     // Bulk pushes equal AE2's push per copy; over several targets, AE2's round robin deal (FaceDealCases).
     'BulkPushFixture': [:],
@@ -315,19 +315,19 @@ def fixtureClasses = [
     'com.syaru.ae2craftingoptimizer.live.LiveFixture': [:],
     // A bulk push into slotted inventories never queues more than AE2's push per copy: one slot or tank shared by two
     // keys of one type takes one copy; real item stack sizes; random slotted targets equal to AE2's push per copy.
-    'SharedSlotFillFixture': [:],
+    'com.syaru.ae2craftingoptimizer.runtime.bulk.SharedSlotFillFixture': [:],
     // Slow-lane inputs chosen in ACO equal AE2's extractPatternInputs copy for copy, batched.
     'InputResolverFixture': [:],
     // One tick of 3.62M pending executions over mixed providers at 528,384 and Integer.MAX_VALUE ops.
     'HighLoadBenchFixture': ['aco.diag': 'true'],
     // Spark 1,200 t fixes: AEItemKey fuzzy bound cached, tracking wrappers seen through (compared with AE2
     // every update), InsaneAE and contract 3 providers on the v3 engine.
-    'TickCostFixture': ['aco.diag': 'true'],
+    'com.syaru.ae2craftingoptimizer.runtime.ledger.TickCostFixture': ['aco.diag': 'true'],
     // 3.0.1 pillar 1: storage subnets read from the subnet grid's own ledger (compared with AE2 every update,
     // BigInteger truth and AE2 reconciliation after every update, cycles and Long.MAX_VALUE included).
-    'SubnetFeedFixture': ['aco.diag': 'true'],
+    'com.syaru.ae2craftingoptimizer.runtime.ledger.SubnetFeedFixture': ['aco.diag': 'true'],
     // 3.0.1: a polled mount is listed into a counter without sub-maps left over from earlier listings.
-    'RelistScratchFixture': ['aco.diag': 'true'],
+    'com.syaru.ae2craftingoptimizer.runtime.ledger.RelistScratchFixture': ['aco.diag': 'true'],
     // 3.0.1: a slow-lane choice asks AE2 for its container items only once it is pushed, once per choice.
     'ContainerRemainderFixture': [:],
     // 3.0.1 item 1: one claim per server tick; two logic heads plus the end-of-tick catch-up run a CPU once.

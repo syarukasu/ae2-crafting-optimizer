@@ -1,8 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.runtime.bulk.CraftingSlots;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.snapshot;
-
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;

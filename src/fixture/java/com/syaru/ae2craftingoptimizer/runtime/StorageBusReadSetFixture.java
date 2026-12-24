@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.runtime.ledger.FlatNetworkLedger;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.stacks.AEKey;
 import appeng.me.storage.NetworkStorage;
 import java.lang.reflect.Field;

@@ -10,9 +10,7 @@ import appeng.me.service.CraftingService;
 import appeng.me.service.helpers.NetworkCraftingProviders;
 import com.syaru.ae2craftingoptimizer.api.ProviderGeneration;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
-import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
-import com.syaru.ae2craftingoptimizer.runtime.GridWaitingHost;
-import com.syaru.ae2craftingoptimizer.runtime.NestedSkip;
+import com.syaru.ae2craftingoptimizer.runtime.waiting.GridWaiting;
 import com.syaru.ae2craftingoptimizer.unified.GridCatalog;
 import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
@@ -40,7 +38,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * computer with no sub-CPU job of its own, a CPU no logic tick reached ({@link UnifiedTicker#catchUp}).</p>
  */
 @Mixin(value = CraftingService.class, remap = false, priority = 1100)
-public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, RuntimeHost, GridWaiting.CpuCensus {
+public abstract class CraftingServiceWaitingMixin implements GridWaiting.Host, RuntimeHost, GridWaiting.CpuCensus {
     @Unique
     private final GridWaiting aco$waiting = new GridWaiting(this, this);
 
@@ -60,7 +58,7 @@ public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, Ru
     private GridRuntime<AEKey> aco$runtime;
 
     @Unique
-    private final NestedSkip aco$restSkip = new NestedSkip();
+    private final GridWaiting.NestedSkip aco$restSkip = new GridWaiting.NestedSkip();
 
     @Override
     public GridWaiting aco$gridWaiting() {

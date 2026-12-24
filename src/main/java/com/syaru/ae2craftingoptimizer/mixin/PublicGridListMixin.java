@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.Grid;
-import com.syaru.ae2craftingoptimizer.runtime.GridOrder;
+import com.syaru.ae2craftingoptimizer.runtime.waiting.GridOrder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

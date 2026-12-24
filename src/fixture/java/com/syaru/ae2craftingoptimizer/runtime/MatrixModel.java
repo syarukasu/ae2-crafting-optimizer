@@ -11,6 +11,7 @@ import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixViews;
 import com.syaru.ae2craftingoptimizer.mixin.InternalInventoryStacksAccessor;
 import com.syaru.ae2craftingoptimizer.mixin.MatrixThreadMixin;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.CraftingSlots;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.lang.reflect.Field;
@@ -35,7 +36,7 @@ final class MatrixModel {
     }
 
     /** {@code TileAssemblerMatrixPattern}: the gate of its {@code pushPattern}, then the cluster. */
-    static class Host implements MatrixViews.Host {
+    public static class Host implements MatrixViews.Host {
         final List<IPatternDetails> patterns = new ArrayList<>();
         final Cluster cluster = new Cluster(this);
         /** Whether a thread's grid fill is ACO's {@code CraftingSlots} fill ({@code CraftingGridFillMixin}). */
@@ -154,7 +155,7 @@ final class MatrixModel {
         final Cluster cluster;
         final int index;
         int saves;
-        int events;
+        public int events;
         int wakes;
         int usedCalls;
         short states;

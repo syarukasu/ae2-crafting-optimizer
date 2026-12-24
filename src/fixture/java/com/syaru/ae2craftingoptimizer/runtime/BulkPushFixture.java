@@ -1,8 +1,9 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.runtime.bulk.ProviderBulk;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;

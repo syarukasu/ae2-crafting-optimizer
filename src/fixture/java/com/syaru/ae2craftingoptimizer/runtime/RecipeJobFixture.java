@@ -8,7 +8,6 @@ import static com.syaru.ae2craftingoptimizer.runtime.RecipeVmFixture.key;
 import static com.syaru.ae2craftingoptimizer.runtime.RecipeVmFixture.out;
 import static com.syaru.ae2craftingoptimizer.runtime.RecipeVmFixture.plan;
 import static com.syaru.ae2craftingoptimizer.runtime.RecipeVmFixture.used;
-
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;

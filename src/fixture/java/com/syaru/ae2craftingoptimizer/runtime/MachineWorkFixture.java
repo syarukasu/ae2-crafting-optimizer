@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import com.syaru.ae2craftingoptimizer.compat.AcoCompatMixinPlugin;
 import com.syaru.ae2craftingoptimizer.compat.machines.CutterInputs;
 import com.syaru.ae2craftingoptimizer.compat.machines.CompatSelectionFixture;
+import com.syaru.ae2craftingoptimizer.runtime.target.InventoryProbe;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.util.inv.AppEngInternalInventory;
 import java.io.ByteArrayInputStream;

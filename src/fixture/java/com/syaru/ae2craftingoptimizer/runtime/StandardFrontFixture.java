@@ -2,7 +2,6 @@ package com.syaru.ae2craftingoptimizer.runtime;
 
 import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.Actionable;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingRequester;

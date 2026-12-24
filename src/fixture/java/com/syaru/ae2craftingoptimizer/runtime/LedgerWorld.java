@@ -1,7 +1,12 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.runtime.ledger.FlatNetworkLedger;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.InfinityData;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.InfinityRows;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.LedgerHost;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.PullCascade;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.TrackedCell;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.Actionable;
 import appeng.api.networking.IStackWatcher;
 import appeng.api.networking.security.IActionSource;
@@ -38,22 +43,22 @@ import net.minecraft.network.chat.Component;
  * that grid's own update. So every notification since a grid's last step must come from its own update, and
  * those are compared one by one with AE2's, nothing left out for ending where it started.
  */
-final class LedgerWorld {
-    static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
+public final class LedgerWorld {
+    public static final BigInteger LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
 
-    final Network network = new Network();
-    final Host host = new Host(network);
-    final FlatNetworkLedger ledger = host.ledger;
-    final StorageService reference = new StorageService();
+    public final Network network = new Network();
+    public final Host host = new Host(network);
+    public final FlatNetworkLedger ledger = host.ledger;
+    public final StorageService reference = new StorageService();
     final List<Event> referenceEvents = new ArrayList<>();
     private final Method referenceUpdate;
     /** The keys AE2 wrapped past {@code Long.MAX_VALUE} at the last compare: the ledger saturated them instead. */
     private Set<AEKey> lastWrapped = new HashSet<>();
-    long tick;
+    public long tick;
     int referenceUpdates;
     long wrappedKeys;
 
-    LedgerWorld() throws ReflectiveOperationException {
+    public LedgerWorld() throws ReflectiveOperationException {
         Field storage = StorageService.class.getDeclaredField("storage");
         storage.setAccessible(true);
         storage.set(reference, network);
@@ -63,7 +68,7 @@ final class LedgerWorld {
     }
 
     /** One ledger update and one AE2 update of the same network; compares values and notifications. */
-    void step() throws ReflectiveOperationException {
+    public void step() throws ReflectiveOperationException {
         check(stepOrAe2(), "the ledger serves the update");
     }
 
@@ -71,7 +76,7 @@ final class LedgerWorld {
      * One update as in-game: the ledger's, compared with AE2's own as {@link #step} does, or, when the ledger
      * declines, AE2's own update, whose cached inventory the host then holds. Returns whether the ledger served.
      */
-    boolean stepOrAe2() throws ReflectiveOperationException {
+    public boolean stepOrAe2() throws ReflectiveOperationException {
         tick++;
         if (!updateAtTick()) {
             tick--;
@@ -85,7 +90,7 @@ final class LedgerWorld {
      * Another own update of this grid in the same tick (a reader that rebuilds the cache), compared with AE2's own
      * update run at the same moment, as {@link #step} compares; whether the ledger served it.
      */
-    boolean updateAtTick() throws ReflectiveOperationException {
+    public boolean updateAtTick() throws ReflectiveOperationException {
         host.events.clear();
         if (!ledger.update(host, tick)) {
             return false;
@@ -181,7 +186,7 @@ final class LedgerWorld {
         return true;
     }
 
-    record Event(AEKey key, long amount) {
+    public record Event(AEKey key, long amount) {
     }
 
     private record Recorder(List<Event> events) implements IStorageWatcherNode {
@@ -198,8 +203,8 @@ final class LedgerWorld {
     }
 
     /** NetworkStorage with the mount table and ledger binding the NetworkStorage mixin exposes. */
-    static final class Network extends NetworkStorage implements MountTable {
-        int mountReads;
+    public static final class Network extends NetworkStorage implements LedgerHost.Mounts {
+        public int mountReads;
         /**
          * AE2's mount table ({@code priorityInventory}, highest priority first, as its {@code PRIORITY_SORTER}), made
          * here and handed to the storage, so the mount table view reads it with its type.
@@ -289,16 +294,16 @@ final class LedgerWorld {
     }
 
     /** The storage service as the ledger mixin exposes it, with its own ledger. */
-    static final class Host implements LedgerHost {
-        final KeyCounter stacks = new KeyCounter();
-        final Object2LongOpenHashMap<AEKey> amounts = new Object2LongOpenHashMap<>();
+    public static final class Host implements LedgerHost {
+        public final KeyCounter stacks = new KeyCounter();
+        public final Object2LongOpenHashMap<AEKey> amounts = new Object2LongOpenHashMap<>();
         /** The notifications of the current step's own update. */
-        final List<Event> events = new ArrayList<>();
+        public final List<Event> events = new ArrayList<>();
         /** Every notification since the last step compared, including updates another grid pulled. */
-        final List<Event> sinceCompare = new ArrayList<>();
-        final FlatNetworkLedger ledger = new FlatNetworkLedger();
+        public final List<Event> sinceCompare = new ArrayList<>();
+        public final FlatNetworkLedger ledger = new FlatNetworkLedger();
         /** The cached inventory when the first notification since it was cleared came. */
-        Map<AEKey, Long> atFirstNotice;
+        public Map<AEKey, Long> atFirstNotice;
         private final Network network;
 
         Host(Network network) {
@@ -336,8 +341,8 @@ final class LedgerWorld {
     }
 
     /** An external inventory (storage bus): listed with plain 64-bit adds, changed behind the ledger's back. */
-    static final class Bus implements MEStorage {
-        final Object2LongOpenHashMap<AEKey> rows = new Object2LongOpenHashMap<>();
+    public static final class Bus implements MEStorage {
+        public final Object2LongOpenHashMap<AEKey> rows = new Object2LongOpenHashMap<>();
 
         @Override
         public void getAvailableStacks(KeyCounter out) {
@@ -353,25 +358,25 @@ final class LedgerWorld {
     }
 
     /** The ExtendedAE Plus 1.5.5 storage registry: UUID to storage; every change bumps the generation. */
-    static final class Registry {
+    public static final class Registry {
         final Map<UUID, Storage> cells = new HashMap<>();
 
         Storage getOrCreate(UUID uuid) {
             if (!cells.containsKey(uuid)) {
                 cells.put(uuid, new Storage());
-                InfinityStores.bump();
+                InfinityData.Stores.bump();
             }
             return cells.get(uuid);
         }
 
         void remove(UUID uuid) {
             cells.remove(uuid);
-            InfinityStores.bump();
+            InfinityData.Stores.bump();
         }
     }
 
     static final class Storage {
-        final Object2ObjectOpenHashMap<AEKey, BigInteger> amounts = new Object2ObjectOpenHashMap<>();
+        public final Object2ObjectOpenHashMap<AEKey, BigInteger> amounts = new Object2ObjectOpenHashMap<>();
     }
 
     /**
@@ -379,19 +384,19 @@ final class LedgerWorld {
      * the saturating getAvailableStacks copied from 620ffe3f) and the cache contract of the tracking
      * mixin: the resolved storage is reused while the registry generation is unchanged.
      */
-    static final class Infinity implements MEStorage, TrackedCell, InfinityCellView {
+    public static final class Infinity implements MEStorage, TrackedCell, InfinityCellView {
         /** False while AE2's reference update lists the network, so that only the ledger is counted. */
         static final boolean[] LISTING_ALLOWED = {true};
 
-        final TrackedCellState state = new TrackedCellState();
+        final TrackedCell.State state = new TrackedCell.State();
         final Registry registry;
         UUID uuid;
         int listings;
         int extractCalls;
         private Storage cached;
-        private long cachedGeneration = InfinityStores.UNSEEN;
+        private long cachedGeneration = InfinityData.Stores.UNSEEN;
 
-        Infinity(Registry registry) {
+        public Infinity(Registry registry) {
             this.registry = registry;
         }
 
@@ -400,9 +405,9 @@ final class LedgerWorld {
         }
 
         private Storage storage() {
-            if (cachedGeneration != InfinityStores.generation()) {
+            if (cachedGeneration != InfinityData.Stores.generation()) {
                 cached = existing();
-                cachedGeneration = InfinityStores.generation();
+                cachedGeneration = InfinityData.Stores.generation();
             }
             return cached;
         }
@@ -428,7 +433,7 @@ final class LedgerWorld {
         }
 
         /** Adds a BigInteger amount at once (a cell filled beyond 64 bits over time). */
-        void insertBig(AEKey what, BigInteger amount) {
+        public void insertBig(AEKey what, BigInteger amount) {
             if (uuid == null) {
                 uuid = UUID.randomUUID();
             }
@@ -497,7 +502,7 @@ final class LedgerWorld {
         }
 
         @Override
-        public TrackedCellState aco$trackState() {
+        public TrackedCell.State aco$trackState() {
             return state;
         }
 
@@ -532,9 +537,9 @@ final class LedgerWorld {
     }
 
     /** An AE2 basic cell as the tracking mixin sees it: 64-bit rows, journal on MODULATE. */
-    static final class Basic implements MEStorage, TrackedCell {
-        final TrackedCellState state = new TrackedCellState();
-        final Object2LongOpenHashMap<AEKey> rows = new Object2LongOpenHashMap<>();
+    public static final class Basic implements MEStorage, TrackedCell {
+        final TrackedCell.State state = new TrackedCell.State();
+        public final Object2LongOpenHashMap<AEKey> rows = new Object2LongOpenHashMap<>();
 
         @Override
         public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
@@ -570,7 +575,7 @@ final class LedgerWorld {
         }
 
         @Override
-        public TrackedCellState aco$trackState() {
+        public TrackedCell.State aco$trackState() {
             return state;
         }
 

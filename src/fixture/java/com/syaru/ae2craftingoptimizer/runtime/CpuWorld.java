@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
@@ -35,8 +34,8 @@ import net.minecraft.world.level.Level;
  * ACO hooks none of it: a CPU logic's own jobs run AE2's loop as compiled, so the fixtures use this
  * world for the providers, sinks and targets the v3 fast lane shares with it.
  */
-final class CpuWorld {
-    final Inventory inventory = new Inventory();
+public final class CpuWorld {
+    public final Inventory inventory = new Inventory();
     final ListCraftingInventory waitingFor = new ListCraftingInventory(key -> { });
     final LinkedHashMap<IPatternDetails, Task> tasks = new LinkedHashMap<>();
     /** The job's task map as the CPU sees it. */
@@ -44,24 +43,24 @@ final class CpuWorld {
     /** {@code getProviders} calls of the task loop and of {@code machines$inputs}-like wrappers. */
     int providerLookups;
     final Map<IPatternDetails, RoundRobin> providers = new HashMap<>();
-    final List<Provider> allProviders = new ArrayList<>();
+    public final List<Provider> allProviders = new ArrayList<>();
     final Energy energy = new Energy();
     final List<Integer> opsPerTick = new ArrayList<>();
     long tick;
-    int passes;
+    public int passes;
     private int patterns;
     int extractionAttempts;
     /** Extraction attempts per task pattern (those that reached AE2's extraction code). */
     final Map<IPatternDetails, Integer> extractionsByTask = new HashMap<>();
 
-    CpuWorld() {
+    public CpuWorld() {
     }
 
-    Pattern pattern(GenericStack[] outputs, Input... inputs) {
+    public Pattern pattern(GenericStack[] outputs, Input... inputs) {
         return new Pattern("pattern" + patterns++, inputs, outputs);
     }
 
-    void task(Pattern pattern, long count, Provider... targets) {
+    public void task(Pattern pattern, long count, Provider... targets) {
         tasks.put(pattern, new Task(count));
         RoundRobin list = new RoundRobin();
         for (Provider provider : targets) {
@@ -70,19 +69,19 @@ final class CpuWorld {
         providers.put(pattern, list);
     }
 
-    Provider provider(long position) {
+    public Provider provider(long position) {
         return provider(position, new Machine());
     }
 
     /** A provider facing {@code machine}; two providers may face the same machine. */
-    Provider provider(long position, Machine machine) {
+    public Provider provider(long position, Machine machine) {
         Provider provider = new Provider(position, machine);
         allProviders.add(provider);
         return provider;
     }
 
     /** {@code tickCraftingLogic}: operations are spent until a pass pushes nothing. */
-    void tick(int operations) {
+    public void tick(int operations) {
         tick++;
         int remaining = operations;
         while (remaining > 0) {
@@ -234,22 +233,22 @@ final class CpuWorld {
         return state;
     }
 
-    static void assertSame(CpuWorld vanilla, CpuWorld batched, String scenario) {
+    public static void assertSame(CpuWorld vanilla, CpuWorld batched, String scenario) {
         Map<String, Object> expected = vanilla.state();
         Map<String, Object> actual = batched.state();
         check(expected.equals(actual), scenario + ": ACO differs from AE2\n  AE2: " + expected + "\n  ACO: " + actual);
     }
 
-    record Input(GenericStack stack, long multiplier, AEKey remaining) {
+    public record Input(GenericStack stack, long multiplier, AEKey remaining) {
     }
 
     /** A processing pattern as AE2 encodes it: one candidate per slot, amount as multiplier. */
-    static final class Pattern implements IPatternDetails {
+    public static final class Pattern implements IPatternDetails {
         final Input[] inputs;
         final GenericStack[] outputs;
         private final String name;
 
-        Pattern(String name, Input[] inputs, GenericStack[] outputs) {
+        public Pattern(String name, Input[] inputs, GenericStack[] outputs) {
             this.name = name;
             this.inputs = inputs;
             this.outputs = outputs;
@@ -310,7 +309,7 @@ final class CpuWorld {
     }
 
     /** The CPU inventory. */
-    static final class Inventory extends ListCraftingInventory {
+    public static final class Inventory extends ListCraftingInventory {
         Inventory() {
             super(key -> { });
         }
@@ -347,9 +346,9 @@ final class CpuWorld {
     }
 
     /** A machine behind one provider face: capacity per key, recorded MODULATE inserts. */
-    static final class Machine implements PatternProviderTarget {
-        final Object2LongOpenHashMap<AEKey> contents = new Object2LongOpenHashMap<>();
-        final Map<AEKey, Long> capacity = new HashMap<>();
+    public static final class Machine implements PatternProviderTarget {
+        public final Object2LongOpenHashMap<AEKey> contents = new Object2LongOpenHashMap<>();
+        public final Map<AEKey, Long> capacity = new HashMap<>();
         final List<AEKey> firstTouch = new ArrayList<>();
         final List<String> events = new ArrayList<>();
         long defaultCapacity = Long.MAX_VALUE / 4;
@@ -379,19 +378,19 @@ final class CpuWorld {
      * input must be accepted by a SIMULATE insert, the MODULATE remainder goes to the send list, and a
      * non-empty send list makes the provider busy.
      */
-    final class Provider implements ProviderAccess, ICraftingProvider {
-        final Machine machine;
-        final Object2LongOpenHashMap<AEKey> sendList = new Object2LongOpenHashMap<>();
+    public final class Provider implements ProviderAccess, ICraftingProvider {
+        public final Machine machine;
+        public final Object2LongOpenHashMap<AEKey> sendList = new Object2LongOpenHashMap<>();
         final long position;
-        final Direction side = Direction.NORTH;
-        Direction sendDirection;
-        RuntimeException failure;
+        public final Direction side = Direction.NORTH;
+        public Direction sendDirection;
+        public RuntimeException failure;
         int pushCalls;
         /** Whether the provider's grid node is active (powered, with a channel): AE2 pushes only then. */
-        boolean active = true;
+        public boolean active = true;
         /** AE2's {@code onPushPatternSuccess} calls, and the pattern of the last. */
-        int successes;
-        IPatternDetails succeeded;
+        public int successes;
+        public IPatternDetails succeeded;
 
         Provider(long position, Machine machine) {
             this.position = position;
@@ -443,7 +442,7 @@ final class CpuWorld {
          * {@code sendStacksOut}, the provider's tick: the send list is flushed when the machine has room.
          * As in AE2 a non-empty send list without a side is a broken provider state and throws.
          */
-        void flush() {
+        public void flush() {
             if (sendDirection == null) {
                 if (!sendList.isEmpty()) {
                     throw new IllegalStateException("Invalid pattern provider state, this is a bug.");

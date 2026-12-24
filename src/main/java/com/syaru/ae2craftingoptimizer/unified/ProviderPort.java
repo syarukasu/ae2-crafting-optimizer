@@ -8,7 +8,7 @@ import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvDirectionalPort;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixViews;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
-import com.syaru.ae2craftingoptimizer.runtime.BulkPort;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkPort;
 
 /**
  * How one provider takes a push, decided once per push (never per copy). The fast lane pushes whole batches

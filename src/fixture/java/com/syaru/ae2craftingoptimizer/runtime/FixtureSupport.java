@@ -16,17 +16,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /** Shared helpers of the plain-JVM fixtures: assertions and keys without any game registry. */
-final class FixtureSupport {
+public final class FixtureSupport {
     private FixtureSupport() {
     }
 
-    static void check(boolean condition, String message) {
+    public static void check(boolean condition, String message) {
         if (!condition) {
             throw new AssertionError(message);
         }
     }
 
-    static Map<AEKey, Long> snapshot(KeyCounter counter) {
+    public static Map<AEKey, Long> snapshot(KeyCounter counter) {
         Map<AEKey, Long> result = new HashMap<>();
         for (Object2LongMap.Entry<AEKey> entry : counter) {
             if (entry.getLongValue() != 0) {
@@ -37,7 +37,7 @@ final class FixtureSupport {
     }
 
     /** A key type with the given amount per operation (items 1, fluids 1000). */
-    static AEKeyType type(String name, int amountPerOperation) {
+    public static AEKeyType type(String name, int amountPerOperation) {
         return new FixtureKeyType(name, amountPerOperation);
     }
 
@@ -66,15 +66,15 @@ final class FixtureSupport {
     }
 
     /** A key with identity semantics; anything beyond identity and type fails the fixture. */
-    static final class Key extends AEKey {
+    public static final class Key extends AEKey {
         private final String name;
         private final AEKeyType type;
 
-        Key(String name) {
+        public Key(String name) {
             this(name, null);
         }
 
-        Key(String name, AEKeyType type) {
+        public Key(String name, AEKeyType type) {
             this.name = name;
             this.type = type;
         }
@@ -137,7 +137,7 @@ final class FixtureSupport {
      * Forge event bus transformer. Mekanism's side-config enums reach {@code DyeColor} and so
      * {@code BuiltInRegistries}; nothing here registers or reads registry contents.
      */
-    static void markBootstrapped() {
+    public static void markBootstrapped() {
         try {
             java.lang.reflect.Field flag = net.minecraft.server.Bootstrap.class.getDeclaredField("isBootstrapped");
             flag.setAccessible(true);

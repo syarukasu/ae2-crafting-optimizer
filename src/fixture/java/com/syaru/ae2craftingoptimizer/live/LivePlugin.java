@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.live;
 
-import com.syaru.ae2craftingoptimizer.runtime.AppliedMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.AppliedMixins;
 import java.util.List;
 import java.util.Set;
 import org.objectweb.asm.tree.ClassNode;

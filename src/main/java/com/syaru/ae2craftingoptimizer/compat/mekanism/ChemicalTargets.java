@@ -1,13 +1,12 @@
 package com.syaru.ae2craftingoptimizer.compat.mekanism;
 
-import com.syaru.ae2craftingoptimizer.runtime.ExtraTanks;
-import com.syaru.ae2craftingoptimizer.runtime.TankSources;
+import com.syaru.ae2craftingoptimizer.runtime.target.ExtraTanks;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
 import net.minecraftforge.fml.ModList;
 
 /**
  * Installs the chemical tanks ({@link FormTanks} over {@link MekanismForms}) as the targets' extra tanks
- * ({@link TankSources}) when Mekanism and Applied Mekanistics are loaded. The views are made only once
+ * ({@link ExtraTanks.Sources}) when Mekanism and Applied Mekanistics are loaded. The views are made only once
  * {@code MekTanksMixin} applied (its structural checks passed and {@code compat.mekanism.tanks} is on), checked once at
  * the first view; until then and otherwise no class of either mod is loaded.
  */
@@ -19,7 +18,7 @@ public final class ChemicalTargets {
     public static void install() {
         ModList mods = ModList.get();
         if (mods != null && mods.isLoaded("mekanism") && mods.isLoaded("appmek")) {
-            TankSources.install(ChemicalTargets::create);
+            ExtraTanks.Sources.install(ChemicalTargets::create);
         }
     }
 

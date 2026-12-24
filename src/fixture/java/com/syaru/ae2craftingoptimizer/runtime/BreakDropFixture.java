@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.stacks.AEItemKey;
 import com.syaru.ae2craftingoptimizer.unified.BreakDrops;
 import java.util.List;

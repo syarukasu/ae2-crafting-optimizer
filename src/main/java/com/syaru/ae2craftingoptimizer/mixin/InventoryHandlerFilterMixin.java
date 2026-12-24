@@ -11,7 +11,7 @@ import appeng.util.prioritylist.IPartitionList;
 import appeng.util.prioritylist.PrecisePriorityList;
 import com.syaru.ae2craftingoptimizer.api.DelegateView;
 import com.syaru.ae2craftingoptimizer.api.FilterView;
-import com.syaru.ae2craftingoptimizer.runtime.PreferredStorage;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.PreferredStorage;
 import java.util.Set;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

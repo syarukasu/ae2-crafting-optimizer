@@ -4,9 +4,8 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.api.InfinityCellView;
-import com.syaru.ae2craftingoptimizer.runtime.InfinityRows;
-import com.syaru.ae2craftingoptimizer.runtime.TrackedCell;
-import com.syaru.ae2craftingoptimizer.runtime.TrackedCellState;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.InfinityRows;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.TrackedCell;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.math.BigInteger;
 import java.util.Map;
@@ -27,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "com.extendedae_plus.api.storage.InfinityBigIntegerCellInventory", remap = false)
 public abstract class InfinityEarlyCellTrackingMixin implements TrackedCell, InfinityCellView {
     @Unique
-    private final TrackedCellState aco$state = new TrackedCellState();
+    private final TrackedCell.State aco$state = new TrackedCell.State();
 
     @Shadow
     private Object2ObjectMap<AEKey, BigInteger> getCellStoredMap() {
@@ -35,7 +34,7 @@ public abstract class InfinityEarlyCellTrackingMixin implements TrackedCell, Inf
     }
 
     @Override
-    public TrackedCellState aco$trackState() {
+    public TrackedCell.State aco$trackState() {
         return aco$state;
     }
 

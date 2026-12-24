@@ -8,6 +8,10 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkPort;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkTargets;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.PatternProviderPorts;
+import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.ArrayList;
@@ -26,7 +30,7 @@ import net.minecraft.core.Direction;
  * ({@link Machine}), which AE2's push asks first on every copy; while it does not accept plans its face's target is
  * pushed into as any other.
  */
-final class BulkWorld {
+public final class BulkWorld {
     static final long INFINITE = Long.MAX_VALUE / 4;
     private static final Direction[] SIDES = Direction.values();
 
@@ -38,30 +42,30 @@ final class BulkWorld {
      * A target with room per key ({@code shared} false: it declares independent room per key, API v5
      * {@code AcoTargetCapacity}) or one room per key type ({@code shared}: nothing declared).
      */
-    static final class Target implements PatternProviderTarget, TargetCells {
+    public static final class Target implements PatternProviderTarget, TargetCells {
         final boolean shared;
         final Object2LongOpenHashMap<Object> room;
-        final Object2LongOpenHashMap<AEKey> held;
+        public final Object2LongOpenHashMap<AEKey> held;
         long simulates;
-        long modulates;
+        public long modulates;
 
-        Target(boolean shared) {
+        public Target(boolean shared) {
             this(shared, new Object2LongOpenHashMap<>());
         }
 
         /** A target drawing on {@code room}, which other targets may draw on too. */
-        Target(boolean shared, Object2LongOpenHashMap<Object> room) {
+        public Target(boolean shared, Object2LongOpenHashMap<Object> room) {
             this(shared, room, new Object2LongOpenHashMap<>());
         }
 
         /** A face into the same inventory as another: one room and one content. */
-        Target(boolean shared, Object2LongOpenHashMap<Object> room, Object2LongOpenHashMap<AEKey> held) {
+        public Target(boolean shared, Object2LongOpenHashMap<Object> room, Object2LongOpenHashMap<AEKey> held) {
             this.shared = shared;
             this.room = room;
             this.held = held;
         }
 
-        Target room(Object slot, long amount) {
+        public Target room(Object slot, long amount) {
             room.put(slot, amount);
             return this;
         }
@@ -111,7 +115,7 @@ final class BulkWorld {
      * A crafting machine beside the provider: it accepts plans while {@code accepting} says so and takes a copy only if
      * {@code takes}; one that refuses a processing pattern without a trace stands for AE2's own molecular assembler.
      */
-    static final class Machine implements ICraftingMachine {
+    public static final class Machine implements ICraftingMachine {
         final java.util.function.BooleanSupplier accepting;
         final boolean takes;
         int copies;
@@ -141,7 +145,7 @@ final class BulkWorld {
     }
 
     /** A pattern provider: a bulk port, and AE2's own push for everything a bulk push may not stand for. */
-    static final class Port implements BulkPort, ICraftingProvider {
+    public static final class Port implements BulkPort, ICraftingProvider {
         final List<Target> targets = new ArrayList<>();
         /** The machine on each face, null for none; a machine's face keeps its target for while it does not accept. */
         final List<Machine> machines = new ArrayList<>();
@@ -150,8 +154,8 @@ final class BulkWorld {
         /** Whether a machine is taken for one that refuses without a trace (only the counterexample sets it). */
         boolean trustMachines;
         int successes;
-        final Object2LongOpenHashMap<AEKey> sendList = new Object2LongOpenHashMap<>();
-        final BulkTargets cache = new BulkTargets();
+        public final Object2LongOpenHashMap<AEKey> sendList = new Object2LongOpenHashMap<>();
+        public final BulkTargets cache = new BulkTargets();
         boolean bulk = true;
         /** Another mod's hooks act on the first and last push of a run. */
         boolean edged;
@@ -160,19 +164,19 @@ final class BulkWorld {
         boolean locked;
         int rotation;
         int resolutions;
-        int bulkPushes;
+        public int bulkPushes;
         int patternPushes;
         boolean lastPushOwn;
-        Direction sendDirection;
+        public Direction sendDirection;
 
-        Port add(Target target) {
+        public Port add(Target target) {
             targets.add(target);
             machines.add(null);
             return this;
         }
 
         /** A face with machine {@code machine}, and {@code target} for while the machine does not accept plans. */
-        Port add(Machine machine, Target target) {
+        public Port add(Machine machine, Target target) {
             targets.add(target);
             machines.add(machine);
             return this;
@@ -198,7 +202,7 @@ final class BulkWorld {
             return copy;
         }
 
-        long held(AEKey key) {
+        public long held(AEKey key) {
             long sum = sendList.getLong(key);
             for (Target target : targets) {
                 sum += target.held.getLong(key);

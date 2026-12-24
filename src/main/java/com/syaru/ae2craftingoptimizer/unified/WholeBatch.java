@@ -10,7 +10,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.compat.machines.SingleCraftPower;
 import com.syaru.ae2craftingoptimizer.compat.neoecoae.EcoBatch;
 import com.syaru.ae2craftingoptimizer.compat.neoecoae.EcoCrafting;
-import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import java.util.List;

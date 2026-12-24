@@ -1,5 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.waiting.CpuWaiting;
+import com.syaru.ae2craftingoptimizer.runtime.waiting.GridWaiting;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import appeng.api.config.Actionable;
@@ -25,7 +28,6 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
-
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 /**
@@ -164,7 +166,7 @@ public final class WaitingBitMaskFixture {
         try (var in = GridWaiting.class.getResourceAsStream("GridWaiting.class")) {
             new ClassReader(in).accept(waiting, 0);
         }
-        String gate = "com/syaru/ae2craftingoptimizer/runtime/GridWaiting";
+        String gate = "com/syaru/ae2craftingoptimizer/runtime/waiting/GridWaiting";
         check(calls(mixin, "aco$gate", mixin.name, "aco$route") && calls(mixin, "aco$route", gate, "route"),
                 "aco$gate routes through GridWaiting.route");
         check(calls(waiting, "route", gate, "deliver"), "GridWaiting.route delivers through GridWaiting.deliver");
@@ -356,7 +358,7 @@ public final class WaitingBitMaskFixture {
     }
 
     /** The CPU logic as the waiting mixins see it: postChange per row, resync on submit/load/finish. */
-    private static final class Logic implements CpuWaitingHost {
+    private static final class Logic implements CpuWaiting.Host {
         final CpuWaiting waiting = new CpuWaiting();
         KeyCounter list;
 

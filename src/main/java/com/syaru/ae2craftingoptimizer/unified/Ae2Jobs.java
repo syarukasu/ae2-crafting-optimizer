@@ -5,8 +5,8 @@ import appeng.api.networking.crafting.CraftingJobStatus;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.api.CpuLogicOwner;
-import com.syaru.ae2craftingoptimizer.runtime.CpuWaitingHost;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
+import com.syaru.ae2craftingoptimizer.runtime.waiting.CpuWaiting;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoJobSnapshot;
 import com.syaru.ae2craftingoptimizer.v3.job.JobMeta;
@@ -70,7 +70,7 @@ final class Ae2Jobs {
     }
 
     private static JobAccess job(Object cpu) {
-        return cpu instanceof CpuLogicOwner owner && owner.aco$craftingLogic() instanceof CpuWaitingHost host
+        return cpu instanceof CpuLogicOwner owner && owner.aco$craftingLogic() instanceof CpuWaiting.Host host
                 && host.aco$job() instanceof JobAccess job ? job : null;
     }
 }

@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.runtime.waiting.GridWaiting;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -29,7 +30,7 @@ public final class NestedSkipFixture {
 
     /** The mixin's order of steps over a scripted jobs list and CPU. */
     private static final class Service {
-        final NestedSkip skip = new NestedSkip();
+        final GridWaiting.NestedSkip skip = new GridWaiting.NestedSkip();
         final List<String> jobOffers = new ArrayList<>();
         long jobsTake;
         String cpuInsertsAgain;

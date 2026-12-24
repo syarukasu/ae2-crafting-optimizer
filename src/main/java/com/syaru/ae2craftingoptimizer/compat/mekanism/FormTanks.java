@@ -1,8 +1,8 @@
 package com.syaru.ae2craftingoptimizer.compat.mekanism;
 
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
-import com.syaru.ae2craftingoptimizer.runtime.ExtraTanks;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.target.ExtraTanks;
 import java.util.Arrays;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;

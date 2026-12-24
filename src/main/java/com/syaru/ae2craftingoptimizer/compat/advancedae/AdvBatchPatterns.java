@@ -3,8 +3,8 @@ package com.syaru.ae2craftingoptimizer.compat.advancedae;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AEProcessingPattern;
+import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
-import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
 
 /**
  * The patterns an AdvancedAE provider takes by batch ({@link AdvDirectionalBatch}), as its {@code pushPattern} pushes

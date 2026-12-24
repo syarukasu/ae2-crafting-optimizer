@@ -4,12 +4,11 @@ import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.compat.shape.ShapeChecks;
-import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
-import com.syaru.ae2craftingoptimizer.runtime.CopyTargets;
-import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
-import com.syaru.ae2craftingoptimizer.runtime.KeyFaces;
-import com.syaru.ae2craftingoptimizer.runtime.PushHooks;
-import com.syaru.ae2craftingoptimizer.runtime.TargetCells;
+import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.PushHooks;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyTargets;
+import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
 import net.minecraft.core.Direction;
 import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
 
@@ -202,7 +201,7 @@ public final class AdvDirectionalBatch {
      */
     private boolean intoFaces(AdvDirectionalPort port, AdvTargets targets, int index, long share) {
         boolean probe = share == 1L && !seated(port, targets.count(), index);
-        KeyFaces keyFaces = probe ? key -> targets.face(port, index, faces[key]) : null;
+        CopyTargets.Faces keyFaces = probe ? key -> targets.face(port, index, faces[key]) : null;
         boolean shortfall = false;
         for (int i = 0; i < faces.length; i++) {
             reached = i + 1;

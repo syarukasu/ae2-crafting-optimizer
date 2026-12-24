@@ -9,7 +9,7 @@ import com.gregtechceu.gtceu.api.machine.MachineCoverContainer;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeHandlerList;
 import com.syaru.ae2craftingoptimizer.compat.shape.TargetUpdates;
-import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;

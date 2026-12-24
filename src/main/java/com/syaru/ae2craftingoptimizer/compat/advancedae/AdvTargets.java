@@ -1,8 +1,8 @@
 package com.syaru.ae2craftingoptimizer.compat.advancedae;
 
 import appeng.helpers.patternprovider.PatternProviderTarget;
-import com.syaru.ae2craftingoptimizer.runtime.TargetCells;
-import com.syaru.ae2craftingoptimizer.runtime.TargetSpaces;
+import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
+import com.syaru.ae2craftingoptimizer.runtime.target.TargetSpaces;
 import java.util.Arrays;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;

@@ -4,8 +4,8 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.compat.shape.ShapeChecks;
-import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
-import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.CraftingSlots;
 
 /**
  * Batch pushes into an ExtendedAE assembler matrix ({@link MatrixBatchPort}). Each copy still takes one crafting thread

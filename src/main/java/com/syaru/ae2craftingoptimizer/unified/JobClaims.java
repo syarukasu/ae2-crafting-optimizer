@@ -4,7 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingProvider;
 import com.syaru.ae2craftingoptimizer.compat.neoecoae.EcoCrafting;
-import com.syaru.ae2craftingoptimizer.runtime.FrontMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.FrontMixins;
 import java.util.Set;
 
 /**

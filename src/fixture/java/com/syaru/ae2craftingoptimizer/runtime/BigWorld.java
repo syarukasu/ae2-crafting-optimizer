@@ -43,13 +43,13 @@ import net.minecraft.world.level.Level;
  * patterns with substitutes and container items, emitters, stock, and AE2's own
  * {@link CraftingCalculation} run on it synchronously.
  */
-final class BigWorld {
-    static final AEKeyType ITEMS = new Type("big_items", 8);
+public final class BigWorld {
+    public static final AEKeyType ITEMS = new Type("big_items", 8);
     static final AEKeyType FLUIDS = new Type("big_fluids", 8000);
     /** The threads that must never ask the crafting service or a pattern input (the planner threads of {@link PlanWorldFixture}). */
     static final Set<Thread> FORBIDDEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    final Map<AEKey, List<IPatternDetails>> patterns = new LinkedHashMap<>();
+    public final Map<AEKey, List<IPatternDetails>> patterns = new LinkedHashMap<>();
     final Set<AEKey> emitters = new HashSet<>();
     final KeyCounter stock = new KeyCounter();
     private final KeyCounter craftable = new KeyCounter();
@@ -192,11 +192,11 @@ final class BigWorld {
         return field;
     }
 
-    interface Handler {
+    public interface Handler {
         Object call(Method method, Object[] args);
     }
 
-    static <T> T proxy(Class<T> type, Handler handler) {
+    public static <T> T proxy(Class<T> type, Handler handler) {
         InvocationHandler invocation = (self, method, args) -> switch (method.getName()) {
             case "hashCode" -> System.identityHashCode(self);
             case "equals" -> self == args[0];
@@ -214,7 +214,7 @@ final class BigWorld {
     }
 
     /** A pattern input: its substitutes, multiplier, container item and whether variants are accepted. */
-    record Input(GenericStack[] possible, long multiplier, AEKey remaining, boolean variants)
+    public record Input(GenericStack[] possible, long multiplier, AEKey remaining, boolean variants)
             implements IPatternDetails.IInput {
         @Override
         public GenericStack[] getPossibleInputs() {
@@ -244,12 +244,12 @@ final class BigWorld {
         }
     }
 
-    static final class Pattern implements IPatternDetails {
+    public static final class Pattern implements IPatternDetails {
         final String name;
         final GenericStack[] outputs;
         final Input[] inputs;
 
-        Pattern(String name, GenericStack[] outputs, Input[] inputs) {
+        public Pattern(String name, GenericStack[] outputs, Input[] inputs) {
             this.name = name;
             this.outputs = outputs;
             this.inputs = inputs;
@@ -304,14 +304,14 @@ final class BigWorld {
      * A key of a family: keys of one family share their primary key, and so are fuzzy variants of each
      * other; {@code range > 0} makes the family range-searchable (AE2's sorted variant map).
      */
-    static final class Key extends AEKey {
+    public static final class Key extends AEKey {
         private final String name;
         private final AEKeyType type;
         private final Object family;
         private final int value;
         private final int range;
 
-        Key(String name, AEKeyType type, Object family, int value, int range) {
+        public Key(String name, AEKeyType type, Object family, int value, int range) {
             this.name = name;
             this.type = type;
             this.family = family == null ? this : family;

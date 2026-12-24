@@ -14,7 +14,7 @@ import java.util.UUID;
  * A contract 3 adapter for fixtures: it claims every provider, takes at most {@code accept} executions
  * and answers each commit with {@code state}, counting commits and acknowledgements.
  */
-final class FakeBatchTarget implements AcoBatchTargetSpi {
+public final class FakeBatchTarget implements AcoBatchTargetSpi {
     private final String id;
     private final int priority;
     private BigInteger accept;
@@ -22,7 +22,7 @@ final class FakeBatchTarget implements AcoBatchTargetSpi {
     private int commits;
     private int acks;
 
-    FakeBatchTarget(String id, int priority, long accept) {
+    public FakeBatchTarget(String id, int priority, long accept) {
         this.id = id;
         this.priority = priority;
         this.accept = BigInteger.valueOf(accept);

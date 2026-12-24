@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.compat;
 
 import com.syaru.ae2craftingoptimizer.compat.machines.GtCapabilities;
 import com.syaru.ae2craftingoptimizer.compat.mekanism.MekanismFaces;
-import com.syaru.ae2craftingoptimizer.runtime.SinkTargets;
+import com.syaru.ae2craftingoptimizer.runtime.target.SinkTargets;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.fml.ModList;

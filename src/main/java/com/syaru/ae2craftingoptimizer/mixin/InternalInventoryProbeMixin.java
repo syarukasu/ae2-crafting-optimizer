@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 import appeng.api.inventories.InternalInventory;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.filter.IAEItemFilter;
-import com.syaru.ae2craftingoptimizer.runtime.InventoryProbe;
+import com.syaru.ae2craftingoptimizer.runtime.target.InventoryProbe;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Final;
