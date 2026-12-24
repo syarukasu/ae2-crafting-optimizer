@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
-import com.syaru.ae2craftingoptimizer.unified.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;

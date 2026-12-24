@@ -4,9 +4,8 @@ import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.runtime.waiting.CpuWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.waiting.GridWaiting;
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
-import com.syaru.ae2craftingoptimizer.unified.Fronts;
-import com.syaru.ae2craftingoptimizer.unified.ShownLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
 import net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -34,7 +33,7 @@ public abstract class AdvCraftingCpuLogicWaitingMixin implements CpuWaiting.Host
 
     @Override
     public boolean aco$hasJob() {
-        return job != null && !((ShownLogic) this).aco$shows();
+        return job != null && !((FrontLogic.Shown) this).aco$shows();
     }
 
     @Override

@@ -1,8 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
+import com.syaru.ae2craftingoptimizer.unified.front.ClusterJobs;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedTicker;
+import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
 
 /**
  * 3.0.1 item 1: a CPU's v3 jobs run once per server tick, wherever AE2's crafting tick reaches them first.

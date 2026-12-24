@@ -1,5 +1,9 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.exec.JobSink;
+import com.syaru.ae2craftingoptimizer.unified.exec.PatternIds;
+import com.syaru.ae2craftingoptimizer.unified.exec.SlowLaneProbe;
+import com.syaru.ae2craftingoptimizer.unified.front.DriverProbe;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
@@ -10,10 +14,6 @@ import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
-import com.syaru.ae2craftingoptimizer.unified.JobSink;
-import com.syaru.ae2craftingoptimizer.unified.PatternIds;
-import com.syaru.ae2craftingoptimizer.unified.ResolverProbe;
-import com.syaru.ae2craftingoptimizer.unified.SlowLaneProbe;
 import com.syaru.ae2craftingoptimizer.v3.exec.BatchExecutor;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
@@ -276,18 +276,18 @@ public final class HighLoadBenchFixture {
     /** A tick's driver notes changes; the CPU is marked dirty once, by its tick's end. */
     private static void dirtyOncePerTick() {
         int[] marks = new int[1];
-        Object host = BigWorld.proxy(com.syaru.ae2craftingoptimizer.unified.UnifiedHost.class, (m, a) -> {
+        Object host = BigWorld.proxy(com.syaru.ae2craftingoptimizer.unified.front.UnifiedHost.class, (m, a) -> {
             if ("aco$markDirty".equals(m.getName())) {
                 marks[0]++;
                 return null;
             }
             throw new AssertionError(m.getName());
         });
-        QuantumJobDriver driver = ResolverProbe.tickDriver(host);
+        QuantumJobDriver driver = DriverProbe.tickDriver(host);
         for (int job = 0; job < 64; job++) {
             driver.markClusterDirty();
         }
-        check(marks[0] == 0 && ResolverProbe.dirty(driver), "64 jobs' changes are noted, the CPU not marked yet");
+        check(marks[0] == 0 && DriverProbe.dirty(driver), "64 jobs' changes are noted, the CPU not marked yet");
     }
 
     private static BigWorld.Input input(AEKey key, long amount, AEKey remaining, boolean variants) {

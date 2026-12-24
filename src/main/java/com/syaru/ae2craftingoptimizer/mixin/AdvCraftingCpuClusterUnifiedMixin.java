@@ -2,13 +2,12 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
-import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
-import com.syaru.ae2craftingoptimizer.unified.Fronts;
-import com.syaru.ae2craftingoptimizer.unified.QuantumWaits;
-import com.syaru.ae2craftingoptimizer.unified.StandardFront;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
+import com.syaru.ae2craftingoptimizer.unified.front.ClusterJobs;
+import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.front.StandardFront;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedHost;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedJobs;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedTicker;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.UUID;
@@ -31,7 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * then run on, so Advanced AE's own sub-CPU cleanup is never skipped;
  * the jobs are saved with the cluster. A standard craft keeps Advanced AE's sub-CPU as its face (its
  * logic fronts the v3 job), so the sub-CPU counts its storage and shows it in Advanced AE's menus. What its ACO
- * orders await reaches the crafting service where Advanced AE reports its sub-CPUs' jobs ({@link QuantumWaits}), so an
+ * orders await reaches the crafting service where Advanced AE reports its sub-CPUs' jobs ({@code QuantumWaits}), so an
  * order that awaits emitted items runs here too.
  */
 @Pseudo

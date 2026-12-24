@@ -4,21 +4,20 @@ import com.syaru.ae2craftingoptimizer.runtime.BigWorld;
 import com.syaru.ae2craftingoptimizer.runtime.FixtureSupport;
 import com.syaru.ae2craftingoptimizer.runtime.UnifiedJobFixture;
 import com.syaru.ae2craftingoptimizer.runtime.ledger.StoreOwners;
+import com.syaru.ae2craftingoptimizer.unified.AcoV5;
+import com.syaru.ae2craftingoptimizer.unified.codec.JobCodec;
+import com.syaru.ae2craftingoptimizer.unified.codec.JobCodecs;
+import com.syaru.ae2craftingoptimizer.unified.exec.PatternIds;
+import com.syaru.ae2craftingoptimizer.unified.front.FixtureTicks;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedTicker;
+import com.syaru.ae2craftingoptimizer.unified.returns.ReturnStores;
+import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.api.FlatPatternHolder;
-import com.syaru.ae2craftingoptimizer.unified.AcoV5;
-import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
-import com.syaru.ae2craftingoptimizer.unified.JobCodec;
-import com.syaru.ae2craftingoptimizer.unified.JobCodecs;
-import com.syaru.ae2craftingoptimizer.unified.PatternIds;
-import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
-import com.syaru.ae2craftingoptimizer.unified.ServerIds;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
@@ -69,7 +68,7 @@ public final class ServerIdsFixture {
         UnifiedTicker.clear();
         ReturnStores.detach();
         StoreOwners.clear();
-        ServerIds.release();
+        PatternIds.Server.release();
     }
 
     private static void released(UnifiedJobFixture.World first, int topId) {

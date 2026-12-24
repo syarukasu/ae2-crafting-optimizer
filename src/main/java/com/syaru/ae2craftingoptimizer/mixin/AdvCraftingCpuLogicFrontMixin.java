@@ -14,16 +14,13 @@ import appeng.api.stacks.KeyCounter;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
 import appeng.crafting.inv.ListCraftingInventory;
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
-import com.syaru.ae2craftingoptimizer.unified.Fronts;
-import com.syaru.ae2craftingoptimizer.unified.OwnJob;
-import com.syaru.ae2craftingoptimizer.unified.OwnJobs;
-import com.syaru.ae2craftingoptimizer.unified.ShownLogic;
-import com.syaru.ae2craftingoptimizer.unified.StandardFront;
-import com.syaru.ae2craftingoptimizer.unified.StandardSubmit;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.front.StandardFront;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedHost;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedTicker;
+import com.syaru.ae2craftingoptimizer.unified.submit.OwnJobs;
+import com.syaru.ae2craftingoptimizer.unified.submit.StandardSubmit;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
@@ -94,7 +91,7 @@ public abstract class AdvCraftingCpuLogicFrontMixin implements FrontLogic {
         Fronts.tick(this);
         UnifiedTicker.tickHost(aco$host(), TickHandler.instance().getCurrentTick());
         Fronts.refresh(this);
-        if (((ShownLogic) this).aco$shows()) {
+        if (((FrontLogic.Shown) this).aco$shows()) {
             ci.cancel();
         }
     }
@@ -186,16 +183,16 @@ public abstract class AdvCraftingCpuLogicFrontMixin implements FrontLogic {
 
     @Override
     public boolean aco$ownJob() {
-        return job != null && !((ShownLogic) this).aco$shows();
+        return job != null && !((FrontLogic.Shown) this).aco$shows();
     }
 
     @Override
-    public OwnJob aco$ownJobParts() {
+    public FrontLogic.OwnJob aco$ownJobParts() {
         if (job == null) {
             return null;
         }
         AdvExecutingCraftingJobAccessor access = (AdvExecutingCraftingJobAccessor) (Object) job;
-        return new OwnJob(access, inventory, access.aco$timeTracker().writeToNBT());
+        return new FrontLogic.OwnJob(access, inventory, access.aco$timeTracker().writeToNBT());
     }
 
     @Override
@@ -206,7 +203,7 @@ public abstract class AdvCraftingCpuLogicFrontMixin implements FrontLogic {
 
     @Override
     public UnifiedHost aco$host() {
-        return UnifiedSubmit.host(cpu);
+        return UnifiedHost.of(cpu);
     }
 
     @Override

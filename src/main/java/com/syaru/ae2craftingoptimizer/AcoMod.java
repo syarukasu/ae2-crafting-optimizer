@@ -6,12 +6,12 @@ import com.syaru.ae2craftingoptimizer.compat.mekanism.ChemicalTargets;
 import com.syaru.ae2craftingoptimizer.order.OrderNetwork;
 import com.syaru.ae2craftingoptimizer.runtime.ledger.StoreOwners;
 import com.syaru.ae2craftingoptimizer.runtime.target.SinkTargets;
-import com.syaru.ae2craftingoptimizer.unified.BigOrders;
-import com.syaru.ae2craftingoptimizer.unified.ReturnCommand;
-import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
-import com.syaru.ae2craftingoptimizer.unified.ServerIds;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedCommand;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
+import com.syaru.ae2craftingoptimizer.unified.exec.PatternIds;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedTicker;
+import com.syaru.ae2craftingoptimizer.unified.plan.BigOrders;
+import com.syaru.ae2craftingoptimizer.unified.returns.ReturnCommand;
+import com.syaru.ae2craftingoptimizer.unified.returns.ReturnStores;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoIds;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
@@ -43,7 +43,7 @@ public final class AcoMod {
             UnifiedTicker.clear();
             ReturnStores.detach();
             StoreOwners.clear();
-            ServerIds.release();
+            PatternIds.Server.release();
         });
     }
 

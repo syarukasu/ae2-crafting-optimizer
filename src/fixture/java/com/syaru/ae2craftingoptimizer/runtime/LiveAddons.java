@@ -17,7 +17,7 @@ import com.lhy.ae2utility.integration.ae2.NbtTearLogicAccess;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
 import java.lang.reflect.Field;
 import java.math.BigInteger;
 import java.util.ArrayList;

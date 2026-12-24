@@ -1,12 +1,12 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGridNode;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.google.gson.internal.UnsafeAllocator;
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;

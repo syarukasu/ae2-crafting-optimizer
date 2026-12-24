@@ -4,7 +4,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
-import com.syaru.ae2craftingoptimizer.unified.QuantumWaits;
+import com.syaru.ae2craftingoptimizer.unified.front.QuantumWaits;
 import java.util.Set;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;

@@ -82,7 +82,7 @@ public final class MatrixBatchFixture {
         substitutedFallback();
         cached(false);
         cached(true);
-        com.syaru.ae2craftingoptimizer.unified.MatrixFeedProbe.verify(stone, iron, tagged);
+        com.syaru.ae2craftingoptimizer.unified.exec.MatrixFeedProbe.verify(stone, iron, tagged);
         com.syaru.ae2craftingoptimizer.compat.shape.MatrixCompatProbe.verify();
         System.out.println("Matrix batch fixture passed (" + SEEDS * 4 + " worlds x " + ROUNDS + " rounds, half with "
                 + "substitutes allowed, " + totals[0] + " copies placed as by pushPattern per copy; grid change events "

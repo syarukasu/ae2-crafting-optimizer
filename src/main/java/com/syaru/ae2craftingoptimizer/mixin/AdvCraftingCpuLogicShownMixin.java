@@ -10,11 +10,10 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
-import com.syaru.ae2craftingoptimizer.unified.Fronts;
-import com.syaru.ae2craftingoptimizer.unified.OwnJobs;
-import com.syaru.ae2craftingoptimizer.unified.ShownLogic;
-import com.syaru.ae2craftingoptimizer.unified.StandardFront;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.front.StandardFront;
+import com.syaru.ae2craftingoptimizer.unified.submit.OwnJobs;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
@@ -31,11 +30,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Where another mod looks at an Advanced AE sub-CPU's logic, the logic keeps Advanced AE's own job while the v3 engine
- * runs the craft ({@link ShownLogic}), as {@link CraftingCpuLogicShownMixin} does for an AE2 CPU.
+ * runs the craft ({@link FrontLogic.Shown}), as {@link CraftingCpuLogicShownMixin} does for an AE2 CPU.
  */
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic", remap = false)
-public abstract class AdvCraftingCpuLogicShownMixin implements ShownLogic {
+public abstract class AdvCraftingCpuLogicShownMixin implements FrontLogic.Shown {
     @Shadow
     private ExecutingCraftingJob job;
 

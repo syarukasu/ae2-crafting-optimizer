@@ -12,11 +12,10 @@ import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
-import com.syaru.ae2craftingoptimizer.unified.Fronts;
-import com.syaru.ae2craftingoptimizer.unified.OwnJobs;
-import com.syaru.ae2craftingoptimizer.unified.ShownLogic;
-import com.syaru.ae2craftingoptimizer.unified.StandardFront;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.front.StandardFront;
+import com.syaru.ae2craftingoptimizer.unified.submit.OwnJobs;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
@@ -31,11 +30,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Where another mod looks at an AE2 CPU's logic, the logic keeps AE2's own job while the v3 engine runs the craft ({@link
- * ShownLogic}): the engine takes a job over as {@code trySubmitJob} returns, the logic neither pushes for it nor takes its
+ * FrontLogic.Shown}): the engine takes a job over as {@code trySubmitJob} returns, the logic neither pushes for it nor takes its
  * arrivals, and AE2's {@code finishJob}, whoever calls it, ends the v3 job with it. Nothing here acts otherwise.
  */
 @Mixin(value = CraftingCpuLogic.class, remap = false)
-public abstract class CraftingCpuLogicShownMixin implements ShownLogic {
+public abstract class CraftingCpuLogicShownMixin implements FrontLogic.Shown {
     @Shadow
     private ExecutingCraftingJob job;
 
