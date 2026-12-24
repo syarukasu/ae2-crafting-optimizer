@@ -13,6 +13,7 @@ import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoJobSnapshot;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoOutputLedger;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlanView;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoStallDiagnostic;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoUnifiedApi;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
@@ -78,6 +79,21 @@ public final class AeUnifiedApi implements AcoUnifiedApi<IGrid, AEKey> {
             }
         }
         return Ae2Jobs.cancel(grid, jobId);
+    }
+
+    @Override
+    public List<AcoStallDiagnostic<AEKey>> diagnoseGrid(IGrid grid) {
+        return AcoV5Diagnostics.of(grid, host -> true, jobId -> true);
+    }
+
+    @Override
+    public List<AcoStallDiagnostic<AEKey>> diagnoseCpu(IGrid grid, int cpuSlotId) {
+        return AcoV5Diagnostics.of(grid, host -> host.aco$jobs().slotId() == cpuSlotId, jobId -> true);
+    }
+
+    @Override
+    public List<AcoStallDiagnostic<AEKey>> diagnoseJob(IGrid grid, UUID jobId) {
+        return AcoV5Diagnostics.of(grid, host -> true, jobId::equals);
     }
 
     private static List<AcoJobSnapshot> collect(IGrid grid, int slotId) {

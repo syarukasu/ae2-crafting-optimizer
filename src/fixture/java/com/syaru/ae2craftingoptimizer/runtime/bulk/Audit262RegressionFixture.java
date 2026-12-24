@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.stream.Stream;
 import net.minecraft.world.item.ItemStack;
@@ -44,7 +45,8 @@ import org.objectweb.asm.tree.MethodNode;
  * Regressions of the independent audit of Issue #262, in one place.
  *
  * <ol>
- *   <li>Every compiled main class keeps at most 6 fields besides its constants (static final), and no
+ *   <li>Every compiled main class keeps at most 6 fields besides its constants (static final), but for the two records of
+ *       the public API whose components add-ons agreed on ({@link #AGREED}), and no
  *       mixin handler is a {@code @Redirect} or {@code @Overwrite} (ASM over the compiled classes).</li>
  *   <li>A saturated infinity cell ({@code Long.MAX_VALUE} published) that grows still moves the storage
  *       version, so a task waiting for materials wakes.</li>
@@ -64,6 +66,9 @@ import org.objectweb.asm.tree.MethodNode;
  */
 public final class Audit262RegressionFixture {
     private static final int MAX_FIELDS = 6;
+    /** Plain values handed to add-ons, their components part of the contract: no state of the engine. */
+    private static final Set<String> AGREED = Set.of("com/syaru/ae2craftingoptimizer/v3/api/v5/AcoBlockTarget",
+            "com/syaru/ae2craftingoptimizer/v3/api/v5/AcoStallDiagnostic");
     private static final String REDIRECT = "Lorg/spongepowered/asm/mixin/injection/Redirect;";
     private static final String OVERWRITE = "Lorg/spongepowered/asm/mixin/Overwrite;";
     private static final AEKeyType ITEMS = FixtureSupport.type("items262", 1);
@@ -105,7 +110,7 @@ public final class Audit262RegressionFixture {
                 boolean synthetic = (field.access & Opcodes.ACC_SYNTHETIC) != 0;
                 fields += constant || synthetic ? 0 : 1;
             }
-            if (fields > MAX_FIELDS) {
+            if (fields > MAX_FIELDS && !AGREED.contains(node.name)) {
                 over.add(node.name + " (" + fields + ")");
             }
             for (MethodNode method : node.methods) {

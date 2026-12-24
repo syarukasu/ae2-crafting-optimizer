@@ -700,8 +700,8 @@ public final class AdvDirectionalFixture {
         return sparse;
     }
 
-    /** An {@code AdvProcessingPattern} with just the decoded fields its push and AE2's input push read. */
-    private static AdvProcessingPattern adv(List<GenericStack> sparse, List<AEKey> keys, long[] amounts,
+    /** An {@code AdvProcessingPattern} of one stone with just the decoded fields its push and AE2's input push read. */
+    static AdvProcessingPattern adv(List<GenericStack> sparse, List<AEKey> keys, long[] amounts,
             Map<AEKey, Direction> faces) throws Exception {
         AdvProcessingPattern pattern = UnsafeAllocator.INSTANCE.newInstance(AdvProcessingPattern.class);
         Class<?> inputClass = Class.forName(AEProcessingPattern.class.getName() + "$Input");

@@ -70,7 +70,7 @@ public final class UnifiedSlot {
     }
 
     /** Whether the player paused the standard craft with another mod's button: it then pushes nothing. */
-    boolean paused() {
+    public boolean paused() {
         return front != null && front.paused();
     }
 

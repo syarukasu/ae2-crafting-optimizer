@@ -65,7 +65,11 @@ final class LiveWorld {
     private final Set<CraftingBlockEntity> cores = new java.util.LinkedHashSet<>();
     final Level level;
     double energyUsed;
-    private int nodes;
+    /** The network has no power. */
+    boolean dark;
+    /** The grid nodes that stand in the world. */
+    final List<IGridNode> nodes = new ArrayList<>();
+    private int made;
 
     /** The key types a tracker counts, as AE2's registry lists them. */
     private static void keyTypes() throws Exception {
@@ -110,7 +114,7 @@ final class LiveWorld {
                 });
         IEnergyService energy = proxy(IEnergyService.class, (m, a) -> {
             energyUsed += a[1] == Actionable.MODULATE ? (Double) a[0] : 0;
-            return a[0];
+            return dark ? 0.0 : a[0];
         });
         CraftingService[] made = new CraftingService[1];
         grid = proxy(IGrid.class, (m, a) -> switch (m.getName()) {
@@ -120,6 +124,7 @@ final class LiveWorld {
             case "getMachines" -> a[0] == CraftingBlockEntity.class ? cores : machines.getOrDefault(a[0], Set.of());
             case "postEvent", "getPivot" -> null;
             case "getMachineClasses" -> List.of();
+            case "getNodes" -> nodes;
             case "getService" -> null;
             default -> throw new AssertionError(m.getName());
         });
@@ -168,7 +173,7 @@ final class LiveWorld {
     }
 
     IGridNode node(Object owner, ICraftingProvider provider) {
-        int id = nodes++;
+        int id = made++;
         return proxy(IGridNode.class, (m, a) -> switch (m.getName()) {
             case "getOwner" -> owner;
             case "getService" -> a[0] == ICraftingProvider.class ? provider : null;

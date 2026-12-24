@@ -39,6 +39,7 @@ public final class LiveFixture {
                 mixes.add(new Mix(name, addon));
             }
         }
+        Process stalls = start("LiveStalls", "pause", "aco");
         for (int from = 0; from < mixes.size(); from += AT_ONCE) {
             List<Mix> together = mixes.subList(from, Math.min(from + AT_ONCE, mixes.size()));
             List<Process> alone = new ArrayList<>();
@@ -51,6 +52,10 @@ public final class LiveFixture {
                 together.get(i).compare(alone.get(i), aco.get(i));
             }
         }
+        if (results(stalls).size() != 1) {
+            throw new AssertionError("LiveStalls ended early");
+        }
+        System.out.println("  LiveStalls: every reason told apart, asking changes nothing");
         System.out.println("Live fixture passed");
     }
 
@@ -105,6 +110,11 @@ public final class LiveFixture {
             mixins.config("live.quantum.json", "com.syaru.ae2craftingoptimizer.mixin", ADVANCED, LivePlugin.class);
             mixins.config("live.pause.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("CraftingCpuLogicPauseMixin"),
                     LivePlugin.class);
+            if ("LiveStalls".equals(name)) {
+                mixins.config("live.providers.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("AdvDirectionalBatchMixin"),
+                        LivePlugin.class);
+                configs.add("live.providers.json");
+            }
             String compat = with.contains("pause") ? "live.pause.json" : "ae2_crafting_optimizer.compat.mixins.json";
             configs.add(quantum ? "live.quantum.json" : compat);
         }

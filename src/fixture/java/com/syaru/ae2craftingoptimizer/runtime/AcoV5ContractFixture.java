@@ -5,6 +5,12 @@ import com.syaru.ae2craftingoptimizer.unified.exec.JobSink;
 import com.syaru.ae2craftingoptimizer.unified.exec.PatternIds;
 import com.syaru.ae2craftingoptimizer.unified.exec.SlowLaneProbe;
 import com.syaru.ae2craftingoptimizer.unified.exec.SpiProbe;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBlockTarget;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoJobSnapshot;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoStallDiagnostic;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoStallReason;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
+import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoUnifiedApi;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.networking.IGrid;
@@ -24,6 +30,7 @@ import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoDistributionPlan;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoOutputLedger;
@@ -31,10 +38,12 @@ import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlanView;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlannerSession;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoV5Registry;
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * The v5 contracts on ACO's side: the registry orders adapters by priority and replaces them by id,
@@ -56,6 +65,7 @@ public final class AcoV5ContractFixture {
         batchesAreAllOrNothing();
         policySplitsDemand();
         ledgerDrainsExactly();
+        diagnosesByDefaultNothing();
         System.out.println("v5 contract fixture passed");
     }
 
@@ -260,5 +270,54 @@ public final class AcoV5ContractFixture {
             BigInteger three = BigInteger.valueOf(3).min(demand);
             return Optional.of(new AcoDistributionPlan(Map.of(first, three, second, demand.subtract(three)), true));
         }
+    }
+
+    /** An implementation made before the diagnostics were added keeps working, and an entry keeps what it was given. */
+    private static void diagnosesByDefaultNothing() {
+        AcoUnifiedApi<Object, Object> old = new AcoUnifiedApi<>() {
+            @Override
+            public CompletableFuture<UnifiedPlan> plan(Object grid, Object key, BigInteger amount) {
+                throw new AssertionError("not asked");
+            }
+
+            @Override
+            public Optional<AcoPlanView<?>> inspectPlan(Object craftingPlan) {
+                return Optional.empty();
+            }
+
+            @Override
+            public AcoSubmitResult submit(Object grid, UnifiedPlan plan, int targetCpuSlotId) {
+                throw new AssertionError("not asked");
+            }
+
+            @Override
+            public List<AcoJobSnapshot> snapshotGrid(Object grid) {
+                return List.of();
+            }
+
+            @Override
+            public List<AcoJobSnapshot> snapshotCpu(Object grid, int cpuSlotId) {
+                return List.of();
+            }
+
+            @Override
+            public boolean cancel(Object grid, UUID jobId) {
+                return false;
+            }
+
+            @Override
+            public AcoOutputLedger<Object> createOutputLedger() {
+                throw new AssertionError("not asked");
+            }
+        };
+        UUID id = new UUID(1L, 2L);
+        check(old.diagnoseGrid("grid").isEmpty() && old.diagnoseCpu("grid", 0).isEmpty() && old.diagnoseJob("grid", id).isEmpty(),
+                "an older implementation knows no stalls");
+        List<AcoBlockTarget> places = new ArrayList<>(List.of(new AcoBlockTarget("minecraft:overworld", 1, 2, 3, "up", true, 1, 3,
+                3)));
+        AcoStallDiagnostic<String> entry = new AcoStallDiagnostic<>(id, 4, "target", "key", BigInteger.TEN.pow(1024),
+                AcoStallReason.TARGET_FULL, places);
+        places.clear();
+        check(entry.locations().size() == 1 && entry.remaining().equals(BigInteger.TEN.pow(1024)), "the entry is its own");
     }
 }
