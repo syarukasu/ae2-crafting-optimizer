@@ -143,7 +143,7 @@ public final class UnifiedPlanner {
      */
     private static BigCalculation calculation(IGrid grid, AEKey what, boolean subset, Reading reading) {
         NormalStock normal = reading.normal();
-        List<AcoPlannerSession> sessions = normal == null ? AcoV5.registry().openPlannerSessions(grid, what) : List.of();
+        List<AcoPlannerSession> sessions = normal == null ? AddOns.registry().openPlannerSessions(grid, what) : List.of();
         KeyCounter cached = normal == null ? grid.getStorageService().getCachedInventory() : normal.read(grid);
         ICraftingService service = grid.getCraftingService();
         BigStock stock = subset ? BigStock.snapshot(service, cached, what, !sessions.isEmpty()) : BigStock.of(cached);

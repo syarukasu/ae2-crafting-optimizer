@@ -78,7 +78,7 @@ public final class UnifiedCommand {
             fail(source, "missing items: " + plan.items().missing().entries().size() + " kind(s), nothing submitted");
             return;
         }
-        report(source, plan, UnifiedSubmit.submit(grid, unified, -1, AeUnifiedApi.now()));
+        report(source, plan, UnifiedSubmit.submit(grid, unified, -1, RuntimeHost.now()));
     }
 
     private static String problem(BigPlan plan) {

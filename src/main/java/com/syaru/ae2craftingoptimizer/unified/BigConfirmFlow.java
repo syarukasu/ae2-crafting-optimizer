@@ -146,7 +146,7 @@ public final class BigConfirmFlow {
 
     /** The v3 slot of the CPU chosen on the screen, or -1 (automatic). */
     private static int slot(ICraftingCPU cpu) {
-        UnifiedHost host = cpu == null ? null : UnifiedSubmit.host(cpu);
+        UnifiedHost host = cpu == null ? null : UnifiedHost.of(cpu);
         return host == null ? -1 : host.aco$jobs().slotId();
     }
 

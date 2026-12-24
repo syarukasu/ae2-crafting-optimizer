@@ -5,7 +5,6 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
-import com.syaru.ae2craftingoptimizer.api.ClusterOwner;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
@@ -33,7 +32,7 @@ public final class UnifiedSubmit {
     public static ObjectArrayList<UnifiedHost> hosts(IGrid grid) {
         ReferenceLinkedOpenHashSet<UnifiedHost> found = new ReferenceLinkedOpenHashSet<>();
         for (ICraftingCPU cpu : grid.getCraftingService().getCpus()) {
-            UnifiedHost host = host(cpu);
+            UnifiedHost host = UnifiedHost.of(cpu);
             if (host != null) {
                 found.add(host);
             }
@@ -42,26 +41,18 @@ public final class UnifiedSubmit {
         return new ObjectArrayList<>(found);
     }
 
-    /** The v3 host of an AE2 CPU, a quantum computer or one of its sub-CPUs, or null. */
-    public static UnifiedHost host(Object cpu) {
-        if (cpu instanceof UnifiedHost host) {
-            return host;
-        }
-        return cpu instanceof ClusterOwner owner && owner.aco$cluster() instanceof UnifiedHost host ? host : null;
-    }
-
     /**
      * The free crafting storage of {@code host}, its v3 jobs' reservations taken out: an exact capacity
      * registered by an add-on (AQE), else the CPU's own.
      */
     public static BigInteger capacity(UnifiedHost host) {
-        BigInteger provided = AcoV5.capacityOf(host);
+        BigInteger provided = AddOns.registry().resolvePhysicalCapacity(host).orElse(null);
         return provided != null ? provided : BigInteger.valueOf(host.aco$freeBytes());
     }
 
     /** Whether {@code cpu} is a v3 CPU that may take a job of {@code bytes} now (the confirm screen's list). */
     public static boolean takes(Object cpu, BigInteger bytes) {
-        UnifiedHost host = host(cpu);
+        UnifiedHost host = UnifiedHost.of(cpu);
         return host != null && candidate(host, bytes, -1).signum() >= 0;
     }
 

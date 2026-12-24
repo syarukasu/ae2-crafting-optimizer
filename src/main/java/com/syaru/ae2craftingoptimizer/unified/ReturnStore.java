@@ -83,7 +83,7 @@ public final class ReturnStore extends SavedData {
     /** The block of an in-world node outside any crafting CPU, or {@link Long#MIN_VALUE}. */
     private static long location(IGridNode node) {
         boolean onCpu = node.getOwner() instanceof IAEMultiBlock<?> block
-                && UnifiedSubmit.host(block.getCluster()) != null;
+                && JobPlace.of(block.getCluster()) != null;
         return node instanceof InWorldGridNode placed && !onCpu ? placed.getLocation().asLong() : Long.MIN_VALUE;
     }
 

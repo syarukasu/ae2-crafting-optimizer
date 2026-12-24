@@ -1,15 +1,17 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
-import appeng.api.networking.IGrid;
-import appeng.api.networking.security.IActionSource;
 import java.util.UUID;
-import net.minecraft.world.level.Level;
 
 /**
  * A crafting CPU that runs v3 jobs: an AE2 crafting CPU (one job), or an Advanced AE (and AQE) quantum
  * computer (any number, beside its own sub-CPU jobs). Implemented by the cluster mixins.
  */
-public interface UnifiedHost {
+public interface UnifiedHost extends JobPlace {
+    /** The v3 host of an AE2 CPU, a quantum computer or one of its sub-CPUs, or null. */
+    static UnifiedHost of(Object cpu) {
+        return JobPlace.of(cpu) instanceof UnifiedHost host ? host : null;
+    }
+
     ClusterJobs aco$jobs();
 
     /** Whether the CPU was taken apart (re-formed); its job lives on in the saved state of the re-formed CPU. */
@@ -20,12 +22,6 @@ public interface UnifiedHost {
 
     /** Whether AE2 runs a job of its own on this CPU, so it takes no v3 job (a quantum computer never). */
     boolean aco$ownJobs();
-
-    IGrid aco$grid();
-
-    Level aco$level();
-
-    IActionSource aco$src();
 
     int aco$coProcessors();
 

@@ -115,7 +115,7 @@ public final class NormalOrders {
     /** Whether ACO runs every CPU of {@code grid} (an AE2 CPU, a quantum computer or one of its sub-CPUs). */
     private static boolean knownCpus(IGrid grid) {
         for (ICraftingCPU cpu : grid.getCraftingService().getCpus()) {
-            if (UnifiedSubmit.host(cpu) == null) {
+            if (UnifiedHost.of(cpu) == null) {
                 return false;
             }
         }

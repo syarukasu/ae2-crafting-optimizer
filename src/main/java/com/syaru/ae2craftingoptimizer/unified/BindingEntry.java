@@ -25,7 +25,7 @@ final class BindingEntry {
 
     BindingEntry(ICraftingProvider provider, IPatternDetails details) {
         this.provider = provider;
-        this.spiAdapter = AcoV5.registry().findBatchTarget(provider, details, null).orElse(null);
+        this.spiAdapter = AddOns.registry().findBatchTarget(provider, details, null).orElse(null);
         this.spiTarget = ownedTarget(spiAdapter, provider);
         this.sink = spiAdapter == null ? Lanes.fastSink(provider, details) : null;
         this.target = sink == null ? null : Lanes.stamp(provider, sink);

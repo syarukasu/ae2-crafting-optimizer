@@ -182,7 +182,7 @@ public final class Fronts {
         FrontInfo shown = ShownJob.read(logic, data, info);
         logic.aco$front(shown == null ? null : new StandardFront(logic, shown));
         if (shown == null && ShownJob.wanted(logic)) {
-            OwnJobs.keep(logic);
+            OwnJob.keep(logic);
         }
     }
 

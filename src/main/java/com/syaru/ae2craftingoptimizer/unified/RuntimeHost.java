@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
+import appeng.hooks.ticking.TickHandler;
 import com.syaru.ae2craftingoptimizer.api.ProviderGenerationHost;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
@@ -39,5 +40,10 @@ public interface RuntimeHost extends ProviderGenerationHost {
     /** The v3 runtime of {@code grid}, or null. */
     static GridRuntime<AEKey> of(IGrid grid) {
         return grid != null && grid.getCraftingService() instanceof RuntimeHost host ? host.aco$runtime() : null;
+    }
+
+    /** The server tick now. */
+    static long now() {
+        return TickHandler.instance().getCurrentTick();
     }
 }

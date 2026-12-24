@@ -100,7 +100,7 @@ public final class StandardSubmit {
     private static UnifiedJob held(UnifiedHost host, GridRuntime<AEKey> runtime, UnifiedPlan plan,
             ListCraftingInventory taken) {
         try {
-            return runtime.submitDirect(UUID.randomUUID(), host.aco$jobs().slotId(), plan, AeUnifiedApi.now());
+            return runtime.submitDirect(UUID.randomUUID(), host.aco$jobs().slotId(), plan, RuntimeHost.now());
         } catch (RuntimeException | Error failure) {
             SubmitRollback.giveBack(host, taken.list, failure);
             throw failure;
@@ -151,7 +151,7 @@ public final class StandardSubmit {
         Class<?> type = provider.getClass();
         String name = type.getName();
         return provider instanceof PatternProviderLogic || AAE_PROVIDER.equals(name) || INSANE_PROVIDER.equals(name)
-                || AcoV5.registry().findBatchTarget(provider, details, null).isPresent();
+                || AddOns.registry().findBatchTarget(provider, details, null).isPresent();
     }
 
     /**

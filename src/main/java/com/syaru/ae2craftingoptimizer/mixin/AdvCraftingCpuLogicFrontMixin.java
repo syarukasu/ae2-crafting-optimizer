@@ -23,7 +23,6 @@ import com.syaru.ae2craftingoptimizer.unified.StandardFront;
 import com.syaru.ae2craftingoptimizer.unified.StandardSubmit;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
@@ -206,7 +205,7 @@ public abstract class AdvCraftingCpuLogicFrontMixin implements FrontLogic {
 
     @Override
     public UnifiedHost aco$host() {
-        return UnifiedSubmit.host(cpu);
+        return UnifiedHost.of(cpu);
     }
 
     @Override

@@ -2,6 +2,9 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import appeng.crafting.inv.ListCraftingInventory;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.nbt.CompoundTag;
 
 /**
@@ -14,4 +17,21 @@ import net.minecraft.nbt.CompoundTag;
  * @param tracker the job's elapsed-time tracker, as AE2 saves it
  */
 public record OwnJob(JobAccess job, ListCraftingInventory inventory, CompoundTag tracker) {
+    /** Jobs that stay on their logic; weak, so a finished job is forgotten with it. */
+    private static final Set<Object> KEPT = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /** The own job of {@code logic}, if it holds one, stays on it. */
+    static void keep(FrontLogic logic) {
+        if (logic.aco$ownJob()) {
+            keep(logic.aco$ownJobParts().job());
+        }
+    }
+
+    static void keep(JobAccess job) {
+        KEPT.add(job);
+    }
+
+    static boolean kept(JobAccess job) {
+        return KEPT.contains(job);
+    }
 }

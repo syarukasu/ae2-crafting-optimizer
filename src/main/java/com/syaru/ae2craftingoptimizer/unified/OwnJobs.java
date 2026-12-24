@@ -41,8 +41,6 @@ import org.slf4j.Logger;
 public final class OwnJobs {
     private static final Logger LOG = LogUtils.getLogger();
     private static final long NANOS_PER_TICK = 50_000_000L;
-    /** Jobs that stay on their logic; weak, so a finished job is forgotten with it. */
-    private static final Set<Object> KEPT = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Set<Object> REPORTED = Collections.newSetFromMap(new WeakHashMap<>());
 
     private OwnJobs() {
@@ -61,14 +59,7 @@ public final class OwnJobs {
     public static void submitted(FrontLogic logic, ICraftingPlan plan, ICraftingSubmitResult result) {
         if (ShownJob.wanted(logic) && result != null && result.successful() && logic.aco$front() == null) {
             adopt(logic, plan);
-            keep(logic);
-        }
-    }
-
-    /** The logic's own job, if it holds one, stays on it. */
-    static void keep(FrontLogic logic) {
-        if (logic.aco$ownJob()) {
-            KEPT.add(logic.aco$ownJobParts().job());
+            OwnJob.keep(logic);
         }
     }
 
@@ -87,7 +78,7 @@ public final class OwnJobs {
         String reason = rejection(logic, host.aco$grid(), job);
         if (reason != null) {
             warnKept(job, reason);
-            KEPT.add(job);
+            OwnJob.keep(job);
             return;
         }
         start(logic, host, runtime, own, plan);
@@ -99,7 +90,7 @@ public final class OwnJobs {
             return null;
         }
         OwnJob own = logic.aco$ownJobParts();
-        return own == null || KEPT.contains(own.job()) ? null : own;
+        return own == null || OwnJob.kept(own.job()) ? null : own;
     }
 
     private static boolean accepts(UnifiedHost host, GridRuntime<AEKey> runtime) {
@@ -154,7 +145,7 @@ public final class OwnJobs {
         ClusterJobs jobs = host.aco$jobs();
         JobAccess access = own.job();
         UUID craftId = access.aco$link().getCraftingID();
-        long started = AeUnifiedApi.now() - own.tracker().getLong("elapsedTime") / NANOS_PER_TICK;
+        long started = RuntimeHost.now() - own.tracker().getLong("elapsedTime") / NANOS_PER_TICK;
         UnifiedJob job = runtime.submitDirect(craftId, jobs.slotId(), plan(own, source), started);
         if (!jobs.engine().trySubmit(jobs.reservation(job, BigInteger.ZERO, true))) {
             runtime.jobs().remove(craftId);

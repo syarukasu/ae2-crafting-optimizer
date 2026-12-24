@@ -10,26 +10,26 @@ import java.util.UUID;
 import net.minecraft.world.level.Level;
 
 /** Where a job runs in the current tick: its CPU (grid, level, action source) and the grid's waits. */
-final class SinkContext {
-    private UnifiedHost host;
+public final class SinkContext {
+    private JobPlace place;
     private WaitingBitMask mask;
     private long tick;
-    private StandardFront front;
+    private Craft front;
     /** The last slow push found the provider free and the inputs there, and the energy for no copy. */
     private boolean starved;
 
-    void set(UnifiedHost cpu, WaitingBitMask waitingMask, long serverTick) {
-        this.host = cpu;
+    void set(JobPlace cpu, WaitingBitMask waitingMask, long serverTick) {
+        this.place = cpu;
         this.mask = waitingMask;
         this.tick = serverTick;
     }
 
     /** The standard craft the job is, or null for an ACO order. */
-    void front(StandardFront craft) {
+    void front(Craft craft) {
         this.front = craft;
     }
 
-    StandardFront front() {
+    Craft front() {
         return front;
     }
 
@@ -44,11 +44,11 @@ final class SinkContext {
     }
 
     IGrid grid() {
-        return host == null ? null : host.aco$grid();
+        return place == null ? null : place.aco$grid();
     }
 
     Level level() {
-        return host == null ? null : host.aco$level();
+        return place == null ? null : place.aco$level();
     }
 
     /** Whether the last slow push stopped for energy alone (AE2's push loop breaks off its providers there). */
@@ -70,7 +70,7 @@ final class SinkContext {
     }
 
     IActionSource src() {
-        return host == null ? null : host.aco$src();
+        return place == null ? null : place.aco$src();
     }
 
     /**
@@ -91,5 +91,16 @@ final class SinkContext {
     static long storageVersion(IGrid grid, long fallback) {
         return grid != null && grid.getStorageService() instanceof StorageVersion version
                 ? version.aco$storageVersion() : fallback;
+    }
+
+    /** The standard craft a job is, as its pushes see it. */
+    public interface Craft {
+        UUID jobId();
+
+        /** Whether the craft's CPU logic shows it to other mods. */
+        boolean shows();
+
+        /** Pauses the craft as another mod's pause button does; whether it could. */
+        boolean pause();
     }
 }

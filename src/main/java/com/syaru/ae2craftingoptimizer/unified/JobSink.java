@@ -52,7 +52,7 @@ public final class JobSink implements BatchSink {
     }
 
     /** Prepares this sink for one tick of the job on {@code host}'s grid. */
-    public void begin(UnifiedHost host, WaitingBitMask mask, long serverTick) {
+    public void begin(JobPlace host, WaitingBitMask mask, long serverTick) {
         context.set(host, mask, serverTick);
         if (TearCards.ACTIVE) {
             fast.bindings().readCards(job, context.grid());
@@ -60,7 +60,7 @@ public final class JobSink implements BatchSink {
     }
 
     /** The standard craft the job is, or null. */
-    void craft(StandardFront front) {
+    void craft(SinkContext.Craft front) {
         context.front(front);
     }
 

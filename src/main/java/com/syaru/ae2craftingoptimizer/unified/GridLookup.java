@@ -22,8 +22,8 @@ public final class GridLookup {
 
     public static IGrid at(Level level, BlockPos pos) {
         BlockEntity entity = level.getBlockEntity(pos);
-        IGrid grid = entity instanceof IAEMultiBlock<?> block && block.getCluster() instanceof UnifiedHost host
-                ? host.aco$grid() : null;
+        IGrid grid = entity instanceof IAEMultiBlock<?> block && block.getCluster() instanceof JobPlace place
+                ? place.aco$grid() : null;
         if (grid == null && entity instanceof IGridConnectedBlockEntity connected) {
             grid = connected.getMainNode().getGrid();
         }

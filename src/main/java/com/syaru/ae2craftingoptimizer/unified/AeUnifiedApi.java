@@ -1,8 +1,10 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.stacks.AEKey;
-import appeng.hooks.ticking.TickHandler;
+import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoJobSnapshot;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoOutputLedger;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlanView;
@@ -10,6 +12,7 @@ import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoUnifiedApi;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
 import java.util.Collections;
@@ -30,17 +33,26 @@ final class AeUnifiedApi implements AcoUnifiedApi<IGrid, AEKey> {
 
     @Override
     public Optional<AcoPlanView<?>> inspectPlan(Object craftingPlan) {
-        return AcoV5.inspectPlan(craftingPlan);
+        if (craftingPlan instanceof BigPlan big) {
+            boolean runnable = big.known() && !big.is(BigPlan.SIMULATION);
+            return Optional.of(new AcoPlanView<>(big.bytes(), !runnable, big.items().crafts()));
+        }
+        if (craftingPlan instanceof ICraftingPlan plan) {
+            Object2ObjectLinkedOpenHashMap<IPatternDetails, BigInteger> times = new Object2ObjectLinkedOpenHashMap<>();
+            plan.patternTimes().forEach((pattern, count) -> times.put(pattern, BigInteger.valueOf(count)));
+            return Optional.of(new AcoPlanView<>(BigInteger.valueOf(plan.bytes()), plan.simulation(), times));
+        }
+        return Optional.empty();
     }
 
     @Override
     public AcoOutputLedger<AEKey> createOutputLedger() {
-        return AcoV5.createOutputLedger();
+        return new AcoV5OutputLedger();
     }
 
     @Override
     public AcoSubmitResult submit(IGrid grid, UnifiedPlan plan, int targetCpuSlotId) {
-        return UnifiedSubmit.submit(grid, plan, targetCpuSlotId, now());
+        return UnifiedSubmit.submit(grid, plan, targetCpuSlotId, RuntimeHost.now());
     }
 
     @Override
@@ -64,7 +76,7 @@ final class AeUnifiedApi implements AcoUnifiedApi<IGrid, AEKey> {
     }
 
     private static List<AcoJobSnapshot> collect(IGrid grid, int slotId) {
-        long tick = now();
+        long tick = RuntimeHost.now();
         ObjectArrayList<AcoJobSnapshot> out = new ObjectArrayList<>();
         GridRuntime<AEKey> runtime = RuntimeHost.of(grid);
         if (runtime != null) {
@@ -72,9 +84,5 @@ final class AeUnifiedApi implements AcoUnifiedApi<IGrid, AEKey> {
         }
         Ae2Jobs.addSnapshots(grid, slotId, tick, out);
         return Collections.unmodifiableList(out);
-    }
-
-    static long now() {
-        return TickHandler.instance().getCurrentTick();
     }
 }

@@ -38,7 +38,7 @@ final class Ae2Jobs {
     }
 
     private static int slotOf(ICraftingCPU cpu) {
-        UnifiedHost host = UnifiedSubmit.host(cpu);
+        UnifiedHost host = UnifiedHost.of(cpu);
         return host == null ? -1 : host.aco$jobs().slotId();
     }
 

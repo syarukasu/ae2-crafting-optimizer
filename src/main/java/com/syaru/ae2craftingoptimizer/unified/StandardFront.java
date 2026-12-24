@@ -30,7 +30,7 @@ import net.minecraft.server.level.ServerPlayer;
  * shows what is left of it, the owner is told when the job starts and ends, and open menus hear of every
  * key that changed. Server thread only.
  */
-public final class StandardFront implements TargetSink {
+public final class StandardFront implements TargetSink, SinkContext.Craft {
     private static final long NANOS_PER_TICK = 50_000_000L;
     private final FrontLogic logic;
     private final FrontInfo info;
@@ -44,6 +44,7 @@ public final class StandardFront implements TargetSink {
         this.info = info;
     }
 
+    @Override
     public UUID jobId() {
         return info.link().getCraftingID();
     }
@@ -114,7 +115,8 @@ public final class StandardFront implements TargetSink {
     }
 
     /** Whether the logic keeps AE2's job for other mods to read ({@link ShownJob}). */
-    boolean shows() {
+    @Override
+    public boolean shows() {
         return ShownJob.shows(logic);
     }
 
@@ -124,7 +126,8 @@ public final class StandardFront implements TargetSink {
     }
 
     /** Pauses it as that button does; whether it could. */
-    boolean pause() {
+    @Override
+    public boolean pause() {
         return EcoCrafting.pause(ShownJob.held(logic));
     }
 
@@ -217,7 +220,7 @@ public final class StandardFront implements TargetSink {
      */
     public CompoundTag trackerTag() {
         CompoundTag tag = new CompoundTag();
-        long ticks = job == null ? 0 : Math.max(0, AeUnifiedApi.now() - job.meta().startedGameTick());
+        long ticks = job == null ? 0 : Math.max(0, RuntimeHost.now() - job.meta().startedGameTick());
         tag.putLong("elapsedTime", ticks * NANOS_PER_TICK);
         tag.put("startedWork", info.startedWork().copy());
         CompoundTag completed = new CompoundTag();

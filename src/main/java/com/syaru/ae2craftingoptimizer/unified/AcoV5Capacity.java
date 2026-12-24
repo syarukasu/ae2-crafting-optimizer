@@ -4,6 +4,7 @@ import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoCapacityContract;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoClusterCapacitySnapshot;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoJobReservation;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoV5Registry;
+import com.syaru.ae2craftingoptimizer.v3.quantum.CapacityView;
 import com.syaru.ae2craftingoptimizer.v3.quantum.JobOrigin;
 import com.syaru.ae2craftingoptimizer.v3.quantum.JobReservation;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -39,17 +40,17 @@ final class AcoV5Capacity implements AcoCapacityContract {
 
     @Override
     public Optional<AcoClusterCapacitySnapshot> clusterCapacity(Object cpuOrCluster) {
-        return Optional.ofNullable(AcoV5.clusterCapacity(cpuOrCluster));
+        return Optional.ofNullable(snapshot(cpuOrCluster));
     }
 
     @Override
     public Map<UUID, BigInteger> clusterReservations(Object cpuOrCluster) {
-        return AcoV5.clusterReservations(cpuOrCluster);
+        return reservations(cpuOrCluster);
     }
 
     @Override
     public List<AcoJobReservation> activeReservations(Object cpuOrCluster) {
-        UnifiedHost host = UnifiedSubmit.host(cpuOrCluster);
+        UnifiedHost host = UnifiedHost.of(cpuOrCluster);
         if (host == null) {
             return List.of();
         }
@@ -60,5 +61,22 @@ final class AcoV5Capacity implements AcoCapacityContract {
                     reservation.reservedBytes(), reservation.remainingTarget()));
         }
         return Collections.unmodifiableList(out);
+    }
+
+    /** The storage the v3 jobs of {@code cpu} reserve, and how many there are; null for a CPU that runs no v3 jobs. */
+    static AcoClusterCapacitySnapshot snapshot(Object cpu) {
+        UnifiedHost host = UnifiedHost.of(cpu);
+        if (host == null) {
+            return null;
+        }
+        CapacityView view = host.aco$jobs().engine().capacityView();
+        return new AcoClusterCapacitySnapshot(view.revision(), view.physicalCapacity(), view.reservedBytes(),
+                view.availableBytes(), view.standardJobCount(), view.bigJobCount());
+    }
+
+    /** The exact bytes each ACO order of {@code cpu} reserves, by job id, in submission order (empty if none). */
+    static Map<UUID, BigInteger> reservations(Object cpu) {
+        UnifiedHost host = UnifiedHost.of(cpu);
+        return host == null ? Map.of() : host.aco$jobs().engine().accounting().exportOrderReservationMap();
     }
 }
