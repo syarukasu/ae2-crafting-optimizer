@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.util.inv.AppEngInternalInventory;
-import com.syaru.ae2craftingoptimizer.compat.MatrixViews;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixViews;
 import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;

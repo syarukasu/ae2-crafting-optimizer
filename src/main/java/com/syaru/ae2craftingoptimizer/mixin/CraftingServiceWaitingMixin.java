@@ -9,7 +9,7 @@ import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.service.CraftingService;
 import appeng.me.service.helpers.NetworkCraftingProviders;
 import com.syaru.ae2craftingoptimizer.api.ProviderGeneration;
-import com.syaru.ae2craftingoptimizer.compat.TearCards;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaitingHost;
 import com.syaru.ae2craftingoptimizer.runtime.NestedSkip;

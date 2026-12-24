@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.lowdragmc.lowdraglib.networking.IPacket;
-import com.syaru.ae2craftingoptimizer.compat.LdlibSync;
+import com.syaru.ae2craftingoptimizer.compat.machines.LdlibSync;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;

@@ -3,11 +3,11 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.crafting.pattern.AECraftingPattern;
-import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalBatch;
-import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalPort;
-import com.syaru.ae2craftingoptimizer.compat.MatrixBatchPort;
-import com.syaru.ae2craftingoptimizer.compat.MatrixInputs;
-import com.syaru.ae2craftingoptimizer.compat.TearCards;
+import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvDirectionalBatch;
+import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvDirectionalPort;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixViews;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.BulkPort;
 
 /**
@@ -67,6 +67,6 @@ enum ProviderPort {
 
     /** The per-copy port of a crafting pattern into {@code provider}, also where a matrix batch does not apply. */
     static ProviderPort unbatched(ICraftingProvider provider) {
-        return MatrixInputs.reusable(provider) ? MATRIX : AE2;
+        return MatrixViews.Inputs.reusable(provider) ? MATRIX : AE2;
     }
 }

@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import com.syaru.ae2craftingoptimizer.compat.FactoryInputs;
-import com.syaru.ae2craftingoptimizer.compat.RecipeFlushes;
+import com.syaru.ae2craftingoptimizer.compat.mekanism.FactoryInputs;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Pseudo
 @Mixin(targets = "mekanism.common.recipe.MekanismRecipeType", remap = false)
-public abstract class MekRecipeFlushMixin implements RecipeFlushes {
+public abstract class MekRecipeFlushMixin implements FactoryInputs.Flushes {
     @Inject(method = "clearCache", at = @At("HEAD"), require = 1)
     private static void aco$flush(CallbackInfo ci) {
         FactoryInputs.flush();

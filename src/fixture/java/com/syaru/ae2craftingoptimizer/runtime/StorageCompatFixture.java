@@ -1,15 +1,14 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.compat.AcoCompatMixinPlugin;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.EnergyAccess;
+import com.syaru.ae2craftingoptimizer.compat.machines.DrawerLookup;
+import com.syaru.ae2craftingoptimizer.compat.machines.HandlerSlots;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.stacks.AEItemKey;
 import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawer;
 import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawerAttributes;
 import com.jaquadro.minecraft.storagedrawers.api.storage.IDrawerGroup;
-import com.syaru.ae2craftingoptimizer.compat.AcoCompatMixinPlugin;
-import com.syaru.ae2craftingoptimizer.compat.DrawerLookup;
-import com.syaru.ae2craftingoptimizer.compat.EnergyAccess;
-import com.syaru.ae2craftingoptimizer.compat.HandlerSlots;
 import java.util.List;
 import net.minecraft.DetectedVersion;
 import net.minecraft.SharedConstants;

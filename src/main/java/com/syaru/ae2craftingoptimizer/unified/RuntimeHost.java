@@ -4,7 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.api.ProviderGenerationHost;
-import com.syaru.ae2craftingoptimizer.compat.TearCards;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 

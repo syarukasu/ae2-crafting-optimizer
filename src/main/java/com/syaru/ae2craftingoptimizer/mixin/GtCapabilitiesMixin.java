@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability;
-import com.syaru.ae2craftingoptimizer.compat.GtCapabilities;
+import com.syaru.ae2craftingoptimizer.compat.machines.GtCapabilities;
 import java.util.Map;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;

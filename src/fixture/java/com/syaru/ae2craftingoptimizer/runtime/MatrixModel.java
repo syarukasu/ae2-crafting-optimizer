@@ -7,8 +7,8 @@ import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
-import com.syaru.ae2craftingoptimizer.compat.MatrixFeed;
-import com.syaru.ae2craftingoptimizer.compat.MatrixViews;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixViews;
 import com.syaru.ae2craftingoptimizer.mixin.InternalInventoryStacksAccessor;
 import com.syaru.ae2craftingoptimizer.mixin.MatrixThreadMixin;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
@@ -500,7 +500,7 @@ final class MatrixModel {
     }
 
     /** A slow-lane feed: the step's exact grid, its container items, fresh rows, and its receipt. */
-    static final class Feed implements MatrixFeed {
+    static final class Feed implements MatrixBatchPort.Feed {
         final CraftingSlots grid;
         final boolean containers;
         final Supplier<KeyCounter[]> fresh;

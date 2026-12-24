@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import com.syaru.ae2craftingoptimizer.compat.TargetUpdates;
+import com.syaru.ae2craftingoptimizer.compat.shape.TargetUpdates;
 import com.syaru.ae2craftingoptimizer.runtime.TargetStamp;
 import mekanism.common.tile.base.TileEntityMekanism;
 import org.spongepowered.asm.mixin.Final;

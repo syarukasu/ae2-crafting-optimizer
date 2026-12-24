@@ -11,7 +11,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.CraftingJobStatusPacket;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
-import com.syaru.ae2craftingoptimizer.compat.EcoCrafting;
+import com.syaru.ae2craftingoptimizer.compat.neoecoae.EcoCrafting;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;

@@ -1,11 +1,10 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
-import appeng.util.inv.AppEngInternalInventory;
 import com.syaru.ae2craftingoptimizer.compat.AcoCompatMixinPlugin;
-import com.syaru.ae2craftingoptimizer.compat.CompatSelectionFixture;
-import com.syaru.ae2craftingoptimizer.compat.CutterOwner;
+import com.syaru.ae2craftingoptimizer.compat.machines.CutterInputs;
+import com.syaru.ae2craftingoptimizer.compat.machines.CompatSelectionFixture;
+import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
+import appeng.util.inv.AppEngInternalInventory;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.util.Random;
@@ -94,15 +93,15 @@ public final class MachineWorkFixture {
     }
 
     private static void owners() throws Exception {
-        check(CutterOwner.declaring(Object.class) == Object.class, "unrelated class unchanged");
+        check(CutterInputs.Owner.declaring(Object.class) == Object.class, "unrelated class unchanged");
         String context = "com.glodblock.github.extendedae.common.tileentities.TileCircuitCutter$CutterRecipeContext";
         ClassLoader loader = MachineWorkFixture.class.getClassLoader();
         if (loader.getResource(context.replace('.', '/') + ".class") != null) {
             Class<?> type = Class.forName(context, false, loader);
-            check(CutterOwner.declaring(type) == type.getField("currentRecipe").getDeclaringClass(), "same field");
-            check(CutterOwner.method(type, "findRecipe", new Class<?>[0]) == type.getMethod("findRecipe").getDeclaringClass(), "same method");
-            check(CutterOwner.method(type, "findRecipe", new Class<?>[] {String.class}) == type, "overload unchanged");
-            check(CutterOwner.method(type, "testRecipe", new Class<?>[0]) == type, "other name unchanged");
+            check(CutterInputs.Owner.declaring(type) == type.getField("currentRecipe").getDeclaringClass(), "same field");
+            check(CutterInputs.Owner.method(type, "findRecipe", new Class<?>[0]) == type.getMethod("findRecipe").getDeclaringClass(), "same method");
+            check(CutterInputs.Owner.method(type, "findRecipe", new Class<?>[] {String.class}) == type, "overload unchanged");
+            check(CutterInputs.Owner.method(type, "testRecipe", new Class<?>[0]) == type, "other name unchanged");
         }
     }
 }

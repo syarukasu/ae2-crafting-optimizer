@@ -26,7 +26,7 @@ public final class ForeignMixins {
     private static final String LT = "com.moakiee.ae2lt.mixin.";
     private static final String LOGIC = "appeng.crafting.execution.CraftingCpuLogic";
     private static final String UTILITY = "com.lhy.ae2utility.mixin.";
-    /** AE2 Utility's hooks that do nothing but for a provider holding its NBT tear card ({@code compat.TearCards}). */
+    /** AE2 Utility's hooks that do nothing but for a provider holding its NBT tear card ({@code compat.extendedae.TearCards}). */
     static final String TEAR_LOGIC = UTILITY + "MixinCraftingCpuLogicGroup";
     private static final Set<String> TEAR_ONLY = Set.of(UTILITY + "MixinCraftingCpuHelper",
             UTILITY + "MixinProcessingStylePatternPushInputs", UTILITY + "MixinNetworkCraftingProviders");

@@ -1,7 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
 import com.glodblock.github.extendedae.common.tileentities.matrix.TileAssemblerMatrixCrafter;
-import com.syaru.ae2craftingoptimizer.compat.MatrixViews;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixViews;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import it.unimi.dsi.fastutil.objects.ReferenceSet;
 import org.spongepowered.asm.mixin.Final;
