@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * The pushes of one task's step ({@link TaskStep}). One provider is asked for all the step may push. Several share
- * the copies as AE2's crafting CPU shares them, one copy per provider per sweep from where the task's cycle stands
+ * the copies as AE2's crafting CPU shares them, one copy per provider per sweep from where the pattern's cycle stands
  * ({@link ProviderRounds}): each is asked once for its share; one that takes less is at its limit and what moved to
  * the providers after it is asked of them, so a large buffer takes its share and no more. The cursor then stands
  * where AE2's cycle stands: after the provider of the last copy when the step pushed all it allowed, where it was
@@ -60,10 +60,12 @@ final class TaskDispatch {
         }
         final ProviderRounds rounds = this.owner.rounds();
         rounds.begin(count);
+        this.sink.joinCycle(task, providers);
         do {
             rounds.plan(maxAllowed);
         } while (pushRound(task, pattern, providers, task.roundRobinCursor() % count));
         this.saturated = rounds.settle(task, maxAllowed);
+        this.sink.leaveCycle(task, providers);
         return rounds.dealt();
     }
 
@@ -85,6 +87,7 @@ final class TaskDispatch {
             final long most) {
         this.skips.begin();
         final int count = providers.size();
+        this.sink.joinCycle(task, providers);
         final int start = task.roundRobinCursor() % count;
         for (int offset = 0; offset < count; offset++) {
             final ProviderBinding binding = providers.get((start + offset) % count);
@@ -93,6 +96,7 @@ final class TaskDispatch {
             if (pushed > 0L) {
                 task.decrementByLong(pushed);
                 task.advanceCursor(offset + 1L, count);
+                this.sink.leaveCycle(task, providers);
                 this.saturated = false;
                 return true;
             }

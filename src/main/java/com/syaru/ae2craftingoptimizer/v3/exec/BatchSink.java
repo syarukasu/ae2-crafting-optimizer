@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.v3.exec;
 
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import java.util.List;
 
 /**
@@ -76,6 +77,18 @@ public interface BatchSink {
      * @return list of provider bindings (never {@code null})
      */
     List<ProviderBinding> providersFor(int patternId);
+
+    /**
+     * Before {@code task} is dealt over {@code providers}: its cursor goes where the round robin over the pattern's
+     * providers stands, which AE2 keeps for the whole grid, so that an order goes on where the one before stopped. By
+     * default each task has its own.
+     */
+    default void joinCycle(TaskState task, List<ProviderBinding> providers) {
+    }
+
+    /** After {@code task} was dealt over {@code providers}: the round robin goes on where its cursor stands. */
+    default void leaveCycle(TaskState task, List<ProviderBinding> providers) {
+    }
 
     /**
      * Whether the binding's provider is busy ({@code ICraftingProvider.isBusy}: items left in its send

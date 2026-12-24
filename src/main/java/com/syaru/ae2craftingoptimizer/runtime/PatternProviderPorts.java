@@ -32,11 +32,12 @@ public final class PatternProviderPorts {
      */
     public static boolean ready(Object provider, IPatternDetails details) {
         return provider instanceof PatternProviderLogic logic && provider instanceof ProviderAccess access
-                && plainPattern(details) && open(logic, access, details);
+                && (plainPattern(details) || scaled(logic, details)) && open(logic, access, details);
     }
 
     private static boolean open(PatternProviderLogic logic, ProviderAccess access, IPatternDetails details) {
-        return batches(logic) && idle(access) && logic.getAvailablePatterns().contains(details);
+        return batches(logic) && idle(access)
+                && logic.getAvailablePatterns().contains(ListedPatterns.of(details));
     }
 
     /** Whether a batch stands for the provider's pushes: all of them, or those between its first and last ({@link #edged}). */
@@ -56,6 +57,14 @@ public final class PatternProviderPorts {
      */
     static boolean idle(ProviderAccess access) {
         return !access.aco$sendsPending() && access.aco$mainNode().isActive();
+    }
+
+    /**
+     * ExtendedAE Plus' several crafts of a processing pattern as one, pushed as AE2 pushes one, in a provider that has the
+     * mod's hook on the push, which lets it in: the first copy of a batch goes through it ({@link #edged}).
+     */
+    private static boolean scaled(PatternProviderLogic logic, IPatternDetails details) {
+        return ListedPatterns.scaled(details) && edged(logic) && !PATTERN_VETOED;
     }
 
     private static boolean plainPattern(IPatternDetails details) {
