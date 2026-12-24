@@ -20,6 +20,7 @@ import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
 import java.math.BigInteger;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -33,7 +34,8 @@ import net.minecraft.network.chat.Component;
  * and runs it as one v3 job on the CPU of the grid at {@code pos} with the most free storage that takes
  * it (an idle AE2 CPU, or a quantum computer beside its other jobs); {@code /aco orders <pos>} lists the
  * grid's jobs (v3 and AE2's own); {@code /aco cancel <pos>} cancels the grid's v3 jobs and
- * {@code /aco cancel <pos> <job>} one job of either kind.
+ * {@code /aco cancel <pos> <job>} one job of either kind; {@code /aco stuck <pos>} and {@code /aco stuck <pos> <job>} say
+ * why the grid's v3 jobs, or one of them, do not go on ({@link StuckReport}).
  */
 public final class UnifiedCommand {
     private static final String POS = "pos";
@@ -50,6 +52,9 @@ public final class UnifiedCommand {
                                         .executes(UnifiedCommand::order)))))
                 .then(Commands.literal("orders").then(Commands.argument(POS, BlockPosArgument.blockPos())
                         .executes(UnifiedCommand::list)))
+                .then(Commands.literal("stuck").then(Commands.argument(POS, BlockPosArgument.blockPos())
+                        .executes(UnifiedCommand::stuck)
+                        .then(Commands.argument(JOB, UuidArgument.uuid()).executes(UnifiedCommand::stuckOne))))
                 .then(Commands.literal("cancel").then(Commands.argument(POS, BlockPosArgument.blockPos())
                         .executes(UnifiedCommand::cancelAll)
                         .then(Commands.argument(JOB, UuidArgument.uuid()).executes(UnifiedCommand::cancelOne)))));
@@ -127,6 +132,22 @@ public final class UnifiedCommand {
         int total = count;
         context.getSource().sendSuccess(() -> Component.literal(total + " job(s)"), false);
         return total;
+    }
+
+    private static int stuck(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        IGrid grid = grid(context);
+        return grid == null ? fail(context.getSource(), "no grid at that position")
+                : StuckReport.grid(AcoV5.api().diagnoseGrid(grid), line(context.getSource()));
+    }
+
+    private static int stuckOne(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        IGrid grid = grid(context);
+        return grid == null ? fail(context.getSource(), "no grid at that position")
+                : StuckReport.job(AcoV5.api().diagnoseJob(grid, UuidArgument.getUuid(context, JOB)), line(context.getSource()));
+    }
+
+    private static Consumer<Component> line(CommandSourceStack source) {
+        return line -> source.sendSuccess(() -> line, false);
     }
 
     private static int cancelAll(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

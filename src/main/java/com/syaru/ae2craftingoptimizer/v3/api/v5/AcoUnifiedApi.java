@@ -42,5 +42,24 @@ public interface AcoUnifiedApi<G, K> {
 
     boolean cancel(G grid, UUID jobId);
 
+    /**
+     * Why each live ACO job on {@code grid} does not go on, found when asked (server thread; nothing is recorded while jobs
+     * run, and asking changes nothing). A step that can go on is not listed, so a job that runs may have no entry. What
+     * holds a job up comes before the steps that only wait for their inputs.
+     */
+    default List<AcoStallDiagnostic<K>> diagnoseGrid(G grid) {
+        return List.of();
+    }
+
+    /** {@link #diagnoseGrid} of the jobs on one CPU. */
+    default List<AcoStallDiagnostic<K>> diagnoseCpu(G grid, int cpuSlotId) {
+        return List.of();
+    }
+
+    /** {@link #diagnoseGrid} of one job; empty as well where the grid has no such ACO job. */
+    default List<AcoStallDiagnostic<K>> diagnoseJob(G grid, UUID jobId) {
+        return List.of();
+    }
+
     AcoOutputLedger<K> createOutputLedger();
 }

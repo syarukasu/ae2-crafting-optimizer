@@ -150,7 +150,7 @@ public final class ClusterJobs {
     }
 
     /** The live slots, in submission order. */
-    Iterable<UnifiedSlot> liveSlots() {
+    public Iterable<UnifiedSlot> liveSlots() {
         return live.values();
     }
 
