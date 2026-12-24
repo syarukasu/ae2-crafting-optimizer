@@ -21,7 +21,7 @@ import org.slf4j.Logger;
  *   <li>an overwrite of any method but the push loop, or a hook that cannot be read;</li>
  *   <li>a change of how AE2 takes a pattern's inputs ({@code CraftingCpuHelper.extractPatternInputs}).</li>
  * </ul>
- * A mod that drives the push loop itself keeps the crafts its own providers serve ({@link #loopOwners}). The answers are
+ * An unknown mod that drives the push loop itself keeps the crafts its own providers serve ({@link #loopOwners}). The answers are
  * concurrent maps read by any thread; a lookup allocates nothing.
  */
 public final class FrontMixins {
@@ -38,7 +38,8 @@ public final class FrontMixins {
     /**
      * Mixins whose hooks act only while their mod's own job runs on the logic and pass every other call
      * through: Advanced Quantum Engineering's exact jobs (submitted with a plan of no patterns, which the
-     * v3 engine leaves to the logic, see {@code JobClaims}) and AE2 Utility's with an NBT tear card (left to it too).
+     * v3 engine leaves to the logic) and AE2 Utility's for what a provider with an NBT tear card gives back, which ACO
+     * matches itself ({@code compat.extendedae.TearCards}).
      */
     private static final Set<String> OWN_JOBS_ONLY = Set.of(
             "com.syaru.advancedquantumengineering.mixin.AdvCraftingExactLogicMixin", ForeignMixins.TEAR_LOGIC);

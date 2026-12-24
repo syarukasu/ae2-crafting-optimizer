@@ -7,6 +7,7 @@ import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvDirectionalBatch;
 import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvDirectionalPort;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixViews;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.BulkPort;
 
 /**
@@ -31,7 +32,10 @@ enum ProviderPort {
     MATRIX_BATCH,
     /** A pre-cache ExtendedAE assembler matrix: AE2's push per copy, from rows it never keeps. */
     MATRIX,
-    /** Any other {@code ICraftingProvider}: AE2's own {@code pushPattern}, once per copy. */
+    /**
+     * Any other {@code ICraftingProvider}, and one whose tear card lets it push variants of its pattern's inputs: AE2's own
+     * {@code pushPattern}, once per copy.
+     */
     AE2;
 
     /** The fast-lane port of a cached binding: {@link #SPI}, {@link #DIRECT}, or null for the slow lane only. */
@@ -44,6 +48,9 @@ enum ProviderPort {
 
     /** The slow-lane port of {@code provider} for {@code details} in server tick {@code tick}. */
     static ProviderPort slow(ICraftingProvider provider, IPatternDetails details, long tick) {
+        if (TearCards.holds(provider)) {
+            return AE2;
+        }
         if (provider instanceof AdvDirectionalPort adv && AdvDirectionalBatch.ready(adv, details)) {
             return ADV_DIRECTIONAL;
         }

@@ -10,7 +10,6 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.core.AEConfig;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
-import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.PlanningVetoes;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
@@ -110,8 +109,7 @@ public final class NormalOrders {
 
     private static boolean allowed(IGrid grid) {
         int verdict = PlanningVetoes.verdict();
-        return (verdict == PlanningVetoes.CLEAR || verdict == PlanningVetoes.KNOWN_CPUS && knownCpus(grid))
-                && !TearCards.on(grid);
+        return verdict == PlanningVetoes.CLEAR || verdict == PlanningVetoes.KNOWN_CPUS && knownCpus(grid);
     }
 
     /** Whether ACO runs every CPU of {@code grid} (an AE2 CPU, a quantum computer or one of its sub-CPUs). */

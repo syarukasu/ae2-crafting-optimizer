@@ -15,7 +15,7 @@ public final class FrontProbe {
 
     /** A front of {@code logic} over {@code link} for {@code output}, owned by nobody. */
     public static StandardFront front(FrontLogic logic, CraftingLink link, GenericStack output) {
-        return new StandardFront(logic, new FrontInfo(link, -1, output, new CompoundTag()));
+        return new StandardFront(logic, new FrontInfo(link, -1, output, new CompoundTag(), false));
     }
 
     /** Binds {@code front} to the live job {@code jobId} of {@code host}, as {@link StandardSubmit} does. */

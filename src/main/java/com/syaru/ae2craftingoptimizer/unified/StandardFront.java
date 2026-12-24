@@ -11,6 +11,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.CraftingJobStatusPacket;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
+import com.syaru.ae2craftingoptimizer.compat.neoecoae.EcoCrafting;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
@@ -49,6 +50,11 @@ public final class StandardFront implements TargetSink {
 
     public FrontInfo info() {
         return info;
+    }
+
+    /** Whether another mod's hooks on the logic may await items beside the job ({@link FrontInfo#aside}). */
+    boolean aside() {
+        return info.aside();
     }
 
     /** The v3 job, or null while its CPU has not restored it yet. */
@@ -105,6 +111,26 @@ public final class StandardFront implements TargetSink {
             held.aco$keepUnstored(key, amount);
             leftovers.subtractUpToLong(id, amount);
         }
+    }
+
+    /** Whether the logic keeps AE2's job for other mods to read ({@link ShownJob}). */
+    boolean shows() {
+        return ShownJob.shows(logic);
+    }
+
+    /** Whether the player paused the craft with another mod's button. */
+    boolean paused() {
+        return EcoCrafting.paused(ShownJob.held(logic));
+    }
+
+    /** Pauses it as that button does; whether it could. */
+    boolean pause() {
+        return EcoCrafting.pause(ShownJob.held(logic));
+    }
+
+    /** What other mods put into the logic's inventory is the job's ({@link ShownJob#sweep}). */
+    void sweep() {
+        ShownJob.sweep(logic, job);
     }
 
     /** As AE2's {@code finishJob}: the link is done or cancelled, the owner told, the CPU free again. */

@@ -60,6 +60,17 @@ public final class FlatPattern {
         return new FlatPattern(this, id, this.direct);
     }
 
+    /** This form of a pattern whose slots take more than their listed key: AE2's own choice of inputs decides, copy by copy. */
+    public FlatPattern loose() {
+        final int[] keys = new int[this.inputs.count()];
+        final long[] amounts = new long[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            keys[i] = this.inputs.keyId(i);
+            amounts[i] = this.inputs.amount(i);
+        }
+        return new FlatPattern(this.patternId, FlatSide.of(keys, amounts, false), this.outputs, DispatchLane.SLOW_AE2);
+    }
+
     public int patternId() {
         return this.patternId;
     }

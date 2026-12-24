@@ -1,9 +1,12 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import com.syaru.ae2craftingoptimizer.api.StorageVersion;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
+import java.util.UUID;
 import net.minecraft.world.level.Level;
 
 /** Where a job runs in the current tick: its CPU (grid, level, action source) and the grid's waits. */
@@ -11,6 +14,7 @@ final class SinkContext {
     private UnifiedHost host;
     private WaitingBitMask mask;
     private long tick;
+    private StandardFront front;
     /** The last slow push found the provider free and the inputs there, and the energy for no copy. */
     private boolean starved;
 
@@ -18,6 +22,25 @@ final class SinkContext {
         this.host = cpu;
         this.mask = waitingMask;
         this.tick = serverTick;
+    }
+
+    /** The standard craft the job is, or null for an ACO order. */
+    void front(StandardFront craft) {
+        this.front = craft;
+    }
+
+    StandardFront front() {
+        return front;
+    }
+
+    /** The id other mods find the job's CPU by, or null: that of a craft its CPU logic shows them. */
+    UUID craftId() {
+        return front == null || !front.shows() ? null : front.jobId();
+    }
+
+    /** This thread asks the slots of {@code details} on the job's grid ({@link TearCards#asking}). */
+    TearCards.Scope asking(IPatternDetails details) {
+        return TearCards.ACTIVE && grid() != null ? TearCards.asking(grid().getCraftingService(), details) : null;
     }
 
     IGrid grid() {

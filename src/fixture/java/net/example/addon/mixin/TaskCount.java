@@ -8,4 +8,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface TaskCount {
     @Accessor("value")
     long addon$value();
+
+    @Accessor("value")
+    void addon$value(long value);
 }

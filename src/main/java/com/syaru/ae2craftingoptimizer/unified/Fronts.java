@@ -1,8 +1,12 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -86,6 +90,39 @@ public final class Fronts {
         if (front.job() == null && logic.aco$cpuActive() && !jobs.hasSaved() && jobs.slot(front.jobId()) == null) {
             front.ended(false);
         }
+    }
+
+    /**
+     * Before any job of {@code host} pushes in a tick: every standard craft holds what other mods put into its logic's
+     * inventory ({@link ShownJob#sweep}).
+     */
+    static void sweep(UnifiedHost host) {
+        for (UnifiedSlot slot : host.aco$jobs().liveSlots()) {
+            if (slot.front() != null && slot.job() != null) {
+                slot.front().sweep();
+            }
+        }
+    }
+
+    /**
+     * The logic's own {@code insert}, called by another mod that brings a craft its outputs (NeoECOAE's workers) or by the
+     * crafting service: the v3 job takes what it awaits of it, as AE2's own job would.
+     */
+    public static long insert(FrontLogic logic, AEKey what, long amount, Actionable type) {
+        StandardFront front = logic.aco$front();
+        UnifiedJob job = front == null ? null : front.job();
+        GridRuntime<AEKey> runtime = job == null ? null : RuntimeHost.of(logic.aco$host().aco$grid());
+        int id = runtime == null || what == null ? -1 : KeyIndex.GLOBAL.lookup(what);
+        if (id < 0 || amount <= 0L) {
+            return 0L;
+        }
+        return type == Actionable.SIMULATE ? job.acceptableLong(id, amount)
+                : job.acceptInsertedLong(id, amount, runtime.waitingMask());
+    }
+
+    /** Whether other mods' hooks on the logic may take items beside its v3 job ({@link FrontInfo#aside}). */
+    public static boolean aside(FrontLogic logic) {
+        return logic.aco$front() != null && logic.aco$front().aside();
     }
 
     /**
@@ -175,7 +212,10 @@ public final class Fronts {
     }
 
     public static long waiting(FrontLogic logic, AEKey key) {
-        return FrontView.waiting(logic.aco$front().job(), key);
+        long awaited = FrontView.waiting(logic.aco$front().job(), key);
+        KeyCounter aside = ShownJob.aside(logic);
+        long more = aside == null ? 0L : aside.get(key);
+        return awaited > Long.MAX_VALUE - more ? Long.MAX_VALUE : awaited + more;
     }
 
     public static long pending(FrontLogic logic, AEKey key) {
@@ -184,9 +224,17 @@ public final class Fronts {
 
     public static void allItems(FrontLogic logic, KeyCounter out) {
         FrontView.addAll(logic.aco$front().job(), out);
+        KeyCounter aside = ShownJob.aside(logic);
+        if (aside != null) {
+            out.addAll(aside);
+        }
     }
 
     public static void allWaiting(FrontLogic logic, Set<AEKey> out) {
         FrontView.addWaiting(logic.aco$front().job(), out);
+        KeyCounter aside = ShownJob.aside(logic);
+        if (aside != null) {
+            aside.keySet().forEach(out::add);
+        }
     }
 }

@@ -5,6 +5,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingSubmitResult;
 import appeng.api.stacks.AEKey;
+import appeng.crafting.CraftingPlan;
 import appeng.me.service.CraftingService;
 import com.mojang.logging.LogUtils;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
@@ -83,7 +84,7 @@ public final class OwnJobs {
             warnKept(job, "cluster has pending saved slots or no room");
             return;
         }
-        String reason = rejection(logic, host.aco$grid(), job, plan);
+        String reason = rejection(logic, host.aco$grid(), job);
         if (reason != null) {
             warnKept(job, reason);
             KEPT.add(job);
@@ -109,7 +110,7 @@ public final class OwnJobs {
         return jobs.accepts();
     }
 
-    private static String rejection(FrontLogic logic, IGrid grid, JobAccess job, ICraftingPlan plan) {
+    private static String rejection(FrontLogic logic, IGrid grid, JobAccess job) {
         if (!AcoFlags.ENABLE_STANDARD_V3) {
             return "standard v3 execution is disabled";
         }
@@ -122,7 +123,7 @@ public final class OwnJobs {
         if (FrontMixins.vetoed(logic.getClass())) {
             return "incompatible CPU logic mixin";
         }
-        String claim = JobClaims.reason(logic, grid, plan, job.aco$tasks().keySet());
+        String claim = JobClaims.reason(logic, grid, job.aco$tasks().keySet());
         return claim != null ? claim : taskRejection(job);
     }
 
@@ -173,7 +174,8 @@ public final class OwnJobs {
         }
         Integer player = access.aco$playerId();
         StandardFront front = new StandardFront(logic, new FrontInfo(access.aco$link(),
-                player == null ? -1 : player, access.aco$finalOutput(), own.tracker().getCompound("startedWork")));
+                player == null ? -1 : player, access.aco$finalOutput(), own.tracker().getCompound("startedWork"),
+                source != null && !(source instanceof CraftingPlan)));
         front.attach(job);
         UnifiedSlot slot = new UnifiedSlot();
         slot.bind(job, runtime);

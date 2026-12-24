@@ -3,8 +3,12 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingProvider;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
+import com.syaru.ae2craftingoptimizer.compat.neoecoae.EcoCrafting;
 import com.syaru.ae2craftingoptimizer.runtime.DirectBatchSink;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
+import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.List;
@@ -28,6 +32,8 @@ final class Bindings {
     private final ObjectArrayList<BindingEntry> entries = new ObjectArrayList<>();
     private IGrid grid;
     private long generation = Long.MIN_VALUE;
+    /** The generation whose tear cards {@link #readCards} read. */
+    private long cards = Long.MIN_VALUE;
 
     Bindings(Providers source) {
         this.source = source;
@@ -49,6 +55,33 @@ final class Bindings {
         return found;
     }
 
+    /**
+     * Once per change of the providers: the job's patterns a provider with a tear card serves take variants of their
+     * inputs from now on ({@link PatternIds#loosen}), and their tasks look for them again.
+     */
+    void readCards(UnifiedJob job, IGrid currentGrid) {
+        long now = RuntimeHost.providerGeneration(currentGrid);
+        if (now == cards) {
+            return;
+        }
+        cards = now;
+        for (TaskState task : job.tasks()) {
+            if (carded(of(task.patternId(), currentGrid))) {
+                PatternIds.loosen(task.patternId());
+                task.clearBlockedVersion();
+            }
+        }
+    }
+
+    private boolean carded(List<ProviderBinding> providers) {
+        for (ProviderBinding binding : providers) {
+            if (TearCards.holds(provider(binding))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The pattern's list is rebuilt at its next use. */
     void invalidate(int patternId) {
         byPattern.remove(patternId);
@@ -62,10 +95,15 @@ final class Bindings {
         ObjectArrayList<ProviderBinding> list = new ObjectArrayList<>();
         for (ICraftingProvider provider : source.of(currentGrid, details)) {
             entries.add(new BindingEntry(provider, details));
-            list.add(new ProviderBinding(entries.size() - 1, System.identityHashCode(provider),
-                    entry(entries.size() - 1).isFastEligible(), false));
+            list.add(binding(entries.size() - 1, provider));
         }
         return list;
+    }
+
+    private ProviderBinding binding(int id, ICraftingProvider provider) {
+        ProviderBinding binding = new ProviderBinding(id, System.identityHashCode(provider), entry(id).isFastEligible(),
+                false);
+        return EcoCrafting.batches(provider) ? binding.inWholeBatches() : binding;
     }
 
     BindingEntry entry(int providerId) {

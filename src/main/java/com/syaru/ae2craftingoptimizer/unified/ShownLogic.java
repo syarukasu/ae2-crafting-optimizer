@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import appeng.api.stacks.KeyCounter;
+import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
 
 /**
@@ -12,6 +14,15 @@ public interface ShownLogic {
     boolean aco$shows();
 
     void aco$shows(boolean shown);
+
+    /** The logic's inventory: empty while it shows a job, but for what other mods put into it. */
+    ListCraftingInventory aco$inventory();
+
+    /**
+     * What other mods' hooks on the logic say it awaits beside its v3 job: AE2's own answers of the emptied shown job,
+     * their additions included.
+     */
+    KeyCounter aco$aside();
 
     /** The AE2 job the logic holds, shown or its own, or null. */
     JobAccess aco$held();

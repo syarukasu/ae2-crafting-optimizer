@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import net.minecraft.world.level.Level;
@@ -42,6 +43,11 @@ final class SlowInputs {
         return patternId == id && covered > 0L ? Math.min(covered, max) : cover(id, details, level, max);
     }
 
+    /** The held keys of {@code key}'s family. */
+    Iterable<AEKey> variants(AEKey key) {
+        return resolver.variants(key);
+    }
+
     Resolution resolution() {
         return resolution;
     }
@@ -64,6 +70,12 @@ final class SlowInputs {
             resolver.pushed(receipt.taken());
             covered += copies - receipt.taken() - receipt.stranded();
         }
+    }
+
+    /** {@code copies} copies of the choice went as one batch, booked elsewhere: the next push chooses anew. */
+    void batched(long copies) {
+        resolver.pushed(copies);
+        forget();
     }
 
     /** The step ended: the next one chooses anew. */

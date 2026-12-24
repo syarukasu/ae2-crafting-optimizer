@@ -26,7 +26,7 @@ public final class ForeignMixins {
     private static final String LT = "com.moakiee.ae2lt.mixin.";
     private static final String LOGIC = "appeng.crafting.execution.CraftingCpuLogic";
     private static final String UTILITY = "com.lhy.ae2utility.mixin.";
-    /** AE2 Utility's hooks that do nothing but for a provider holding its NBT tear card ({@code compat.TearCards}). */
+    /** AE2 Utility's hooks that do nothing but for a provider holding its NBT tear card ({@code compat.extendedae.TearCards}). */
     static final String TEAR_LOGIC = UTILITY + "MixinCraftingCpuLogicGroup";
     private static final Set<String> TEAR_ONLY = Set.of(UTILITY + "MixinCraftingCpuHelper",
             UTILITY + "MixinProcessingStylePatternPushInputs", UTILITY + "MixinNetworkCraftingProviders");
@@ -119,6 +119,11 @@ public final class ForeignMixins {
     /** Whether AE2 Utility's NBT tear card hooks AE2's CPU logic. */
     public static boolean tearCards() {
         return applied(LOGIC, TEAR_LOGIC);
+    }
+
+    /** Whether NeoECOAE hooks the CPU's push loop, to hand its own providers batches. */
+    public static boolean ecoLoop() {
+        return applied(LOGIC, "cn.dancingsnow.neoecoae.mixins.ae2.crafting.Ae2CraftingCpuFastPathMixin");
     }
 
     /** Whether ExtendedAE Plus takes the power of one craft for a push of its scaled matrix patterns. */

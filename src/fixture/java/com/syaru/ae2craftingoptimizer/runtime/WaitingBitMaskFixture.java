@@ -165,7 +165,8 @@ public final class WaitingBitMaskFixture {
             new ClassReader(in).accept(waiting, 0);
         }
         String gate = "com/syaru/ae2craftingoptimizer/runtime/GridWaiting";
-        check(calls(mixin, "aco$gate", gate, "route"), "aco$gate routes through GridWaiting.route");
+        check(calls(mixin, "aco$gate", mixin.name, "aco$route") && calls(mixin, "aco$route", gate, "route"),
+                "aco$gate routes through GridWaiting.route");
         check(calls(waiting, "route", gate, "deliver"), "GridWaiting.route delivers through GridWaiting.deliver");
         System.out.println("  compiled gate: GridWaiting.route -> deliver at HEAD, Grid.getMachines never called");
     }

@@ -1,10 +1,13 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.compat.machines.SingleCraftPower;
+import com.syaru.ae2craftingoptimizer.compat.neoecoae.EcoCrafting;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
@@ -50,6 +53,14 @@ public final class JobSink implements BatchSink {
     /** Prepares this sink for one tick of the job on {@code host}'s grid. */
     public void begin(UnifiedHost host, WaitingBitMask mask, long serverTick) {
         context.set(host, mask, serverTick);
+        if (TearCards.ACTIVE) {
+            fast.bindings().readCards(job, context.grid());
+        }
+    }
+
+    /** The standard craft the job is, or null. */
+    void craft(StandardFront front) {
+        context.front(front);
     }
 
     /** Whether another mod asked for the job's end in the middle of a push, and how: it then pushes nothing more. */
@@ -140,7 +151,18 @@ public final class JobSink implements BatchSink {
     @Override
     public long slowInputsCover(FlatPattern pattern, long max) {
         IPatternDetails details = PatternIds.details(pattern.patternId());
-        return details == null ? 0L : slow.cover(pattern.patternId(), details, context.level(), max);
+        if (details == null) {
+            return 0L;
+        }
+        try (TearCards.Scope ignored = context.asking(details)) {
+            return slow.cover(pattern.patternId(), details, context.level(), max);
+        }
+    }
+
+    private long covering(FlatPattern pattern, IPatternDetails details, long max) {
+        try (TearCards.Scope ignored = context.asking(details)) {
+            return slow.covering(pattern.patternId(), details, context.level(), max);
+        }
     }
 
     @Override
@@ -176,7 +198,7 @@ public final class JobSink implements BatchSink {
         }
         context.starved(false);
         long limit = details == null || asked() != PushScope.NONE || entry.provider().isBusy() ? 0L
-                : slow.covering(pattern.patternId(), details, context.level(), max);
+                : covering(pattern, details, max);
         if (limit <= 0L) {
             return 0L;
         }
@@ -186,7 +208,7 @@ public final class JobSink implements BatchSink {
         if (copies > 0L) {
             PushScope scope = PushScope.enter(job, pattern.patternId(), push.receipt());
             try {
-                push.push(entry.provider(), details, copies, context.tick());
+                push.push(EcoCrafting.forJob(entry.provider(), context.craftId()), details, copies, context.tick());
             } finally {
                 push.receipt().asked(PushScope.leave(scope));
                 slow.finish(push.receipt());
@@ -194,6 +216,16 @@ public final class JobSink implements BatchSink {
             }
         }
         return push.receipt().taken();
+    }
+
+    /** A batch NeoECOAE's providers take as one operation ({@link WholeBatch}). */
+    @Override
+    public long pushWhole(ProviderBinding binding, FlatPattern pattern, long most, long left) {
+        IPatternDetails details = PatternIds.details(pattern.patternId());
+        ICraftingProvider provider = fast.bindings().entry(binding.providerId()).provider();
+        long covered = details == null || asked() != PushScope.NONE || provider.isBusy() ? 0L
+                : covering(pattern, details, most);
+        return covered <= 0L ? 0L : new WholeBatch(job, slow, context).push(provider, details, covered, left);
     }
 
     @Override
