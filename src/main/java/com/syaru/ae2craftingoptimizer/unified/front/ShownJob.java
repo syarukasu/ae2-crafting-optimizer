@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.unified.front;
 
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
@@ -7,6 +8,8 @@ import com.syaru.ae2craftingoptimizer.runtime.audit.FrontMixins;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
@@ -65,6 +68,27 @@ public final class ShownJob {
     static KeyCounter aside(FrontLogic logic) {
         StandardFront front = logic.aco$front();
         return front != null && front.aside() && shows(logic) ? ((FrontLogic.Shown) logic).aco$aside() : null;
+    }
+
+    /**
+     * What {@code shown} says it awaits, as AE2 wrote it while the logic has no front: from the emptied job, then the other
+     * mods' hooks.
+     */
+    static KeyCounter answers(FrontLogic.Shown shown) {
+        FrontLogic logic = (FrontLogic) shown;
+        StandardFront front = logic.aco$front();
+        logic.aco$front(null);
+        try {
+            Set<AEKey> keys = new ObjectOpenHashSet<>();
+            shown.getAllWaitingFor(keys);
+            KeyCounter aside = new KeyCounter();
+            for (AEKey key : keys) {
+                aside.add(key, shown.getWaitingFor(key));
+            }
+            return aside;
+        } finally {
+            logic.aco$front(front);
+        }
     }
 
     /** The logic's shown job, if any, shows {@code job}'s tasks from now on. */

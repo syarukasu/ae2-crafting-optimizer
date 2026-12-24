@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.big;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
+import com.syaru.ae2craftingoptimizer.api.KeyVariants;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.math.BigInteger;
 import java.util.List;
@@ -144,7 +144,7 @@ final class RecipeDiscovery {
 
     /**
      * What one craft makes of {@code key}; of a pattern the service lists for it that makes none, what it makes of its
-     * variants, which a tear card in its provider lets stand for the key ({@link TearCards#variant}).
+     * variants, which a tear card in its provider lets stand for the key ({@link KeyVariants}).
      */
     private static BigInteger made(IPatternDetails pattern, AEKey key) {
         BigInteger total = BigInteger.ZERO;
@@ -152,7 +152,7 @@ final class RecipeDiscovery {
         for (GenericStack output : pattern.getOutputs()) {
             BigInteger amount = BigInteger.valueOf(output.amount());
             total = key.matches(output) ? total.add(amount) : total;
-            variants = TearCards.variant(key, output.what()) ? variants.add(amount) : variants;
+            variants = KeyVariants.rules().variant(key, output.what()) ? variants.add(amount) : variants;
         }
         return total.signum() > 0 ? total : variants;
     }

@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.big;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
+import com.syaru.ae2craftingoptimizer.api.KeyVariants;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.Collections;
@@ -109,7 +109,7 @@ final class PlanAnswers {
             return known;
         }
         KeyFacts facts = new KeyFacts(service.canEmitFor(key), List.copyOf(service.getCraftingFor(key)));
-        if (TearCards.ACTIVE) {
+        if (KeyVariants.rules().active()) {
             facts.patterns().forEach(this::own);
         }
         return keep(keys, key, facts, 1);
@@ -142,7 +142,7 @@ final class PlanAnswers {
         if (known != null) {
             return known;
         }
-        try (TearCards.Scope ignored = TearCards.asking(service, slots.owners.get(input))) {
+        try (KeyVariants.Scope ignored = KeyVariants.rules().asking(service, slots.owners.get(input))) {
             return keep(slots.valid, question, input.isValid(key, level), 1);
         }
     }

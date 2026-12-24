@@ -240,6 +240,9 @@ def fixtureClasses = [
     'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
     'NestedSkipFixture': [:],
     'MixinTargetFixture': [:],
+    // The borders between the mod's packages, read from its sources: no cycles, the public API and the planner on their
+    // own, mixins named by mixins only, AE2's own calculation never made, looked-up names in place.
+    'ArchitectureContractFixture': [:],
     'com.syaru.ae2craftingoptimizer.runtime.bulk.SingleCraftingProviderExecutionFixture': [:],
     'StorageBusReadSetFixture': ['aco.diag': 'true'],
     'BigPlannerFixture': [:],
@@ -382,6 +385,7 @@ def fixtureTasks = fixtureClasses.collect { simpleName, properties ->
         if (System.getProperty('aco.vmTimes')) { systemProperty 'aco.vmTimes', System.getProperty('aco.vmTimes') }
         systemProperties properties
         systemProperty 'aco.mixinConfig', file('src/main/resources/ae2_crafting_optimizer.mixins.json').absolutePath
+        systemProperty 'aco.sources', file('src/main/java/com/syaru/ae2craftingoptimizer').absolutePath
         systemProperty 'aco.mixinClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
         doFirst {
             systemProperty 'aco.ldlibJar', configurations.ldlibProduction.singleFile.absolutePath

@@ -63,6 +63,12 @@ public final class GridWaiting {
         this.census = census;
     }
 
+    /** A CPU logic's job was started, read back or ended: {@code waiting} mirrors {@code job}'s keys, null for none. */
+    public static void replaced(CpuWaiting waiting, Object job) {
+        waiting.resync(CpuWaiting.of(job));
+        bumpEpoch();
+    }
+
     /** A job started, finished or was restored somewhere: every grid recounts before its next skip. */
     public static void bumpEpoch() {
         Census.bump();

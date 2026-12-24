@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.big;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
+import com.syaru.ae2craftingoptimizer.api.KeyVariants;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -41,7 +41,7 @@ record RecipeByproducts(IntArrayList from, IntArrayList to, IntArrayList targets
         AEKey own = nodes.key(procs.owner(proc));
         boolean exact = makes(procs.pattern(proc), own);
         for (GenericStack output : procs.pattern(proc).getOutputs()) {
-            boolean counted = own.matches(output) || !exact && TearCards.variant(own, output.what());
+            boolean counted = own.matches(output) || !exact && KeyVariants.rules().variant(own, output.what());
             int target = counted ? -1 : nodes.id(output.what());
             if (target >= 0 && output.amount() > 0) {
                 add(target, output.amount());
