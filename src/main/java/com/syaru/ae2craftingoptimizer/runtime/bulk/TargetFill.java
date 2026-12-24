@@ -87,9 +87,9 @@ final class TargetFill {
         long joint = ask;
         long single = ask;
         for (int i = 0; i < inputs().size() && single > 0L; i++) {
-            long fit = target.insert(inputs().key(i), inputs().request(i, ask), Actionable.SIMULATE);
+            long fit = target.insert(inputs().key(i), inputs().request(i, ask, targets.rooms(index)), Actionable.SIMULATE);
             single = Math.min(single, Math.max(fit, 0L) / inputs().amount(i));
-            joint = Math.min(joint, measures.jointCopies(index, i, fit, keysSeated));
+            joint = Math.min(joint, measures.jointCopies(index, i, fit, keysSeated, targets.rooms(index)));
         }
         joint = measures.capped(index, Math.max(joint, 0L));
         return joint > 0L || single <= 0L ? joint : 1L;

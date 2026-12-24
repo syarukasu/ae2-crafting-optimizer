@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.compat.advancedae;
 
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import com.syaru.ae2craftingoptimizer.runtime.target.SlotRooms;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetSpaces;
 import java.util.Arrays;
@@ -77,6 +78,11 @@ public final class AdvTargets {
      */
     public TargetCells cells(AdvDirectionalPort port, int index, Direction face) {
         return faces.cells(slot(port, index, face));
+    }
+
+    /** How much one item slot of that face takes ({@link SlotRooms}). */
+    public SlotRooms rooms(AdvDirectionalPort port, int index, Direction face) {
+        return faces.spaces.rooms(slot(port, index, face));
     }
 
     /** The slot of face {@code face} of target {@code index}, its target looked up once per tick. */

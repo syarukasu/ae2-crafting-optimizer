@@ -71,7 +71,8 @@ public final class CopyTargets {
      * The whole copies of key {@code index} sure to fit on target {@code target} beside the other keys of its
      * type, of {@code fit}, what the target takes of it alone (SIMULATE, which does not fill the target). A key
      * alone of its type has the target to itself. Items of one type share the target's free slots: each key is
-     * sure of an equal share of the whole free stacks, none when there are fewer such stacks than keys (room left in a
+     * sure of an equal share of the whole free slots, each of what one slot takes ({@code slots}: a stack, or more in a
+     * drawer or an enlarged slot), none when there are fewer such slots than keys (room left in a
      * key's own part-filled stack is not counted: AE2's insert fills a target's slots in slot order, so an empty slot
      * before that stack can take the key first and leave another key short). Other types share tanks or buffers whose
      * bounds a simulation does not show: until one whole copy went into the target ({@code seated}) at most one copy,
@@ -84,8 +85,8 @@ public final class CopyTargets {
      * that copy shows whether a key of one type takes room from a key of another ({@link #crossAfter}), and a target
      * where it does takes one copy at a time, as AE2's push per copy.
      */
-    public long jointCopies(int target, int index, long fit, boolean seated) {
-        long copies = jointOfType(target, index, fit, seated);
+    public long jointCopies(int target, int index, long fit, boolean seated, SlotRooms slots) {
+        long copies = jointOfType(target, index, fit, seated, slots);
         return probing(target, seated) ? Math.min(copies, 1L) : copies;
     }
 
@@ -98,15 +99,15 @@ public final class CopyTargets {
         return !seated && inputs.types() > 1 && !rooms.independent(target);
     }
 
-    private long jointOfType(int target, int index, long fit, boolean seated) {
+    private long jointOfType(int target, int index, long fit, boolean seated, SlotRooms slots) {
         long amount = inputs.amount(index);
         int same = inputs.sameType(index);
         if (same == 1 || fit <= 0L || rooms.independent(target)) {
             return Math.max(fit, 0L) / amount;
         }
         if (inputs.key(index) instanceof AEItemKey item) {
-            long stack = CopyInputs.stackSize(item);
-            return fit / stack / same * stack / amount;
+            long slot = slots.of(item);
+            return fit / slot / same * slot / amount;
         }
         return shareOfType(target, index, fit, seated) / amount;
     }

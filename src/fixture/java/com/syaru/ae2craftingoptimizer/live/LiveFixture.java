@@ -32,7 +32,8 @@ public final class LiveFixture {
             run(args[0], new TreeSet<>(List.of(args).subList(1, args.length)));
             return;
         }
-        List<Mix> mixes = new ArrayList<>(List.of(new Mix("LiveAddons", "known"), new Mix("LiveDeal", ""), new Mix("LivePause", "pause"),
+        List<Mix> mixes = new ArrayList<>(List.of(new Mix("LiveAddons", "known"), new Mix("LiveDeal", ""), new Mix("LiveFactory", "slots"),
+                new Mix("LivePause", "pause"),
                 new Mix("LivePause", "pause addon")));
         for (String name : List.of("LiveOrders", "LiveQuantum")) {
             for (String addon : List.of("", "addon")) {
@@ -110,6 +111,11 @@ public final class LiveFixture {
             mixins.config("live.quantum.json", "com.syaru.ae2craftingoptimizer.mixin", ADVANCED, LivePlugin.class);
             mixins.config("live.pause.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("CraftingCpuLogicPauseMixin"),
                     LivePlugin.class);
+            if (with.contains("slots")) {
+                mixins.config("live.factory.json", "com.syaru.ae2craftingoptimizer.mixin.compat", List.of("MekFactorySortMixin"),
+                        LivePlugin.class);
+                configs.add("live.factory.json");
+            }
             if ("LiveStalls".equals(name)) {
                 mixins.config("live.providers.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("AdvDirectionalBatchMixin"),
                         LivePlugin.class);
@@ -122,6 +128,10 @@ public final class LiveFixture {
             mixins.config("live.addon.json", "net.example.addon.mixin",
                     quantum ? List.of("QuantumLogicMixin") : List.of("LogicMixin", "JobPatternsMixin", "JobTasks", "TaskCount"));
             configs.add("live.addon.json");
+        }
+        if (with.contains("slots")) {
+            mixins.config("live.slots.json", "net.example.addon.mixin", List.of("BigSlotsMixin"));
+            configs.add("live.slots.json");
         }
         if (with.contains("known")) {
             mixins.config("live.eco.json", "cn.dancingsnow.neoecoae.mixins.ae2.crafting",

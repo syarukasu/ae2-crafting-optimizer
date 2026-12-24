@@ -2,6 +2,8 @@ package com.syaru.ae2craftingoptimizer.runtime.bulk;
 
 import com.syaru.ae2craftingoptimizer.runtime.FixtureSupport;
 import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.target.SlotRooms;
+import com.syaru.ae2craftingoptimizer.runtime.target.SlotRoomsCases;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.config.Actionable;
@@ -55,6 +57,8 @@ public final class SharedSlotFillFixture {
         oneSlotTwoItems();
         fourSlotsTwoItems();
         smallStacks();
+        deepSlots();
+        SlotRoomsCases.run();
         oneTankTwoFluids();
         ownTanksOneEmpty();
         exclusiveTanksBatch();
@@ -95,6 +99,19 @@ public final class SharedSlotFillFixture {
         check(three.port.queued() <= 1L, "three slots, two items: at most one copy's key queued: "
                 + three.port.sendList);
         three.equalsAe2("three slots, two items");
+    }
+
+    /** Slots that hold more than a stack (a stack size mod's, a drawer): each key still in slots of its own, none queued. */
+    private static void deepSlots() {
+        CopyInputs copy = copy(stone, 1, iron, 1);
+        for (int slots = 2; slots <= 9; slots++) {
+            Slots deep = new Slots(slots, 1_000, 0, 0);
+            deep.deep = true;
+            Push push = Push.of(copy, deep, 100_000);
+            check(push.port.queued() <= 1L, slots + " slots of 1000: at most one copy's key queued: " + push.port.sendList);
+            push.equalsAe2(slots + " slots of 1000");
+            check(push.target.modulates < 12, slots + " slots of 1000: still in batches: " + push.target.modulates);
+        }
     }
 
     /** Ender pearls (16 a stack) and diamond swords (1 a stack) beside stone. */
@@ -302,9 +319,10 @@ public final class SharedSlotFillFixture {
                 AEKey key = fluid ? fluids[random.nextInt(2)] : items[random.nextInt(items.length)];
                 copy.add(key, fluid ? 250L * (1 + random.nextInt(8)) : 1 + random.nextInt(random.nextBoolean() ? 4 : 70));
             }
-            int[] limits = {64, 64, 16, 1};
+            int[] limits = {64, 64, 16, 1, 700, 2_048};
             Slots target = new Slots(random.nextInt(7), limits[random.nextInt(limits.length)], random.nextInt(6),
                     1_000L * (1 + random.nextInt(32)));
+            target.deep = target.slotLimit > 64;
             target.prefill(random, copy);
             Push push = Push.of(copy, target, 1 + random.nextInt(400));
             push.equalsAe2("case " + c + " " + copy.size() + " keys");
@@ -379,11 +397,13 @@ public final class SharedSlotFillFixture {
     }
 
     /** A machine's inventory: item slots (one key each, up to its stack size or the slot limit) and tanks. */
-    public static class Slots implements PatternProviderTarget, TargetCells {
+    public static class Slots implements PatternProviderTarget, TargetCells, SlotRooms {
         private boolean fluidsRead;
         final AEKey[] slotKey;
         final long[] slotAmount;
         final int slotLimit;
+        /** Slots go by their limit alone, not by the item's stack size. */
+        boolean deep;
         final AEKey[] tankKey;
         final long[] tankAmount;
         final long tankCapacity;
@@ -404,6 +424,7 @@ public final class SharedSlotFillFixture {
 
         Slots copy() {
             Slots copy = new Slots(slotKey.length, slotLimit, tankKey.length, tankCapacity);
+            copy.deep = deep;
             System.arraycopy(tankOnly, 0, copy.tankOnly, 0, tankOnly.length);
             System.arraycopy(slotKey, 0, copy.slotKey, 0, slotKey.length);
             System.arraycopy(slotAmount, 0, copy.slotAmount, 0, slotAmount.length);
@@ -441,8 +462,13 @@ public final class SharedSlotFillFixture {
             return sum;
         }
 
+        @Override
+        public long of(AEItemKey item) {
+            return deep ? slotLimit : SlotRooms.STACKS.of(item);
+        }
+
         private long limit(AEKey key) {
-            return Math.min(slotLimit, ((AEItemKey) key).getMaxStackSize());
+            return deep ? slotLimit : Math.min(slotLimit, ((AEItemKey) key).getMaxStackSize());
         }
 
         @Override
