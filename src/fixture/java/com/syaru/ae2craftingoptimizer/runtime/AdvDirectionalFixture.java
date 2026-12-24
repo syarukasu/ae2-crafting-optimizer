@@ -326,9 +326,9 @@ public final class AdvDirectionalFixture {
             AdvModel.Logic vanilla = world(seed, pattern);
             long perCopy = perCopy(vanilla, pattern, copies, 0L);
             AdvModel.Logic batched = world(seed, pattern);
-            check("ADV_DIRECTIONAL".equals(com.syaru.ae2craftingoptimizer.unified.AdvPushProbe.port(batched,
+            check("ADV_DIRECTIONAL".equals(com.syaru.ae2craftingoptimizer.unified.exec.AdvPushProbe.port(batched,
                     pattern.details())), "the slow lane picks the batch port");
-            long[] result = com.syaru.ae2craftingoptimizer.unified.AdvPushProbe.push(batched, pattern.details(),
+            long[] result = com.syaru.ae2craftingoptimizer.unified.exec.AdvPushProbe.push(batched, pattern.details(),
                     pattern.keys(), pattern.amounts(), copies);
             for (int i = 0; i < pattern.keys().size(); i++) {
                 check(result[i + 1] == (copies - result[0]) * pattern.amounts()[i], "the job keeps the copies not taken");
@@ -338,7 +338,7 @@ public final class AdvDirectionalFixture {
         }
         AdvModel.Logic logic = world(0, pattern(new Random(0)));
         AEProcessingPattern plain = UnsafeAllocator.INSTANCE.newInstance(AEProcessingPattern.class);
-        check("AE2".equals(com.syaru.ae2craftingoptimizer.unified.AdvPushProbe.port(logic, plain)),
+        check("AE2".equals(com.syaru.ae2craftingoptimizer.unified.exec.AdvPushProbe.port(logic, plain)),
                 "a plain processing pattern keeps the push per copy");
     }
 
@@ -579,9 +579,9 @@ public final class AdvDirectionalFixture {
             logic.neighbours.put(Direction.NORTH, machine);
             logic.lockMode = mode;
             refused(logic, pattern.details(), "LOCK_CRAFTING_MODE " + mode + " with no lock engaged");
-            check("AE2".equals(com.syaru.ae2craftingoptimizer.unified.AdvPushProbe.port(logic, pattern.details()))
+            check("AE2".equals(com.syaru.ae2craftingoptimizer.unified.exec.AdvPushProbe.port(logic, pattern.details()))
                     && logic.adapterCalls == 0 && logic.sideCalls == 0, "the slow lane keeps the push per copy: " + mode);
-            long[] result = com.syaru.ae2craftingoptimizer.unified.AdvPushProbe.push(logic, pattern.details(),
+            long[] result = com.syaru.ae2craftingoptimizer.unified.exec.AdvPushProbe.push(logic, pattern.details(),
                     pattern.keys(), pattern.amounts(), 5L);
             boolean once = mode == LockCraftingMode.LOCK_UNTIL_PULSE || mode == LockCraftingMode.LOCK_UNTIL_RESULT;
             check(result[0] == (once ? 1L : 5L) && logic.successes == result[0] && modulates(logic) > 0,

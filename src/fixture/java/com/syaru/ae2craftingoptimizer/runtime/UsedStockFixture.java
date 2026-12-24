@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.plan.PlanFutureProbe;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
@@ -10,7 +11,6 @@ import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigCounter;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
-import com.syaru.ae2craftingoptimizer.unified.PlanFutureProbe;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.HashMap;

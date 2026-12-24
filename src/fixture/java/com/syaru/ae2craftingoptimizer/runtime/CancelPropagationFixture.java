@@ -1,17 +1,17 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.front.ClusterJobs;
+import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.front.StandardFront;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedJobs;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontProbe;
+import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.CraftingLink;
 import appeng.crafting.execution.CraftingCpuHelper;
-import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
-import com.syaru.ae2craftingoptimizer.unified.FrontProbe;
-import com.syaru.ae2craftingoptimizer.unified.Fronts;
-import com.syaru.ae2craftingoptimizer.unified.StandardFront;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import java.io.IOException;
 import java.io.InputStream;
@@ -65,7 +65,7 @@ public final class CancelPropagationFixture {
     private static void wiring() {
         String mixins = "com/syaru/ae2craftingoptimizer/mixin/";
         MethodNode logic = injector(mixins + "AdvCraftingCpuLogicCancelMixin", "cancel");
-        check(logic != null && calls(logic, "com/syaru/ae2craftingoptimizer/unified/Fronts", "cancel")
+        check(logic != null && calls(logic, "com/syaru/ae2craftingoptimizer/unified/front/Fronts", "cancel")
                 && !cancellable(logic), "the sub-CPU logic's cancel calls Fronts.cancel at HEAD and runs on");
         MethodNode cluster = injector(mixins + "AdvCraftingCpuClusterUnifiedMixin", "cancelJob");
         check(cluster != null && !cancellable(cluster) && !calls(cluster, "org/spongepowered/asm/mixin/injection/"

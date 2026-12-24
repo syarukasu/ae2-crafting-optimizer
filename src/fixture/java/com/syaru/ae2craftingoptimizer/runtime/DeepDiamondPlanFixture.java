@@ -1,5 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.plan.NormalOrders;
+import com.syaru.ae2craftingoptimizer.unified.plan.VmPlans;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
@@ -17,8 +19,6 @@ import com.syaru.ae2craftingoptimizer.big.BigCounter;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
 import com.syaru.ae2craftingoptimizer.big.PlannerStats;
-import com.syaru.ae2craftingoptimizer.unified.NormalOrders;
-import com.syaru.ae2craftingoptimizer.unified.VmPlans;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.HashMap;

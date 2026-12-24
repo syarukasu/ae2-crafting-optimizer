@@ -6,9 +6,9 @@ import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
-import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedPlanner;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
+import com.syaru.ae2craftingoptimizer.unified.front.FixtureTicks;
+import com.syaru.ae2craftingoptimizer.unified.plan.UnifiedPlanner;
+import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import java.math.BigInteger;
@@ -186,7 +186,7 @@ public final class RealJobStressFixture {
         StringBuilder text = new StringBuilder();
         for (TaskState task : world.slot.job().tasks()) {
             if (!task.isDone()) {
-                text.append(com.syaru.ae2craftingoptimizer.unified.PatternIds.details(task.patternId())).append(" x")
+                text.append(com.syaru.ae2craftingoptimizer.unified.exec.PatternIds.details(task.patternId())).append(" x")
                         .append(task.remainingExecutions()).append(' ');
             }
         }

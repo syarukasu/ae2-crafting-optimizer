@@ -1,8 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.front.BreakDrops;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.stacks.AEItemKey;
-import com.syaru.ae2craftingoptimizer.unified.BreakDrops;
 import java.util.List;
 import net.minecraft.DetectedVersion;
 import net.minecraft.SharedConstants;

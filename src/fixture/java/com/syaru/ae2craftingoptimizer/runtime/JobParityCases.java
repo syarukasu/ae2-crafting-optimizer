@@ -1,12 +1,12 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.exec.RuntimeHost;
+import com.syaru.ae2craftingoptimizer.unified.front.FixtureTicks;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedJobs;
+import com.syaru.ae2craftingoptimizer.unified.returns.ReturnStores;
+import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.config.Actionable;
-import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
-import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
-import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
@@ -79,10 +79,10 @@ final class JobParityCases {
      */
     private static void unstoredItemsStayInTheCpu() {
         java.util.Map<appeng.api.stacks.AEKey, Long> kept = new java.util.HashMap<>();
-        com.syaru.ae2craftingoptimizer.unified.FrontLogic logic = (com.syaru.ae2craftingoptimizer.unified.FrontLogic)
+        com.syaru.ae2craftingoptimizer.unified.front.FrontLogic logic = (com.syaru.ae2craftingoptimizer.unified.front.FrontLogic)
                 java.lang.reflect.Proxy.newProxyInstance(JobParityCases.class.getClassLoader(), new Class<?>[] {
-                    com.syaru.ae2craftingoptimizer.unified.FrontLogic.class,
-                    com.syaru.ae2craftingoptimizer.unified.HeldReturns.class}, (p, m, a) -> {
+                    com.syaru.ae2craftingoptimizer.unified.front.FrontLogic.class,
+                    com.syaru.ae2craftingoptimizer.unified.front.StandardFront.HeldReturns.class}, (p, m, a) -> {
                         if ("aco$keepUnstored".equals(m.getName())) {
                             kept.merge((appeng.api.stacks.AEKey) a[0], (Long) a[1], Long::sum);
                             return null;
@@ -97,7 +97,7 @@ final class JobParityCases {
         BigInteger huge = BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.valueOf(9));
         leftovers.addBig(leaf, BigInteger.valueOf(12));
         leftovers.addBig(sub, huge);
-        com.syaru.ae2craftingoptimizer.unified.HeldReturnsProbe.keep(logic, leftovers);
+        com.syaru.ae2craftingoptimizer.unified.front.HeldReturnsProbe.keep(logic, leftovers);
         check(kept.get(world.leaf) == 12L && kept.get(world.subA) == Long.MAX_VALUE, "the CPU keeps up to a long per key");
         check(leftovers.isZero(leaf) && leftovers.getBig(sub).intValue() == 9, "only what is beyond a long stays over");
     }

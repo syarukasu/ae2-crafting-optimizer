@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
-import com.syaru.ae2craftingoptimizer.unified.PausableLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
 import net.minecraft.nbt.CompoundTag;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -19,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Pseudo
 @Mixin(targets = "appeng.crafting.execution.CraftingCpuLogic", remap = false)
-public abstract class CraftingCpuLogicPauseMixin implements PausableLogic {
+public abstract class CraftingCpuLogicPauseMixin implements FrontLogic.Pausable {
     @Unique
     private static final String ACO_PAUSED = "aco:paused";
 

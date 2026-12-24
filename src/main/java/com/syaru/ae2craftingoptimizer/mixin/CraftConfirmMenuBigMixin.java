@@ -4,9 +4,8 @@ import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.menu.me.crafting.CraftConfirmMenu;
-import com.syaru.ae2craftingoptimizer.unified.BigConfirm;
-import com.syaru.ae2craftingoptimizer.unified.BigConfirmFlow;
-import com.syaru.ae2craftingoptimizer.unified.BigConfirmMenu;
+import com.syaru.ae2craftingoptimizer.unified.plan.BigConfirm;
+import com.syaru.ae2craftingoptimizer.unified.plan.BigConfirmFlow;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -22,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * int, planned by {@code planJob}) are left to AE2.
  */
 @Mixin(value = CraftConfirmMenu.class, remap = false)
-public abstract class CraftConfirmMenuBigMixin implements BigConfirmMenu {
+public abstract class CraftConfirmMenuBigMixin implements BigConfirm.Menu {
     @Shadow
     private ICraftingCPU selectedCpu;
 

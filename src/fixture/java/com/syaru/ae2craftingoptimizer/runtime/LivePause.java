@@ -4,7 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
 import java.util.Map;
 import java.util.Set;
 import net.example.addon.Seen;

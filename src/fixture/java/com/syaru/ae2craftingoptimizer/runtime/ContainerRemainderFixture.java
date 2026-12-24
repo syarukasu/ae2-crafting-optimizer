@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.exec.ResolverProbe;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.snapshot;
@@ -7,7 +8,6 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import com.syaru.ae2craftingoptimizer.unified.ResolverProbe;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import java.util.Map;
 import net.minecraft.world.level.Level;

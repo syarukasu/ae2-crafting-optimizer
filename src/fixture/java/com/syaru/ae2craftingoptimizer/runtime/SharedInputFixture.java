@@ -1,5 +1,9 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.exec.JobSink;
+import com.syaru.ae2craftingoptimizer.unified.exec.PatternIds;
+import com.syaru.ae2craftingoptimizer.unified.exec.SlowLaneProbe;
+import com.syaru.ae2craftingoptimizer.unified.front.GridCatalog;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.config.Actionable;
@@ -8,10 +12,6 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import com.syaru.ae2craftingoptimizer.unified.GridCatalog;
-import com.syaru.ae2craftingoptimizer.unified.JobSink;
-import com.syaru.ae2craftingoptimizer.unified.PatternIds;
-import com.syaru.ae2craftingoptimizer.unified.SlowLaneProbe;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;

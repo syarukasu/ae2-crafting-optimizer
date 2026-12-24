@@ -32,8 +32,8 @@ public final class CraftingSlotsFixture {
         CompoundTag tag = new CompoundTag();
         tag.putString("fixture", "different variant");
         AEItemKey tagged = AEItemKey.of(Items.STONE, tag);
-        com.syaru.ae2craftingoptimizer.unified.MatrixRowsFixture.verify(stone, iron);
-        com.syaru.ae2craftingoptimizer.unified.MatrixRowsFixture.verify(stone, tagged);
+        com.syaru.ae2craftingoptimizer.unified.exec.MatrixRowsFixture.verify(stone, iron);
+        com.syaru.ae2craftingoptimizer.unified.exec.MatrixRowsFixture.verify(stone, tagged);
         compare(stone, iron, tagged);
         refuse(stone, iron, tagged);
         orderAndThrow(stone, iron);

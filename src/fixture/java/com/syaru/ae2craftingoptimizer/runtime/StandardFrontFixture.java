@@ -1,6 +1,17 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
-import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
+import com.syaru.ae2craftingoptimizer.unified.front.ClusterJobs;
+import com.syaru.ae2craftingoptimizer.unified.front.FixtureTicks;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.front.StandardFront;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedHost;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedJobs;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedTicker;
+import com.syaru.ae2craftingoptimizer.unified.returns.ReturnStores;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontProbe;
+import com.syaru.ae2craftingoptimizer.unified.submit.SubmitProbe;
+import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.config.Actionable;
 import appeng.api.networking.crafting.ICraftingCPU;
@@ -10,16 +21,6 @@ import appeng.api.stacks.GenericStack;
 import appeng.crafting.CraftingLink;
 import appeng.crafting.CraftingLinkNexus;
 import appeng.crafting.execution.CraftingCpuHelper;
-import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
-import com.syaru.ae2craftingoptimizer.unified.FrontProbe;
-import com.syaru.ae2craftingoptimizer.unified.Fronts;
-import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
-import com.syaru.ae2craftingoptimizer.unified.StandardFront;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedTicker;
 import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.util.HashMap;
@@ -237,6 +238,6 @@ public final class StandardFrontFixture {
                             case "patternTimes" -> Map.of();
                             default -> throw new AssertionError(m.getName());
                         });
-        check(!FrontProbe.eligible(logic.logic, facade), "a plan with no patterns stays on the logic");
+        check(!SubmitProbe.eligible(logic.logic, facade), "a plan with no patterns stays on the logic");
     }
 }

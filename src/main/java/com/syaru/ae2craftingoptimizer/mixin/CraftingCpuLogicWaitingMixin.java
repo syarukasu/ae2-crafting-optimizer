@@ -9,11 +9,10 @@ import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.hooks.ticking.TickHandler;
 import com.syaru.ae2craftingoptimizer.runtime.waiting.CpuWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.waiting.GridWaiting;
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
-import com.syaru.ae2craftingoptimizer.unified.Fronts;
-import com.syaru.ae2craftingoptimizer.unified.HeldReturns;
-import com.syaru.ae2craftingoptimizer.unified.OrderWaits;
-import com.syaru.ae2craftingoptimizer.unified.ShownLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
+import com.syaru.ae2craftingoptimizer.unified.front.OrderWaits;
+import com.syaru.ae2craftingoptimizer.unified.front.StandardFront;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -25,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** M2: mirrors the AE2 CPU's {@code waitingFor} keys into the server-wide waiting mask. */
 @Mixin(value = CraftingCpuLogic.class, remap = false)
-public abstract class CraftingCpuLogicWaitingMixin implements CpuWaiting.Host, HeldReturns {
+public abstract class CraftingCpuLogicWaitingMixin implements CpuWaiting.Host, StandardFront.HeldReturns {
     @Shadow
     private ExecutingCraftingJob job;
 
@@ -50,7 +49,7 @@ public abstract class CraftingCpuLogicWaitingMixin implements CpuWaiting.Host, H
 
     @Override
     public boolean aco$hasJob() {
-        return job != null && !((ShownLogic) this).aco$shows();
+        return job != null && !((FrontLogic.Shown) this).aco$shows();
     }
 
     @Override

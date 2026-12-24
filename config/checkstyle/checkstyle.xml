@@ -26,11 +26,11 @@
         <property name="files" value="^(?!.*[\\/]runtime[\\/].*$).*$"/>
     </module>
     <!-- Optional is allowed only in the frozen v5 public contract (v3/api/v5), whose signatures the
-         add-ons compile against, and in the classes that implement it (unified/AcoV5*, AeUnifiedApi);
+         add-ons compile against, and in the classes that implement it (unified/AcoV5 and unified/v5);
          the engine behind them unwraps with orElse and never imports it. -->
     <module name="SuppressionSingleFilter">
         <property name="id" value="noOptional"/>
-        <property name="files" value="([\\/]v3[\\/]api[\\/]v5[\\/][^\\/]+|[\\/]unified[\\/](AcoV5[A-Za-z]*|AeUnifiedApi))\.java$"/>
+        <property name="files" value="([\\/]v3[\\/]api[\\/]v5[\\/][^\\/]+|[\\/]unified[\\/](AcoV5|v5[\\/](AcoV5[A-Za-z]*|AeUnifiedApi)))\.java$"/>
     </module>
 
     <module name="TreeWalker">

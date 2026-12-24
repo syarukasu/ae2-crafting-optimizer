@@ -1,5 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.plan.BigConfirm;
+import com.syaru.ae2craftingoptimizer.unified.plan.PlanFutureProbe;
+import com.syaru.ae2craftingoptimizer.unified.plan.PlannerRuns;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.stacks.AEKey;
@@ -7,9 +10,6 @@ import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
-import com.syaru.ae2craftingoptimizer.unified.BigConfirm;
-import com.syaru.ae2craftingoptimizer.unified.PlanFutureProbe;
-import com.syaru.ae2craftingoptimizer.unified.PlannerRuns;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.math.BigInteger;
@@ -204,8 +204,8 @@ public final class NormalPlanFutureFixture {
 
     /** No class of the order's future refers to AE2's own calculation. */
     private static void noAe2Calculation() throws java.io.IOException {
-        for (String name : new String[] {"NormalPlanFuture", "NormalOrder", "PlanFailures", "NormalOrders"}) {
-            String path = "com/syaru/ae2craftingoptimizer/unified/" + name + ".class";
+        for (String name : new String[] {"NormalPlanFuture", "NormalPlanFuture$Order", "PlanFailures", "NormalOrders"}) {
+            String path = "com/syaru/ae2craftingoptimizer/unified/plan/" + name + ".class";
             try (java.io.InputStream in = PlanFutureProbe.class.getClassLoader().getResourceAsStream(path)) {
                 check(in != null, "class " + name + " is on the class path");
                 String bytes = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1);

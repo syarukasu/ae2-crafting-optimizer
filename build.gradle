@@ -282,7 +282,7 @@ def fixtureClasses = [
     // LDLib sync of a chunk no player tracks: dirty flags cleared, nothing built or sent; structure on the
     // production LDLib jar.
     'com.syaru.ae2craftingoptimizer.compat.machines.LdlibSyncFixture': [:],
-    'com.syaru.ae2craftingoptimizer.unified.CompactTaskFixture': [:],
+    'com.syaru.ae2craftingoptimizer.unified.exec.CompactTaskFixture': [:],
     // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
     'StandardFrontFixture': [:],
     // Issue #262 audit regressions: field budget (ASM), saturated wake, sided remainder, dirty draw, break/unload.

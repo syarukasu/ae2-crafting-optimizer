@@ -2,8 +2,8 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedHost;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedJobs;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

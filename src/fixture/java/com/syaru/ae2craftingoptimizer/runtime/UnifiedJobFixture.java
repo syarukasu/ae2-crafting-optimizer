@@ -1,8 +1,24 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.unified.UnifiedCommand;
+import com.syaru.ae2craftingoptimizer.unified.codec.JobCodec;
+import com.syaru.ae2craftingoptimizer.unified.codec.JobCodecs;
+import com.syaru.ae2craftingoptimizer.unified.codec.UnifiedStorage;
+import com.syaru.ae2craftingoptimizer.unified.exec.JobSink;
+import com.syaru.ae2craftingoptimizer.unified.exec.NeedBalanceProbe;
+import com.syaru.ae2craftingoptimizer.unified.exec.PatternIds;
+import com.syaru.ae2craftingoptimizer.unified.exec.RuntimeHost;
+import com.syaru.ae2craftingoptimizer.unified.front.ClusterJobs;
+import com.syaru.ae2craftingoptimizer.unified.front.FixtureTicks;
+import com.syaru.ae2craftingoptimizer.unified.front.GridCatalog;
+import com.syaru.ae2craftingoptimizer.unified.front.OwedProbe;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedHost;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedJobs;
+import com.syaru.ae2craftingoptimizer.unified.plan.UnifiedPlanner;
+import com.syaru.ae2craftingoptimizer.unified.returns.ReturnStores;
+import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
-import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
@@ -20,25 +36,9 @@ import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
-import com.syaru.ae2craftingoptimizer.unified.GridCatalog;
-import com.syaru.ae2craftingoptimizer.unified.JobCodec;
-import com.syaru.ae2craftingoptimizer.unified.JobCodecs;
-import com.syaru.ae2craftingoptimizer.unified.PatternIds;
-import com.syaru.ae2craftingoptimizer.unified.Providers;
-import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedCommand;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedPlanner;
-import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
 import com.syaru.ae2craftingoptimizer.api.StorageVersion;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import net.minecraft.core.BlockPos;
-import com.syaru.ae2craftingoptimizer.unified.ClusterJobs;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedStorage;
-import com.syaru.ae2craftingoptimizer.unified.OwedProbe;
-import com.syaru.ae2craftingoptimizer.unified.NeedBalanceProbe;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
@@ -190,7 +190,7 @@ public final class UnifiedJobFixture {
             });
             Object[] holder = new Object[2];
             service = (ICraftingService) Proxy.newProxyInstance(getClass().getClassLoader(),
-                    new Class<?>[] {ICraftingService.class, RuntimeHost.class, Providers.class},
+                    new Class<?>[] {ICraftingService.class, RuntimeHost.class, JobSink.Providers.class},
                     (p, m, a) -> switch (m.getName()) {
                         case "aco$runtime" -> holder[0];
                         case "aco$providerGeneration" -> counters[GENERATION];

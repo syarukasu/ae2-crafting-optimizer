@@ -8,13 +8,12 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.me.service.CraftingService;
-import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
-import com.syaru.ae2craftingoptimizer.unified.Providers;
-import com.syaru.ae2craftingoptimizer.unified.ReturnStores;
-import com.syaru.ae2craftingoptimizer.unified.RuntimeHost;
-import com.syaru.ae2craftingoptimizer.unified.StandardSubmit;
-import com.syaru.ae2craftingoptimizer.unified.SubmitProbe;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedSubmit;
+import com.syaru.ae2craftingoptimizer.unified.exec.JobSink;
+import com.syaru.ae2craftingoptimizer.unified.exec.RuntimeHost;
+import com.syaru.ae2craftingoptimizer.unified.returns.ReturnStores;
+import com.syaru.ae2craftingoptimizer.unified.submit.StandardSubmit;
+import com.syaru.ae2craftingoptimizer.unified.submit.SubmitProbe;
+import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import com.google.gson.internal.UnsafeAllocator;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
@@ -198,7 +197,7 @@ public final class SubmitRollbackFixture {
     }
 
     /** AE2's crafting service class as the v3 runtime's mixin extends it (made without its constructor). */
-    private static final class Service extends CraftingService implements RuntimeHost, Providers {
+    private static final class Service extends CraftingService implements RuntimeHost, JobSink.Providers {
         private UnifiedJobFixture.World world;
 
         private Service() {
@@ -217,7 +216,7 @@ public final class SubmitRollbackFixture {
 
         @Override
         public Iterable<ICraftingProvider> of(IGrid grid, IPatternDetails details) {
-            return ((Providers) world.service).of(grid, details);
+            return ((JobSink.Providers) world.service).of(grid, details);
         }
     }
 

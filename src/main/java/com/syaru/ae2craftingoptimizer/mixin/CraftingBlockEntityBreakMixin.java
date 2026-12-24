@@ -2,10 +2,9 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.blockentity.crafting.CraftingBlockEntity;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
-import com.syaru.ae2craftingoptimizer.unified.BreakDrops;
-import com.syaru.ae2craftingoptimizer.unified.CpuBlock;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedHost;
-import com.syaru.ae2craftingoptimizer.unified.UnifiedJobs;
+import com.syaru.ae2craftingoptimizer.unified.front.BreakDrops;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedHost;
+import com.syaru.ae2craftingoptimizer.unified.front.UnifiedJobs;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -21,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * which saves the CPU, drops the job (no return, no drop; the saved chunk keeps it).
  */
 @Mixin(value = CraftingBlockEntity.class, remap = false)
-public abstract class CraftingBlockEntityBreakMixin implements CpuBlock {
+public abstract class CraftingBlockEntityBreakMixin implements UnifiedHost.Block {
     @Shadow
     private CraftingCPUCluster cluster;
 

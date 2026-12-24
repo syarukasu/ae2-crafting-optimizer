@@ -7,7 +7,7 @@ import appeng.api.networking.crafting.ICraftingSimulationRequester;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.me.service.CraftingService;
-import com.syaru.ae2craftingoptimizer.unified.NormalOrders;
+import com.syaru.ae2craftingoptimizer.unified.plan.NormalOrders;
 import java.util.concurrent.Future;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
