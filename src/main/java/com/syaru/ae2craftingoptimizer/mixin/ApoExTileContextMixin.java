@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import com.syaru.ae2craftingoptimizer.compat.TileContext;
+import com.syaru.ae2craftingoptimizer.compat.machines.TileContext;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;

@@ -275,13 +275,13 @@ def fixtureClasses = [
     'RecipeTurnFixture': [:],
     'LiveStorageFixture': [:],
     'StorageCompatFixture': [:],
-    'com.syaru.ae2craftingoptimizer.compat.CompatSelectionFixture': [:],
+    'com.syaru.ae2craftingoptimizer.compat.machines.CompatSelectionFixture': [:],
     // 3.0.1 item 6: GT foreign capabilities fall back at once without a second scan; Mekanism outputs opt-in
     // and guarded; structural compat checks free of javac's lambda numbers.
-    'com.syaru.ae2craftingoptimizer.compat.CompatFallbackFixture': [:],
+    'com.syaru.ae2craftingoptimizer.compat.machines.CompatFallbackFixture': [:],
     // LDLib sync of a chunk no player tracks: dirty flags cleared, nothing built or sent; structure on the
     // production LDLib jar.
-    'com.syaru.ae2craftingoptimizer.compat.LdlibSyncFixture': [:],
+    'com.syaru.ae2craftingoptimizer.compat.machines.LdlibSyncFixture': [:],
     'com.syaru.ae2craftingoptimizer.unified.CompactTaskFixture': [:],
     // Standard crafts on the v3 engine behind their CPU logic: requester delivery, end, cancel, reattach.
     'StandardFrontFixture': [:],
@@ -346,7 +346,7 @@ def fixtureClasses = [
     'CraftingSortOnceFixture': [:],
     // 3.0.2: every compat mixin checked by class structure (no SHA-256 fingerprints left): on with the audited mods'
     // production and development jars, off for a missing class, a changed descriptor or a broken assumption.
-    'com.syaru.ae2craftingoptimizer.compat.ShapeCompatFixture': [:],
+    'com.syaru.ae2craftingoptimizer.compat.shape.ShapeCompatFixture': [:],
     // ExtendedAE Plus 1.5.5 and 1.6.4 listing rules equal to the cells' own getAvailableStacks (0 and negative rows,
     // Long.MAX_VALUE saturation, long and BigInteger rows mixed); the rows copy holds rows above 0 only.
     'InfinityRowsFixture': [:],
@@ -361,10 +361,10 @@ def fixtureClasses = [
     'ParityFixture': [:],
     // 3.0.3 Part 1-A: chemical tanks read for the capacity model (two gases, two forms, a merged tank, a lying handler,
     // tanks of two kinds, random targets), each push equal to AE2's push per copy.
-    'com.syaru.ae2craftingoptimizer.compat.MekanismTanksFixture': [:],
+    'com.syaru.ae2craftingoptimizer.compat.mekanism.MekanismTanksFixture': [:],
     // 3.0.3 Part 1-B and 2-A: the three Mekanism switches, the factory input answers (plain stacks, voided by a reload)
     // and the idle ejection skip (never where Mekanism's gathering would emit).
-    'com.syaru.ae2craftingoptimizer.compat.MekanismCompatFixture': [:],
+    'com.syaru.ae2craftingoptimizer.compat.mekanism.MekanismCompatFixture': [:],
     // The v3 core fixtures (BigCountTable, WaitingBitMask, FlatNetworkLedger, planner/job, executor).
     'com.syaru.ae2craftingoptimizer.v3.fixture.AcoV3AllFixtures': [:]
 ]

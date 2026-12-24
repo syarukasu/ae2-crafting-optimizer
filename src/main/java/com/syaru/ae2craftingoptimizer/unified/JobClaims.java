@@ -5,7 +5,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.crafting.CraftingPlan;
-import com.syaru.ae2craftingoptimizer.compat.TearCards;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.FrontMixins;
 import java.util.Set;
 

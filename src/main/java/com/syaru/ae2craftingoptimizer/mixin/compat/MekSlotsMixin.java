@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin.compat;
 
-import com.syaru.ae2craftingoptimizer.compat.MekSides;
+import com.syaru.ae2craftingoptimizer.compat.mekanism.MekSides;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;

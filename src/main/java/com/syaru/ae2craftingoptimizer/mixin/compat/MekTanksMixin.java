@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin.compat;
 
-import com.syaru.ae2craftingoptimizer.compat.ChemicalTankKeys;
+import com.syaru.ae2craftingoptimizer.compat.mekanism.ChemicalTargets;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 
@@ -11,5 +11,5 @@ import org.spongepowered.asm.mixin.Pseudo;
  */
 @Pseudo
 @Mixin(targets = "me.ramidzkh.mekae2.ae2.MekanismKey", remap = false)
-public abstract class MekTanksMixin implements ChemicalTankKeys {
+public abstract class MekTanksMixin implements ChemicalTargets.Keys {
 }

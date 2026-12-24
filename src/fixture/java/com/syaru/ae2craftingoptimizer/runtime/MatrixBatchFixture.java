@@ -1,7 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatch;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEItemKey;
@@ -9,8 +10,6 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AECraftingPattern;
-import com.syaru.ae2craftingoptimizer.compat.MatrixBatch;
-import com.syaru.ae2craftingoptimizer.compat.MatrixBatchPort;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -83,7 +82,7 @@ public final class MatrixBatchFixture {
         cached(false);
         cached(true);
         com.syaru.ae2craftingoptimizer.unified.MatrixFeedProbe.verify(stone, iron, tagged);
-        com.syaru.ae2craftingoptimizer.compat.MatrixCompatProbe.verify();
+        com.syaru.ae2craftingoptimizer.compat.shape.MatrixCompatProbe.verify();
         System.out.println("Matrix batch fixture passed (" + SEEDS * 4 + " worlds x " + ROUNDS + " rounds, half with "
                 + "substitutes allowed, " + totals[0] + " copies placed as by pushPattern per copy; grid change events "
                 + totals[1] + " -> 0, crafter saves " + totals[2] + " -> " + totals[3] + ", usedThread calls " + totals[4]
@@ -368,7 +367,7 @@ public final class MatrixBatchFixture {
         unsupported(host, pattern.details, new MatrixModel.Feed(null, false, pattern::rows), "inexact inputs");
         MatrixModel.Host viewless = new MatrixModel.Host() {
             @Override
-            public com.syaru.ae2craftingoptimizer.compat.MatrixViews.Cluster aco$cluster() {
+            public com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixViews.Cluster aco$cluster() {
                 return null;
             }
         };

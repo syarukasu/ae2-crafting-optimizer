@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin.compat;
 
-import com.syaru.ae2craftingoptimizer.compat.EjectorIdle;
+import com.syaru.ae2craftingoptimizer.compat.mekanism.EjectorIdle;
 import mekanism.common.lib.transmitter.TransmissionType;
 import mekanism.common.tile.component.config.ConfigInfo;
 import org.spongepowered.asm.mixin.Mixin;

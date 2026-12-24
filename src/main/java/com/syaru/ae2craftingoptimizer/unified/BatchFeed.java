@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AECraftingPattern;
-import com.syaru.ae2craftingoptimizer.compat.MatrixFeed;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
 import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 
@@ -11,7 +11,7 @@ import com.syaru.ae2craftingoptimizer.v3.core.Diag;
  * of inputs ({@link Resolution}) and its receipt, which counts every copy as AE2's push per copy does.
  * Bound once per push; it allocates nothing but the input counters a matrix asks for.
  */
-final class BatchFeed implements MatrixFeed {
+final class BatchFeed implements MatrixBatchPort.Feed {
     private final PushReceipt receipt;
     private final Resolution resolution;
     private CraftingSlots grid;

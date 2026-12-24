@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin.compat;
 
-import com.syaru.ae2craftingoptimizer.compat.MekOutputs;
+import com.syaru.ae2craftingoptimizer.compat.mekanism.MekOutputs;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;

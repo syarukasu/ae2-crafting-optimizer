@@ -1,0 +1,204 @@
+package com.syaru.ae2craftingoptimizer.compat.shape;
+
+import java.util.List;
+import org.objectweb.asm.Opcodes;
+
+/**
+ * Structural checks of the Mekanism and GTCEu integrations (see {@link ClassShape}). Only mod-owned names are
+ * checked, never a Minecraft member, so a production jar (SRG names) and a development jar (official names) of the
+ * same build qualify alike. Audited against Mekanism 1.20.1-10.4.16.80 and GTCEu 1.20.1-7.5.3.
+ */
+final class IndustrialShapes {
+    private static final String DIRECTION = "Lnet/minecraft/core/Direction;";
+    private static final String SIDE = "Lmekanism/api/RelativeSide;";
+    private static final String SIDES = "mekanism/api/RelativeSide";
+    private static final String MAP = "java/util/Map";
+    private static final String TILE_CONFIG = "mekanism/common/tile/component/TileComponentConfig";
+    private static final String CONFIG_INFO = "mekanism/common/tile/component/config/ConfigInfo";
+    private static final String DATA_TYPE = "Lmekanism/common/tile/component/config/DataType;";
+    private static final String TRANSMISSION = "Lmekanism/common/lib/transmitter/TransmissionType;";
+    private static final String BASIC = "mekanism/common/capabilities/holder/BasicHolder";
+    private static final String CONFIG_HOLDER = "mekanism/common/capabilities/holder/ConfigHolder";
+    private static final String FROM_DIRECTIONS = "(" + DIRECTION + DIRECTION + ")" + SIDE;
+    private static final String CONTAINS = "(Ljava/lang/Object;)Z";
+    private static final String HANDLERS = "com/gregtechceu/gtceu/api/machine/trait/RecipeHandlerList";
+    private static final String CAPABILITY = "com/gregtechceu/gtceu/api/capability/recipe/RecipeCapability";
+    private static final String LEVEL = "()Lnet/minecraft/world/level/Level;";
+    private static final String POS = "()Lnet/minecraft/core/BlockPos;";
+
+    /** Relative sides: pure functions of the facing, so one table of the 36 orientations serves every machine. */
+    private static final ClassShape MEK_FACES = new ClassShape(SIDES)
+            .method("fromDirections", FROM_DIRECTIONS, Need.pure())
+            .method("getDirection", "(" + DIRECTION + ")" + DIRECTION, Need.pure());
+    /** The side configuration changes through {@code sideChanged} and {@code read}, both hooked. */
+    private static final ClassShape MEK_CONFIG = new ClassShape(TILE_CONFIG)
+            .field("tile", "Lmekanism/common/tile/base/TileEntityMekanism;")
+            .method("sideChanged", "(" + TRANSMISSION + SIDE + ")V")
+            .method("read", "(Lnet/minecraft/nbt/CompoundTag;)V")
+            .method("getTransmissions", "()Ljava/util/List;")
+            .method("getConfig", "(" + TRANSMISSION + ")L" + CONFIG_INFO + ";");
+    private static final ClassShape MEK_DATA = new ClassShape(CONFIG_INFO)
+            .method("getDataType", "(" + SIDE + ")" + DATA_TYPE, Need.reads(CONFIG_INFO, "sideConfig"), Need.pure());
+    /** {@code getSlots(side)}: the slots its directional map holds for the side relative to the facing. */
+    private static final ClassShape MEK_BASIC = new ClassShape(BASIC)
+            .field("directionalSlots", "Ljava/util/Map;")
+            .field("facingSupplier", "Ljava/util/function/Supplier;")
+            .method("getSlots", "(" + DIRECTION + ")Ljava/util/List;", Need.reads(BASIC, "directionalSlots"),
+                    Need.reads(BASIC, "facingSupplier"), Need.calls(SIDES, "fromDirections", FROM_DIRECTIONS),
+                    Need.calls(MAP, "get", null), Need.pure())
+            .method("addSlotInternal", "(Ljava/lang/Object;[" + SIDE + ")V", Need.reads(BASIC, "directionalSlots"))
+            .confine("changes directionalSlots", Need.changes(BASIC, "directionalSlots", MAP, "java/util/List"),
+                    "addSlotInternal", "<init>");
+    /** {@code getSlotInfo}: the facing check clears the cache, then one {@code containsKey} answers from it. */
+    private static final ClassShape MEK_CACHE = new ClassShape(CONFIG_HOLDER)
+            .field("cachedSlotInfo", "Ljava/util/Map;")
+            .method("getSlotInfo", "(" + DIRECTION + ")Lmekanism/common/tile/component/config/slot/ISlotInfo;",
+                    Need.reads(CONFIG_HOLDER, "cachedSlotInfo"), Need.once(Need.calls(MAP, "containsKey", CONTAINS)),
+                    Need.before(Need.calls(MAP, "clear", "()V"), Need.calls(MAP, "containsKey", CONTAINS)),
+                    Need.calls(MAP, "get", null), Need.calls(MAP, "put", null));
+    /** Supported types: NONE plus the slot info keys; sides: those whose data type is the one asked for. */
+    private static final ClassShape MEK_OUTPUTS = new ClassShape(CONFIG_INFO)
+            .field("slotInfo", "Ljava/util/Map;")
+            .field("sideConfig", "Ljava/util/Map;")
+            .field("facingSupplier", "Ljava/util/function/Supplier;")
+            .method("getSupportedDataTypes", "()Ljava/util/Set;", Need.calls("java/util/EnumSet", "of", null),
+                    Need.reads(CONFIG_INFO, "slotInfo"), Need.calls(MAP, "keySet", null))
+            .method("getSidesForData", "(" + DATA_TYPE + ")Ljava/util/Set;",
+                    Need.calls(CONFIG_INFO, "getSides", "(Ljava/util/function/Predicate;)Ljava/util/Set;"))
+            .method("lambda$getSidesForData$*", "(" + DATA_TYPE + DATA_TYPE + ")Z", Need.opcode(Opcodes.IF_ACMPNE))
+            .method("getSides", "(Ljava/util/function/Predicate;)Ljava/util/Set;",
+                    Need.reads(CONFIG_INFO, "facingSupplier"), Need.reads(CONFIG_INFO, "sideConfig"),
+                    Need.calls(SIDES, "getDirection", null), Need.calls("java/util/EnumSet", "noneOf", null),
+                    Need.calls("java/util/Collections", "emptySet", null))
+            .method("addSlotInfo", "(" + DATA_TYPE + "Lmekanism/common/tile/component/config/slot/ISlotInfo;)V",
+                    Need.calls(MAP, "put", null))
+            .confine("changes slotInfo", Need.changes(CONFIG_INFO, "slotInfo", MAP), "addSlotInfo", "<init>");
+    /** Facing changes go through these setters, both hooked; the shadowed level getter exists. */
+    private static final ClassShape GT_MACHINE = new ClassShape("com/gregtechceu/gtceu/api/machine/MetaMachine")
+            .method("getLevel", LEVEL)
+            .method("getPos", POS)
+            .method("setFrontFacing", "(" + DIRECTION + ")V")
+            .method("setUpwardsFacing", "(" + DIRECTION + ")V");
+    private static final ClassShape GT_COVER = new ClassShape("com/gregtechceu/gtceu/api/machine/MachineCoverContainer")
+            .method("getLevel", LEVEL)
+            .method("getPos", POS)
+            .method("setCoverAtSide", "(Lcom/gregtechceu/gtceu/api/cover/CoverBehavior;" + DIRECTION + ")V",
+                    Need.writes("com/gregtechceu/gtceu/api/machine/MachineCoverContainer", null));
+    /** Whether any capability of the list bypasses distinct inputs, asked of each key of the handler map. */
+    private static final ClassShape GT_DISTINCT = new ClassShape(HANDLERS)
+            .field("handlerMap", "Ljava/util/Map;")
+            .method("getHandlerMap", "()Ljava/util/Map;", Need.reads(HANDLERS, "handlerMap"))
+            .method("getCapabilities", "()Ljava/util/Set;", Need.calls(HANDLERS, "getHandlerMap", "()Ljava/util/Map;"),
+                    Need.calls(MAP, "keySet", null))
+            .method("doesCapabilityBypassDistinct", "()Z", Need.calls(HANDLERS, "getCapabilities", "()Ljava/util/Set;"),
+                    Need.calls(CAPABILITY, "shouldBypassDistinct", "()Z"));
+    private static final ClassShape GT_BASE_RULE = new ClassShape(CAPABILITY)
+            .method("shouldBypassDistinct", "()Z", Need.constant());
+    private static final List<ClassShape> GT_RULES = List.of(GT_DISTINCT, GT_BASE_RULE, rule("ItemRecipeCapability"),
+            rule("FluidRecipeCapability"), rule("EURecipeCapability"));
+
+    private IndustrialShapes() {
+    }
+
+    /** A built-in capability: its answer is a constant, its own or the base class's. */
+    private static ClassShape rule(String name) {
+        return new ClassShape("com/gregtechceu/gtceu/api/capability/recipe/" + name)
+                .optional("shouldBypassDistinct", "()Z", Need.constant());
+    }
+
+    static List<ClassShape> of(String mixin) {
+        return switch (mixin) {
+            case "MekanismConfigGenMixin" -> List.of(MEK_CONFIG, MEK_DATA, MEK_FACES);
+            case "MekSlotsMixin" -> List.of(MEK_BASIC, MEK_FACES);
+            case "MekConfigSlotsMixin" -> List.of(MEK_CACHE);
+            case "MekOutputsMixin" -> List.of(MEK_OUTPUTS, MEK_FACES);
+            case "GtMachineGenMixin", "GtCoverGenMixin" -> List.of(GT_COVER, GT_MACHINE);
+            case "GtCapabilitiesMixin" -> GT_RULES;
+            default -> MekanismShapes.of(mixin);
+        };
+    }
+
+    /**
+     * Structural checks of the LDLib sync skip ({@code LdlibSync}) and the ApoEx tile context ({@code TileContext});
+     * see {@link ClassShape}. Audited against LDLib 1.0.40.b and 1.0.50; ApoEx's classes are checked by what the mixin
+     * and {@code TileContext} rely on alone (a plain thread-local field set up once, used by ApoEx's tick hooks).
+     */
+    static final class Sync {
+        private static final String PAYLOAD = "com/lowdragmc/lowdraglib/networking/s2c/SPacketManagedPayload";
+        private static final String SYNCED = "com/lowdragmc/lowdraglib/syncdata/blockentity/IAutoSyncBlockEntity";
+        private static final String REF = "com/lowdragmc/lowdraglib/syncdata/managed/IRef";
+        private static final String MANAGED = "com/lowdragmc/lowdraglib/syncdata/managed/ManagedRef";
+        private static final String NETWORKING = "com/lowdragmc/lowdraglib/networking/forge/Networking";
+        private static final String TAG = "Lnet/minecraft/nbt/CompoundTag;";
+        private static final String OF = "(L" + SYNCED + ";Z)L" + PAYLOAD + ";";
+        private static final String NEW_PAYLOAD = "(Lnet/minecraft/world/level/block/entity/BlockEntityType;"
+                + "Lnet/minecraft/core/BlockPos;Ljava/util/BitSet;[Lcom/lowdragmc/lowdraglib/syncdata/payload/ITypedPayload;"
+                + TAG + ")V";
+        private static final String TO_CHUNK = "(Lcom/lowdragmc/lowdraglib/networking/IPacket;"
+                + "Lnet/minecraft/world/level/chunk/LevelChunk;)V";
+        private static final String CONTEXT = "com/youtyan/apoex/util/ApoExContext";
+        private static final Need BUILDS = Need.calls(PAYLOAD, "of", OF);
+        private static final Need SENDS = Need.calls("com/lowdragmc/lowdraglib/networking/INetworking",
+                "sendToTrackingChunk", TO_CHUNK);
+
+        /** {@code of(entity, force)} clears each dirty field's flag as it reads it and builds the payload. */
+        private static final ClassShape LDLIB_PAYLOAD = new ClassShape(PAYLOAD)
+                .method("<init>", NEW_PAYLOAD)
+                .method("of", OF, Need.calls(SYNCED, "getRootStorage", null),
+                        Need.calls("com/lowdragmc/lowdraglib/syncdata/IManagedStorage", "getSyncFields", null),
+                        Need.calls(REF, "isSyncDirty", "()Z"), Need.calls(REF, "clearSyncDirty", "()V"),
+                        Need.calls(SYNCED, "writeCustomSyncData", "(" + TAG + ")V"),
+                        Need.calls(SYNCED, "getBlockEntityType", null), Need.calls(SYNCED, "getCurrentPos", null),
+                        Need.calls(PAYLOAD, "<init>", NEW_PAYLOAD))
+                .method("encode", "(Lnet/minecraft/network/FriendlyByteBuf;)V");
+        /** The callers with {@code force = false} send the payload to the chunk's trackers at once. */
+        private static final ClassShape LDLIB_ASYNC = new ClassShape(
+                "com/lowdragmc/lowdraglib/syncdata/blockentity/IAsyncAutoSyncBlockEntity")
+                .method("asyncTick", "(J)V")
+                .any("sends a payload to the chunk's trackers", BUILDS, SENDS);
+        private static final ClassShape LDLIB_SYNC = new ClassShape(SYNCED)
+                .method("syncNow", "(Z)V", BUILDS, SENDS)
+                .method("defaultServerTick", "()V", BUILDS, SENDS)
+                .method("writeCustomSyncData", "(" + TAG + ")V", Need.empty());
+        /** A chunk's new tracker gets every sync field ({@code of(entity, true)}) in the block entity's update tag. */
+        private static final ClassShape LDLIB_UPDATE_TAG = new ClassShape("com/lowdragmc/lowdraglib/core/mixins/BlockEntityMixin")
+                .method("injectGetUpdateTag", "(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V",
+                        BUILDS, Need.calls(PAYLOAD, "serializeNBT", null));
+        private static final ClassShape LDLIB_FLAGS = new ClassShape(REF)
+                .method("isSyncDirty", "()Z")
+                .method("clearSyncDirty", "()V");
+        private static final ClassShape LDLIB_REF = new ClassShape(MANAGED)
+                .method("isSyncDirty", "()Z", Need.reads(MANAGED, "isSyncDirty"))
+                .method("clearSyncDirty", "()V", Need.stores("isSyncDirty", Opcodes.ICONST_0))
+                .method("markAsDirty", "()V", Need.stores("isSyncDirty", Opcodes.ICONST_1));
+        /** Forge's tracking-chunk target, LDLib's only use of it here. */
+        private static final ClassShape LDLIB_TRACKING = new ClassShape(NETWORKING)
+                .method("sendToTrackingChunk", TO_CHUNK,
+                        Need.readsStatic("net/minecraftforge/network/PacketDistributor", "TRACKING_CHUNK"),
+                        Need.calls(NETWORKING, "send", null));
+        /** A plain thread-local created once by the static initializer and never replaced. */
+        private static final ClassShape APO_LOCAL = new ClassShape(CONTEXT)
+                .field("MEKANISM_TILE", "Ljava/lang/ThreadLocal;")
+                .method("<clinit>", "()V", Need.creates("java/lang/ThreadLocal"),
+                        Need.writesStatic(CONTEXT, "MEKANISM_TILE"))
+                .confine("replaces MEKANISM_TILE", Need.writesStatic(CONTEXT, "MEKANISM_TILE"), "<clinit>");
+        /** ApoEx's Mekanism tick hooks, which set and clear the context around a tile's tick. */
+        private static final ClassShape APO_CALLER = new ClassShape(
+                "com/youtyan/apoex/mixin/mekanism/tile/MixinTileEntityMekanism")
+                .method("apoex_tickServer", null, Need.uses(CONTEXT))
+                .method("apoex_tickServerTail", null, Need.uses(CONTEXT));
+
+        private Sync() {
+        }
+
+        static List<ClassShape> of(String mixin) {
+            return switch (mixin) {
+                case "LdlibPayloadMixin" ->
+                        List.of(LDLIB_PAYLOAD, LDLIB_ASYNC, LDLIB_SYNC, LDLIB_UPDATE_TAG, LDLIB_FLAGS, LDLIB_REF);
+                case "LdlibTrackingSendMixin" -> List.of(LDLIB_TRACKING);
+                case "ApoExTileContextMixin" -> List.of(APO_LOCAL, APO_CALLER);
+                default -> MatrixShapes.of(mixin);
+            };
+        }
+    }
+}

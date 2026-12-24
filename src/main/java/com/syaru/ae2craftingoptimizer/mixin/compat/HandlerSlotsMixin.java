@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin.compat;
 
-import com.syaru.ae2craftingoptimizer.compat.HandlerSlots;
+import com.syaru.ae2craftingoptimizer.compat.machines.HandlerSlots;
 import net.minecraftforge.items.IItemHandler;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;

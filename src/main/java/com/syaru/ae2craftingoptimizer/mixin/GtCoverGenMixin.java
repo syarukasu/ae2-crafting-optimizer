@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import com.syaru.ae2craftingoptimizer.compat.TargetUpdates;
+import com.syaru.ae2craftingoptimizer.compat.shape.TargetUpdates;
 import com.syaru.ae2craftingoptimizer.runtime.TargetStamp;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
