@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.compat.extendedae;
 
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AECraftingPattern;
-import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.CraftingSlots;
 
 /**
  * An ExtendedAE assembler matrix pattern core that takes a whole slow-lane batch of one crafting pattern in

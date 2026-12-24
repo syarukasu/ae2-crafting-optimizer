@@ -1,6 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
-import com.syaru.ae2craftingoptimizer.runtime.InfinityStores;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.InfinityData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,13 +19,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class InfinitySplitStorageManagerGenMixin {
     @Inject(method = {"updateCell", "removeCell"}, at = @At("HEAD"), require = 2)
     private void aco$cellsChanged(CallbackInfo ci) {
-        InfinityStores.bump();
+        InfinityData.Stores.bump();
     }
 
     /** Creates the storage of a UUID that had none, without {@code updateCell}. */
     @Inject(method = "getOrCreateCell", at = @At("HEAD"), require = 1)
     private void aco$cellCreated(CallbackInfoReturnable<Object> cir) {
-        InfinityStores.bump();
+        InfinityData.Stores.bump();
     }
 
     @Inject(method = {
@@ -33,6 +33,6 @@ public abstract class InfinitySplitStorageManagerGenMixin {
             "<init>(Lit/unimi/dsi/fastutil/objects/Object2ObjectMap;)V"
     }, at = @At("RETURN"), require = 2)
     private void aco$managerCreated(CallbackInfo ci) {
-        InfinityStores.bump();
+        InfinityData.Stores.bump();
     }
 }

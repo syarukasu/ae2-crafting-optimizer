@@ -4,7 +4,6 @@ import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.unified.FixtureTicks;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
@@ -104,36 +103,36 @@ public final class UnifiedJobFixture {
      * A simulated network with one CPU: top needs 2 mid and a substitutable sub; mid needs 3 leaf in
      * buckets. The machine returns outputs and containers into the network at the start of the next tick.
      */
-    static final class World {
+    public static final class World {
         static final int[] WORLDS = {0};
         static final int VERSION = 0;
         static final int EXTRACTS = 1;
         static final int LOOKUPS = 2;
         static final int GENERATION = 3;
         static final int DIRTY = 4;
-        final int number = ++WORLDS[0];
-        final BigWorld planner;
+        public final int number = ++WORLDS[0];
+        public final BigWorld planner;
         final Map<AEKey, BigInteger> stock = new LinkedHashMap<>();
-        final AEKey top = key("top", null);
-        final AEKey mid = key("mid", null);
-        final AEKey leaf = key("leaf", null);
-        final AEKey bucket = key("bucket", null);
+        public final AEKey top = key("top", null);
+        public final AEKey mid = key("mid", null);
+        public final AEKey leaf = key("leaf", null);
+        public final AEKey bucket = key("bucket", null);
         final Object family = new Object();
-        final AEKey subA = key("subA", family);
-        final AEKey subB = key("subB", family);
-        final ClusterJobs slot;
+        public final AEKey subA = key("subA", family);
+        public final AEKey subB = key("subB", family);
+        public final ClusterJobs slot;
         /** The CPU's storage before its v3 jobs reserve theirs (the CPU reports it with theirs out). */
         long freeBytes = Long.MAX_VALUE;
         final ICraftingService service;
-        final IGrid grid;
-        final UnifiedHost cpu;
-        final GridRuntime<AEKey> runtime;
+        public final IGrid grid;
+        public final UnifiedHost cpu;
+        public final GridRuntime<AEKey> runtime;
         private final IActionSource src;
         private final Object[] cpus;
-        final List<GenericStack> machine = new java.util.ArrayList<>();
+        public final List<GenericStack> machine = new java.util.ArrayList<>();
         final long[] counters = new long[5];
-        long acceptPerCall = Long.MAX_VALUE;
-        boolean refusePushes;
+        public long acceptPerCall = Long.MAX_VALUE;
+        public boolean refusePushes;
         /**
          * The network shows its stock but gives none (a SIMULATE sees it, a MODULATE takes nothing): a job submitted
          * meanwhile is refused and gets nothing, as AE2's {@code tryExtractInitialItems} refuses it.
@@ -148,7 +147,7 @@ public final class UnifiedJobFixture {
         /** The CPU is not active on its grid (powered down): its saved state stays saved. */
         boolean offline;
         /** The CPU has no grid node (its cable cut, or its core's chunk unloaded): its job is parked. */
-        boolean gridless;
+        public boolean gridless;
         /** The CPU's logic reports its ACO orders' awaited items to the crafting service (an AE2 CPU). */
         boolean reportsWaits = true;
         /** The CPU runs its ACO orders itself, on no logic (an Advanced AE quantum computer). */
@@ -156,21 +155,21 @@ public final class UnifiedJobFixture {
         /** The stamp of what the CPU's v3 jobs await that the crafting service read last ({@code aco$waitsChanged}). */
         long waitStamp;
         BigPlan lastPlan;
-        int pushes;
+        public int pushes;
         /** The CPU logic fronts by job id ({@code aco$frontOf}): none unless a fixture fronts a job. */
         java.util.function.Function<Object, Object> fronts = id -> null;
 
-        World() {
+        public World() {
             this(ClusterJobs.cpu());
         }
 
         /** A world whose CPU holds {@code jobs}: an AE2 CPU's, or a quantum computer's. */
-        World(ClusterJobs jobs) {
+        public World(ClusterJobs jobs) {
             this(jobs, new BigWorld(), true);
         }
 
         /** A world over {@code network}'s patterns, emitters and stock, with no patterns of its own. */
-        World(BigWorld network) {
+        public World(BigWorld network) {
             this(ClusterJobs.cpu(), network, false);
         }
 
@@ -279,7 +278,7 @@ public final class UnifiedJobFixture {
         }
 
         /** The CPU AE2 re-forms on reload replaces the world's own in the crafting service. */
-        UnifiedHost reformed(ClusterJobs cpuSlot) {
+        public UnifiedHost reformed(ClusterJobs cpuSlot) {
             UnifiedHost reformed = host(cpuSlot, () -> false);
             cpus[1] = reformed;
             return reformed;
@@ -301,7 +300,7 @@ public final class UnifiedJobFixture {
             return true;
         }
 
-        void deliver() {
+        public void deliver() {
             List<GenericStack> out = List.copyOf(machine);
             machine.clear();
             for (GenericStack stack : out) {
@@ -310,7 +309,7 @@ public final class UnifiedJobFixture {
         }
 
         /** As AE2's network: the crafting service's storage first (the v3 jobs), then the cells. */
-        long insert(AEKey key, long amount, Actionable mode) {
+        public long insert(AEKey key, long amount, Actionable mode) {
             if (insertThrows && mode == Actionable.MODULATE) {
                 throw new IllegalStateException("storage insert failed");
             }
@@ -343,11 +342,11 @@ public final class UnifiedJobFixture {
             moved.forEachNonZero(id -> stock.merge(KeyIndex.GLOBAL.keyOf(id), moved.getBig(id), BigInteger::add));
         }
 
-        BigInteger stock(AEKey key) {
+        public BigInteger stock(AEKey key) {
             return stock.getOrDefault(key, BigInteger.ZERO);
         }
 
-        UnifiedPlan plan(AEKey what, long amount) {
+        public UnifiedPlan plan(AEKey what, long amount) {
             planner.stock.clear();
             stock.forEach((key, value) -> planner.stock.add(key, value.min(LONG_MAX).longValue()));
             BigPlan plan = new BigCalculation(planner.service, null, BigStock.of(planner.stock), what)
@@ -356,7 +355,7 @@ public final class UnifiedJobFixture {
             return UnifiedPlanner.convert(plan);
         }
 
-        void tickUntilIdle(int maxTicks) {
+        public void tickUntilIdle(int maxTicks) {
             for (int tick = 1; tick <= maxTicks && slot.busy(); tick++) {
                 deliver();
                 FixtureTicks.serverTick(tick);
@@ -463,7 +462,7 @@ public final class UnifiedJobFixture {
      * Regression of #262: a tick that draws inputs but pushes nothing still marks the CPU dirty, so the
      * CPU's held items are saved with the network they left.
      */
-    static void drawMarksTheCpuDirty() {
+    public static void drawMarksTheCpuDirty() {
         World world = new World();
         check(UnifiedSubmit.submit(world.grid, world.plan(world.top, 10), -1, 0).isAccepted(), "submitted");
         world.oweHeld();
@@ -531,7 +530,7 @@ public final class UnifiedJobFixture {
     }
 
     /** Names for keys and patterns: the fixture's keys cannot be written as AE2 tags. */
-    record Codecs(World world) implements JobCodecs {
+    public record Codecs(World world) implements JobCodecs {
         @Override
         public CompoundTag keyTag(AEKey key) {
             CompoundTag tag = new CompoundTag();

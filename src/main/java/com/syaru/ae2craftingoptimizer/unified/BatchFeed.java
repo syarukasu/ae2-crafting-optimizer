@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
-import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.CraftingSlots;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 
 /**

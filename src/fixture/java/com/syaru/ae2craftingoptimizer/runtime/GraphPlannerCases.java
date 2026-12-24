@@ -6,7 +6,6 @@ import static com.syaru.ae2craftingoptimizer.runtime.RecipeVmFixture.crafts;
 import static com.syaru.ae2craftingoptimizer.runtime.RecipeVmFixture.in;
 import static com.syaru.ae2craftingoptimizer.runtime.RecipeVmFixture.key;
 import static com.syaru.ae2craftingoptimizer.runtime.RecipeVmFixture.out;
-
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;

@@ -12,7 +12,7 @@ import com.lhy.ae2utility.card.NbtTearPatternContext;
 import com.lhy.ae2utility.card.NbtTearScope;
 import com.lhy.ae2utility.card.NbtTearSimulationEnv;
 import com.lhy.ae2utility.integration.ae2.NbtTearLogicAccess;
-import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 
 /**
  * AE2 Utility's NBT tear card (1.20.1.3): a provider that holds one takes inputs and gives back outputs that differ in

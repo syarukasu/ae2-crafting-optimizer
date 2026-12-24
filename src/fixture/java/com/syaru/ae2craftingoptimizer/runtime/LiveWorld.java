@@ -1,7 +1,6 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import static com.syaru.ae2craftingoptimizer.runtime.BigWorld.proxy;
-
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;

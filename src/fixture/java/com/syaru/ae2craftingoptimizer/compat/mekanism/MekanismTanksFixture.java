@@ -5,13 +5,13 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.helpers.patternprovider.PatternProviderTarget;
-import com.syaru.ae2craftingoptimizer.runtime.BulkPort;
-import com.syaru.ae2craftingoptimizer.runtime.BulkTargets;
-import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
-import com.syaru.ae2craftingoptimizer.runtime.ExtraTanks;
-import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
-import com.syaru.ae2craftingoptimizer.runtime.TankGroups;
-import com.syaru.ae2craftingoptimizer.runtime.TargetCells;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkPort;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkTargets;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.ProviderBulk;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.target.ExtraTanks;
+import com.syaru.ae2craftingoptimizer.runtime.target.TankGroups;
+import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -273,7 +273,7 @@ public final class MekanismTanksFixture {
         final int form;
         final int group;
 
-        Key(String name, int form, int group) {
+        public Key(String name, int form, int group) {
             this.name = name;
             this.form = form;
             this.group = group;
@@ -377,7 +377,7 @@ public final class MekanismTanksFixture {
     }
 
     /** A target with chemical tanks; its own view of them is read through {@link FormTanks}. */
-    static final class Machine implements PatternProviderTarget, TargetCells {
+    public static final class Machine implements PatternProviderTarget, TargetCells {
         final List<Store> stores = new ArrayList<>();
         long pool = Long.MAX_VALUE;
         int modulates;

@@ -4,8 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.me.cells.BasicCellInventory;
-import com.syaru.ae2craftingoptimizer.runtime.TrackedCell;
-import com.syaru.ae2craftingoptimizer.runtime.TrackedCellState;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.TrackedCell;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -18,13 +17,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value = BasicCellInventory.class, remap = false)
 public abstract class BasicCellTrackingMixin implements TrackedCell {
     @Unique
-    private final TrackedCellState aco$state = new TrackedCellState();
+    private final TrackedCell.State aco$state = new TrackedCell.State();
 
     @Shadow
     protected abstract Object2LongMap<AEKey> getCellItems();
 
     @Override
-    public TrackedCellState aco$trackState() {
+    public TrackedCell.State aco$trackState() {
         return aco$state;
     }
 

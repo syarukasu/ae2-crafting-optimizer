@@ -7,9 +7,8 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
-import com.syaru.ae2craftingoptimizer.runtime.CraftingLayout;
-import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
 import com.google.gson.internal.UnsafeAllocator;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.CraftingSlots;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.List;
@@ -132,7 +131,7 @@ public final class MatrixFeedProbe {
     }
 
     /** {@code twin} with the layout {@code CraftingGridFillMixin} keeps for it (no mixin runs in a fixture). */
-    private static final class Laid extends AECraftingPattern implements CraftingLayout {
+    private static final class Laid extends AECraftingPattern implements CraftingSlots.Layout {
         private CraftingSlots layout;
 
         private Laid() {

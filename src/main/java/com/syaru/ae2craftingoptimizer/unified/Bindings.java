@@ -6,7 +6,7 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import com.syaru.ae2craftingoptimizer.api.ProviderCycle;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.compat.neoecoae.EcoCrafting;
-import com.syaru.ae2craftingoptimizer.runtime.DirectBatchSink;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.DirectBatchSink;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;

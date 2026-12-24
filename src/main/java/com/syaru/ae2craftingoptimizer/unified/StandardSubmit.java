@@ -14,7 +14,7 @@ import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.me.service.CraftingService;
-import com.syaru.ae2craftingoptimizer.runtime.FrontMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.FrontMixins;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;

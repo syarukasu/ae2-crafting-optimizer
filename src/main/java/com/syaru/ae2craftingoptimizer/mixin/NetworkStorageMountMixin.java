@@ -3,9 +3,8 @@ package com.syaru.ae2craftingoptimizer.mixin;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.NetworkStorage;
-import com.syaru.ae2craftingoptimizer.runtime.LedgerHost;
-import com.syaru.ae2craftingoptimizer.runtime.MountTable;
-import com.syaru.ae2craftingoptimizer.runtime.PullCascade;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.LedgerHost;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.PullCascade;
 import java.util.List;
 import java.util.NavigableMap;
 import org.spongepowered.asm.mixin.Final;
@@ -23,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * comes back to it closes a cycle of storage buses ({@code PullCascade}).
  */
 @Mixin(value = NetworkStorage.class, remap = false)
-public abstract class NetworkStorageMountMixin implements MountTable {
+public abstract class NetworkStorageMountMixin implements LedgerHost.Mounts {
     @Shadow
     @Final
     private NavigableMap<Integer, List<MEStorage>> priorityInventory;

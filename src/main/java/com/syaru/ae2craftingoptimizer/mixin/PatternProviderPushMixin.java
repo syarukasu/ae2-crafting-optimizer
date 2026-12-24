@@ -4,11 +4,10 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderTarget;
-import com.syaru.ae2craftingoptimizer.runtime.BulkPort;
-import com.syaru.ae2craftingoptimizer.runtime.BulkTargets;
-import com.syaru.ae2craftingoptimizer.runtime.PatternProviderPorts;
-import com.syaru.ae2craftingoptimizer.runtime.TargetVerdict;
-import com.syaru.ae2craftingoptimizer.runtime.TargetVerdictHolder;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkPort;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkTargets;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.PatternProviderPorts;
+import com.syaru.ae2craftingoptimizer.runtime.target.SinkTargets;
 import net.minecraft.core.Direction;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -20,16 +19,16 @@ import org.spongepowered.asm.mixin.Unique;
  * and every push a bulk push cannot stand for, runs AE2's own as compiled.
  */
 @Mixin(value = PatternProviderLogic.class, remap = false)
-public abstract class PatternProviderPushMixin implements TargetVerdictHolder, BulkPort {
+public abstract class PatternProviderPushMixin implements SinkTargets.VerdictHolder, BulkPort {
     @Unique
-    private TargetVerdict aco$verdict;
+    private SinkTargets.Verdict aco$verdict;
     @Unique
     private BulkTargets aco$targets;
 
     @Override
-    public TargetVerdict aco$verdict() {
+    public SinkTargets.Verdict aco$verdict() {
         if (aco$verdict == null) {
-            aco$verdict = new TargetVerdict();
+            aco$verdict = new SinkTargets.Verdict();
         }
         return aco$verdict;
     }

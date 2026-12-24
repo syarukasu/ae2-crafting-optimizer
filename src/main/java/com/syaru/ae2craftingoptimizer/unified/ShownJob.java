@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
-import com.syaru.ae2craftingoptimizer.runtime.FrontMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.FrontMixins;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;

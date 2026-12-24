@@ -8,8 +8,8 @@ import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvDirectionalBatch;
 import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvDirectionalPort;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
-import com.syaru.ae2craftingoptimizer.runtime.BulkPort;
-import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkPort;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.ProviderBulk;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 
 /**

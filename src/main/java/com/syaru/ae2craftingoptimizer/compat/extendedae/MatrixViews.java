@@ -3,7 +3,7 @@ package com.syaru.ae2craftingoptimizer.compat.extendedae;
 import appeng.api.crafting.IPatternDetails;
 import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.compat.shape.MatrixShapes;
-import com.syaru.ae2craftingoptimizer.runtime.CraftingSlots;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.CraftingSlots;
 
 /**
  * The parts of a pre-cache ExtendedAE assembler matrix (before 1.4.17) a batch push drives, each added to

@@ -5,10 +5,9 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import com.extendedae_plus.util.storage.InfinityDataStorage;
 import com.syaru.ae2craftingoptimizer.api.InfinityCellView;
-import com.syaru.ae2craftingoptimizer.runtime.InfinityRows;
-import com.syaru.ae2craftingoptimizer.runtime.InfinityStores;
-import com.syaru.ae2craftingoptimizer.runtime.TrackedCell;
-import com.syaru.ae2craftingoptimizer.runtime.TrackedCellState;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.InfinityData;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.InfinityRows;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.TrackedCell;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.math.BigInteger;
 import java.util.Map;
@@ -41,13 +40,13 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
     private ItemStack self;
 
     @Unique
-    private final TrackedCellState aco$state = new TrackedCellState();
+    private final TrackedCell.State aco$state = new TrackedCell.State();
     @Unique
     private InfinityDataStorage aco$data;
     @Unique
     private CompoundTag aco$dataTag;
     @Unique
-    private long aco$dataGeneration = InfinityStores.UNSEEN;
+    private long aco$dataGeneration = InfinityData.Stores.UNSEEN;
 
     @Shadow
     protected abstract Object2ObjectMap<AEKey, BigInteger> getCellStoredMap();
@@ -57,7 +56,7 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
 
     @Unique
     private InfinityDataStorage aco$storage() {
-        long generation = InfinityStores.generation();
+        long generation = InfinityData.Stores.generation();
         CompoundTag tag = self.getTag();
         if (aco$dataGeneration != generation || aco$dataTag != tag) {
             aco$data = getExistingCellStorage();
@@ -74,7 +73,7 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
     }
 
     @Override
-    public TrackedCellState aco$trackState() {
+    public TrackedCell.State aco$trackState() {
         return aco$state;
     }
 
@@ -124,19 +123,19 @@ public abstract class InfinityCellTrackingMixin implements TrackedCell, Infinity
     @Unique
     private void aco$lookAgainIfEmpty() {
         if (aco$data == null) {
-            aco$dataGeneration = InfinityStores.UNSEEN;
+            aco$dataGeneration = InfinityData.Stores.UNSEEN;
         }
     }
 
     /** The cell removes its own UUID: the cached storage is dropped before anything reads it. */
     @Inject(method = "clearCellData", at = @At("HEAD"), require = 1)
     private void aco$uuidCleared(CallbackInfo ci) {
-        aco$dataGeneration = InfinityStores.UNSEEN;
+        aco$dataGeneration = InfinityData.Stores.UNSEEN;
     }
 
     /** The cell writes a new UUID: the cached storage is dropped before anything reads it. */
     @Inject(method = "assignNewUUID", at = @At("HEAD"), require = 1)
     private void aco$uuidAssigned(CallbackInfoReturnable<UUID> cir) {
-        aco$dataGeneration = InfinityStores.UNSEEN;
+        aco$dataGeneration = InfinityData.Stores.UNSEEN;
     }
 }

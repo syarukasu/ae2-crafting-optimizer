@@ -3,7 +3,6 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.snapshot;
-
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;

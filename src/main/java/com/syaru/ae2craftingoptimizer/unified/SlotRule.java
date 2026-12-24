@@ -2,7 +2,7 @@ package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
-import com.syaru.ae2craftingoptimizer.runtime.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 
 /**
  * How much of a key a slow-lane copy's slot may take beyond AE2's own choice ({@link InputResolver}): what the task's

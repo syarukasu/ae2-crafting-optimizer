@@ -5,7 +5,7 @@ import com.lowdragmc.lowdraglib.syncdata.blockentity.IAsyncAutoSyncBlockEntity;
 import com.lowdragmc.lowdraglib.syncdata.blockentity.IAutoSyncBlockEntity;
 import com.lowdragmc.lowdraglib.syncdata.managed.IRef;
 import com.lowdragmc.lowdraglib.syncdata.payload.ITypedPayload;
-import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 import java.util.BitSet;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;

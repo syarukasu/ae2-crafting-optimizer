@@ -6,7 +6,7 @@ import appeng.util.inv.AppEngInternalInventory;
 import com.glodblock.github.extendedae.common.tileentities.TileCircuitCutter;
 import com.glodblock.github.extendedae.recipe.CircuitCutterRecipe;
 import com.glodblock.github.extendedae.recipe.util.IngredientStack;
-import com.syaru.ae2craftingoptimizer.runtime.InventoryProbe;
+import com.syaru.ae2craftingoptimizer.runtime.target.InventoryProbe;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 

@@ -2,8 +2,8 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.stacks.KeyCounter;
 import appeng.me.storage.CompositeStorage;
-import com.syaru.ae2craftingoptimizer.runtime.CompositeView;
-import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.ledger.CompositeSnapshot;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -16,13 +16,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "appeng.me.storage.CompositeStorage$InventoryCache", remap = false)
 public abstract class CompositeCacheMixin {
     @Unique
-    private CompositeView aco$owner;
+    private CompositeSnapshot.View aco$owner;
     @Shadow
     private KeyCounter frontBuffer;
 
     @Inject(method = "<init>", at = @At("RETURN"), require = 1)
     private void aco$bind(CompositeStorage parent, CallbackInfo ci) {
-        if (parent instanceof CompositeView view && !ForeignMixins.ledgerVetoed(getClass())) {
+        if (parent instanceof CompositeSnapshot.View view && !ForeignMixins.ledgerVetoed(getClass())) {
             aco$owner = view;
         }
     }

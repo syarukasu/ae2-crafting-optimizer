@@ -1,7 +1,8 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
+import com.syaru.ae2craftingoptimizer.runtime.bulk.ProviderBulk;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
-
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
@@ -9,7 +10,7 @@ import java.util.Random;
 import java.util.function.Supplier;
 
 /**
- * Bulk pushes over several targets of one provider ({@link ProviderBulk}, {@link FaceRounds}) against AE2's push
+ * Bulk pushes over several targets of one provider ({@link ProviderBulk}, {@code FaceRounds}) against AE2's push
  * called once per copy ({@link BulkWorld.Port#pushPattern}): every target holds what AE2's would, the send list,
  * the send direction and the round robin index (its value, not only modulo the targets) are AE2's, and so is the
  * count of copies. Ten copies over three free targets go 4, 3, 3; over room for 100, 1 and 100 copies they go 5, 1,

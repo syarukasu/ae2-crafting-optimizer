@@ -3,9 +3,9 @@ package com.syaru.ae2craftingoptimizer.unified;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.helpers.patternprovider.PatternProviderLogic;
-import com.syaru.ae2craftingoptimizer.runtime.DirectBatchSink;
-import com.syaru.ae2craftingoptimizer.runtime.Lanes;
-import com.syaru.ae2craftingoptimizer.runtime.TargetStamp;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.DirectBatchSink;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.Lanes;
+import com.syaru.ae2craftingoptimizer.runtime.target.TargetStamp;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoBatchTargetSpi;
 
 /**

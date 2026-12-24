@@ -1,10 +1,9 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import com.mojang.logging.LogUtils;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.DirectBatchSink;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
-import com.syaru.ae2craftingoptimizer.runtime.DirectBatchSink;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
-import com.syaru.ae2craftingoptimizer.runtime.InsertOutcome;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.exec.ProviderBinding;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
@@ -115,20 +114,20 @@ final class FastLane {
     }
 
     /**
-     * Pushes {@code batchCount} copies, as the probe bounded them. {@link InsertOutcome#REFUSED} is false;
-     * {@link InsertOutcome#COMPLETE} and {@link InsertOutcome#PARTIAL_QUEUED} commit inputs once.
+     * Pushes {@code batchCount} copies, as the probe bounded them. {@link DirectBatchSink.Outcome#REFUSED} is false;
+     * {@link DirectBatchSink.Outcome#COMPLETE} and {@link DirectBatchSink.Outcome#PARTIAL_QUEUED} commit inputs once.
      */
     boolean push(ProviderBinding binding, FlatPattern pattern, Level level, long batchCount) {
         BindingEntry entry = bindings.entry(binding.providerId());
         if (ProviderPort.fast(entry) == ProviderPort.SPI) {
             return spiPush(entry, pattern, level, batchCount);
         }
-        InsertOutcome outcome = pattern.direct() ? insert(bindings.sink(binding), pattern, batchCount)
-                : InsertOutcome.REFUSED;
-        if (outcome == InsertOutcome.PARTIAL_QUEUED && AcoFlags.ENABLE_DIAG) {
+        DirectBatchSink.Outcome outcome = pattern.direct() ? insert(bindings.sink(binding), pattern, batchCount)
+                : DirectBatchSink.Outcome.REFUSED;
+        if (outcome == DirectBatchSink.Outcome.PARTIAL_QUEUED && AcoFlags.ENABLE_DIAG) {
             Diag.add(Diag.Counter.BATCH_REMAINDERS, 1);
         }
-        return outcome != InsertOutcome.REFUSED;
+        return outcome != DirectBatchSink.Outcome.REFUSED;
     }
 
     /**
@@ -157,10 +156,10 @@ final class FastLane {
      * it throw, the keys it began to hand over stay out as stranded inputs ({@link CpuTakes}), the keys it
      * never reached come back, the lane into that target is given up, and the exception goes on.
      */
-    InsertOutcome insert(DirectBatchSink sink, FlatPattern flat, long copies) {
+    DirectBatchSink.Outcome insert(DirectBatchSink sink, FlatPattern flat, long copies) {
         boolean returned = false;
         try {
-            InsertOutcome outcome = sink.insertBatches(flat, copies);
+            DirectBatchSink.Outcome outcome = sink.insertBatches(flat, copies);
             returned = true;
             return outcome;
         } finally {

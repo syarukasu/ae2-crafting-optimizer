@@ -4,8 +4,8 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
-import com.syaru.ae2craftingoptimizer.runtime.UnifiedRuntimes;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
+import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
 import com.syaru.ae2craftingoptimizer.v3.plan.PatternCatalog;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -25,7 +25,7 @@ public final class GridCatalog implements PatternCatalog {
 
     /** The v3 runtime of the grid of {@code service}. */
     public static GridRuntime<AEKey> runtime(ICraftingService service) {
-        return UnifiedRuntimes.create(new GridCatalog(service));
+        return new GridRuntime<>(new GridCatalog(service), KeyIndex.GLOBAL, WaitingBitMask.SHARED);
     }
 
     @Override

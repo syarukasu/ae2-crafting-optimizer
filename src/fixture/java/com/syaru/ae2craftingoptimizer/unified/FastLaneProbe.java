@@ -1,10 +1,9 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import com.syaru.ae2craftingoptimizer.runtime.bulk.DirectBatchSink;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
-import com.syaru.ae2craftingoptimizer.runtime.DirectBatchSink;
-import com.syaru.ae2craftingoptimizer.runtime.InsertOutcome;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 
 /**
@@ -26,7 +25,7 @@ public final class FastLaneProbe {
     }
 
     /** {@code copies} copies of {@code flat} through {@code sink}, as the lane inserts them. */
-    public InsertOutcome insert(DirectBatchSink sink, FlatPattern flat, long copies) {
+    public DirectBatchSink.Outcome insert(DirectBatchSink sink, FlatPattern flat, long copies) {
         return lane.insert(sink, flat, copies);
     }
 

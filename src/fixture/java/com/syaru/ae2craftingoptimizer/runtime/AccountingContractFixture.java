@@ -26,7 +26,6 @@ import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlanBuilder;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.UUID;
-
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 
 /**

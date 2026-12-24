@@ -6,7 +6,7 @@ import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.compat.shape.ClassShape;
-import com.syaru.ae2craftingoptimizer.runtime.ForeignMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.world.level.Level;

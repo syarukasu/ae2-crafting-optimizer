@@ -10,7 +10,7 @@ import appeng.me.service.CraftingService;
 import com.mojang.logging.LogUtils;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import com.syaru.ae2craftingoptimizer.api.TaskProgressAccess;
-import com.syaru.ae2craftingoptimizer.runtime.FrontMixins;
+import com.syaru.ae2craftingoptimizer.runtime.audit.FrontMixins;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;

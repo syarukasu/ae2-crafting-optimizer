@@ -7,10 +7,8 @@ import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.hooks.ticking.TickHandler;
-import com.syaru.ae2craftingoptimizer.runtime.CpuWaitingHost;
-import com.syaru.ae2craftingoptimizer.runtime.CpuWaiting;
-import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
-import com.syaru.ae2craftingoptimizer.runtime.Jobs;
+import com.syaru.ae2craftingoptimizer.runtime.waiting.CpuWaiting;
+import com.syaru.ae2craftingoptimizer.runtime.waiting.GridWaiting;
 import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
 import com.syaru.ae2craftingoptimizer.unified.Fronts;
 import com.syaru.ae2craftingoptimizer.unified.HeldReturns;
@@ -27,7 +25,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** M2: mirrors the AE2 CPU's {@code waitingFor} keys into the server-wide waiting mask. */
 @Mixin(value = CraftingCpuLogic.class, remap = false)
-public abstract class CraftingCpuLogicWaitingMixin implements CpuWaitingHost, HeldReturns {
+public abstract class CraftingCpuLogicWaitingMixin implements CpuWaiting.Host, HeldReturns {
     @Shadow
     private ExecutingCraftingJob job;
 
@@ -76,7 +74,7 @@ public abstract class CraftingCpuLogicWaitingMixin implements CpuWaitingHost, He
     /** Every waitingFor insert, extract and clear reaches postChange through the list listener. */
     @Inject(method = "postChange", at = @At("TAIL"), require = 1)
     private void aco$rowChanged(AEKey what, CallbackInfo ci) {
-        aco$waiting.onChange(what, Jobs.waiting(job));
+        aco$waiting.onChange(what, CpuWaiting.of(job));
     }
 
     /**
@@ -110,7 +108,7 @@ public abstract class CraftingCpuLogicWaitingMixin implements CpuWaitingHost, He
 
     @Unique
     private void aco$resync() {
-        aco$waiting.resync(Jobs.waiting(job));
+        aco$waiting.resync(CpuWaiting.of(job));
         GridWaiting.bumpEpoch();
     }
 }

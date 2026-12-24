@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime;
 
 import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvDirectionalBatch;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 import static com.syaru.ae2craftingoptimizer.runtime.FixtureSupport.check;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.crafting.IPatternDetails;
