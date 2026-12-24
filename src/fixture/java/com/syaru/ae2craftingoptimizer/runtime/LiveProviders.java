@@ -109,6 +109,17 @@ final class LiveProviders {
 
     /** AE2's provider of {@code pattern} at {@code pos}, below {@code machine}; null: below nothing. */
     Provider ae2(BlockPos pos, IPatternDetails pattern, Machine machine) throws Exception {
+        return ae2(pos, pattern, machine, 0);
+    }
+
+    /** The same with a priority. */
+    Provider ae2(BlockPos pos, IPatternDetails pattern, Machine machine, int priority) throws Exception {
+        return ae2(pos, pattern, machine, priority, PatternProviderLogic.class);
+    }
+
+    /** The same of a class of its own. */
+    Provider ae2(BlockPos pos, IPatternDetails pattern, Machine machine, int priority,
+            Class<? extends PatternProviderLogic> type) throws Exception {
         PatternProviderBlockEntity block = block(pos);
         boolean[] online = {true};
         PatternProviderLogicHost host = proxy(PatternProviderLogicHost.class, (m, a) -> switch (m.getName()) {
@@ -117,7 +128,7 @@ final class LiveProviders {
             default -> null;
         });
         ConfigManager config = config();
-        PatternProviderLogic logic = make(PatternProviderLogic.class);
+        PatternProviderLogic logic = make(type);
         Set<AEKey> inputs = new HashSet<>();
         inputs.add(pattern.getInputs()[0].getPossibleInputs()[0].what());
         Map<String, Object> state = Map.of("host", host, "mainNode", node(online), "configManager", config, "patterns",
@@ -127,6 +138,7 @@ final class LiveProviders {
         for (Map.Entry<String, Object> field : state.entrySet()) {
             set(PatternProviderLogic.class, field.getKey(), logic, field.getValue());
         }
+        set(PatternProviderLogic.class, "priority", logic, priority);
         world.provide(logic);
         return new Provider(logic, machine, config, online);
     }

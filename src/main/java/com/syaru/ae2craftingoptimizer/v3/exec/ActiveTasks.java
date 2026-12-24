@@ -18,10 +18,10 @@ final class ActiveTasks {
     private final ParkedTasks parked = new ParkedTasks(current);
     private int cursor;
     private int repeats;
-    private long visits;
+    private final SweepCount sweeps = new SweepCount();
 
     void start(final int taskCount, AssemblyTurns turns) {
-        this.visits = 0L;
+        this.sweeps.start(taskCount);
         this.parked.start(taskCount);
         this.current.clear();
         this.next.clear();
@@ -42,7 +42,7 @@ final class ActiveTasks {
         this.next.clear();
         this.cursor = 0;
         // Continuing tasks precede any newly supplied tasks appended by wake.
-        this.repeats = this.visits == 0L ? 0 : this.current.size();
+        this.repeats = this.sweeps.visits() == 0L ? 0 : this.current.size();
         this.parked.wake(inventory, sink, this.current);
     }
 
@@ -51,7 +51,7 @@ final class ActiveTasks {
         if (this.cursor >= this.current.size()) {
             return -1;
         }
-        this.visits++;
+        this.sweeps.visited();
         return this.current.getInt(this.cursor++);
     }
 
@@ -65,6 +65,11 @@ final class ActiveTasks {
         this.next.add(index);
     }
 
+    /** The sweeps the tasks' pushes stand for. */
+    SweepCount sweeps() {
+        return this.sweeps;
+    }
+
     /** The task waits for key {@code key} ({@code -1}: for anything): out of the passes until it arrives. */
     void park(final int index, final int key, final BatchSink sink) {
         this.parked.park(index, key, sink);
@@ -72,6 +77,6 @@ final class ActiveTasks {
 
     /** How many task visits the tick made so far, over all its passes. */
     long visits() {
-        return this.visits;
+        return this.sweeps.visits();
     }
 }

@@ -31,6 +31,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -129,6 +130,8 @@ final class LiveWorld {
             default -> throw new AssertionError(m.getName());
         });
         service = new CraftingService(grid, storage, energy);
+        // AE2 keeps its CPUs in no order; the fixtures compare two runs of it.
+        set(CraftingService.class, "craftingCPUClusters", service, new LinkedHashSet<>());
         made[0] = service;
     }
 
@@ -138,11 +141,12 @@ final class LiveWorld {
         Core core = UnsafeAllocator.INSTANCE.newInstance(Core.class);
         core.node = node(core, null);
         core.where = level;
-        core.threads = coprocessors;
+        core.threads = Math.min(coprocessors, 16);
         core.cpu = cluster;
         Method add = CraftingCPUCluster.class.getDeclaredMethod("addBlockEntity", CraftingBlockEntity.class);
         add.setAccessible(true);
         add.invoke(cluster, core);
+        set(CraftingCPUCluster.class, "accelerator", cluster, coprocessors);
         cores.add(core);
         cpus.add(cluster);
         service.addNode(core.node, null);

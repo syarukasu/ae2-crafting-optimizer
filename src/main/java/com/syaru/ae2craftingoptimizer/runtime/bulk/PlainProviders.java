@@ -36,6 +36,13 @@ public final class PlainProviders {
         }
     };
 
+    private static final ClassValue<Boolean> AE2_PUSH = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            return keepsAe2Push(type);
+        }
+    };
+
     private PlainProviders() {
     }
 
@@ -47,6 +54,38 @@ public final class PlainProviders {
     /** Whether {@code type} keeps AE2's push but for hooks on a run's first and last copy ({@link PushHooks#EDGED}). */
     public static boolean edged(Class<?> type) {
         return CACHE.get(type) == PushHooks.EDGED;
+    }
+
+    /**
+     * Whether {@code type} is a pattern provider of AE2's that takes its pushes one by one through AE2's own {@code
+     * pushPattern}: no class above AE2's declares another, or a contract of its own by which its mod could hand it more.
+     */
+    public static boolean pushedByAe2(Class<?> type) {
+        return AE2_PUSH.get(type);
+    }
+
+    private static boolean keepsAe2Push(Class<?> type) {
+        if (type == PatternProviderLogic.class) {
+            return true;
+        }
+        if (!PatternProviderLogic.class.isAssignableFrom(type) || !ForeignMixins.serviceRunning()) {
+            return false;
+        }
+        try {
+            ClassNode node = MixinService.getService().getBytecodeProvider().getClassNode(type.getName());
+            return node.interfaces.isEmpty() && !declaresPush(node) && AE2_PUSH.get(type.getSuperclass());
+        } catch (ClassNotFoundException | IOException unreadable) {
+            return false;
+        }
+    }
+
+    private static boolean declaresPush(ClassNode node) {
+        for (MethodNode method : node.methods) {
+            if ("pushPattern".equals(method.name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int scan(Class<?> type) {

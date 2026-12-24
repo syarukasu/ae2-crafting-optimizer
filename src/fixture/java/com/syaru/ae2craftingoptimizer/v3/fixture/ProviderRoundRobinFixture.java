@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.v3.fixture;
 
+import com.syaru.ae2craftingoptimizer.api.ProviderCycle;
 import com.syaru.ae2craftingoptimizer.v3.core.DispatchLane;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatSide;
@@ -43,6 +44,7 @@ public final class ProviderRoundRobinFixture {
 
     public static void runAll() {
         named();
+        shrunkList();
         final Random random = new Random(Long.getLong("aco.bigSeed", 20_261_220L));
         long worstCalls = 0L;
         for (int c = 0; c < 3_000; c++) {
@@ -52,6 +54,25 @@ public final class ProviderRoundRobinFixture {
                 + worstCalls);
         System.out.println("  3,000 random worlds equal AE2's sweeps; at most " + worstCalls + " asks per provider "
                 + "(providers that take all they are asked for)");
+    }
+
+    /** A list that lost providers after a turn was read: the turn counts round what is left, and nothing is out of bounds. */
+    private static void shrunkList() {
+        final List<String> providers = new ArrayList<>(List.of("a", "b", "c", "d", "e"));
+        final ProviderCycle.Turn<String> turn = new ProviderCycle.Turn<>(providers);
+        turn.at(4);
+        FixtureAssert.check("e".equals(turn.next()) && "a".equals(turn.next()), "round the whole list");
+        providers.subList(2, 5).clear();
+        for (int index = -3; index <= 7; index++) {
+            turn.at(index);
+            FixtureAssert.checkEquals(Math.floorMod(index, 2), turn.at(), "index " + index + " of a list of two");
+            FixtureAssert.check(providers.get(Math.floorMod(index, 2)).equals(turn.next()), "the provider at " + index);
+        }
+        providers.clear();
+        turn.at(4);
+        FixtureAssert.check(turn.at() == 0 && !turn.hasNext(), "an empty list has no turn");
+        providers.add("f");
+        FixtureAssert.check("f".equals(turn.next()), "and starts at its first once it has one");
     }
 
     /** A provider: the copies it takes in all (a partial last copy counted), per call, and whether it ends busy. */
