@@ -12,7 +12,7 @@ public interface ProviderCycle {
     /** The index, in AE2's list, of the provider whose turn is next. */
     int aco$at();
 
-    /** The turn is at {@code index}, below the number of providers. */
+    /** The turn is at {@code index} of AE2's list, counted round it. */
     void aco$at(int index);
 
     /** AE2's endless iterator over its list, which says where it stands. */
@@ -28,8 +28,9 @@ public interface ProviderCycle {
             return at;
         }
 
+        /** The turn is at {@code index}, counted round the list where it is shorter than it was when the index was read. */
         public void at(int index) {
-            at = index;
+            at = providers.isEmpty() ? 0 : Math.floorMod(index, providers.size());
         }
 
         @Override
