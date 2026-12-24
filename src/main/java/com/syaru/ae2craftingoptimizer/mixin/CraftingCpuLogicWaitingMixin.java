@@ -49,7 +49,7 @@ public abstract class CraftingCpuLogicWaitingMixin implements CpuWaiting.Host, S
 
     @Override
     public boolean aco$hasJob() {
-        return job != null && !((FrontLogic.Shown) this).aco$shows();
+        return ((FrontLogic) (Object) this).aco$ownJob();
     }
 
     @Override
@@ -97,17 +97,11 @@ public abstract class CraftingCpuLogicWaitingMixin implements CpuWaiting.Host, S
 
     @Inject(method = "trySubmitJob", at = @At("RETURN"), require = 1)
     private void aco$submitted(CallbackInfoReturnable<?> cir) {
-        aco$resync();
+        GridWaiting.replaced(aco$waiting, job);
     }
 
     @Inject(method = {"readFromNBT", "finishJob"}, at = @At("RETURN"), require = 2)
     private void aco$replaced(CallbackInfo ci) {
-        aco$resync();
-    }
-
-    @Unique
-    private void aco$resync() {
-        aco$waiting.resync(CpuWaiting.of(job));
-        GridWaiting.bumpEpoch();
+        GridWaiting.replaced(aco$waiting, job);
     }
 }

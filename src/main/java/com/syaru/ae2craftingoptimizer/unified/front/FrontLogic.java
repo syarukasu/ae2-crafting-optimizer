@@ -23,8 +23,10 @@ public interface FrontLogic {
 
     void aco$front(StandardFront front);
 
-    /** Whether the logic runs a job of its own (an AE2 job left to the logic). */
-    boolean aco$ownJob();
+    /** Whether the logic runs a job of its own (an AE2 job left to the logic), not one that only shows its v3 job. */
+    default boolean aco$ownJob() {
+        return this instanceof Shown shown && shown.aco$held() != null && !shown.aco$shows();
+    }
 
     /** The job the logic runs itself with what it holds for it, or null ({@code OwnJobs}). */
     OwnJob aco$ownJobParts();
@@ -44,7 +46,9 @@ public interface FrontLogic {
     boolean aco$cpuActive();
 
     /** The storage the CPU offers a new job, as AE2's {@code trySubmitJob} checks it. */
-    long aco$freeBytes();
+    default long aco$freeBytes() {
+        return aco$cpu().getAvailableStorage();
+    }
 
     Level aco$level();
 
@@ -107,7 +111,15 @@ public interface FrontLogic {
          * What other mods' hooks on the logic say it awaits beside its v3 job: AE2's own answers of the emptied shown job,
          * their additions included.
          */
-        KeyCounter aco$aside();
+        default KeyCounter aco$aside() {
+            return ShownJob.answers(this);
+        }
+
+        /** The logic's own {@code getAllWaitingFor}, other mods' hooks included. */
+        void getAllWaitingFor(Set<AEKey> out);
+
+        /** The logic's own {@code getWaitingFor}, other mods' hooks included. */
+        long getWaitingFor(AEKey key);
 
         /** The AE2 job the logic holds, shown or its own, or null. */
         JobAccess aco$held();

@@ -83,11 +83,7 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
 
     @Inject(method = "tickCraftingLogic", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$tickFront(IEnergyService energy, CraftingService crafting, CallbackInfo ci) {
-        OwnJobs.adopt(this);
-        Fronts.tick(this);
-        UnifiedTicker.tickHost(aco$host(), TickHandler.instance().getCurrentTick());
-        Fronts.refresh(this);
-        if (((FrontLogic.Shown) this).aco$shows()) {
+        if (OwnJobs.tick(this)) {
             ci.cancel();
         }
     }
@@ -178,11 +174,6 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
     }
 
     @Override
-    public boolean aco$ownJob() {
-        return job != null && !((FrontLogic.Shown) this).aco$shows();
-    }
-
-    @Override
     public FrontLogic.OwnJob aco$ownJobParts() {
         if (job == null) {
             return null;
@@ -213,11 +204,6 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
     }
 
     @Override
-    public long aco$freeBytes() {
-        return cluster.getAvailableStorage();
-    }
-
-    @Override
     public Level aco$level() {
         return cluster.getLevel();
     }
@@ -234,9 +220,7 @@ public abstract class CraftingCpuLogicFrontMixin implements FrontLogic {
 
     @Override
     public void aco$changed(AEKey key) {
-        for (Consumer<AEKey> listener : listeners) {
-            listener.accept(key);
-        }
+        Fronts.tell(listeners, key);
     }
 
     @Override

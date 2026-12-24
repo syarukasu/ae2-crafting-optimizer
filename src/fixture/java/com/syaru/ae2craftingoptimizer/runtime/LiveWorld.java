@@ -24,6 +24,8 @@ import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.service.CraftingService;
 import com.google.common.collect.ImmutableSet;
 import com.google.gson.internal.UnsafeAllocator;
+import com.syaru.ae2craftingoptimizer.api.KeyVariants;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -92,6 +94,7 @@ final class LiveWorld {
 
     LiveWorld() throws Exception {
         keyTypes();
+        KeyVariants.install(new TearCards.Rules());
         level = level();
         MEStorage inventory = proxy(MEStorage.class, (m, a) -> switch (m.getName()) {
             case "insert" -> insert((AEKey) a[0], (Long) a[1], (Actionable) a[2]);

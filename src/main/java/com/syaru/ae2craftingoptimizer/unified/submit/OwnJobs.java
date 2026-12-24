@@ -19,6 +19,7 @@ import com.syaru.ae2craftingoptimizer.unified.exec.RuntimeHost;
 import com.syaru.ae2craftingoptimizer.unified.front.ClusterJobs;
 import com.syaru.ae2craftingoptimizer.unified.front.FrontInfo;
 import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
 import com.syaru.ae2craftingoptimizer.unified.front.ShownJob;
 import com.syaru.ae2craftingoptimizer.unified.front.StandardFront;
 import com.syaru.ae2craftingoptimizer.unified.front.UnifiedHost;
@@ -58,6 +59,18 @@ public final class OwnJobs {
     private static final Set<Object> REPORTED = Collections.newSetFromMap(new WeakHashMap<>());
 
     private OwnJobs() {
+    }
+
+    /**
+     * The logic's {@code tickCraftingLogic}: its own job, if any, moves to the v3 engine, the CPU's v3 jobs run, once per
+     * server tick, and open menus hear of that tick's changes. Whether the logic then only shows its job and runs nothing.
+     */
+    public static boolean tick(FrontLogic logic) {
+        adopt(logic);
+        Fronts.tick(logic);
+        UnifiedTicker.tickHost(logic.aco$host(), RuntimeHost.now());
+        Fronts.refresh(logic);
+        return logic instanceof FrontLogic.Shown shown && shown.aco$shows();
     }
 
     /** The logic's {@code tickCraftingLogic}: its own job, if any, moves to the v3 engine. */

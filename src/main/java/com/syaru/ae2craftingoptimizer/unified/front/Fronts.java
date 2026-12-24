@@ -10,6 +10,7 @@ import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
@@ -184,6 +185,13 @@ public final class Fronts {
         logic.aco$front(shown == null ? null : new StandardFront(logic, shown));
         if (shown == null && ShownJob.wanted(logic)) {
             FrontLogic.OwnJob.keep(logic);
+        }
+    }
+
+    /** The logic's listeners (open menus) hear that {@code key} changed. */
+    public static void tell(Iterable<Consumer<AEKey>> listeners, AEKey key) {
+        for (Consumer<AEKey> listener : listeners) {
+            listener.accept(key);
         }
     }
 

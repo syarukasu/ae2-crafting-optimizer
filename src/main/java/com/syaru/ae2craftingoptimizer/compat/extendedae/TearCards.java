@@ -12,6 +12,7 @@ import com.lhy.ae2utility.card.NbtTearPatternContext;
 import com.lhy.ae2utility.card.NbtTearScope;
 import com.lhy.ae2utility.card.NbtTearSimulationEnv;
 import com.lhy.ae2utility.integration.ae2.NbtTearLogicAccess;
+import com.syaru.ae2craftingoptimizer.api.KeyVariants;
 import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 
 /**
@@ -29,7 +30,7 @@ public final class TearCards {
     }
 
     /** The questions asked until it is closed are about one pattern in one network. */
-    public static final class Scope implements AutoCloseable {
+    public static final class Scope implements KeyVariants.Scope {
         private final NbtTearScope network;
         private final NbtTearScope pattern;
 
@@ -78,6 +79,24 @@ public final class TearCards {
     /** Whether {@code made} is {@code key} but for its NBT, where a card may be. */
     public static boolean variant(AEKey key, AEKey made) {
         return ACTIVE && !key.equals(made) && key.dropSecondary().equals(made.dropSecondary());
+    }
+
+    /** The planner's questions ({@link KeyVariants}); making it reads nothing, so it may be installed before AE2 loads. */
+    public static final class Rules implements KeyVariants.Rules {
+        @Override
+        public boolean active() {
+            return ACTIVE;
+        }
+
+        @Override
+        public boolean variant(AEKey key, AEKey made) {
+            return TearCards.variant(key, made);
+        }
+
+        @Override
+        public KeyVariants.Scope asking(ICraftingService service, IPatternDetails details) {
+            return TearCards.asking(service, details);
+        }
     }
 
     /** Linked only where AE2 Utility is there. */

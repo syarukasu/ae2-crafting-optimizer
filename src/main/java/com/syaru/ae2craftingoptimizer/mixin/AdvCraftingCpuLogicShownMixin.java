@@ -7,14 +7,11 @@ import appeng.api.networking.crafting.ICraftingRequester;
 import appeng.api.networking.crafting.ICraftingSubmitResult;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
 import com.syaru.ae2craftingoptimizer.unified.front.Fronts;
-import com.syaru.ae2craftingoptimizer.unified.front.StandardFront;
 import com.syaru.ae2craftingoptimizer.unified.submit.OwnJobs;
-import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob;
@@ -69,25 +66,6 @@ public abstract class AdvCraftingCpuLogicShownMixin implements FrontLogic.Shown 
     @Override
     public ListCraftingInventory aco$inventory() {
         return inventory;
-    }
-
-    /** The logic answers as AE2 wrote it while it has no front: from the emptied job, then the other mods' hooks. */
-    @Override
-    public KeyCounter aco$aside() {
-        FrontLogic logic = (FrontLogic) (Object) this;
-        StandardFront front = logic.aco$front();
-        logic.aco$front(null);
-        try {
-            Set<AEKey> keys = new ObjectOpenHashSet<>();
-            getAllWaitingFor(keys);
-            KeyCounter aside = new KeyCounter();
-            for (AEKey key : keys) {
-                aside.add(key, getWaitingFor(key));
-            }
-            return aside;
-        } finally {
-            logic.aco$front(front);
-        }
     }
 
     @Override
