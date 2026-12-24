@@ -118,9 +118,9 @@ public final class StandardFront implements TargetSink {
         return ShownJob.shows(logic);
     }
 
-    /** Whether the player paused the craft with another mod's button. */
+    /** Whether the player paused the craft, on AE2-UELM's CPU screen or with another mod's button. */
     boolean paused() {
-        return EcoCrafting.paused(ShownJob.held(logic));
+        return logic instanceof PausableLogic pausable && pausable.aco$paused() || EcoCrafting.paused(ShownJob.held(logic));
     }
 
     /** Pauses it as that button does; whether it could. */

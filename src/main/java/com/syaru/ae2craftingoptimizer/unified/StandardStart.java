@@ -84,6 +84,7 @@ final class StandardStart {
             StandardFront front) {
         UnifiedHost host = logic.aco$host();
         logic.aco$front(front);
+        PausableLogic.began(logic, false);
         host.aco$capacityChanged();
         UnifiedTicker.register(host);
         logic.aco$updateOutput(request.plan().finalOutput());

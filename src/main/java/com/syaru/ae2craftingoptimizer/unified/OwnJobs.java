@@ -167,6 +167,7 @@ public final class OwnJobs {
                         runtime.waitingMask());
             }
         }
+        boolean paused = PausableLogic.ownPaused(logic);
         if (ShownJob.wanted(logic)) {
             ShownJob.keep(logic, own);
         } else {
@@ -182,6 +183,7 @@ public final class OwnJobs {
         slot.front(front);
         jobs.add(slot);
         logic.aco$front(front);
+        PausableLogic.began(logic, paused);
         host.aco$capacityChanged();
         UnifiedTicker.register(host);
         logic.aco$touch();

@@ -17,6 +17,8 @@ import java.util.TreeSet;
 public final class LiveFixture {
     private static final String RUNTIME = "com.syaru.ae2craftingoptimizer.runtime.";
     private static final String RESULT = "LIVE ";
+    /** How many mixes run at once, two JVMs each. */
+    private static final int AT_ONCE = 4;
     private static final List<String> ADVANCED = List.of("AdvCraftingBlockEntityBreakMixin", "AdvCraftingCpuClusterAccessor",
             "AdvCraftingCpuClusterUnifiedMixin", "AdvCraftingCpuLogicCancelMixin", "AdvCraftingCpuLogicFrontMixin",
             "AdvCraftingCpuLogicOwnerMixin", "AdvCraftingCpuLogicShownMixin", "AdvCraftingCpuLogicWaitingMixin",
@@ -30,21 +32,34 @@ public final class LiveFixture {
             run(args[0], new TreeSet<>(List.of(args).subList(1, args.length)));
             return;
         }
-        List<Mix> mixes = new ArrayList<>();
-        mixes.add(new Mix("LiveAddons", "known", start("LiveAddons", "known"), start("LiveAddons", "known", "aco")));
+        List<Mix> mixes = new ArrayList<>(List.of(new Mix("LiveAddons", "known"), new Mix("LivePause", "pause"),
+                new Mix("LivePause", "pause addon")));
         for (String name : List.of("LiveOrders", "LiveQuantum")) {
             for (String addon : List.of("", "addon")) {
-                mixes.add(new Mix(name, addon, start(name, addon), start(name, addon, "aco")));
+                mixes.add(new Mix(name, addon));
             }
         }
-        for (Mix mix : mixes) {
-            mix.compare();
+        for (int from = 0; from < mixes.size(); from += AT_ONCE) {
+            List<Mix> together = mixes.subList(from, Math.min(from + AT_ONCE, mixes.size()));
+            List<Process> alone = new ArrayList<>();
+            List<Process> aco = new ArrayList<>();
+            for (Mix mix : together) {
+                alone.add(mix.start(""));
+                aco.add(mix.start("aco"));
+            }
+            for (int i = 0; i < together.size(); i++) {
+                together.get(i).compare(alone.get(i), aco.get(i));
+            }
         }
         System.out.println("Live fixture passed");
     }
 
-    private record Mix(String name, String addon, Process alone, Process aco) {
-        void compare() throws Exception {
+    private record Mix(String name, String addon) {
+        Process start(String more) throws IOException {
+            return LiveFixture.start((name + " " + addon + " " + more).split(" "));
+        }
+
+        void compare(Process alone, Process aco) throws Exception {
             List<String> with = results(aco);
             List<String> without = results(alone);
             if (without.isEmpty() || !with.containsAll(without)) {
@@ -81,11 +96,17 @@ public final class LiveFixture {
             mixins.config("live.aae.json", "net.pedroksl.advanced_ae.mixins.cpu", List.of("MixinCraftingService"));
             configs.add("live.aae.json");
         }
+        if (with.contains("pause")) {
+            mixins.replaced(PauseButton.LOGIC + ".class", PauseButton.logic());
+        }
         if (with.contains("aco")) {
             configs.add("ae2_crafting_optimizer.mixins.json");
-            // The compat config asks the running game whether Advanced AE is there.
+            // The compat config asks the running game which mods are there, AE2 and its version included.
             mixins.config("live.quantum.json", "com.syaru.ae2craftingoptimizer.mixin", ADVANCED, LivePlugin.class);
-            configs.add(quantum ? "live.quantum.json" : "ae2_crafting_optimizer.compat.mixins.json");
+            mixins.config("live.pause.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("CraftingCpuLogicPauseMixin"),
+                    LivePlugin.class);
+            String compat = with.contains("pause") ? "live.pause.json" : "ae2_crafting_optimizer.compat.mixins.json";
+            configs.add(quantum ? "live.quantum.json" : compat);
         }
         if (with.contains("addon")) {
             mixins.config("live.addon.json", "net.example.addon.mixin",

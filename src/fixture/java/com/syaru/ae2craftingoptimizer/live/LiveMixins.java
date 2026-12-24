@@ -62,6 +62,11 @@ public final class LiveMixins {
         return this;
     }
 
+    /** The class file {@code name} is {@code bytes} instead of the class path's. */
+    void replaced(String name, byte[] bytes) {
+        loader.resource(name, bytes);
+    }
+
     /** Another source of classes and resources, by file name (null where it has none). */
     public LiveMixins source(Function<String, byte[]> files) {
         loader.source(files);
