@@ -1,8 +1,11 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
+import appeng.api.stacks.KeyCounter;
+import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import com.syaru.ae2craftingoptimizer.runtime.FrontMixins;
 import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -40,6 +43,26 @@ final class ShownJob {
         own.job().aco$waitingFor().clear();
         own.inventory().clear();
         ((ShownLogic) logic).aco$shows(true);
+    }
+
+    /** What other mods put into the inventory of a logic that shows {@code job} is the job's: it takes it over. */
+    static void sweep(FrontLogic logic, UnifiedJob job) {
+        ListCraftingInventory inventory = shows(logic) ? ((ShownLogic) logic).aco$inventory() : null;
+        if (inventory == null || inventory.list.isEmpty()) {
+            return;
+        }
+        for (var entry : inventory.list) {
+            if (entry.getLongValue() > 0L) {
+                job.cpuInventory().addLong(KeyIndex.GLOBAL.idOf(entry.getKey()), entry.getLongValue());
+            }
+        }
+        inventory.clear();
+    }
+
+    /** What other mods await on {@code logic} beside its v3 job, or null for a craft that has no such ({@link FrontInfo#aside}). */
+    static KeyCounter aside(FrontLogic logic) {
+        StandardFront front = logic.aco$front();
+        return front != null && front.aside() && shows(logic) ? ((ShownLogic) logic).aco$aside() : null;
     }
 
     /** The logic's shown job, if any, shows {@code job}'s tasks from now on. */
@@ -97,6 +120,6 @@ final class ShownJob {
         }
         data.remove(JOB);
         ((ShownLogic) logic).aco$shows(true);
-        return new FrontInfo(held.aco$link(), info.playerId(), info.output(), info.startedWork());
+        return new FrontInfo(held.aco$link(), info.playerId(), info.output(), info.startedWork(), info.aside());
     }
 }

@@ -5,6 +5,7 @@ import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatSide;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import java.util.BitSet;
 
 /**
  * Server-wide dense ids of the patterns that v3 jobs run, each with its flat form for the v3 executor.
@@ -16,6 +17,8 @@ public final class PatternIds {
     private static final ObjectArrayList<FlatPattern> FLATS = new ObjectArrayList<>();
     /** What a craft gives back of its own inputs, by pattern id; null where nobody asked yet. */
     private static final ObjectArrayList<FlatSide> RETURNED = new ObjectArrayList<>();
+
+    private static final BitSet LOOSE = new BitSet();
 
     private PatternIds() {
     }
@@ -32,6 +35,20 @@ public final class PatternIds {
         return id;
     }
 
+    /** From now on the pattern's slots take more than their listed key (a tear card in a provider of it). */
+    static void loosen(int id) {
+        if (!LOOSE.get(id)) {
+            LOOSE.set(id);
+            FLATS.set(id, FLATS.get(id).loose());
+        }
+    }
+
+    /** Whether {@code details} was loosened ({@link #loosen}). */
+    static boolean loose(IPatternDetails details) {
+        int id = LOOSE.isEmpty() ? -1 : IDS.lookup(details);
+        return id >= 0 && LOOSE.get(id);
+    }
+
     /** The pattern of {@code id}, or null. */
     public static IPatternDetails details(int id) {
         return id >= 0 && id < IDS.size() ? IDS.keyOf(id) : null;
@@ -42,6 +59,7 @@ public final class PatternIds {
         IDS.clear();
         FLATS.clear();
         RETURNED.clear();
+        LOOSE.clear();
     }
 
     /**

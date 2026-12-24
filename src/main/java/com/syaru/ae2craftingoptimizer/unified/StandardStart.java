@@ -69,7 +69,8 @@ final class StandardStart {
         CraftingLink cpuLink = new CraftingLink(
                 CraftingCpuHelper.generateLinkData(craftId, request.requester() == null, false), logic.aco$cpu());
         StandardFront front = new StandardFront(logic,
-                new FrontInfo(cpuLink, playerId(request.src()), request.plan().finalOutput(), started(request.plan())));
+                new FrontInfo(cpuLink, playerId(request.src()), request.plan().finalOutput(), started(request.plan()),
+                        false));
         front.attach(job);
         UnifiedSlot slot = new UnifiedSlot();
         slot.bind(job, runtime);

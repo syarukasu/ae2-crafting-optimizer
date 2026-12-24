@@ -118,6 +118,11 @@ final class InputResolver {
         return copies > 0L ? rule.copies(merged, copies) : 0L;
     }
 
+    /** The held keys of {@code key}'s family, in the order they came. */
+    Iterable<AEKey> variants(AEKey key) {
+        return inventory.findFuzzyTemplates(key);
+    }
+
     /** {@code copies} copies of the last choice were pushed ({@link SlotRule#pushed}). */
     void pushed(long copies) {
         rule.pushed(copies);

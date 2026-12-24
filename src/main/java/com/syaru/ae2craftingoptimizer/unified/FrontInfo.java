@@ -15,8 +15,10 @@ import net.minecraft.nbt.Tag;
  * @param playerId AE2's player id of the job's owner, or -1
  * @param output the requested output
  * @param startedWork the work started per key type, as AE2's tracker saves it
+ * @param aside whether the craft came as another mod's own kind of plan: that mod's hooks on the logic may await items
+ *        beside the job (one started with items missing, a player bringing them), which the logic is then offered
  */
-public record FrontInfo(CraftingLink link, int playerId, GenericStack output, CompoundTag startedWork) {
+public record FrontInfo(CraftingLink link, int playerId, GenericStack output, CompoundTag startedWork, boolean aside) {
     static final String TAG = "aco:front";
 
     CompoundTag save() {
@@ -27,6 +29,9 @@ public record FrontInfo(CraftingLink link, int playerId, GenericStack output, Co
         tag.putInt("player", playerId);
         tag.put("output", GenericStack.writeTag(output));
         tag.put("started", startedWork.copy());
+        if (aside) {
+            tag.putBoolean("aside", true);
+        }
         return tag;
     }
 
@@ -37,6 +42,6 @@ public record FrontInfo(CraftingLink link, int playerId, GenericStack output, Co
             return null;
         }
         return new FrontInfo(new CraftingLink(tag.getCompound("link"), cpu), tag.getInt("player"), output,
-                tag.getCompound("started"));
+                tag.getCompound("started"), tag.getBoolean("aside"));
     }
 }

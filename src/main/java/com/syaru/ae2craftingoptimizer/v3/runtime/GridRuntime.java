@@ -14,6 +14,7 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.IntPredicate;
 
 /**
  * Single per-grid runtime facade tying M1 ({@link KeyIndex}), M2 ({@link WaitingBitMask}),
@@ -119,6 +120,17 @@ public final class GridRuntime<K> {
             return 0L;
         }
         return this.routing.routeLong(keyId, amount, simulate);
+    }
+
+    /**
+     * {@link #routeInsertLong} of a key that may stand for another one a job awaits: each job takes it for the key itself
+     * where it awaits it, else for the first awaited key it stands for, and holds it as what it is.
+     *
+     * @param stands whether the inserted key stands for the awaited key of an id
+     */
+    public long routeStandInLong(final K key, final long amount, final boolean simulate, final IntPredicate stands) {
+        return amount <= 0L || this.jobs.size() == 0 ? 0L
+                : this.routing.routeStandIn(this.keyIndex.idOf(key), amount, simulate, stands);
     }
 
     /** Executes one server tick for a single job and cleans it up automatically on completion. */

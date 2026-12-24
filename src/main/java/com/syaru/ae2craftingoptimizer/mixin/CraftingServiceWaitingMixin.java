@@ -9,6 +9,7 @@ import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.service.CraftingService;
 import appeng.me.service.helpers.NetworkCraftingProviders;
 import com.syaru.ae2craftingoptimizer.api.ProviderGeneration;
+import com.syaru.ae2craftingoptimizer.compat.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaitingHost;
 import com.syaru.ae2craftingoptimizer.runtime.NestedSkip;
@@ -82,11 +83,17 @@ public abstract class CraftingServiceWaitingMixin implements GridWaitingHost, Ru
     @Inject(method = "insertIntoCpus", at = @At("HEAD"), cancellable = true, require = 1)
     private void aco$gate(AEKey what, long amount, Actionable type, CallbackInfoReturnable<Long> cir) {
         long taken = aco$takeIntoJobs(what, amount, type);
-        long routed = taken > 0 ? taken
-                : aco$waiting.route(what, amount, type, TickHandler.instance().getCurrentTick());
+        long routed = taken > 0 ? taken : aco$route(what, amount, type);
         if (routed != GridWaiting.METHOD) {
             cir.setReturnValue(routed);
         }
+    }
+
+    /** What a tear card's provider gives back may stand for a key no CPU awaits by its name: AE2's CPUs are all asked. */
+    @Unique
+    private long aco$route(AEKey what, long amount, Actionable type) {
+        return TearCards.arriving() ? GridWaiting.METHOD
+                : aco$waiting.route(what, amount, type, TickHandler.instance().getCurrentTick());
     }
 
     @Override

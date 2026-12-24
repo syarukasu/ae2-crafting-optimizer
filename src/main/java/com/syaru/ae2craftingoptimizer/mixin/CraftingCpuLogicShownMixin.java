@@ -7,14 +7,20 @@ import appeng.api.networking.crafting.ICraftingRequester;
 import appeng.api.networking.crafting.ICraftingSubmitResult;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
+import appeng.crafting.inv.ListCraftingInventory;
 import com.syaru.ae2craftingoptimizer.api.JobAccess;
 import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
 import com.syaru.ae2craftingoptimizer.unified.Fronts;
 import com.syaru.ae2craftingoptimizer.unified.OwnJobs;
 import com.syaru.ae2craftingoptimizer.unified.ShownLogic;
+import com.syaru.ae2craftingoptimizer.unified.StandardFront;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -33,6 +39,10 @@ public abstract class CraftingCpuLogicShownMixin implements ShownLogic {
     @Shadow
     private ExecutingCraftingJob job;
 
+    @Shadow
+    @Final
+    private ListCraftingInventory inventory;
+
     @Unique
     private boolean aco$shown;
 
@@ -49,6 +59,36 @@ public abstract class CraftingCpuLogicShownMixin implements ShownLogic {
     @Override
     public void aco$shows(boolean shown) {
         aco$shown = shown;
+    }
+
+    @Shadow
+    public abstract void getAllWaitingFor(Set<AEKey> out);
+
+    @Shadow
+    public abstract long getWaitingFor(AEKey key);
+
+    @Override
+    public ListCraftingInventory aco$inventory() {
+        return inventory;
+    }
+
+    /** The logic answers as AE2 wrote it while it has no front: from the emptied job, then the other mods' hooks. */
+    @Override
+    public KeyCounter aco$aside() {
+        FrontLogic logic = (FrontLogic) (Object) this;
+        StandardFront front = logic.aco$front();
+        logic.aco$front(null);
+        try {
+            Set<AEKey> keys = new ObjectOpenHashSet<>();
+            getAllWaitingFor(keys);
+            KeyCounter aside = new KeyCounter();
+            for (AEKey key : keys) {
+                aside.add(key, getWaitingFor(key));
+            }
+            return aside;
+        } finally {
+            logic.aco$front(front);
+        }
     }
 
     @Override
@@ -75,9 +115,10 @@ public abstract class CraftingCpuLogicShownMixin implements ShownLogic {
     }
 
     @Inject(method = "insert", at = @At("HEAD"), cancellable = true, require = 1)
-    private void aco$awaitNothing(AEKey what, long amount, Actionable type, CallbackInfoReturnable<Long> cir) {
-        if (aco$shown) {
-            cir.setReturnValue(0L);
+    private void aco$insertIntoV3(AEKey what, long amount, Actionable type, CallbackInfoReturnable<Long> cir) {
+        long taken = aco$shown ? Fronts.insert((FrontLogic) (Object) this, what, amount, type) : 0L;
+        if (taken > 0L) {
+            cir.setReturnValue(taken);
         }
     }
 

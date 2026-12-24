@@ -7,6 +7,7 @@ import appeng.crafting.pattern.AECraftingPattern;
 import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalBatch;
 import com.syaru.ae2craftingoptimizer.compat.AdvDirectionalPort;
 import com.syaru.ae2craftingoptimizer.compat.MatrixBatchPort;
+import com.syaru.ae2craftingoptimizer.compat.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.BulkPort;
 import com.syaru.ae2craftingoptimizer.runtime.ProviderBulk;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
@@ -30,6 +31,8 @@ import com.syaru.ae2craftingoptimizer.v3.core.Diag;
  *       copy until it refuses, each copy with fresh per-slot inputs (a provider may keep them); only a
  *       pre-cache ExtendedAE matrix, which never keeps them, gets the step's reused rows.</li>
  * </ul>
+ * A choice of variants of a processing pattern's inputs, which a tear card in one of its providers lets the slots take,
+ * goes into no provider without one: AE2's push breaks off there, looking for the listed keys.
  * The choice's container items are asked of AE2 before a provider sees a copy, so that a recipe that throws
  * there pushes nothing. The executor took the inputs of every copy out of the job's inventory before; the
  * booking puts back what this push did not hand over.
@@ -59,7 +62,15 @@ final class PushStep {
     /** Hands up to {@code copies} copies to {@code provider}; returns the copies it took. */
     long push(ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
         receipt.reset();
-        ProviderPort port = ProviderPort.slow(provider, details, tick);
+        return refusesVariants(provider, details) ? 0L
+                : push(ProviderPort.slow(provider, details, tick), provider, details, copies, tick);
+    }
+
+    private boolean refusesVariants(ICraftingProvider provider, IPatternDetails details) {
+        return PatternIds.loose(details) && !TearCards.holds(provider) && slow.resolution().varies(details);
+    }
+
+    private long push(ProviderPort port, ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
         if (edged(port, provider)) {
             return edged(provider, details, copies, tick);
         }

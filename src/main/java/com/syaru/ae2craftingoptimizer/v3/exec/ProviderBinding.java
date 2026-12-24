@@ -9,6 +9,7 @@ public final class ProviderBinding {
     private final int providerIdentity;
     private final boolean fastBatchCapable;
     private final boolean overloadPending;
+    private final boolean wholeBatches;
 
     /**
      * Creates a provider binding.
@@ -23,10 +24,26 @@ public final class ProviderBinding {
             final int providerIdentity,
             final boolean fastBatchCapable,
             final boolean overloadPending) {
+        this(providerId, providerIdentity, fastBatchCapable, overloadPending, false);
+    }
+
+    private ProviderBinding(final int providerId, final int providerIdentity, final boolean fastBatchCapable,
+            final boolean overloadPending, final boolean wholeBatches) {
         this.providerId = providerId;
         this.providerIdentity = providerIdentity;
         this.fastBatchCapable = fastBatchCapable;
         this.overloadPending = overloadPending;
+        this.wholeBatches = wholeBatches;
+    }
+
+    /** This binding of a provider that takes batches which count as one operation of the CPU ({@link #wholeBatches}). */
+    public ProviderBinding inWholeBatches() {
+        return new ProviderBinding(this.providerId, this.providerIdentity, this.fastBatchCapable, this.overloadPending, true);
+    }
+
+    /** Whether the provider takes batches that count as one operation of the CPU, however many crafts they are. */
+    public boolean wholeBatches() {
+        return this.wholeBatches;
     }
 
     public int providerId() {

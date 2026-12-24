@@ -81,7 +81,7 @@ final class TaskStep {
         return this.active;
     }
 
-    /** Executions the task pushed, 0 when it is full for the tick, or {@link #WAITING}. */
+    /** The operations of the task's pushes (a whole batch is one), 0 when it is full for the tick, or {@link #WAITING}. */
     private long step(final int index, final TaskState task, final long remainingOps) {
         if (stillBlocked(task)) {
             Diag.count(Diag.Counter.BATCH_VERSION_SKIPS);
@@ -92,11 +92,30 @@ final class TaskStep {
         if (providers.isEmpty()) {
             return 0L;
         }
+        final long whole = TaskDispatch.takesWhole(providers) ? whole(index, task, pattern, providers) : 0L;
+        return whole != 0L ? whole : copies(index, task, pattern, providers, remainingOps);
+    }
+
+    /** The copies of the task's step, each an operation. */
+    private long copies(final int index, final TaskState task, final FlatPattern pattern,
+            final List<ProviderBinding> providers, final long remainingOps) {
         final long available = bound(task, pattern, providers.size(), remainingOps);
         final long bound = firstBatch(index, leaveSeeds(index, task, available));
         final long pushed = bound <= 0L ? bound : this.pushes.dispatch(task, pattern, providers, bound);
         this.sink.releaseSlowInputs();
         return pushed;
+    }
+
+    /** One batch that counts as one operation, of all the job's stock covers: 1 where one went, else 0 or {@link #WAITING}. */
+    private long whole(final int index, final TaskState task, final FlatPattern pattern,
+            final List<ProviderBinding> providers) {
+        final long most = leaveSeeds(index, task, bound(task, pattern, providers.size(), Long.MAX_VALUE));
+        if (most <= 0L) {
+            return most;
+        }
+        final boolean pushed = this.pushes.dispatchWhole(task, pattern, providers, most);
+        this.sink.releaseSlowInputs();
+        return pushed ? 1L : 0L;
     }
 
     /**

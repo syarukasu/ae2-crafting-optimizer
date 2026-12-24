@@ -118,12 +118,30 @@ public final class LiveOrders {
         provide(provider(true, 0));
         KeyCounter byHand = new KeyCounter();
         byHand.add(leaf, 9);
-        submit(new ForcedPlan(plan(51), byHand), false);
+        submit(new ForcedPlan(plan(51), byHand), true);
         check(!world.run(50), "it waits for what is missing");
-        world.stock.merge(leaf, -9L, Long::sum);
-        world.insert(leaf, 9, appeng.api.config.Actionable.MODULATE);
+        String seen = awaited();
+        bring(4);
+        world.tick();
+        seen += " " + awaited();
+        bring(5);
         check(world.run(100), "then it ends");
-        say("started without items", "");
+        say("started without items", seen);
+    }
+
+    /** A player takes {@code amount} leaf out of the network and brings them to the craft. */
+    private void bring(long amount) {
+        world.stock.merge(leaf, -amount, Long::sum);
+        world.insert(leaf, amount, appeng.api.config.Actionable.MODULATE);
+    }
+
+    /** What the CPU shows of its leaf. */
+    private String awaited() {
+        KeyCounter all = new KeyCounter();
+        cpu.craftingLogic.getAllItems(all);
+        Set<AEKey> keys = new java.util.HashSet<>();
+        cpu.craftingLogic.getAllWaitingFor(keys);
+        return cpu.craftingLogic.getWaitingFor(leaf) + "/" + all.get(leaf) + (keys.contains(leaf) ? " awaited" : "");
     }
 
     /** A provider that takes all; {@code card} 1 ends the craft at its last push as done, 2 as cancelled. */

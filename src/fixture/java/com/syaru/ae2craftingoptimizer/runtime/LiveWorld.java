@@ -97,10 +97,15 @@ final class LiveWorld {
         MEStorage inventory = proxy(MEStorage.class, (m, a) -> switch (m.getName()) {
             case "insert" -> insert((AEKey) a[0], (Long) a[1], (Actionable) a[2]);
             case "extract" -> extract((AEKey) a[0], (Long) a[1], (Actionable) a[2]);
+            case "getAvailableStacks" -> list(a == null ? new KeyCounter() : (KeyCounter) a[0]);
             default -> throw new AssertionError(m.getName());
         });
         IStorageService storage = proxy(IStorageService.class,
-                (m, a) -> "getInventory".equals(m.getName()) ? inventory : null);
+                (m, a) -> switch (m.getName()) {
+                    case "getInventory" -> inventory;
+                    case "getCachedInventory" -> list(new KeyCounter());
+                    default -> null;
+                });
         IEnergyService energy = proxy(IEnergyService.class, (m, a) -> {
             energyUsed += a[1] == Actionable.MODULATE ? (Double) a[0] : 0;
             return a[0];
@@ -111,7 +116,7 @@ final class LiveWorld {
             case "getStorageService" -> storage;
             case "getEnergyService" -> energy;
             case "getMachines" -> a[0] == CraftingBlockEntity.class ? cores : machines.getOrDefault(a[0], Set.of());
-            case "postEvent" -> null;
+            case "postEvent", "getPivot" -> null;
             case "getMachineClasses" -> List.of();
             case "getService" -> null;
             default -> throw new AssertionError(m.getName());
@@ -224,6 +229,12 @@ final class LiveWorld {
             stock.merge(key, -taken, Long::sum);
         }
         return taken;
+    }
+
+    private KeyCounter list(KeyCounter out) {
+        stock.forEach((key, amount) -> out.add(key, amount));
+        out.removeZeros();
+        return out;
     }
 
     long stock(AEKey key) {

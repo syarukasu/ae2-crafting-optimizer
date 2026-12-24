@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.big;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import com.syaru.ae2craftingoptimizer.compat.TearCards;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.math.BigInteger;
 import java.util.List;
@@ -141,14 +142,19 @@ final class RecipeDiscovery {
         return primary;
     }
 
+    /**
+     * What one craft makes of {@code key}; of a pattern the service lists for it that makes none, what it makes of its
+     * variants, which a tear card in its provider lets stand for the key ({@link TearCards#variant}).
+     */
     private static BigInteger made(IPatternDetails pattern, AEKey key) {
         BigInteger total = BigInteger.ZERO;
+        BigInteger variants = BigInteger.ZERO;
         for (GenericStack output : pattern.getOutputs()) {
-            if (key.matches(output)) {
-                total = total.add(BigInteger.valueOf(output.amount()));
-            }
+            BigInteger amount = BigInteger.valueOf(output.amount());
+            total = key.matches(output) ? total.add(amount) : total;
+            variants = TearCards.variant(key, output.what()) ? variants.add(amount) : variants;
         }
-        return total;
+        return total.signum() > 0 ? total : variants;
     }
 
     /** The graph walked, ordered ({@link RecipeOrder}), with its byproducts; processes that make none of their key net excluded. */

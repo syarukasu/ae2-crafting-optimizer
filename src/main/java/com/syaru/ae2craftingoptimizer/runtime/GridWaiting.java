@@ -31,13 +31,29 @@ public final class GridWaiting {
     private static final int ELIGIBLE = 1;
     private static final int DIRECT = 2;
 
-    private final ReferenceArrayList<CpuWaitingHost> tracked = new ReferenceArrayList<>();
+    private final Tracked tracked = new Tracked();
     private final CpuCensus census;
     private final Class<?> serviceType;
     private final CensusStamp stamp = new CensusStamp();
     private int specialWaiters;
     /** The verdict of the last {@link #bypass}: {@link #ELIGIBLE} and {@link #DIRECT} bits. */
     private int verdict;
+
+    /** The CPUs the gate stands for, and how many are offered every key ({@link CpuWaitingHost#aco$awaitsAside}). */
+    private static final class Tracked {
+        private final ReferenceArrayList<CpuWaitingHost> cpus = new ReferenceArrayList<>();
+        private int asides;
+
+        void clear() {
+            cpus.clear();
+            asides = 0;
+        }
+
+        void add(CpuWaitingHost cpu) {
+            cpus.add(cpu);
+            asides += cpu.aco$awaitsAside() ? 1 : 0;
+        }
+    }
 
     public GridWaiting(Object service, CpuCensus census) {
         this.serviceType = service.getClass();
@@ -77,7 +93,7 @@ public final class GridWaiting {
         if (stamp.due(tick)) {
             recount();
         }
-        if (tracked.isEmpty() && specialWaiters == 0) {
+        if (tracked.cpus.isEmpty() && specialWaiters == 0) {
             verdict = ELIGIBLE;
             return true;
         }
@@ -101,10 +117,10 @@ public final class GridWaiting {
     public long deliver(AEKey what, long amount, Actionable type) {
         int id = KeyIndex.GLOBAL.lookup(what);
         long inserted = 0;
-        if (id >= 0 && WaitingBitMask.SHARED.isWaited(id)) {
-            for (int i = 0, size = tracked.size(); i < size; i++) {
-                CpuWaitingHost host = tracked.get(i);
-                if (host.aco$cpuWaiting().waits(id)) {
+        if (tracked.asides > 0 || id >= 0 && WaitingBitMask.SHARED.isWaited(id)) {
+            for (int i = 0, size = tracked.cpus.size(); i < size; i++) {
+                CpuWaitingHost host = tracked.cpus.get(i);
+                if (host.aco$cpuWaiting().waits(id) || host.aco$awaitsAside()) {
                     inserted += host.aco$insert(what, amount - inserted, type);
                 }
             }
@@ -127,7 +143,7 @@ public final class GridWaiting {
 
     /** CPUs tracked by the last recount (fixtures). */
     public int trackedCpus() {
-        return tracked.size();
+        return tracked.cpus.size();
     }
 
     /**
@@ -156,7 +172,7 @@ public final class GridWaiting {
         if (specialWaiters != 0 || anyOverloadPending()) {
             return 0;
         }
-        return WaitingBitMask.SHARED.isWaited(KeyIndex.GLOBAL.lookup(what)) ? DIRECT : DIRECT | ELIGIBLE;
+        return tracked.asides > 0 || WaitingBitMask.SHARED.isWaited(KeyIndex.GLOBAL.lookup(what)) ? DIRECT : DIRECT | ELIGIBLE;
     }
 
     private void recount() {
@@ -203,7 +219,7 @@ public final class GridWaiting {
         if (!OverloadProbe.ACTIVE) {
             return false;
         }
-        for (CpuWaitingHost host : tracked) {
+        for (CpuWaitingHost host : tracked.cpus) {
             if (host.aco$hasJob() && OverloadProbe.pending(host)) {
                 return true;
             }

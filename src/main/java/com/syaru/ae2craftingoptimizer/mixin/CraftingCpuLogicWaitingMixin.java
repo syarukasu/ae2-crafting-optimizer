@@ -12,6 +12,7 @@ import com.syaru.ae2craftingoptimizer.runtime.CpuWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.GridWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.Jobs;
 import com.syaru.ae2craftingoptimizer.unified.FrontLogic;
+import com.syaru.ae2craftingoptimizer.unified.Fronts;
 import com.syaru.ae2craftingoptimizer.unified.HeldReturns;
 import com.syaru.ae2craftingoptimizer.unified.OrderWaits;
 import com.syaru.ae2craftingoptimizer.unified.ShownLogic;
@@ -52,6 +53,11 @@ public abstract class CraftingCpuLogicWaitingMixin implements CpuWaitingHost, He
     @Override
     public boolean aco$hasJob() {
         return job != null && !((ShownLogic) this).aco$shows();
+    }
+
+    @Override
+    public boolean aco$awaitsAside() {
+        return Fronts.aside((FrontLogic) (Object) this);
     }
 
     @Override

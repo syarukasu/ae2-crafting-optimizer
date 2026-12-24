@@ -10,7 +10,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 
 /**
  * The slot rule of each copy a job's slow lane chooses: the plan's own choice for a task whose plan gave its slots one
- * ({@link PlannedTakes}), else the job's other tasks' needs ({@link ReservedTakes}). The tasks are read once, on the
+ * ({@link PlannedTakes}; not where a tear card lets what comes back differ from what was planned), else the job's other tasks' needs ({@link ReservedTakes}). The tasks are read once, on the
  * first copy.
  */
 final class TakeRules implements SlotRule {
@@ -29,7 +29,7 @@ final class TakeRules implements SlotRule {
     @Override
     public void begin(IPatternDetails pattern) {
         PlannedTakes rule = planned().get(pattern);
-        current = rule != null ? rule : reserved;
+        current = rule != null && !PatternIds.loose(pattern) ? rule : reserved;
         current.begin(pattern);
     }
 
