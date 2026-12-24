@@ -149,7 +149,7 @@ public final class ShapeCompatFixture {
                 mixins.add(entry.group(1));
             }
         }
-        check(mixins.size() == 52, "the compat mixins and accessors: " + mixins);
+        check(mixins.size() == 53, "the compat mixins and accessors: " + mixins);
         check(mixins.containsAll(AdvShapes.Cpu.MIXINS), "the quantum computer's eleven, its accessors included: " + mixins);
         for (String mixin : mixins) {
             check(!ShapeChecks.of(mixin).isEmpty(), mixin + " has a structural check");
@@ -277,6 +277,9 @@ public final class ShapeCompatFixture {
         }
         if ("MatrixNativeBatchMixin".equals(mixin)) {
             return MatrixVersions.cached(source.eae());
+        }
+        if ("CraftingCpuLogicPauseMixin".equals(mixin)) {
+            return source.ae2() != null && source.ae2().contains("uelm");
         }
         if ("DrawerPeekMixin".equals(mixin) || "DrawerPeekEarlyMixin".equals(mixin)) {
             return source.name().startsWith(EARLY) == "DrawerPeekEarlyMixin".equals(mixin);

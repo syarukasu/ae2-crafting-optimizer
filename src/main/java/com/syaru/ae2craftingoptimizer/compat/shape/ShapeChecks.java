@@ -136,6 +136,13 @@ public final class ShapeChecks {
             .method("getAvailableStacks", COUNTED, Need.reads(TRACKING, "delegate"),
                     Need.calls(STORAGE, "getAvailableStacks", COUNTED), Need.callsNone(COUNTER));
 
+    /** AE2-UELM's pause of a CPU's job: the two methods its screen and menu call, and the CPU's saved state. */
+    private static final ClassShape PAUSE = new ClassShape("appeng/crafting/execution/CraftingCpuLogic")
+            .method("isJobSuspended", "()Z")
+            .method("setJobSuspended", "(Z)V")
+            .method("writeToNBT", "(Lnet/minecraft/nbt/CompoundTag;)V")
+            .method("readFromNBT", "(Lnet/minecraft/nbt/CompoundTag;)V");
+
     private ShapeChecks() {
     }
 
@@ -165,6 +172,7 @@ public final class ShapeChecks {
     public static List<ClassShape> of(String mixin) {
         return switch (mixin) {
             case "NetworkExtractionMixin" -> List.of(EXTRACTION);
+            case "CraftingCpuLogicPauseMixin" -> List.of(PAUSE);
             case "GridOrderMixin", "PublicGridListMixin" -> List.of(ORDER, GRID);
             case "CompositeStorageViewMixin", "CompositeCacheMixin" -> COMPOSITE_LEDGER;
             case "OverclockFilterMixin" -> List.of(FILTER);
