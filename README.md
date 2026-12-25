@@ -11,6 +11,11 @@ ACO improves autocrafting and storage updates for Applied Energistics 2 on Minec
 - **Storage.** The network ledger applies changed-key entries from compatible cells and tracked subnets. Mounts without a supported journal use their existing listing path. The fuzzy bound for an immutable `AEItemKey` is reused.
 - **Return to crafting CPUs.** The waiting-key index can skip empty CPU searches and dispatch directly to tracked CPUs when their waiting state is known. The standard path remains available for untracked CPUs, incompatible mixins, and pending overload claims.
 - **Pattern lookup.** AE2's `getCraftingFor` sorts the patterns of an output by priority only after a provider is added, removed or updated, as upstream AE2 #9000 does. The returned order, elements, unmodifiable list and empty-key result are unchanged. It switches off on AE2 builds whose class shape differs. `CraftingSortOnceMixin=false` (or `craftingSortOnce=false`) turns it off.
+- **Mekanism factories with raised stack sizes.** With a mod such as Bigger Stacks, a factory's auto-sort could lose items. ACO sorts instead, keeping every item, only when a slot holds more than its item's stack size or the slots hold more than about 2.1 billion items in all (`MekFactorySortMixin`). `compat.mekanism.factorySort=false` turns it off.
+
+## Finding out why a craft is stuck
+
+`/aco stuck <pos>` lists the steps held up in the crafts ACO runs on that network, and `/aco stuck <pos> <job id>` shows one craft in detail. It needs permission level 2. Each line gives the reason (no provider, machine full, waiting for outputs and so on), the item, how many are left, and where the provider and machine stand. Clicking the coordinates puts a teleport command in the chat box. Add-ons read the same through `diagnoseGrid`, `diagnoseCpu` and `diagnoseJob` of `AcoV5.api()`.
 
 ## Add-on integration
 
@@ -33,7 +38,7 @@ ACO decides whether a fast path may run from what the applied mixins change, met
 
 ## Installation
 
-Use Minecraft **1.20.1**, **Forge 47.4.18 or later**, **Java 17 or later**, and **AE2 Forge 15.4.10 or later within the 1.20.1 line**. AE2 15.4.10 was used for the build checks. Install `aco3.0.5_1.20.1.jar` from Releases in `mods/`. Use matching ACO jars on the server and client for the large-order screen.
+Use Minecraft **1.20.1**, **Forge 47.4.18 or later**, **Java 17 or later**, and **AE2 Forge 15.4.10 or later within the 1.20.1 line**. AE2 15.4.10 was used for the build checks. Install `aco3.0.6_1.20.1.jar` from Releases in `mods/`. Use matching ACO jars on the server and client for the large-order screen.
 
 ## Verification and limits
 
@@ -49,6 +54,6 @@ The tested pack logged four existing third-party mixin application failures. Thu
 ./gradlew clean check build
 ```
 
-On Windows use `gradlew.bat`. The checks include Checkstyle, PMD, SpotBugs, Mixin target verification, and standalone fixtures. Place the matching ExtendedAE Plus JAR in `libs/` for the pack-specific target checks (only the pair its shape selects is checked against it); an ExtendedAE JAR placed there (`ExtendedAE*.jar`) also has its matrix batch fingerprints checked. The distributable is `build/distributions/3.0.5/aco3.0.5_1.20.1.jar`.
+On Windows use `gradlew.bat`. The checks include Checkstyle, PMD, SpotBugs, Mixin target verification, and standalone fixtures. Place the matching ExtendedAE Plus JAR in `libs/` for the pack-specific target checks (only the pair its shape selects is checked against it); an ExtendedAE JAR placed there (`ExtendedAE*.jar`) also has its matrix batch fingerprints checked. The distributable is `build/distributions/3.0.6/aco3.0.6_1.20.1.jar`.
 
 ACO is licensed under [LGPL-3.0-only](LICENSE). See [NOTICE.md](NOTICE.md) for third-party attribution.
