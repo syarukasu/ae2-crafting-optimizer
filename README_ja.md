@@ -19,6 +19,7 @@ Forge 1.20.1 用。設定ファイルを置かなくても起動時に自動判�
 - 搬入先の面設定・カバー・向きの変更を確認できないときは、その機械への直接搬入を使いません。AE2 の通常搬入は利用できます。
 - AE2 本体のパターン検索（`getCraftingFor`）は、出力キーごとの優先度順の並べ替えを、プロバイダの追加・削除・更新があったときだけ行います（AE2 本家 #9000 相当）。返すパターンの並び・要素・変更不可のリスト・空キーの戻り値は本体と同じです。対象クラスの形が想定と違う AE2 では自動で切れます。`CraftingSortOnceMixin=false`（または `craftingSortOnce=false`）で停止できます。
 - Bigger Stacks のようにスタック数を増やす Mod があると、Mekanism のファクトリは自動振り分けで材料を失うことがあります。スロットの中身がそのアイテムのスタック数を超えたとき、または合計が約 21 億個を超えたときだけ、ACO が個数を変えずに配り直します（`MekFactorySortMixin`）。それ以外は Mekanism の振り分けのままです。`compat.mekanism.factorySort=false` で停止できます。
+- GTCEu の機械は、同じ液体を1つの入力タンクにしか受け取りません。1回分がタンク1つに入らないレシピでは、AE2 はそのタンクだけを満たして残りをプロバイダに残し、機械は動きません。1回分がタンク1つには入らず、機械やハッチの全タンクになら入る場合に限り、空いているタンクへ分けて丸ごと入れます。今入りきらなければ、途中まで入れずに空くのを待ちます。タンク1つに入るレシピの入れ方は変わりません。搬入面にカバーが付いた機械と、AdvancedAE のプロバイダは対象外です。`compat.gtceu.splitTanks=false` で停止できます。
 
 任意機能の停止は、インスタンスの `config/ae2_crafting_optimizer-compat.properties` に以下のように記入して再起動します。省略、`auto`、`true` はいずれも自動判定です。`false` で機能を止められます。
 
@@ -63,7 +64,7 @@ ACO は、相手の Mod の版や Mixin の名前ではなく、実際に適用�
 
 ## 導入
 
-Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge 15.4.10以上の1.20.1向けビルド**が必要です。ビルド検証はAE2 15.4.10で行いました。リリースから `aco3.0.9_1.20.1.jar` を取得し、`mods/` に入れてください。大口注文画面を使う場合は、サーバーとクライアントに同じ版を入れてください。
+Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge 15.4.10以上の1.20.1向けビルド**が必要です。ビルド検証はAE2 15.4.10で行いました。リリースから `aco3.0.10_1.20.1.jar` を取得し、`mods/` に入れてください。大口注文画面を使う場合は、サーバーとクライアントに同じ版を入れてください。
 
 ## 実測と既知の制限
 
@@ -83,6 +84,6 @@ Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge
 .\gradlew.bat clean check build
 ```
 
-`check` でCheckstyle、PMD、SpotBugs、Mixinターゲットと非起動fixtureを検証します。実パック向けのターゲット検査には、該当するExtendedAE PlusのJARを `libs/` に配置してください（そのJARの形で選ばれる組だけを照合します）。ExtendedAE本体のJAR（`ExtendedAE*.jar`）を置くと、組立マトリックスのバッチ投入の指紋も照合します。配布用JARは `build/distributions/3.0.9/aco3.0.9_1.20.1.jar` です。
+`check` でCheckstyle、PMD、SpotBugs、Mixinターゲットと非起動fixtureを検証します。実パック向けのターゲット検査には、該当するExtendedAE PlusのJARを `libs/` に配置してください（そのJARの形で選ばれる組だけを照合します）。ExtendedAE本体のJAR（`ExtendedAE*.jar`）を置くと、組立マトリックスのバッチ投入の指紋も照合します。配布用JARは `build/distributions/3.0.10/aco3.0.10_1.20.1.jar` です。
 
 ライセンスは [LGPL-3.0-only](LICENSE) です。第三者への帰属表示は [NOTICE.md](NOTICE.md) に記載しています。

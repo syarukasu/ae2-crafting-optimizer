@@ -97,6 +97,29 @@ final class IndustrialShapes {
     private static final List<ClassShape> GT_RULES = List.of(GT_DISTINCT, GT_BASE_RULE, rule("ItemRecipeCapability"),
             rule("FluidRecipeCapability"), rule("EURecipeCapability"));
 
+    private static final String TANK = "com/gregtechceu/gtceu/api/transfer/fluid/CustomFluidTank";
+    private static final String IO = "com/gregtechceu/gtceu/api/capability/recipe/IO";
+    private static final String PROVIDER = "appeng/helpers/patternprovider/PatternProviderLogic";
+    private static final String INPUTS = "[Lappeng/api/stacks/KeyCounter;)Z";
+    /** A recipe drains every tank in turn; a push asks the adapter once and then gives it every input. */
+    private static final List<ClassShape> GT_SPLIT = List.of(
+            new ClassShape("com/gregtechceu/gtceu/api/machine/trait/NotifiableFluidTank")
+                    .method("getStorages", "()[L" + TANK + ";")
+                    .method("handleRecipeInner", "(L" + IO + ";Lcom/gregtechceu/gtceu/api/recipe/GTRecipe;Ljava/util/List;Z)"
+                            + "Ljava/util/List;", Need.calls(TANK, "drain", null)),
+            new ClassShape("com/gregtechceu/gtceu/api/machine/MetaMachine")
+                    .method("getTraits", "()Ljava/util/List;")
+                    .method("getCoverContainer", "()Lcom/gregtechceu/gtceu/api/machine/MachineCoverContainer;")
+                    .method("getFluidHandlerCap", "(" + DIRECTION + "Z)"
+                            + "Lcom/gregtechceu/gtceu/api/transfer/fluid/IFluidHandlerModifiable;"),
+            new ClassShape("com/gregtechceu/gtceu/api/misc/IOFluidHandlerList").method("getIo", "()L" + IO + ";"),
+            new ClassShape(PROVIDER)
+                    .field("host", "Lappeng/helpers/patternprovider/PatternProviderLogicHost;")
+                    .method("findAdapter", "(" + DIRECTION + ")Lappeng/helpers/patternprovider/PatternProviderTarget;")
+                    .method("adapterAcceptsAll", "(Lappeng/helpers/patternprovider/PatternProviderTarget;" + INPUTS)
+                    .method("pushPattern", "(Lappeng/api/crafting/IPatternDetails;" + INPUTS,
+                            Need.calls(PROVIDER, "findAdapter", null), Need.calls(PROVIDER, "adapterAcceptsAll", null)));
+
     private IndustrialShapes() {
     }
 
@@ -114,6 +137,7 @@ final class IndustrialShapes {
             case "MekOutputsMixin" -> List.of(MEK_OUTPUTS, MEK_FACES);
             case "GtMachineGenMixin", "GtCoverGenMixin" -> List.of(GT_COVER, GT_MACHINE);
             case "GtCapabilitiesMixin" -> GT_RULES;
+            case "GtSplitTanksMixin" -> GT_SPLIT;
             default -> MekanismShapes.of(mixin);
         };
     }

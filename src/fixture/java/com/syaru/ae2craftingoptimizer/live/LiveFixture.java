@@ -33,6 +33,7 @@ public final class LiveFixture {
             return;
         }
         List<Mix> mixes = new ArrayList<>(List.of(new Mix("LiveAddons", "known"), new Mix("LiveDeal", ""), new Mix("LiveFactory", "slots"), new Mix("LiveSpread", ""),
+                new Mix("LiveSplit", "tanks"),
                 new Mix("LivePause", "pause"),
                 new Mix("LivePause", "pause addon")));
         for (String name : List.of("LiveOrders", "LiveQuantum")) {
@@ -104,6 +105,9 @@ public final class LiveFixture {
             mixins.config("live.aae.json", "net.pedroksl.advanced_ae.mixins.cpu", List.of("MixinCraftingService"));
             configs.add("live.aae.json");
         }
+        if (with.contains("tanks")) {
+            mixins.replaced(CapabilityTypes.TOKEN, CapabilityTypes.token());
+        }
         if (with.contains("pause")) {
             mixins.replaced(PauseButton.LOGIC + ".class", PauseButton.logic());
         }
@@ -117,6 +121,11 @@ public final class LiveFixture {
                 mixins.config("live.factory.json", "com.syaru.ae2craftingoptimizer.mixin.compat", List.of("MekFactorySortMixin"),
                         LivePlugin.class);
                 configs.add("live.factory.json");
+            }
+            if (with.contains("tanks")) {
+                mixins.config("live.tanks.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("GtSplitTanksMixin"),
+                        LivePlugin.class);
+                configs.add("live.tanks.json");
             }
             if ("LiveStalls".equals(name)) {
                 mixins.config("live.providers.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("AdvDirectionalBatchMixin"),

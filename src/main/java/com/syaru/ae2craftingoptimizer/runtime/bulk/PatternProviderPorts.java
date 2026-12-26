@@ -111,6 +111,16 @@ public final class PatternProviderPorts {
         return targets.count() > 0 && !targets.hasForeignMachine();
     }
 
+    /** The same for a craft of {@code details}: one that goes into several tanks of a target takes the provider's own push. */
+    public static boolean pushable(BulkTargets targets, IPatternDetails details) {
+        return pushable(targets) && !targets.splits(details);
+    }
+
+    /** The pattern the provider lists for {@code details}: of several crafts as one (ExtendedAE Plus), one craft. */
+    public static IPatternDetails listed(IPatternDetails details) {
+        return Listed.of(details);
+    }
+
     /** The provider's targets of server tick {@code tick}, resolved into {@code cache} once in it. */
     public static BulkTargets targets(Object provider, BulkTargets cache, long tick) {
         if (!cache.resolvedAt(tick) && provider instanceof ProviderAccess access) {

@@ -51,15 +51,38 @@ final class LiveProviders {
         this.world = world;
     }
 
-    /** The level the providers stand in: all of it loaded, no block entity beside them but what their caches find. */
+    /** The block beside the providers. */
+    void beside(BlockEntity block) {
+        ((Place) level).beside = block;
+    }
+
+    /** How much an earlier push left in the provider. */
+    static long kept(PatternProviderLogic logic) throws Exception {
+        long kept = 0L;
+        for (GenericStack stack : list(logic, "sendList")) {
+            kept += stack.amount();
+        }
+        return kept;
+    }
+
+    /** AE2's own try to hand on what an earlier push left, as at each of the provider's ticks. */
+    static void send(PatternProviderLogic logic) throws Exception {
+        java.lang.reflect.Method send = PatternProviderLogic.class.getDeclaredMethod("sendStacksOut");
+        send.setAccessible(true);
+        send.invoke(logic);
+    }
+
+    /** The level the providers stand in: all of it loaded, no block entity but what their caches find and the one set. */
     static class Place extends ServerLevel {
+        private BlockEntity beside;
+
         private Place() {
             super(null, null, null, null, null, null, null, false, 0L, null, false, null);
         }
 
         @Override
         public BlockEntity getBlockEntity(BlockPos pos) {
-            return null;
+            return beside;
         }
 
         @Override
@@ -100,6 +123,7 @@ final class LiveProviders {
 
     /** What a fixture changes of one of AE2's providers. */
     record Provider(PatternProviderLogic logic, Machine machine, ConfigManager config, boolean[] online) {
+
         /** An earlier push's remainder waits in the provider. */
         void holds(GenericStack stack) throws Exception {
             list(logic, "sendList").add(stack);
@@ -110,6 +134,13 @@ final class LiveProviders {
     /** AE2's provider of {@code pattern} at {@code pos}, below {@code machine}; null: below nothing. */
     Provider ae2(BlockPos pos, IPatternDetails pattern, Machine machine) throws Exception {
         return ae2(pos, pattern, machine, 0);
+    }
+
+    /** AE2's provider of {@code pattern} at {@code pos}, below a block with {@code target} for its adapter. */
+    Provider over(BlockPos pos, IPatternDetails pattern, PatternProviderTarget target) throws Exception {
+        Provider provider = ae2(pos, pattern, null);
+        set(PatternProviderLogic.class, "targetCaches", provider.logic(), caches(target));
+        return provider;
     }
 
     /** The same with a priority. */
@@ -246,7 +277,7 @@ final class LiveProviders {
         return config;
     }
 
-    private static Object caches(Machine machine) throws Exception {
+    private static Object caches(PatternProviderTarget machine) throws Exception {
         Object caches = Array.newInstance(FixtureTargetCache.class.getSuperclass(), Direction.values().length);
         FixtureTargetCache cache = make(FixtureTargetCache.class);
         cache.target = machine;

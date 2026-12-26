@@ -35,7 +35,7 @@ public abstract class PatternProviderPushMixin implements SinkTargets.VerdictHol
 
     @Override
     public boolean aco$bulkReady(IPatternDetails details, long tick) {
-        return PatternProviderPorts.ready(this, details) && PatternProviderPorts.pushable(aco$bulkTargets(tick));
+        return PatternProviderPorts.ready(this, details) && PatternProviderPorts.pushable(aco$bulkTargets(tick), details);
     }
 
     @Override
