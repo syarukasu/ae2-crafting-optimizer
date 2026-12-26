@@ -9,6 +9,7 @@ import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.api.ProviderAccess;
 import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.target.SplitTarget;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -69,15 +70,16 @@ public final class ProviderProbe {
             return machine(machine, details);
         }
         PatternProviderTarget target = details.supportsPushInputsToExternalInventory() ? access.aco$findAdapter(side) : null;
-        return target == null ? Answer.FULL : target(logic, access, target, copy);
+        if (target == null) {
+            return Answer.FULL;
+        }
+        boolean blocked = logic.isBlocking() && target.containsPatternInput(access.aco$patternInputs());
+        return blocked ? Answer.BUSY : target(target, details, copy);
     }
 
-    private static Answer target(PatternProviderLogic logic, ProviderAccess access, PatternProviderTarget target,
-            CopyInputs copy) {
-        if (logic.isBlocking() && target.containsPatternInput(access.aco$patternInputs())) {
-            return Answer.BUSY;
-        }
-        return takes(target, copy) ? Answer.TAKES : Answer.FULL;
+    private static Answer target(PatternProviderTarget target, IPatternDetails details, CopyInputs copy) {
+        boolean takes = target instanceof SplitTarget split && split.splits(details) ? split.takes(copy) : takes(target, copy);
+        return takes ? Answer.TAKES : Answer.FULL;
     }
 
     /** A free assembler takes what it can assemble and nothing else; another mod's machine does not say. */

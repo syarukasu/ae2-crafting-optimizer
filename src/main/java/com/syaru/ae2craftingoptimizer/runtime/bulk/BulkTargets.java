@@ -1,9 +1,11 @@
 package com.syaru.ae2craftingoptimizer.runtime.bulk;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 import com.syaru.ae2craftingoptimizer.runtime.target.SlotRooms;
+import com.syaru.ae2craftingoptimizer.runtime.target.SplitTarget;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetSpaces;
 import net.minecraft.core.Direction;
@@ -17,6 +19,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  */
 public final class BulkTargets {
     private static final int SIDES = 6;
+    /** As the provider finds them: one some crafts go into several tanks of is a {@link SplitTarget}. */
     private final PatternProviderTarget[] targets = new PatternProviderTarget[SIDES];
     private final Direction[] sides = new Direction[SIDES];
     private int count;
@@ -62,6 +65,16 @@ public final class BulkTargets {
         }
     }
 
+    /** Whether a craft of {@code details} goes into several tanks of a target, which the provider's own push does. */
+    public boolean splits(IPatternDetails details) {
+        for (int i = 0; i < count; i++) {
+            if (SplitTarget.splits(targets[i], details)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** What is known of target {@code index}'s space. */
     public TargetCells cells(int index) {
         return spaces.cells(index);
@@ -94,8 +107,9 @@ public final class BulkTargets {
         return count;
     }
 
+    /** AE2's own adapter of target {@code index}. */
     public PatternProviderTarget target(int index) {
-        return targets[index];
+        return SplitTarget.plain(targets[index]);
     }
 
     public Direction side(int index) {

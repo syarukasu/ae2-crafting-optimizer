@@ -140,7 +140,7 @@ public final class CompatOptions {
                     "MekInputCacheMixin", "MekRecipeFlushMixin", "MekEjectorMixin",
                     "MekFactorySortMixin" -> "mekanism";
             case "MekTanksMixin" -> "appmek";
-            case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin" -> "gtceu";
+            case "GtMachineGenMixin", "GtCoverGenMixin", "GtCapabilitiesMixin", "GtSplitTanksMixin" -> "gtceu";
             case "LdlibPayloadMixin", "LdlibTrackingSendMixin" -> "ldlib";
             case "AdvDirectionalBatchMixin" -> "advanced_ae";
             case "InfinityCellTrackingMixin", "InfinityStorageManagerGenMixin", "InfinitySplitCellTrackingMixin",
@@ -161,6 +161,7 @@ public final class CompatOptions {
             case "GridOrderMixin", "PublicGridListMixin" -> "gridOrder";
             case "CompositeStorageViewMixin", "CompositeCacheMixin" -> "compositeLedger";
             case "GtMachineGenMixin", "GtCoverGenMixin" -> "gtceu.target";
+            case "GtSplitTanksMixin" -> "compat.gtceu.splitTanks";
             case "MekanismConfigGenMixin" -> "mekanism.target";
             case "MekTanksMixin" -> "compat.mekanism.tanks";
             case "MekInputCacheMixin", "MekRecipeFlushMixin" -> "compat.mekanism.inputCache";

@@ -11,6 +11,7 @@
     "GtMachineGenMixin",
     "MekanismConfigGenMixin",
     "GtCapabilitiesMixin",
+    "GtSplitTanksMixin",
     "ApoExTileContextMixin",
     "compat.MekSlotsMixin",
     "compat.MekConfigSlotsMixin",

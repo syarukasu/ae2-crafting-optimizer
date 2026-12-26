@@ -5,6 +5,7 @@ import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.api.ProviderAccess;
 import com.syaru.ae2craftingoptimizer.runtime.target.SinkTargets;
+import com.syaru.ae2craftingoptimizer.runtime.target.SplitTarget;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetStamp;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import java.util.Set;
@@ -32,7 +33,8 @@ public final class Lanes {
      */
     public static DirectBatchSink fastSink(Object provider, IPatternDetails details) {
         FlatPattern flat = FlatPatterns.of(details);
-        AdapterSink sink = flat != null && configPlain(provider) ? sink((PatternProviderLogic) provider, flat) : null;
+        AdapterSink sink = flat != null && configPlain(provider) ? sink((PatternProviderLogic) provider, details, flat)
+                : null;
         return sink == null ? null : sink.pattern(details);
     }
 
@@ -62,23 +64,27 @@ public final class Lanes {
         return provider instanceof ProviderAccess access ? access.aco$host().getBlockEntity().getLevel() : null;
     }
 
-    private static AdapterSink sink(PatternProviderLogic logic, FlatPattern flat) {
+    private static AdapterSink sink(PatternProviderLogic logic, IPatternDetails details, FlatPattern flat) {
         if (!(logic instanceof ProviderAccess access) || !(logic instanceof SinkTargets.VerdictHolder holder)) {
             return null;
         }
         Set<Direction> sides = access.aco$activeSides();
-        return sides.size() == 1 ? sink(access, holder, flat, sides.iterator().next()) : null;
-    }
-
-    private static AdapterSink sink(ProviderAccess access, SinkTargets.VerdictHolder holder, FlatPattern flat,
-            Direction side) {
-        BlockEntity host = access.aco$host().getBlockEntity();
-        int kind = holder.aco$verdict().kind(host.getLevel(), host.getBlockPos(), side);
-        if (!SinkTargets.takes(kind, flat)) {
+        if (sides.size() != 1) {
             return null;
         }
+        Direction side = sides.iterator().next();
+        BlockEntity host = access.aco$host().getBlockEntity();
+        int kind = holder.aco$verdict().kind(host.getLevel(), host.getBlockPos(), side);
+        return SinkTargets.takes(kind, flat) ? sink(access, details, side) : null;
+    }
+
+    /** The sink of the target on side {@code side}; null without one, and for a craft that goes into several tanks of it. */
+    private static AdapterSink sink(ProviderAccess access, IPatternDetails details, Direction side) {
         PatternProviderTarget target = access.aco$findAdapter(side);
-        long targetPos = BlockPos.offset(host.getBlockPos().asLong(), side);
-        return target == null ? null : new AdapterSink(access, target, side, targetPos);
+        if (target == null || SplitTarget.splits(target, details)) {
+            return null;
+        }
+        long targetPos = BlockPos.offset(access.aco$host().getBlockEntity().getBlockPos().asLong(), side);
+        return new AdapterSink(access, SplitTarget.plain(target), side, targetPos);
     }
 }

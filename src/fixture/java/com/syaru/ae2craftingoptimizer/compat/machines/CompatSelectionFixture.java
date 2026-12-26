@@ -73,6 +73,13 @@ public final class CompatSelectionFixture {
             check(!toggled.disabled(CUTTER).isEmpty() && !toggled.disabled(MATRIX).isEmpty(), "alias");
             check(!toggled.disabled("MekSlotsMixin").isEmpty(), "individual");
             check(toggled.disabled("MekanismConfigGenMixin").isEmpty(), "independent");
+            check("configuration".equals(toggled.disabled("GtSplitTanksMixin")), "off with GTCEu's own key");
+            check(old.disabled("GtSplitTanksMixin").isEmpty(), "crafts over several tanks: on unless turned off");
+            check("not installed".equals(absent.disabled("GtSplitTanksMixin")), "never without GTCEu");
+            Files.writeString(config, "compat.gtceu.splitTanks=false\n");
+            CompatOptions unsplit = CompatOptions.read(config, mods);
+            check("configuration".equals(unsplit.disabled("GtSplitTanksMixin"))
+                    && unsplit.disabled("GtMachineGenMixin").isEmpty(), "its own key turns it off alone");
             check(!toggled.disabled("GtMachineGenMixin").isEmpty() && !toggled.disabled("GtCoverGenMixin").isEmpty(),
                     "both hooks off");
         } finally {
