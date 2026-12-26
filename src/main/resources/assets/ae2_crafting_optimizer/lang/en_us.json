@@ -4,5 +4,6 @@
   "aco.order.copy": "Ctrl+C: copy the exact amounts",
   "aco.order.server_missing": "The server does not have ACO: up to 2,147,483,647 can be ordered.",
   "aco.order.failed": "ACO could not calculate the crafting plan.",
-  "aco.order.unfinished": "The crafting plan could not be finished (it was cancelled, or the network's patterns kept changing)."
+  "aco.order.unfinished": "The crafting plan could not be finished (it was cancelled, or the network's patterns kept changing).",
+  "aco.order.start_replanned": "The stock changed after the plan was made: %s x%s was planned again on what the network holds now and started. It may use other ingredients than shown."
 }

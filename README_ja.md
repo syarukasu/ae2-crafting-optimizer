@@ -49,6 +49,8 @@ API v5は、クラスタ容量、出力台帳、一括搬入、計画方針の4�
 
 - [Advanced Quantum Engineering](https://github.com/syarukasu/advanced-quantum-engineering) 3.0.0はAPI v5で容量を連携し、3種類の量子コアを1×1×1の単体設置で登録できます。
 - ACO v5連携パッチを含むInsaneAE 1.1.4は、加工パターンプロバイダをContract 3へ登録できます。
+- [AE2 Patterns](https://github.com/syarukasu/ae2-patterns)はContract 4へ複合パターンの配分を登録します。端末などの通常の注文でも、固定比率（STRICT）の配分に従って計画します。複合パターンそのものは作れるレシピとして数えません。
+- [AE2 Machines](https://github.com/syarukasu/ae2-machines)は工場セルの機械をContract 3へ登録します。セルの外のプロバイダへは、AE2 Machinesが入っていても一括で搬入します。
 - ExtendedAE PlusのInfinityセルや、対応する追跡可能なストレージは、在庫台帳に変更を反映できます。ExtendedAE Plus 1.5.1〜1.5.3（セルが行を直接保持、`InfinityEarlyCellTrackingMixin`）、1.5.4〜1.6.2（`BigInteger` のマップ 1 つ）、1.6.3 以降（行を `longAmounts` と `bigAmounts` に分けて保持）のそれぞれに対応します。1.5.4〜1.6.2 は `InfinityCellTrackingMixin` と `InfinityStorageManagerGenMixin`、1.6.3 以降は `InfinitySplitCellTrackingMixin` と `InfinitySplitStorageManagerGenMixin` です。起動時に対象クラスの形を検査して当てる組を決めます。どの形にも合わない版では何も当てず、セルは ExtendedAE Plus 本来の列挙のまま、ゲームは通常どおり起動します。組の一方を `false` にすると 2 つとも止まり、`extendedae_plus=false` ですべて止まります。
 
 ### ほかの Mod の Mixin との共存

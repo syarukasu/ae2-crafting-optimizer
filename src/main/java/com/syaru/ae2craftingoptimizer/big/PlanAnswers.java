@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.big;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.api.ControlPatterns;
 import com.syaru.ae2craftingoptimizer.api.KeyVariants;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
@@ -34,7 +35,10 @@ final class PlanAnswers {
     private final Set<AEKey> roots = ConcurrentHashMap.newKeySet();
     private final AtomicLong size = new AtomicLong();
 
-    /** What the crafting service says of a key: whether the network emits it, and its patterns in AE2's order. */
+    /**
+     * What the crafting service says of a key: whether the network emits it, and its patterns in AE2's order, without
+     * those a provider only advertises ({@link ControlPatterns}).
+     */
     record KeyFacts(boolean emits, List<IPatternDetails> patterns) {
     }
 
@@ -108,7 +112,7 @@ final class PlanAnswers {
         if (known != null) {
             return known;
         }
-        KeyFacts facts = new KeyFacts(service.canEmitFor(key), List.copyOf(service.getCraftingFor(key)));
+        KeyFacts facts = new KeyFacts(service.canEmitFor(key), ControlPatterns.crafting(service.getCraftingFor(key)));
         if (KeyVariants.rules().active()) {
             facts.patterns().forEach(this::own);
         }

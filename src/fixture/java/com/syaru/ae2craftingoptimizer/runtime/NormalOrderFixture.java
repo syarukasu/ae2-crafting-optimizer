@@ -45,6 +45,7 @@ public final class NormalOrderFixture {
         deepDiamondEqualsAe2();
         noRequester();
         slotsReachTheCpu();
+        StartPlanCases.run();
         System.out.println("Normal order fixture passed");
     }
 

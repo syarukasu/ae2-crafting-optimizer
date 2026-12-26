@@ -92,12 +92,22 @@ public final class UnifiedPlanner {
 
     /**
      * A normal order's calculation ({@code beginCraftingCalculation}): on the stock AE2's calculation would read for its
-     * requester ({@link NormalStock}), with no planner policy, as AE2 plans a normal order (contract 4 splits are ACO's
-     * own orders' only).
+     * requester ({@link NormalStock}), with the registered planner policies' sessions, as the mods behind them have AE2's
+     * calculation split the same outputs.
      */
     public static CompletableFuture<BigPlan> calculate(IGrid grid, AEKey what, BigInteger amount, NormalStock stock) {
         return start(grid, what, new Attempt(new PlannerRuns(PLANNERS), amount, stock.craftLess(),
                 new Reading(stock, null)));
+    }
+
+    /**
+     * {@code amount} of {@code what} planned here and now, on the server thread, as a normal order: for a plan made again as
+     * it starts ({@link StartPlans}). The thread that takes the snapshot plans, so it answers every question itself.
+     */
+    static BigPlan now(IGrid grid, AEKey what, BigInteger amount, NormalStock stock) {
+        Reading reading = new Reading(stock, null);
+        BigPlan plan = calculation(grid, what, true, reading).run(amount, stock.craftLess());
+        return plan.is(BigPlan.STALE) ? calculation(grid, what, false, reading).run(amount, stock.craftLess()) : plan;
     }
 
     private static CompletableFuture<BigPlan> start(IGrid grid, AEKey what, Attempt attempt) {
@@ -144,12 +154,12 @@ public final class UnifiedPlanner {
     /**
      * The calculation on a snapshot of the grid's stock (server thread): AE2's cached inventory read
      * directly (no intermediate copy), or a normal order's {@link NormalStock}, and only the families a cached recipe
-     * graph of {@code what} reads when {@code subset} allows it and no planner policy takes part. ACO's own orders open
-     * the registered planner policies' sessions; a normal order none.
+     * graph of {@code what} reads when {@code subset} allows it and no planner policy takes part. Every order opens the
+     * registered planner policies' sessions.
      */
     private static BigCalculation calculation(IGrid grid, AEKey what, boolean subset, Reading reading) {
         NormalStock normal = reading.normal();
-        List<AcoPlannerSession> sessions = normal == null ? AddOns.registry().openPlannerSessions(grid, what) : List.of();
+        List<AcoPlannerSession> sessions = AddOns.registry().openPlannerSessions(grid, what);
         KeyCounter cached = normal == null ? grid.getStorageService().getCachedInventory() : normal.read(grid);
         ICraftingService service = grid.getCraftingService();
         BigStock stock = subset ? BigStock.snapshot(service, cached, what, !sessions.isEmpty()) : BigStock.of(cached);

@@ -4,6 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.big.BigCounter;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
@@ -68,6 +69,35 @@ public final class PlanFutureProbe {
                 return Runnable::run;
             }
         }, planning);
+    }
+
+    /** What a fixture's network and planner answer to a plan that starts ({@link StartPlans}). */
+    public interface Start {
+        long gives(AEKey key, long amount);
+
+        BigPlan plan(GenericStack output, Object2LongMap<AEKey> caps);
+
+        ICraftingPlan build(BigPlan plan);
+    }
+
+    /** The plan that starts for {@code plan} ({@link StartPlans#current}). */
+    public static ICraftingPlan starts(ICraftingPlan plan, Start start) {
+        return StartPlans.current(plan, new StartPlans.Start() {
+            @Override
+            public long gives(AEKey key, long amount) {
+                return start.gives(key, amount);
+            }
+
+            @Override
+            public BigPlan plan(GenericStack output, Object2LongMap<AEKey> caps) {
+                return start.plan(output, caps);
+            }
+
+            @Override
+            public ICraftingPlan build(BigPlan again) {
+                return start.build(again);
+            }
+        });
     }
 
     /** A failure log on {@code clock}, {@code interval} between two lines of one key, writing into {@code lines}. */

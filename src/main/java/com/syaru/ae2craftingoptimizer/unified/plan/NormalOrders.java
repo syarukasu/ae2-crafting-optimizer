@@ -2,7 +2,6 @@ package com.syaru.ae2craftingoptimizer.unified.plan;
 
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.CalculationStrategy;
-import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingSimulationRequester;
 import appeng.api.networking.security.IActionSource;
@@ -11,7 +10,6 @@ import appeng.api.stacks.GenericStack;
 import appeng.core.AEConfig;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.runtime.audit.PlanningVetoes;
-import com.syaru.ae2craftingoptimizer.unified.front.UnifiedHost;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.concurrent.CompletableFuture;
@@ -24,8 +22,9 @@ import net.minecraft.world.level.Level;
  * ACO's planner ({@link UnifiedPlanner#calculate}) instead of AE2's paced {@code CraftingCalculation}, where it stands
  * for it: either of AE2's strategies (CRAFT_LESS by binary search in the planner), on the stock AE2's calculation reads
  * for the requester ({@link NormalStock}: the cached inventory, a simulated extraction per key, or nothing without an
- * action source), with no planner policy (contract 4 splits are ACO's own orders' only), and no other mod's mixin that
- * changes what this branch skips ({@link PlanningVetoes}). The plan is built on a calculation AE2's constructor makes
+ * action source), split as the registered planner policies say (contract 4), and no other mod's mixin that
+ * changes what this branch skips, or does so on the order's network ({@link PlanningVetoes}, {@link PlanningTerms}).
+ * The plan is built on a calculation AE2's constructor makes
  * without copying the network ({@link VmPlans}); AE2's own calculation is never run for an order taken here: a plan
  * ACO cannot make ends the order with an error ({@link NormalPlanFuture}), and so does an order whose arguments cannot
  * be planned (no strategy, no positive amount). An order with no requester has no action source: it plans on no stock
@@ -45,14 +44,14 @@ public final class NormalOrders {
      * (server thread).
      */
     public static Future<ICraftingPlan> begin(Request request, CalculationStrategy strategy) {
-        if (!allowed(request.grid())) {
+        if (!PlanningTerms.allow(PlanningVetoes.gate(), request.grid())) {
             return null;
         }
         String invalid = invalid(request, strategy);
         if (invalid != null) {
             return CompletableFuture.failedFuture(PlanFailures.arguments(request.output(), invalid));
         }
-        Order order = new Order(request, strategy);
+        Order order = new Order(request, strategy, System.nanoTime());
         CompletableFuture<BigPlan> planning;
         try {
             planning = order.plan(null);
@@ -77,7 +76,7 @@ public final class NormalOrders {
     }
 
     /** The order as its future checks, plans again and builds it on the server thread. */
-    private record Order(Request request, CalculationStrategy strategy) implements NormalPlanFuture.Order {
+    private record Order(Request request, CalculationStrategy strategy, long asked) implements NormalPlanFuture.Order {
         /** The order planned from a snapshot taken now, no key above its amount in {@code caps} (null: none). */
         CompletableFuture<BigPlan> plan(Object2LongMap<AEKey> caps) {
             NormalStock stock = new NormalStock(strategy == CalculationStrategy.CRAFT_LESS, source(request), caps);
@@ -87,7 +86,8 @@ public final class NormalOrders {
 
         @Override
         public ICraftingPlan build(BigPlan plan) {
-            return VmPlans.build(request, strategy, plan);
+            return StartPlans.keep(PlanningTerms.finished(PlanningVetoes.gate(), VmPlans.build(request, strategy, plan)),
+                    System.nanoTime() - asked);
         }
 
         @Override
@@ -106,20 +106,5 @@ public final class NormalOrders {
         public Executor server() {
             return UnifiedPlanner.serverThread();
         }
-    }
-
-    private static boolean allowed(IGrid grid) {
-        int verdict = PlanningVetoes.verdict();
-        return verdict == PlanningVetoes.CLEAR || verdict == PlanningVetoes.KNOWN_CPUS && knownCpus(grid);
-    }
-
-    /** Whether ACO runs every CPU of {@code grid} (an AE2 CPU, a quantum computer or one of its sub-CPUs). */
-    private static boolean knownCpus(IGrid grid) {
-        for (ICraftingCPU cpu : grid.getCraftingService().getCpus()) {
-            if (UnifiedHost.of(cpu) == null) {
-                return false;
-            }
-        }
-        return true;
     }
 }

@@ -37,10 +37,13 @@ public final class PushHooks {
      * Mods whose push hooks were read: ExtendedAE Plus (virtual crafting card, scaled patterns, advanced blocking), Modern
      * AE2 Additions (its P2P tunnels told of blocking mode), Programmed Circuit Card (the machine's circuit set at a push),
      * Expanded AE (AE2's push with more blocking modes, auto-complete card), NeoECOAE (the last push's target), AE2
-     * Utility (redstone card: the outputs each push awaits, {@link #counts}).
+     * Utility (redstone card: the outputs each push awaits, {@link #counts}), AE2 Machines (a provider in a factory cell
+     * refuses while its factory holds work, which the first copy asks; one of a captured assembly finds its machines
+     * elsewhere and is never batched, {@code runtime.bulk.FactoryProviders}).
      */
     private static final Set<String> READ = Set.of("com.extendedae_plus.mixin", "stone.mae2.mixins",
-            "yuuki1293.pccard.mixins", "lu.kolja.expandedae", "cn.dancingsnow.neoecoae", "com.lhy.ae2utility");
+            "yuuki1293.pccard.mixins", "lu.kolja.expandedae", "cn.dancingsnow.neoecoae", "com.lhy.ae2utility",
+            "com.syaru.ae2machines");
     private static final Set<String> SUCCESS = Set.of("onPushPatternSuccess");
     private static final List<String> POINTS = List.of("Ljava/util/List;contains(", ";containsPatternInput(");
 
