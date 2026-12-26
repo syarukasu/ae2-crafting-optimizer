@@ -188,7 +188,8 @@ public final class NormalOrderFixture {
         check(ae2.finalOutput().equals(ours.finalOutput()), label + ": output " + ours.finalOutput());
         check(ae2.simulation() == ours.simulation(), label + ": simulation");
         check(ae2.multiplePaths() == ours.multiplePaths(), label + ": multiple paths");
-        check(ours.bytes() == vm.ae2Bytes(), label + ": bytes are the VM's count " + ours.bytes());
+        check(ours.bytes() == vm.ae2Bytes() && ours.bytes() == ae2.bytes(), label + ": bytes " + ours.bytes() + " are AE2's "
+                + ae2.bytes());
         sameCounter(ae2.usedItems(), ours.usedItems(), label + ": used");
         sameCounter(ae2.emittedItems(), ours.emittedItems(), label + ": emitted");
         sameCounter(ae2.missingItems(), ours.missingItems(), label + ": missing");

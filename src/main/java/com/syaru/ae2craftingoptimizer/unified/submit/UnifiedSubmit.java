@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified.submit;
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingCPU;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import com.syaru.ae2craftingoptimizer.unified.exec.AddOns;
@@ -17,10 +18,12 @@ import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoSubmitResult;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
+import com.syaru.ae2craftingoptimizer.v3.quantum.ClusterCapacityAccounting;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
 import java.math.BigInteger;
+import java.util.Comparator;
 
 /**
  * Submits a complete v3 plan to one CPU of a grid, as AE2 submits a job: an AE2 CPU must be idle (no
@@ -60,14 +63,21 @@ public final class UnifiedSubmit {
     /** Whether {@code cpu} is a v3 CPU that may take a job of {@code bytes} now (the confirm screen's list). */
     public static boolean takes(Object cpu, BigInteger bytes) {
         UnifiedHost host = UnifiedHost.of(cpu);
-        return host != null && candidate(host, bytes, -1).signum() >= 0;
+        return host != null && holds(host, bytes);
     }
 
+    /** {@link #submit(IGrid, UnifiedPlan, int, IActionSource, long)} by no player. */
     public static AcoSubmitResult submit(IGrid grid, UnifiedPlan plan, int targetSlotId, long serverTick) {
+        return submit(grid, plan, targetSlotId, IActionSource.empty(), serverTick);
+    }
+
+    /** Submits {@code plan} to the CPU of slot {@code targetSlotId}, or for -1 to the one {@link CpuChoice} picks for {@code source}. */
+    public static AcoSubmitResult submit(IGrid grid, UnifiedPlan plan, int targetSlotId, IActionSource source,
+            long serverTick) {
         if (!plan.isComplete()) {
             return AcoSubmitResult.rejected(AcoSubmitResult.Status.INCOMPLETE_PLAN);
         }
-        UnifiedHost host = select(grid, plan, targetSlotId);
+        UnifiedHost host = targetSlotId < 0 ? automatic(grid, plan, source) : chosen(grid, plan, targetSlotId);
         GridRuntime<AEKey> runtime = RuntimeHost.of(grid);
         if (host == null || runtime == null) {
             return AcoSubmitResult.rejected(AcoSubmitResult.Status.NO_AVAILABLE_CPU);
@@ -126,42 +136,51 @@ public final class UnifiedSubmit {
         return true;
     }
 
-    /**
-     * The CPU of slot {@code targetSlotId} (or with the most free storage, for -1) that takes the plan's bytes; for a
-     * plan that awaits emitted items, a CPU whose logic reports its awaited items to the level emitters that make them
-     * ({@link UnifiedHost#aco$reportsOrderWaits}), as AE2's own job on that CPU would.
-     */
-    private static UnifiedHost select(IGrid grid, UnifiedPlan plan, int targetSlotId) {
-        BigInteger bytes = plan.header().bytesRequired();
-        boolean emits = plan.emitted().nonZeroCount() > 0;
-        UnifiedHost best = null;
-        BigInteger bestCapacity = BigInteger.ONE.negate();
+    /** The CPU of slot {@code targetSlotId} if it takes the plan. */
+    private static UnifiedHost chosen(IGrid grid, UnifiedPlan plan, int targetSlotId) {
         for (UnifiedHost host : hosts(grid)) {
-            BigInteger capacity = emits && !host.aco$reportsOrderWaits() ? BigInteger.ONE.negate()
-                    : candidate(host, bytes, targetSlotId);
-            if (capacity.compareTo(bestCapacity) > 0) {
+            if (host.aco$jobs().slotId() == targetSlotId && fits(host, plan)) {
+                return host;
+            }
+        }
+        return null;
+    }
+
+    /** The CPU an order of {@code source} takes by itself ({@link CpuChoice}), or null where none takes the plan. */
+    private static UnifiedHost automatic(IGrid grid, UnifiedPlan plan, IActionSource source) {
+        Comparator<UnifiedHost> order = CpuChoice.order();
+        UnifiedHost best = null;
+        for (UnifiedHost host : hosts(grid)) {
+            boolean takes = CpuChoice.takes(host, source) && fits(host, plan);
+            if (takes && (best == null || order.compare(host, best) < 0)) {
                 best = host;
-                bestCapacity = capacity;
             }
         }
         return best;
     }
 
     /**
-     * The free storage of {@code host} if it may take the job, else -1. The engine reserves from what the
-     * CPU's own jobs hold plus what is free, so its accounting matches the CPU's at every submit.
+     * Whether {@code host} takes the plan's bytes; for a plan that awaits emitted items, only a CPU whose logic reports its
+     * awaited items to the level emitters that make them ({@link UnifiedHost#aco$reportsOrderWaits}), as AE2's own job on
+     * that CPU would.
      */
-    private static BigInteger candidate(UnifiedHost host, BigInteger bytes, int targetSlotId) {
-        ClusterJobs jobs = host.aco$jobs();
-        boolean wanted = targetSlotId < 0 || jobs.slotId() == targetSlotId;
-        if (!wanted || !accepts(host)) {
-            return BigInteger.ONE.negate();
-        }
-        BigInteger capacity = capacity(host);
-        jobs.engine().accounting().updatePhysicalCapacity(jobs.engine().accounting().reservedTotal().add(capacity));
-        return jobs.engine().accounting().canFit(bytes) ? capacity : BigInteger.ONE.negate();
+    private static boolean fits(UnifiedHost host, UnifiedPlan plan) {
+        return (plan.emitted().nonZeroCount() == 0 || host.aco$reportsOrderWaits())
+                && holds(host, plan.header().bytesRequired());
     }
 
+    /**
+     * Whether {@code host} may take a job of {@code bytes} now. The engine reserves from what the CPU's own jobs hold plus
+     * what is free, so its accounting matches the CPU's at every submit.
+     */
+    private static boolean holds(UnifiedHost host, BigInteger bytes) {
+        if (!accepts(host)) {
+            return false;
+        }
+        ClusterCapacityAccounting accounting = host.aco$jobs().engine().accounting();
+        accounting.updatePhysicalCapacity(accounting.reservedTotal().add(capacity(host)));
+        return accounting.canFit(bytes);
+    }
     /** Whether {@code host} may start a job: active, no own AE2 job, below its job limit. */
     private static boolean accepts(UnifiedHost host) {
         return host.aco$cpuActive() && !host.aco$ownJobs() && host.aco$jobs().accepts();

@@ -81,7 +81,7 @@ final class AcoV5Diagnostics {
         blocked.add(entry(job.meta().targetKeyId(), job.meta().remainingTarget(), reason, List.of()));
     }
 
-    /** Each step left; where none of them can go on, what is still out as well. */
+    /** Each step left; where none of them can go on, what is still out as well; the job itself where neither is left. */
     private void steps() {
         boolean runs = false;
         for (TaskState task : job.tasks()) {
@@ -89,6 +89,9 @@ final class AcoV5Diagnostics {
         }
         if (!runs) {
             job.waitingFor().forEachNonZero(this::awaited);
+            if (blocked.isEmpty() && waiting.isEmpty()) {
+                whole(AcoStallReason.UNKNOWN);
+            }
         }
     }
 

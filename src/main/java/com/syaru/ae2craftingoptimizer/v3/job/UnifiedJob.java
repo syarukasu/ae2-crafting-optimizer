@@ -227,19 +227,12 @@ public final class UnifiedJob {
         return accepted;
     }
 
-    /** Done once cancelled, once the whole target arrived (as AE2), or with nothing left to do or await. */
+    /**
+     * Done once cancelled or once the whole target arrived, as AE2. With nothing left to do or await but the target short
+     * (a pattern of it no longer exists) it stays, as AE2's: nobody is told that it is done, and a cancel ends it.
+     */
     public boolean isFinished() {
-        return this.cancelled || this.meta.remainingTarget().signum() == 0
-                || this.waitingFor.nonZeroCount() == 0 && allTasksDone();
-    }
-
-    private boolean allTasksDone() {
-        for (final TaskState task : this.tasks) {
-            if (!task.isDone()) {
-                return false;
-            }
-        }
-        return true;
+        return this.cancelled || this.meta.remainingTarget().signum() == 0;
     }
 
     /** Cancels this job: clears its waits and returns all CPU-held items. */

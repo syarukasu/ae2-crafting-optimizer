@@ -240,6 +240,10 @@ def fixtureClasses = [
     'FlatNetworkLedgerFixture': ['aco.diag': 'true'],
     'NestedSkipFixture': [:],
         'OfferedArrivalsFixture': [:],
+    // Bytes, completion and CPU choice against AE2's own.
+    'Ae2ParityFixture': [:],
+    'ByproductFixture': [:],
+    'com.syaru.ae2craftingoptimizer.unified.submit.CpuChoiceFixture': [:],
     'MixinTargetFixture': [:],
     // The borders between the mod's packages, read from its sources: no cycles, the public API and the planner on their
     // own, mixins named by mixins only, AE2's own calculation never made, looked-up names in place.

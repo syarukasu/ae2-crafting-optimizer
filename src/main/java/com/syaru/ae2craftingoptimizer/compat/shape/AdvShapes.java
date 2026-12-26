@@ -161,6 +161,7 @@ final class AdvShapes {
                 .method("getGrid", "()Lappeng/api/networking/IGrid;")
                 .method("getAvailableStorage", "()J")
                 .method("getCoProcessors", "()I")
+                .method("getSelectionMode", "()Lappeng/api/config/CpuSelectionMode;")
                 .method("getLevel", "()Lnet/minecraft/world/level/Level;")
                 .method("getSrc", "()Lappeng/api/networking/security/IActionSource;")
                 .method("markDirty", "()V")

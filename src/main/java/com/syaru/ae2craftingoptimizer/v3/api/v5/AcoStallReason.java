@@ -16,6 +16,9 @@ public enum AcoStallReason {
     WAITING_OUTPUT,
     /** The CPU lacks an input: an earlier step has to make it first. */
     WAITING_INPUT,
-    /** A provider that does not say what it would take, which may take the inputs at the next tick or refuse them. */
+    /**
+     * A provider that does not say what it would take, which may take the inputs at the next tick or refuse them; or a job
+     * short of its amount with nothing left to do or await (a pattern of it no longer exists), which only a cancel ends.
+     */
     UNKNOWN
 }

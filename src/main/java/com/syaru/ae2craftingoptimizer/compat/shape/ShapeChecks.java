@@ -143,6 +143,20 @@ public final class ShapeChecks {
             .method("writeToNBT", "(Lnet/minecraft/nbt/CompoundTag;)V")
             .method("readFromNBT", "(Lnet/minecraft/nbt/CompoundTag;)V");
 
+    private static final String INDEX = "appeng/me/service/helpers/NetworkCraftingProviders";
+    private static final String NODE = "(Lappeng/api/networking/IGridNode;)V";
+    /** AE2's pattern index lists a pattern under its first output alone. */
+    private static final List<ClassShape> BYPRODUCTS = List.of(new ClassShape(INDEX)
+            .field("craftingMethods", "Ljava/util/Map;")
+            .method("addProvider", NODE)
+            .method("removeProvider", NODE)
+            .method("getCraftingFor", "(Lappeng/api/stacks/AEKey;)Ljava/util/Collection;")
+            .method("getCraftables", "(Lappeng/api/storage/AEKeyFilter;)Ljava/util/Set;")
+            .method("getCraftableKeys", "()Ljava/util/Set;")
+            .method("getFuzzyCraftable", "(Lappeng/api/stacks/AEKey;Lappeng/api/storage/AEKeyFilter;)Lappeng/api/stacks/AEKey;"),
+            new ClassShape(INDEX + "$ProviderState").method("mount", "(L" + INDEX + ";)V",
+                    Need.calls("appeng/api/crafting/IPatternDetails", "getPrimaryOutput", null)));
+
     private ShapeChecks() {
     }
 
@@ -173,6 +187,7 @@ public final class ShapeChecks {
         return switch (mixin) {
             case "NetworkExtractionMixin" -> List.of(EXTRACTION);
             case "CraftingCpuLogicPauseMixin" -> List.of(PAUSE);
+            case "CraftingByproductsMixin" -> BYPRODUCTS;
             case "GridOrderMixin", "PublicGridListMixin" -> List.of(ORDER, GRID);
             case "CompositeStorageViewMixin", "CompositeCacheMixin" -> COMPOSITE_LEDGER;
             case "OverclockFilterMixin" -> List.of(FILTER);

@@ -38,6 +38,16 @@ final class RecipeLedger {
         return network.amount(key).subtract(took(key));
     }
 
+    /** What the network held of {@code key} before this pass. */
+    BigInteger snapshot(AEKey key) {
+        return network.amount(key);
+    }
+
+    /** {@code getRemainingKey}: what a unit of {@code key} in the slot leaves, or null. */
+    AEKey remaining(IPatternDetails.IInput input, AEKey key) {
+        return world.remaining(input, key);
+    }
+
     /** What this pass took of {@code key}. */
     BigInteger took(AEKey key) {
         BigInteger used = taken.get(key);

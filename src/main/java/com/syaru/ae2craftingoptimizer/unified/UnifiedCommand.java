@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified;
 
 import appeng.api.networking.IGrid;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import com.mojang.brigadier.CommandDispatcher;
@@ -31,8 +32,8 @@ import net.minecraft.network.chat.Component;
 
 /**
  * {@code /aco order <pos> <item> <amount>} plans an amount up to {@code 10^1024} off the server thread
- * and runs it as one v3 job on the CPU of the grid at {@code pos} with the most free storage that takes
- * it (an idle AE2 CPU, or a quantum computer beside its other jobs); {@code /aco orders <pos>} lists the
+ * and runs it as one v3 job on the CPU of the grid at {@code pos} AE2 would pick for the player who asks
+ * (an idle AE2 CPU, or a quantum computer beside its other jobs); {@code /aco orders <pos>} lists the
  * grid's jobs (v3 and AE2's own); {@code /aco cancel <pos>} cancels the grid's v3 jobs and
  * {@code /aco cancel <pos> <job>} one job of either kind; {@code /aco stuck <pos>} and {@code /aco stuck <pos> <job>} say
  * why the grid's v3 jobs, or one of them, do not go on ({@link StuckReport}).
@@ -89,7 +90,11 @@ public final class UnifiedCommand {
             fail(source, "missing items: " + plan.items().missing().entries().size() + " kind(s), nothing submitted");
             return;
         }
-        report(source, plan, UnifiedSubmit.submit(grid, unified, -1, RuntimeHost.now()));
+        report(source, plan, UnifiedSubmit.submit(grid, unified, -1, asker(source), RuntimeHost.now()));
+    }
+
+    private static IActionSource asker(CommandSourceStack source) {
+        return source.getPlayer() == null ? IActionSource.empty() : IActionSource.ofPlayer(source.getPlayer());
     }
 
     private static String problem(BigPlan plan) {

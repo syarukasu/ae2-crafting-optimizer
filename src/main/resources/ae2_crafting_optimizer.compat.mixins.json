@@ -47,6 +47,7 @@
     "EnergyCardLookupMixin",
     "NetworkExtractionMixin",
     "CraftingSortOnceMixin",
+    "CraftingByproductsMixin",
     "CraftingCpuLogicPauseMixin",
     "GridOrderMixin",
     "PublicGridListMixin",
