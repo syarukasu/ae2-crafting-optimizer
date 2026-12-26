@@ -19,8 +19,8 @@ import java.util.BitSet;
 final class RecipeTree {
     /** The deepest path walked, well within the stack of a planner thread. */
     private static final int DEEPEST = 256;
-    /** The most nodes walked one by one. */
-    private static final long MOST = 1L << 22;
+    /** The most nodes walked one by one: under a tenth of a second, where 2^22 took most of one. */
+    private static final long MOST = 1L << 18;
     private final Shape shape;
     private final Held held;
     /** Per process, the crafts of the plan not met yet; per slot, the units of them a substitute meets. */

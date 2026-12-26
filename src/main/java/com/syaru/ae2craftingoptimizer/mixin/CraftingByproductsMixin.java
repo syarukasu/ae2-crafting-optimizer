@@ -29,9 +29,9 @@ public abstract class CraftingByproductsMixin {
     @Final
     private Map<IPatternDetails, ? extends Iterable<ICraftingProvider>> craftingMethods;
 
-    /** Null after the patterns changed, until it is asked. */
+    /** Null after the patterns changed, until it is asked; volatile, as planner threads ask too. */
     @Unique
-    private ByproductIndex aco$byproducts;
+    private volatile ByproductIndex aco$byproducts;
 
     @Unique
     private ByproductIndex aco$index() {

@@ -12,6 +12,8 @@ import com.syaru.ae2craftingoptimizer.runtime.patterns.ByproductIndex;
 import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,7 @@ public final class ByproductFixture {
         FixtureSupport.markBootstrapped();
         ByproductFixture fixture = new ByproductFixture();
         fixture.listed();
+        fixture.keptKeys();
         fixture.ordered();
         fixture.madeOnceForBoth();
         fixture.afterFirstOutputs();
@@ -62,6 +65,25 @@ public final class ByproductFixture {
                 + index.withKeys(Set.of(metal), null));
         check(index.withKeys(Set.of(metal), key -> key != oxygen).equals(Set.of(metal)), "the caller's filter holds");
         check(index.fuzzy(oxygen, key -> true) == oxygen && index.fuzzy(mold, key -> true) == null, "the fuzzy search");
+        check(index.fuzzy(oxygen, null) == oxygen && index.fuzzy(mold, null) == null, "no filter takes every key");
+    }
+
+    /** AE2 hands out one view of its keys for good: the answer is kept for it, and made anew once the view has grown. */
+    private void keptKeys() {
+        ByproductIndex index = index();
+        Set<AEKey> own = new HashSet<>(Set.of(metal));
+        Set<AEKey> view = Collections.unmodifiableSet(own);
+        Set<AEKey> all = index.withKeys(view, null);
+        check(all.equals(Set.of(metal, oxygen)) && index.withKeys(view, null) == all, "kept for the same view: " + all);
+        check(own.equals(Set.of(metal)), "AE2's own keys are left alone: " + own);
+        own.add(plate);
+        check(index.withKeys(view, null).equals(Set.of(metal, plate, oxygen)), "the view has grown: "
+                + index.withKeys(view, null));
+        check(index.withKeys(Set.of(rocket), null).equals(Set.of(rocket, oxygen)), "another set, another answer");
+        check(index.withKeys(view, key -> key == oxygen).equals(Set.of(metal, plate, oxygen)), "a filter is never kept");
+        check(index.withKeys(view, key -> false).equals(own), "a filter that takes none");
+        Set<AEKey> fresh = new HashSet<>(Set.of(ore));
+        check(index.withKeys(fresh, null) == fresh && fresh.equals(Set.of(ore, oxygen)), "AE2's set for one answer: " + fresh);
     }
 
     private ByproductIndex index() {

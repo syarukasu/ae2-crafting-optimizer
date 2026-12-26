@@ -48,6 +48,7 @@ public final class DeepDiamondPlanFixture {
         smallEqualsAe2();
         deepPlansWholeOnTheVm(true);
         deepPlansWholeOnTheVm(false);
+        wideOrderGivesUpTheTree();
         System.out.println("Deep diamond plan fixture passed");
     }
 
@@ -102,6 +103,22 @@ public final class DeepDiamondPlanFixture {
         sameAsVm(built, vm, label);
         System.out.println("  " + label + ": whole long-safe VM plan in " + millis + " ms, built as AE2's with "
                 + asks.get() + " service asks");
+    }
+
+    /**
+     * Depth 64, 2^40 ordered: every path of AE2's tree asks for more than the crafts before it left, so its nodes cannot be
+     * walked. The count is given up at its bound, and the plan is still made at once.
+     */
+    private static void wideOrderGivesUpTheTree() {
+        Diamond diamond = diamond(DEPTH, false);
+        diamond.world().stock.add(diamond.leaf(), Long.MAX_VALUE / 4);
+        long started = System.nanoTime();
+        BigPlan plan = new BigCalculation(diamond.world().service, null, BigStock.of(diamond.world().stock), diamond.top())
+                .run(BigInteger.ONE.shiftLeft(40), false);
+        long millis = (System.nanoTime() - started) / 1_000_000;
+        check(plan.known() && !plan.is(BigPlan.SIMULATION), "2^40 at depth 64 plans: " + plan.flags());
+        check(millis < 2_000, "2^40 at depth 64: counting AE2's tree holds the plan up for " + millis + " ms");
+        System.out.println("  depth 64, 2^40 ordered: planned in " + millis + " ms");
     }
 
     /** The plan built as AE2's carries every field of the VM's plan. */
