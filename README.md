@@ -48,7 +48,7 @@ In one isolated Forge-pack run, a new 1,000-unit QIO Drive Supermassive order re
 
 **Outputs an order can use:** AE2 lists a pattern under its first output alone. ACO also orders and plans the items, fluids and chemicals a pattern makes besides it: after the patterns that make them first, and never what a pattern only gives back of what it takes (a mold, a catalyst). `craftingByproducts=false` turns it off.
 
-**Crafting storage:** a plan needs what AE2 counts for it (the amounts asked, the crafts, the containers left, and 8 bytes per node of the crafting tree). Only a tree of more than about 260,000 nodes, or deeper than 256 levels, is counted by key instead.
+**Crafting storage:** a plan needs what AE2 counts for it (the amounts asked, the crafts, the containers left, and 8 bytes per node of the crafting tree). Only a tree of more than about a million nodes, or deeper than 256 levels, is counted by key instead.
 
 **Intentional difference from AE2:** when a crafting CPU is broken, AE2 drops what it can as items and discards the rest (fluids, items past its drop limit, amounts beyond a long); ACO keeps that rest in its return store and puts it back into the network later instead of losing it.
 
