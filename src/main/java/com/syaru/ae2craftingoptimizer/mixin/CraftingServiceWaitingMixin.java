@@ -11,6 +11,7 @@ import appeng.me.service.helpers.NetworkCraftingProviders;
 import com.syaru.ae2craftingoptimizer.api.ProviderGeneration;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.waiting.GridWaiting;
+import com.syaru.ae2craftingoptimizer.runtime.waiting.OfferedArrivals;
 import com.syaru.ae2craftingoptimizer.unified.exec.RuntimeHost;
 import com.syaru.ae2craftingoptimizer.unified.front.GridCatalog;
 import com.syaru.ae2craftingoptimizer.unified.front.UnifiedTicker;
@@ -58,7 +59,7 @@ public abstract class CraftingServiceWaitingMixin implements GridWaiting.Host, R
     private GridRuntime<AEKey> aco$runtime;
 
     @Unique
-    private final GridWaiting.NestedSkip aco$restSkip = new GridWaiting.NestedSkip();
+    private final OfferedArrivals<AEKey> aco$offeredNow = new OfferedArrivals<>();
 
     @Override
     public GridWaiting aco$gridWaiting() {
@@ -71,6 +72,11 @@ public abstract class CraftingServiceWaitingMixin implements GridWaiting.Host, R
             aco$runtime = GridCatalog.runtime((CraftingService) (Object) this);
         }
         return aco$runtime;
+    }
+
+    @Override
+    public boolean aco$offered(AEKey what) {
+        return aco$offeredNow.holds(what, TickHandler.instance().getCurrentTick());
     }
 
     @Override
@@ -87,11 +93,20 @@ public abstract class CraftingServiceWaitingMixin implements GridWaiting.Host, R
         }
     }
 
-    /** What a tear card's provider gives back may stand for a key no CPU awaits by its name: AE2's CPUs are all asked. */
+    /**
+     * The CPUs' share of an arrival the jobs were offered ({@link #aco$offered}), by the gate or, for
+     * {@link GridWaiting#METHOD}, by the method body, at whose return {@link #aco$gateResult} ends it.
+     * What a tear card's provider gives back may stand for a key no CPU awaits by its name: AE2's CPUs are all asked.
+     */
     @Unique
     private long aco$route(AEKey what, long amount, Actionable type) {
-        return TearCards.arriving() ? GridWaiting.METHOD
-                : aco$waiting.route(what, amount, type, TickHandler.instance().getCurrentTick());
+        long now = TickHandler.instance().getCurrentTick();
+        aco$offeredNow.enter(what, now);
+        long routed = TearCards.arriving() ? GridWaiting.METHOD : aco$waiting.route(what, amount, type, now);
+        if (routed != GridWaiting.METHOD) {
+            aco$offeredNow.leave();
+        }
+        return routed;
     }
 
     @Override
@@ -113,7 +128,7 @@ public abstract class CraftingServiceWaitingMixin implements GridWaiting.Host, R
      */
     @Unique
     private long aco$takeIntoJobs(AEKey what, long amount, Actionable type) {
-        if (aco$restSkip.spend()) {
+        if (aco$offeredNow.rest().spend()) {
             return 0;
         }
         long taken = RuntimeHost.take(aco$runtime, what, amount, type);
@@ -126,16 +141,17 @@ public abstract class CraftingServiceWaitingMixin implements GridWaiting.Host, R
         if (rest <= 0) {
             return 0;
         }
-        aco$restSkip.arm();
+        aco$offeredNow.rest().arm();
         try {
             return ((CraftingService) (Object) this).insertIntoCpus(what, rest, type);
         } finally {
-            aco$restSkip.disarm();
+            aco$offeredNow.rest().disarm();
         }
     }
 
     @Inject(method = "insertIntoCpus", at = @At("RETURN"), require = 1)
     private void aco$gateResult(AEKey what, long amount, Actionable type, CallbackInfoReturnable<Long> cir) {
+        aco$offeredNow.leave();
         aco$waiting.afterInsert(cir.getReturnValue());
     }
 
