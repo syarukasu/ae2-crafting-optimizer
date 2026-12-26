@@ -107,13 +107,14 @@ public final class Fronts {
     }
 
     /**
-     * The logic's own {@code insert}, called by another mod that brings a craft its outputs (NeoECOAE's workers) or by the
-     * crafting service: the v3 job takes what it awaits of it, as AE2's own job would.
+     * The logic's own {@code insert}, called by another mod that brings a craft its outputs (NeoECOAE's workers): the v3
+     * job takes what it awaits of it, as AE2's own job would. The crafting service calls it too, for what the jobs left of
+     * an arrival they were offered: the job is not offered that again, or a final output would count twice.
      */
     public static long insert(FrontLogic logic, AEKey what, long amount, Actionable type) {
         StandardFront front = logic.aco$front();
         UnifiedJob job = front == null ? null : front.job();
-        GridRuntime<AEKey> runtime = job == null ? null : RuntimeHost.of(logic.aco$host().aco$grid());
+        GridRuntime<AEKey> runtime = job == null ? null : RuntimeHost.unoffered(logic.aco$host().aco$grid(), what);
         int id = runtime == null || what == null ? -1 : KeyIndex.GLOBAL.lookup(what);
         if (id < 0 || amount <= 0L) {
             return 0L;

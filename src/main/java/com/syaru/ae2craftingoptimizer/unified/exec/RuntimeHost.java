@@ -13,6 +13,11 @@ import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 public interface RuntimeHost extends ProviderGenerationHost {
     GridRuntime<AEKey> aco$runtime();
 
+    /** Whether the service is bringing {@code what} to its CPUs now, after its v3 jobs were offered it. */
+    default boolean aco$offered(AEKey what) {
+        return false;
+    }
+
     /**
      * {@code insertIntoCpus} for the v3 jobs of a grid: what they take of {@code amount} (0 when the
      * runtime was never needed or no job awaits the key).
@@ -35,6 +40,12 @@ public interface RuntimeHost extends ProviderGenerationHost {
     static long providerGeneration(IGrid grid) {
         return grid != null && grid.getCraftingService() instanceof RuntimeHost host ? host.aco$providerGeneration()
                 : -1L;
+    }
+
+    /** The v3 runtime of {@code grid}, or null also when its service offered this arrival of {@code what} to the jobs already. */
+    static GridRuntime<AEKey> unoffered(IGrid grid, AEKey what) {
+        return grid != null && grid.getCraftingService() instanceof RuntimeHost host && !host.aco$offered(what)
+                ? host.aco$runtime() : null;
     }
 
     /** The v3 runtime of {@code grid}, or null. */
