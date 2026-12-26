@@ -15,16 +15,10 @@ import org.slf4j.Logger;
  * harmless where it only acts on what still runs (constructors, {@code buildCraftingPlan}, the getters it reads), and
  * on {@code CraftingService.beginCraftingCalculation} where it runs at HEAD, before the branch. Anything else the
  * branch would skip keeps AE2's own calculation, unless its source was read and found neutral for the plan and it
- * still injects exactly what was read ({@link AuditedMixins}); a mixin that only acts for CPU clusters ACO does not
- * run asks every CPU of the grid to be one ACO knows.
+ * still injects exactly what was read ({@link AuditedMixins}); a mixin that is neutral on some networks only asks, at
+ * every order, that the order's network is one of them ({@link PlanningTerm}).
  */
 public final class PlanningVetoes {
-    /** Nothing the branch skips is changed by another mod. */
-    public static final int CLEAR = 0;
-    /** Only audited mixins that act for CPU clusters ACO does not know: every CPU of the grid must be known. */
-    public static final int KNOWN_CPUS = 1;
-    /** A mixin of another mod changes what the branch would skip: AE2's own calculation. */
-    public static final int VETOED = 2;
     private static final Logger LOG = LogUtils.getLogger();
     private static final String SERVICE = "appeng.me.service.CraftingService";
     private static final String BEGIN = "beginCraftingCalculation";
@@ -40,44 +34,48 @@ public final class PlanningVetoes {
     private PlanningVetoes() {
     }
 
-    /** {@link #CLEAR}, {@link #KNOWN_CPUS} or {@link #VETOED}, read once after every mod's mixins were applied. */
-    public static int verdict() {
-        return Holder.VERDICT;
+    /** What all mixins together leave to ACO, read once after every mod's mixins were applied. */
+    public static PlanningGate gate() {
+        return Holder.GATE;
     }
 
     private static final class Holder {
-        static final int VERDICT = compute();
+        static final PlanningGate GATE = compute();
     }
 
-    private static int compute() {
+    private static PlanningGate compute() {
         if (!ForeignMixins.serviceRunning()) {
-            return CLEAR;
+            return PlanningGate.CLEAR;
         }
-        int verdict = classVerdict(SERVICE, true);
+        PlanningGate gate = classGate(SERVICE, true);
         for (String name : PLANNING) {
-            verdict = Math.max(verdict, classVerdict(name, false));
+            gate = gate.and(classGate(name, false));
         }
-        return verdict;
+        return gate;
     }
 
-    private static int classVerdict(String className, boolean service) {
-        int verdict = CLEAR;
+    private static PlanningGate classGate(String className, boolean service) {
+        PlanningGate gate = PlanningGate.CLEAR;
         for (AppliedMixins.Applied mixin : AppliedMixins.of(className)) {
             if (!ForeignMixins.own(mixin.name()) && !mixin.accessorOnly()) {
-                verdict = Math.max(verdict, mixinVerdict(mixin.name(), mixin.node(), service));
+                gate = gate.and(mixinGate(mixin.name(), mixin.node(), service));
             }
         }
-        return verdict;
+        return gate;
     }
 
-    private static int mixinVerdict(String name, ClassNode node, boolean service) {
+    /** What the mixin {@code name} on the crafting service, or on a planning class, leaves to ACO. */
+    static PlanningGate mixinGate(String name, ClassNode node, boolean service) {
         if (!skipped(node, service) || AuditedMixins.neutral(name, node)) {
-            return CLEAR;
+            return PlanningGate.CLEAR;
         }
-        int verdict = AuditedMixins.forUnknownCpus(name, node) ? KNOWN_CPUS : VETOED;
-        LOG.info("ACO plans normal orders {} because of foreign mixin {}",
-                verdict == VETOED ? "with AE2's calculation" : "on the DAG VM only with known CPUs", name);
-        return verdict;
+        PlanningTerm term = AuditedMixins.term(name, node);
+        if (term == null) {
+            LOG.info("ACO plans normal orders with AE2's calculation because of foreign mixin {}", name);
+            return PlanningGate.VETOED;
+        }
+        LOG.info("ACO plans normal orders on the DAG VM only where {} holds because of foreign mixin {}", term, name);
+        return PlanningGate.asking(term);
     }
 
     /** Whether the mixin changes a method the branch skips. */

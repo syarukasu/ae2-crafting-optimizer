@@ -10,11 +10,13 @@ import static com.syaru.ae2craftingoptimizer.runtime.RecipeVmFixture.out;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoDistributionPlan;
 import com.syaru.ae2craftingoptimizer.v3.api.v5.AcoPlannerSession;
+import com.syaru.ae2mrp.pattern.ControlPattern;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.math.BigInteger;
@@ -37,6 +39,8 @@ final class GraphPlannerCases {
     static void run() {
         craftLessAndSimulation();
         policySplit();
+        composite(false);
+        composite(true);
         generation();
         subsets();
         stale();
@@ -82,6 +86,34 @@ final class GraphPlannerCases {
         check(plan.known() && !plan.is(BigPlan.SIMULATION) && crafts(plan, "pm1") == 7 && crafts(plan, "pm2") == 3,
                 "the policy's split: " + plan.items().crafts());
         System.out.println("  planner policy: 7 by the first pattern, 3 by the second, as the policy split them");
+    }
+
+    /** A composite pattern crafts nothing itself: its key is made by the other patterns, split where its policy is there. */
+    private static void composite(boolean policy) {
+        BigWorld world = new BigWorld();
+        AEKey top = key("ctop" + policy);
+        AEKey m = key("cm" + policy);
+        AEKey leaf1 = key("cl1" + policy);
+        AEKey leaf2 = key("cl2" + policy);
+        String one = "cm1" + policy;
+        String two = "cm2" + policy;
+        add(world, "ctop" + policy, out(top, 1), in(m, 10));
+        add(world, one, out(m, 1), in(leaf1, 1));
+        add(world, two, out(m, 1), in(leaf2, 1));
+        IPatternDetails first = world.patterns.get(m).get(0);
+        IPatternDetails second = world.patterns.get(m).get(1);
+        world.patterns.get(m).add(0, new ControlPattern(new GenericStack(m, 1)) { });
+        world.stock.add(leaf1, 100);
+        world.stock.add(leaf2, 100);
+        BigCalculation calculation = new BigCalculation(world.service, null, BigStock.of(world.stock), top);
+        if (policy) {
+            calculation.attachPolicySessions(List.of(session(m, Map.of(first, BigInteger.valueOf(6), second,
+                    BigInteger.valueOf(4)))));
+        }
+        BigPlan plan = calculation.run(BigInteger.ONE, false);
+        check(plan.known() && !plan.is(BigPlan.SIMULATION) && plan.items().crafts().size() == (policy ? 3 : 2)
+                && crafts(plan, one) == (policy ? 6 : 10), "nothing is made of a composite pattern: " + plan.items().crafts());
+        System.out.println("  composite pattern: never crafted, " + (policy ? "split 6 and 4 by its policy" : "no policy"));
     }
 
     private static AcoPlannerSession session(AEKey controlled, Map<Object, BigInteger> split) {
