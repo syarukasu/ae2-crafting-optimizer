@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.unified.front;
 
+import appeng.api.config.CpuSelectionMode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.unified.codec.JobCodecs;
@@ -30,6 +31,11 @@ public interface UnifiedHost extends JobPlace {
     boolean aco$ownJobs();
 
     int aco$coProcessors();
+
+    /** Whom the CPU is set to take orders from by itself. */
+    default CpuSelectionMode aco$selectionMode() {
+        return CpuSelectionMode.ANY;
+    }
 
     /** Free crafting storage as the CPU reports it, the v3 jobs' reservations already taken out. */
     long aco$freeBytes();

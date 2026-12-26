@@ -24,7 +24,7 @@ import net.minecraft.world.level.Level;
  * Saves a v3 job with its CPU: exact amounts as two's-complement bytes, keys and patterns through
  * {@link JobCodecs}, never ids (ids are per server run), each task with what its slots may still take where its plan
  * said ({@code SlotBudget}; a job saved without it chooses as AE2's CPU does). A task whose pattern no longer decodes is
- * dropped; the job then ends once its other work is done and returns what it holds.
+ * dropped, as AE2 drops it; the job then stays short of its amount until it is cancelled.
  */
 public final class JobCodec {
     private static final String KEY = "k";

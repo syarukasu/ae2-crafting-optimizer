@@ -157,6 +157,7 @@ public final class CompatOptions {
                     "MatrixNativeBatchMixin" -> "extendedae";
             case "NetworkExtractionMixin" -> "networkExtraction";
             case "CraftingSortOnceMixin" -> "craftingSortOnce";
+            case "CraftingByproductsMixin" -> "craftingByproducts";
             case "GridOrderMixin", "PublicGridListMixin" -> "gridOrder";
             case "CompositeStorageViewMixin", "CompositeCacheMixin" -> "compositeLedger";
             case "GtMachineGenMixin", "GtCoverGenMixin" -> "gtceu.target";

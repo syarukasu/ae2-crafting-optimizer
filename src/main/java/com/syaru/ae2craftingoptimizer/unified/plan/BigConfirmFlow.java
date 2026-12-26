@@ -34,7 +34,7 @@ import net.minecraft.server.level.ServerPlayer;
  * the server thread, checks that the network gives the player what the plan takes (planning again with a short key
  * capped, as a normal order does, before anything is shown or started: {@link BigConfirm#replans}), shows AE2's summary
  * (saturated longs, for its table and CPU list) beside the exact one, lists the CPUs that take the plan's exact bytes, and starts it as one unified job
- * ({@link UnifiedSubmit}) on the chosen CPU or, on automatic, the one with the most free storage; a
+ * ({@link UnifiedSubmit}) on the chosen CPU or, on automatic, the one AE2 would pick for the player; a
  * quantum computer's capacity is AQE's exact BigInteger.
  */
 public final class BigConfirmFlow {
@@ -122,7 +122,7 @@ public final class BigConfirmFlow {
             return;
         }
         menu.setAutoStart(false);
-        AcoSubmitResult result = submit(grid, plan, slot(selectedCpu));
+        AcoSubmitResult result = submit(menu, plan, slot(selectedCpu));
         if (result.isAccepted()) {
             menu.getHost().returnToMainMenu(menu.getPlayer(), menu);
             return;
@@ -136,14 +136,15 @@ public final class BigConfirmFlow {
                 ? CraftingSubmitErrorCode.NO_CPU_FOUND : CraftingSubmitErrorCode.INCOMPLETE_PLAN;
     }
 
-    private static AcoSubmitResult submit(IGrid grid, BigPlan plan, int slot) {
+    private static AcoSubmitResult submit(CraftConfirmMenu menu, BigPlan plan, int slot) {
         UnifiedPlan unified;
         try {
             unified = UnifiedPlanner.convert(plan);
         } catch (ArithmeticException | IllegalArgumentException outOfRange) {
             return AcoSubmitResult.rejected(AcoSubmitResult.Status.AMOUNT_EXCEEDS_LIMIT);
         }
-        return UnifiedSubmit.submit(grid, unified, slot, TickHandler.instance().getCurrentTick());
+        return UnifiedSubmit.submit(grid(menu), unified, slot, menu.getActionSource(),
+                TickHandler.instance().getCurrentTick());
     }
 
     /** The v3 slot of the CPU chosen on the screen, or -1 (automatic). */

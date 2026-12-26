@@ -22,14 +22,16 @@ import java.util.Map;
 final class RecipeTakes {
     private final Int2ObjectOpenHashMap<Object2ObjectLinkedOpenHashMap<AEKey, BigInteger>> substitutes =
             new Int2ObjectOpenHashMap<>();
-    private final Int2ObjectOpenHashMap<BigInteger> units = new Int2ObjectOpenHashMap<>();
+    /** The units each of them met, as {@link #substitutes}. */
+    private final Int2ObjectOpenHashMap<Object2ObjectLinkedOpenHashMap<AEKey, BigInteger>> units =
+            new Int2ObjectOpenHashMap<>();
     private final Reclaims reclaims = new Reclaims();
 
     /** Slot {@code edge} took {@code amount} more of substitute {@code key} for {@code met} of its units (fewer, negative). */
     void substitute(int edge, AEKey key, BigInteger amount, BigInteger met) {
         substitutes.computeIfAbsent(edge, ignored -> new Object2ObjectLinkedOpenHashMap<>()).merge(key, amount,
                 BigInteger::add);
-        units.merge(edge, met, BigInteger::add);
+        units.computeIfAbsent(edge, ignored -> new Object2ObjectLinkedOpenHashMap<>()).merge(key, met, BigInteger::add);
     }
 
     Reclaims reclaims() {
@@ -87,7 +89,22 @@ final class RecipeTakes {
     BigInteger own(RecipeGraph graph, int edge, BigInteger crafts) {
         RecipeGraph.Edges edges = graph.edges();
         BigInteger all = crafts.multiply(BigInteger.valueOf(edges.units(edge)));
-        return all.subtract(units.getOrDefault(edge, BigInteger.ZERO)).multiply(BigInteger.valueOf(edges.template(edge)));
+        return all.subtract(replaced(edge)).multiply(BigInteger.valueOf(edges.template(edge)));
+    }
+
+    /** The units of slot {@code edge} substitutes met. */
+    BigInteger replaced(int edge) {
+        BigInteger total = BigInteger.ZERO;
+        for (BigInteger met : replacedBy(edge).values()) {
+            total = total.add(met);
+        }
+        return total;
+    }
+
+    /** The units of slot {@code edge} each substitute met. */
+    Map<AEKey, BigInteger> replacedBy(int edge) {
+        Map<AEKey, BigInteger> met = units.get(edge);
+        return met == null ? Map.of() : met;
     }
 
     /** What every slot of {@code crafts} crafts of {@code proc} that asks {@code node} took of its own key, in items. */

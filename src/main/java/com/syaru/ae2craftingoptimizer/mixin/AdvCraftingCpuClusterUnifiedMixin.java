@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.mixin;
 
+import appeng.api.config.CpuSelectionMode;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import com.syaru.ae2craftingoptimizer.unified.front.ClusterJobs;
@@ -59,6 +60,9 @@ public abstract class AdvCraftingCpuClusterUnifiedMixin implements UnifiedHost {
 
     @Shadow
     public abstract int getCoProcessors();
+
+    @Shadow
+    public abstract CpuSelectionMode getSelectionMode();
 
     @Shadow
     public abstract Level getLevel();
@@ -152,6 +156,11 @@ public abstract class AdvCraftingCpuClusterUnifiedMixin implements UnifiedHost {
     @Override
     public int aco$coProcessors() {
         return getCoProcessors();
+    }
+
+    @Override
+    public CpuSelectionMode aco$selectionMode() {
+        return getSelectionMode();
     }
 
     @Override

@@ -65,6 +65,7 @@ public final class DeepDiamondPlanFixture {
                 "depth 14: used, emitted and missing equal AE2's");
         check(new HashMap<IPatternDetails, Long>(ae2.patternTimes()).equals(new HashMap<>(ours.patternTimes())),
                 "depth 14: crafts equal AE2's");
+        check(ae2.bytes() == ours.bytes(), "depth 14: bytes " + ours.bytes() + " equal AE2's " + ae2.bytes());
         System.out.println("  depth 14: the VM's plan built as AE2's equals AE2's run");
     }
 

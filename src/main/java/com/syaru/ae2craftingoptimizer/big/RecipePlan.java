@@ -7,13 +7,10 @@ import java.math.BigInteger;
 /**
  * A recipe pass as a {@link BigPlan}: what it took from the network, emitted and (in a simulation) lacked, the crafts
  * per pattern with every key after the keys its crafts take (the reverse of the visit order), the root's needs, and
- * the bytes of the crafting storage (8 per item and amount per byte, one per craft, 8 per requested key, a key counted
- * once however many paths ask it; saturated at the largest long as AE2's count). Long-safe when every amount and the
- * bytes fit a long.
+ * the bytes of the crafting storage ({@link RecipeBytes}; saturated at the largest long as AE2's count). Long-safe when
+ * every amount and the bytes fit a long.
  */
 final class RecipePlan {
-    private static final BigInteger EIGHT = BigInteger.valueOf(8);
-
     private RecipePlan() {
     }
 
@@ -22,7 +19,7 @@ final class RecipePlan {
         BigPlan.Items items = new BigPlan.Items(pass.ledger().used(), lacks(pass, true),
                 simulate ? lacks(pass, false) : new BigCounter(), crafts(pass), rootNeeds(pass),
                 pass.takes().slots(graph, pass.table()));
-        BigInteger bytes = bytes(pass).exact();
+        BigInteger bytes = RecipeBytes.of(pass, amount, narrow(pass, items)).exact();
         PlannerStats.PLANS.increment();
         long saturated = Exact.outside(bytes) ? Long.MAX_VALUE : bytes.longValue();
         return new BigPlan(graph.nodes().key(0), amount, bytes, saturated, flags(pass, items, bytes, simulate), items);
@@ -74,29 +71,6 @@ final class RecipePlan {
             }
         }
         return needs;
-    }
-
-    private static BigBytes bytes(RecipePass pass) {
-        BigBytes bytes = new BigBytes();
-        RecipeGraph.Nodes nodes = pass.run().graph().nodes();
-        long requested = 0;
-        for (int node = 0; node < nodes.size(); node++) {
-            BigInteger demand = pass.table().get(RecipeTable.DEMAND, node);
-            if (demand.signum() > 0) {
-                bytes.addNumerator(nodes.key(node).getType().getAmountPerByte(), demand.multiply(EIGHT));
-                requested++;
-            }
-        }
-        bytes.addExactPlain(totalCrafts(pass).add(BigInteger.valueOf(requested).shiftLeft(3)));
-        return bytes;
-    }
-
-    private static BigInteger totalCrafts(RecipePass pass) {
-        BigInteger total = BigInteger.ZERO;
-        for (int proc = 0; proc < pass.run().graph().procs().size(); proc++) {
-            total = total.add(pass.table().get(RecipeTable.CRAFTS, proc));
-        }
-        return total;
     }
 
     /** Whether every amount of the plan and every demand of the pass fits a long. */

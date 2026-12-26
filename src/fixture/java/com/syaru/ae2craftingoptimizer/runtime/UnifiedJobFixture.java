@@ -146,6 +146,8 @@ public final class UnifiedJobFixture {
         boolean gone;
         /** The CPU is not active on its grid (powered down): its saved state stays saved. */
         boolean offline;
+        /** Whom the CPU is set to take orders from by itself. */
+        appeng.api.config.CpuSelectionMode mode = appeng.api.config.CpuSelectionMode.ANY;
         /** The CPU has no grid node (its cable cut, or its core's chunk unloaded): its job is parked. */
         public boolean gridless;
         /** The CPU's logic reports its ACO orders' awaited items to the crafting service (an AE2 CPU). */
@@ -258,6 +260,7 @@ public final class UnifiedJobFixture {
                         }
                         case "aco$src" -> src;
                         case "aco$coProcessors" -> 7;
+                        case "aco$selectionMode" -> mode;
                         case "aco$frontOf" -> fronts.apply(a[0]);
                         case "aco$reportsOrderWaits" -> reportsWaits;
                         case "aco$ordersOnCluster" -> onCluster;
