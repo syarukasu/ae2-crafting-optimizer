@@ -51,7 +51,7 @@ final class RecipeRepair {
         double craft = 0;
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             boolean forward = edges.forward(edge) && edges.target(edge) >= 0;
-            craft += forward ? (double) edges.units(edge) * edges.template(edge) * cost[edges.target(edge)] : 0;
+            craft += forward ? edges.use(edge) * cost[edges.target(edge)] : 0;
         }
         return craft;
     }

@@ -23,7 +23,8 @@ public record BigPlan(AEKey what, BigInteger amount, BigInteger bytes, long ae2B
     /**
      * Used, emitted and missing amounts, pattern crafts, what the requested item's own crafts take from the level below
      * (what staging prepares when even one craft is beyond a long), and what each crafted pattern's input slots take
-     * in all, per key in items: the job's crafts of that pattern take no more of a key in a slot than that.
+     * in all, per key in items: the job's crafts of that pattern take no more of a key in a slot than that. Of
+     * a tool a craft leaves worn it is how often the slot takes one of that kind, worn however far, as an amount below zero.
      */
     public record Items(BigCounter used, BigCounter emitted, BigCounter missing,
             Map<IPatternDetails, BigInteger> crafts, BigCounter rootNeeds, Map<IPatternDetails, BigCounter[]> slots) {

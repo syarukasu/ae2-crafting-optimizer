@@ -46,10 +46,16 @@ final class PlanAnswers {
     record SlotKey(IPatternDetails.IInput input, AEKey key) {
     }
 
+    /** A tool and what one use leaves of it. */
+    private record Worn(AEKey tool, AEKey left) {
+    }
+
     /** The patterns' slots' answers. */
     private static final class Slots {
         private final ConcurrentHashMap<SlotKey, Boolean> valid = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<SlotKey, Object> remainders = new ConcurrentHashMap<>();
+        /** How many crafts a tool lasts, by the tool and what its first use leaves: the same in every slot. */
+        private final ConcurrentHashMap<Worn, Long> uses = new ConcurrentHashMap<>();
         /** The pattern of each slot answered for so far, where a slot's answer depends on it (server thread). */
         private final Reference2ObjectOpenHashMap<IPatternDetails.IInput, IPatternDetails> owners =
                 new Reference2ObjectOpenHashMap<>();
@@ -97,8 +103,42 @@ final class PlanAnswers {
         return answer == NONE ? null : (AEKey) answer;
     }
 
-    /** Whether the questions of a calculation of {@code root} were walked already ({@link PlanWalk}). */
-    boolean walked(AEKey root) {
+    /**
+     * How many crafts {@code key} lasts in the slot (one where it leaves no worn tool it takes again), or null when not asked
+     * yet.
+     */
+    Long uses(IPatternDetails.IInput input, AEKey key) {
+        Object left = remainder(input, key);
+        if (left == null) {
+            return null;
+        }
+        AEKey worn = container(left);
+        if (!wears(key, worn)) {
+            return 1L;
+        }
+        Boolean again = valid(input, worn);
+        if (again == null) {
+            return null;
+        }
+        return again ? slots.uses.get(new Worn(key, worn)) : Long.valueOf(1L);
+    }
+
+    private static boolean wears(AEKey key, AEKey left) {
+        return left != null && !left.equals(key) && left.getPrimaryKey().equals(key.getPrimaryKey());
+    }
+
+    /** Asks the slot how many crafts {@code key} lasts in it ({@link ToolUses}; server thread). */
+    long askUses(ICraftingService service, IPatternDetails.IInput input, AEKey key, Level level) {
+        AEKey left = askRemainder(input, key);
+        if (!wears(key, left) || !askValid(service, input, left, level)) {
+            return 1L;
+        }
+        Worn worn = new Worn(key, left);
+        Long known = slots.uses.get(worn);
+        return known != null ? known : keep(slots.uses, worn, ToolUses.of(input, key, left), 1);
+    }
+
+    /** Whether the questions of a calculation of {@code root} were walked already ({@link PlanWalk}). */    boolean walked(AEKey root) {
         return roots.contains(root);
     }
 

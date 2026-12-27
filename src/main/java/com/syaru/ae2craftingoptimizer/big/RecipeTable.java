@@ -8,7 +8,8 @@ import java.math.BigInteger;
  * ({@link #LOOP}: products of crafts that need the key below them, {@link RecipeSupply}) and the part of its demand
  * those may not meet ({@link #FLOOR}: the seeds of the loops, {@link RecipeSeeds}), what of its demand loops met
  * ({@link #LOOPED}, checked by {@link RecipeLoops}), and what it lacked ({@link #LACK}: missing for a leaf, emitted
- * for an emitter); per process its crafts ({@link #CRAFTS}), kept in one array per kind. Absent reads as
+ * for an emitter); per process its crafts ({@link #CRAFTS}), kept in one array per kind. What crafts ask of a tool is kept in
+ * uses until its node is visited, so that crafts of several patterns wear the same one ({@link #wear}). Absent reads as
  * zero. A table knows whether a leaf lacks anything yet ({@link #lacks}; an emitter's lack is emitted, not missing).
  */
 final class RecipeTable {
@@ -22,10 +23,18 @@ final class RecipeTable {
     static final int KINDS = 7;
     private final RecipeGraph.Nodes nodes;
     private final BigInteger[][] values = new BigInteger[KINDS][];
+    /**
+     * The uses asked of each node's tool that are not in its demand yet, or, once they are, what its tools have left; and how
+     * many one of it lasts.
+     */
+    private final BigInteger[] uses;
+    private final long[] lasts;
     private boolean lacks;
 
     RecipeTable(RecipeGraph graph) {
         this.nodes = graph.nodes();
+        this.uses = new BigInteger[graph.size()];
+        this.lasts = new long[graph.size()];
         for (int kind = 0; kind < KINDS; kind++) {
             values[kind] = new BigInteger[kind == CRAFTS ? graph.procs().size() : graph.size()];
         }
@@ -48,6 +57,44 @@ final class RecipeTable {
     void add(int kind, int index, BigInteger amount) {
         if (amount.signum() > 0) {
             set(kind, index, get(kind, index).add(amount));
+        }
+    }
+
+    /**
+     * Asks {@code units} uses of {@code node}'s tool, one of which lasts {@code each}; where it lasts another number in
+     * another pattern asked before, whole tools of its own.
+     */
+    void wear(int node, BigInteger units, long each) {
+        if (units.signum() > 0 && (lasts[node] == 0 || lasts[node] == each)) {
+            lasts[node] = each;
+            add(uses, node, units);
+        } else {
+            add(DEMAND, node, Exact.ceilDiv(units, BigInteger.valueOf(each)));
+        }
+    }
+
+    /**
+     * The demand of {@code node}, every craft that asks it counted: the tools for the uses asked are in it now, but for what is
+     * left in those that slots took of it from {@code ledger} for another key.
+     */
+    BigInteger demand(int node, RecipeLedger ledger) {
+        if (uses[node] != null) {
+            BigInteger each = BigInteger.valueOf(lasts[node]);
+            BigInteger met = ledger.spare(nodes.key(node), each, uses[node]);
+            BigInteger tools = Exact.ceilDiv(uses[node].subtract(met), each);
+            add(DEMAND, node, tools);
+            uses[node] = tools.multiply(each).add(met).subtract(uses[node]);
+        }
+        return get(DEMAND, node);
+    }
+
+    /**
+     * Lets {@code ledger}'s later slots use up the tools {@code node}'s demand took whole from the stock, visited by now
+     * ({@link #demand}).
+     */
+    void spare(int node, RecipeLedger ledger) {
+        if (uses[node] != null) {
+            ledger.spared(nodes.key(node), BigInteger.valueOf(lasts[node]), uses[node]);
         }
     }
 

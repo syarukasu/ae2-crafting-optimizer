@@ -2,11 +2,13 @@ package com.syaru.ae2craftingoptimizer.v3.job;
 
 import com.syaru.ae2craftingoptimizer.v3.plan.SlotTakes;
 import java.math.BigInteger;
+import java.util.function.IntPredicate;
 
 /**
  * What a task's input slots may still take, per key, as its plan chose ({@link SlotTakes}): a slot takes a key only up
  * to what is left of it here, so a slot that accepts several keys never takes one the plan gave another slot, whichever
- * the job holds first. Compact primitive columns; a row above a long keeps its exact amount beside it.
+ * the job holds first. Of a tool a craft leaves worn it keeps how often the slot still takes one of its kind ({@link
+ * SlotTakes#tools}). Compact primitive columns; a row above a long keeps its exact amount beside it.
  */
 public final class SlotBudget {
     private final int[] slots;
@@ -45,7 +47,7 @@ public final class SlotBudget {
     /** Whether the plan gave slot {@code slot} anything (a slot it gave nothing is not held to the budget). */
     public boolean holds(int slot) {
         for (int s : slots) {
-            if (s == slot) {
+            if (s == slot || s == SlotTakes.tools(slot)) {
                 return true;
             }
         }
@@ -58,12 +60,42 @@ public final class SlotBudget {
         return row < 0 ? 0L : left[row];
     }
 
+    /**
+     * How often slot {@code slot} may still take a tool whose key {@code kind} accepts, at most the largest long; -1 where the
+     * plan gave it none of the kind.
+     */
+    public long uses(int slot, IntPredicate kind) {
+        long uses = -1L;
+        for (int row = 0; row < slots.length; row++) {
+            if (slots[row] == SlotTakes.tools(slot) && kind.test(keys[row])) {
+                uses = Math.max(uses, 0L);
+                uses = left[row] > Long.MAX_VALUE - uses ? Long.MAX_VALUE : uses + left[row];
+            }
+        }
+        return uses;
+    }
+
+    /** Slot {@code slot} took a tool whose key {@code kind} accepts {@code times} times. */
+    public void wear(int slot, IntPredicate kind, long times) {
+        long open = times;
+        for (int row = 0; row < slots.length && open > 0L; row++) {
+            if (slots[row] == SlotTakes.tools(slot) && kind.test(keys[row])) {
+                long taken = Math.min(open, left[row]);
+                charge(row, taken);
+                open -= taken;
+            }
+        }
+    }
+
     /** Slot {@code slot} took {@code amount} of key {@code keyId}. */
     public void charge(int slot, int keyId, long amount) {
         int row = row(slot, keyId);
-        if (row < 0 || amount <= 0L) {
-            return;
+        if (row >= 0 && amount > 0L) {
+            charge(row, amount);
         }
+    }
+
+    private void charge(int row, long amount) {
         if (overflow != null && overflow[row] != null) {
             store(row, overflow[row].subtract(BigInteger.valueOf(amount)));
         } else {

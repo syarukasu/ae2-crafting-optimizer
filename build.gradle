@@ -317,6 +317,8 @@ def fixtureClasses = [
     'ProviderModesFixture': [:],
     // One task over several providers of its pattern equals AE2's sweeps of one copy per provider.
     'com.syaru.ae2craftingoptimizer.v3.fixture.ProviderRoundRobinFixture': [:],
+    // Tools a craft leaves worn: planned for as many crafts as they last, as AE2 does.
+    'ToolPlanFixture': [:],
     // Orders among recipes that go both ways round: ACO makes what AE2 makes.
     'CycleOrderFixture': [:],
     // Orders over recipes that give back what they take: none stands still.

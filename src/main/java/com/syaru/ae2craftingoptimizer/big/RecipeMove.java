@@ -128,6 +128,6 @@ final class RecipeMove {
     private double each(int edge, int proc) {
         RecipeGraph.Edges edges = run.graph().edges();
         boolean forward = edges.forward(edge) && edges.target(edge) >= 0;
-        return forward ? (double) edges.units(edge) * edges.template(edge) / run.graph().net(proc).doubleValue() : 0;
+        return forward ? edges.use(edge) / run.graph().net(proc).doubleValue() : 0;
     }
 }

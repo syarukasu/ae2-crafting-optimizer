@@ -45,8 +45,11 @@ public final class PlanSlots {
         SlotTakes.Builder builder = new SlotTakes.Builder();
         for (int slot = 0; slot < slots.length; slot++) {
             for (Object2ObjectMap.Entry<AEKey, BigInteger> entry : slots[slot].entries()) {
-                if (entry.getValue().signum() > 0) {
-                    builder.add(slot, KeyIndex.GLOBAL.idOf(entry.getKey()), entry.getValue());
+                int id = KeyIndex.GLOBAL.idOf(entry.getKey());
+                if (entry.getValue().signum() < 0) {
+                    builder.add(SlotTakes.tools(slot), id, entry.getValue().negate());
+                } else {
+                    builder.add(slot, id, entry.getValue());
                 }
             }
         }

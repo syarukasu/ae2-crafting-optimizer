@@ -141,7 +141,7 @@ final class RecipeTree {
         byproducts(proc, before);
         for (int edge = shape.run().graph().procs().from(proc); edge < shape.run().graph().procs().to(proc); edge++) {
             long units = Exact.times(times, edges.units(edge));
-            long items = Exact.times(units - replaced(edge, units), edges.template(edge));
+            long items = edges.templates().items(edge, units - replaced(edge, units));
             if (items > 0L && !node(edges.target(edge), items, depth + 1)) {
                 return false;
             }

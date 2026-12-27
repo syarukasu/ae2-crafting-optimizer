@@ -4,6 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.math.BigInteger;
 
 /**
@@ -18,6 +19,8 @@ final class RecipeLedger {
     private final AEKey root;
     private final PlanWorld world;
     private final Object2ObjectLinkedOpenHashMap<AEKey, BigInteger> taken = new Object2ObjectLinkedOpenHashMap<>();
+    /** The uses left in the tools taken so far, per tool and how many one of it lasts. */
+    private final Object2ObjectOpenHashMap<Tool, BigInteger> spare = new Object2ObjectOpenHashMap<>();
 
     RecipeLedger(BigStock network, AEKey root, PlanWorld world) {
         this.network = network;
@@ -48,8 +51,12 @@ final class RecipeLedger {
         return world.remaining(input, key);
     }
 
-    /** What this pass took of {@code key}. */
-    BigInteger took(AEKey key) {
+    /** How many units of the slot one item of {@code key} meets, more than one of a tool it leaves worn. */
+    BigInteger lasts(IPatternDetails.IInput input, AEKey key) {
+        return BigInteger.valueOf(world.uses(input, key));
+    }
+
+    /** What this pass took of {@code key}. */    BigInteger took(AEKey key) {
         BigInteger used = taken.get(key);
         return used == null ? BigInteger.ZERO : used;
     }
@@ -75,6 +82,45 @@ final class RecipeLedger {
             return amount;
         }
         return BigInteger.ZERO;
+    }
+
+    /** A tool, and how many units one of it lasts in a slot. */
+    private record Tool(AEKey key, BigInteger lasts) {
+    }
+
+    /** The units tools met, and how many more of them were taken for it. */
+    record Uses(BigInteger units, BigInteger items) {
+    }
+
+    /**
+     * Meets up to {@code units} from tools {@code key}, each of which lasts {@code lasts}: by what is left in those taken
+     * before, whichever slot they were taken for, then by more of them.
+     */
+    Uses wear(AEKey key, BigInteger lasts, BigInteger units) {
+        BigInteger left = spare(key, lasts, units);
+        BigInteger open = units.subtract(left);
+        BigInteger items = lend(key, Exact.ceilDiv(open, lasts));
+        BigInteger met = items.multiply(lasts).min(open);
+        spare.merge(new Tool(key, lasts), items.multiply(lasts).subtract(met), BigInteger::add);
+        return new Uses(left.add(met), items);
+    }
+
+    /** {@code units} uses are left in the tools {@code key} taken from the stock. */
+    void spared(AEKey key, BigInteger lasts, BigInteger units) {
+        if (units.signum() > 0) {
+            spare.merge(new Tool(key, lasts), units, BigInteger::add);
+        }
+    }
+
+    /** Up to {@code units} uses of what is left in the tools {@code key} taken so far. */
+    BigInteger spare(AEKey key, BigInteger lasts, BigInteger units) {
+        Tool tool = new Tool(key, lasts);
+        BigInteger left = spare.getOrDefault(tool, BigInteger.ZERO);
+        BigInteger met = left.min(units);
+        if (met.signum() > 0) {
+            spare.put(tool, left.subtract(met));
+        }
+        return met;
     }
 
     /** Gives back {@code amount} of {@code key} this ledger took. */

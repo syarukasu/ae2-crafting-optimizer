@@ -121,7 +121,7 @@ final class RecipeReach {
     private double feed(int proc, double times, BitSet above, int depth) throws PlanCancelled {
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             double use = graph.edges().use(edge);
-            double items = times * use;
+            double items = Math.ceil(times * use);
             double got = Double.isFinite(items) ? get(graph.edges().target(edge), items, above, depth + 1) : 0;
             if (got < items) {
                 double enough = Math.floor(got / use);

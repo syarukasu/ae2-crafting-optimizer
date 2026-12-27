@@ -173,8 +173,9 @@ final class RecipeBound {
         if (!edges.forward(edge) || target < 0 || !run.plain(edge, stock)) {
             return BigInteger.ZERO;
         }
-        return BigInteger.valueOf(edges.units(edge)).multiply(BigInteger.valueOf(edges.template(edge)))
-                .multiply(weight[target]);
+        BigInteger units = BigInteger.valueOf(edges.units(edge)).multiply(weight[target]);
+        long lasts = edges.lasts(edge);
+        return lasts > 1 ? units.divide(BigInteger.valueOf(lasts)) : edges.items(edge, units);
     }
 
     /** What {@code proc}'s byproducts are worth per craft, or null where one goes to a key not below it. */

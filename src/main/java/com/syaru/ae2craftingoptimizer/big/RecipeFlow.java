@@ -64,7 +64,7 @@ final class RecipeFlow {
         int owner = graph.procs().owner(proc);
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             int target = edges.target(edge);
-            double units = crafts * edges.units(edge) * edges.template(edge);
+            double units = crafts * edges.use(edge);
             if (target >= 0 && edges.forward(edge)) {
                 forward(edge, units, need, prices);
             } else if (target >= 0 && target != owner) {

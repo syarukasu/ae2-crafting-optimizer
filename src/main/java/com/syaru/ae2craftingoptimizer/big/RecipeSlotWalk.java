@@ -87,14 +87,32 @@ final class RecipeSlotWalk {
         }
     }
 
-    /** Takes whole templates of substitute {@code key}, {@code each} per unit, for the open units. */
+    /**
+     * Takes whole templates of substitute {@code key}, {@code each} per unit, for the open units; a tool the slot leaves worn
+     * for as many units as it lasts.
+     */
     private void substitute(AEKey key, BigInteger each, boolean passed) {
+        BigInteger lasts = each.equals(BigInteger.ONE) ? ledger.lasts(input, key) : BigInteger.ONE;
+        if (lasts.compareTo(BigInteger.ONE) > 0) {
+            tool(key, lasts);
+            return;
+        }
         BigInteger whole = ledger.stock(key).divide(each).min(open);
         ledger.take(key, whole.multiply(each));
         own.took(key, whole.multiply(each), whole);
         open = open.subtract(whole);
         if (passed && whole.signum() > 0) {
             own.after(key, whole.multiply(each), whole);
+        }
+    }
+
+    /** Takes tools {@code key}, each good for {@code lasts} units, for the open units. */
+    private void tool(AEKey key, BigInteger lasts) {
+        RecipeLedger.Uses met = ledger.wear(key, lasts, open);
+        if (met.units().signum() > 0) {
+            own.took(key, met.items(), met.units());
+            own.tool();
+            open = open.subtract(met.units());
         }
     }
 
@@ -123,6 +141,11 @@ final class RecipeSlotWalk {
         /** The slot took {@code amount} of substitute {@code key} from the stock for {@code units} of its units. */
         default void took(AEKey key, BigInteger amount, BigInteger units) {
             // a walk that only counts keeps no record of its substitutes
+        }
+
+        /** The slot takes a tool that it leaves worn: which of them, worn how far, the job sees as it goes. */
+        default void tool() {
+            // a walk that only counts keeps no record of its tools
         }
 
         /** Whether the slot's node is crafted already (a back slot): only such a slot takes the order's own key. */
