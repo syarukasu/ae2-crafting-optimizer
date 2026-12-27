@@ -45,7 +45,7 @@ final class RecipeBytes {
         boolean leaves = leaves(proc);
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             BigInteger units = crafts.multiply(BigInteger.valueOf(edges.units(edge)));
-            stack(graph.nodes().key(edges.target(edge)), units.multiply(BigInteger.valueOf(edges.template(edge))));
+            stack(graph.nodes().key(edges.target(edge)), units.multiply(BigInteger.valueOf(edges.templates().items().getLong(edge))));
             if (leaves) {
                 containers(edge, units);
             }

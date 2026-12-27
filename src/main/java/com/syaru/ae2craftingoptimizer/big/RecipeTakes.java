@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 
@@ -25,6 +26,8 @@ final class RecipeTakes {
     /** The units each of them met, as {@link #substitutes}. */
     private final Int2ObjectOpenHashMap<Object2ObjectLinkedOpenHashMap<AEKey, BigInteger>> units =
             new Int2ObjectOpenHashMap<>();
+    /** The slots that take a substitute they leave worn, a tool. */
+    private final BitSet free = new BitSet();
     private final Reclaims reclaims = new Reclaims();
 
     /** Slot {@code edge} took {@code amount} more of substitute {@code key} for {@code met} of its units (fewer, negative). */
@@ -32,6 +35,11 @@ final class RecipeTakes {
         substitutes.computeIfAbsent(edge, ignored -> new Object2ObjectLinkedOpenHashMap<>()).merge(key, amount,
                 BigInteger::add);
         units.computeIfAbsent(edge, ignored -> new Object2ObjectLinkedOpenHashMap<>()).merge(key, met, BigInteger::add);
+    }
+
+    /** Slot {@code edge} takes a tool it leaves worn. */
+    void free(int edge) {
+        free.set(edge);
     }
 
     Reclaims reclaims() {
@@ -52,7 +60,10 @@ final class RecipeTakes {
         return items;
     }
 
-    /** What the crafted patterns' slots took, per pattern and input slot (empty for a slot that takes nothing). */
+    /**
+     * What the crafted patterns' slots took, per pattern and input slot (empty for a slot that takes nothing; of tools, how
+     * often, below zero: {@link BigPlan.Items#slots}).
+     */
     Map<IPatternDetails, BigCounter[]> slots(RecipeGraph graph, RecipeTable table) {
         Map<IPatternDetails, BigCounter[]> slots = new Object2ObjectLinkedOpenHashMap<>();
         for (int proc = 0; proc < graph.procs().size(); proc++) {
@@ -89,7 +100,7 @@ final class RecipeTakes {
     BigInteger own(RecipeGraph graph, int edge, BigInteger crafts) {
         RecipeGraph.Edges edges = graph.edges();
         BigInteger all = crafts.multiply(BigInteger.valueOf(edges.units(edge)));
-        return all.subtract(replaced(edge)).multiply(BigInteger.valueOf(edges.template(edge)));
+        return edges.items(edge, all.subtract(replaced(edge)));
     }
 
     /** The units of slot {@code edge} substitutes met. */
@@ -124,10 +135,23 @@ final class RecipeTakes {
     }
 
     private void fill(BigCounter counter, RecipeGraph graph, int edge, BigInteger crafts) {
-        counter.add(graph.nodes().key(graph.edges().target(edge)), own(graph, edge, crafts));
+        AEKey key = graph.nodes().key(graph.edges().target(edge));
+        if (graph.edges().lasts(edge) > 1 || free.get(edge)) {
+            BigInteger units = crafts.multiply(BigInteger.valueOf(graph.edges().units(edge)));
+            tool(counter, key, units.subtract(replaced(edge)));
+            replacedBy(edge).forEach((other, met) -> tool(counter, other, met));
+            return;
+        }
+        counter.add(key, own(graph, edge, crafts));
         Object2ObjectLinkedOpenHashMap<AEKey, BigInteger> took = substitutes.get(edge);
         if (took != null) {
             took.forEach(counter::add);
+        }
+    }
+
+    private static void tool(BigCounter counter, AEKey key, BigInteger uses) {
+        if (uses.signum() > 0) {
+            counter.add(key, uses.negate());
         }
     }
 

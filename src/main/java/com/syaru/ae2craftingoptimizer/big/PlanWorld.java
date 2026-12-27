@@ -21,6 +21,7 @@ public final class PlanWorld {
     private static final int FAMILY = 1;
     private static final int VALID = 2;
     private static final int REMAINDER = 3;
+    private static final int USES = 4;
     private final Grid grid;
     private final PlanAnswers answers;
     private final BigStock stock;
@@ -105,8 +106,19 @@ public final class PlanWorld {
         throw miss(REMAINDER, input, key);
     }
 
-    private PlanAnswers.KeyFacts facts(AEKey key) {
-        PlanAnswers.KeyFacts known = answers.facts(key);
+    /** How many crafts {@code key} lasts in the slot: a tool that is left worn, and taken again; else one. */
+    long uses(IPatternDetails.IInput input, AEKey key) {
+        Long known = answers.uses(input, key);
+        if (known != null) {
+            return known;
+        }
+        if (owns()) {
+            return askUses(input, key);
+        }
+        throw miss(USES, input, key);
+    }
+
+    private PlanAnswers.KeyFacts facts(AEKey key) {        PlanAnswers.KeyFacts known = answers.facts(key);
         if (known != null) {
             return known;
         }
@@ -155,6 +167,7 @@ public final class PlanWorld {
             case FACTS -> PlanWalk.walk(this, question.key());
             case FAMILY -> answers.askFamily(grid.service(), question.key());
             case VALID -> askTemplates(question.input(), question.key());
+            case USES -> askUses(question.input(), question.key());
             default -> answers.askRemainder(question.input(), question.key());
         }
     }
@@ -175,14 +188,19 @@ public final class PlanWorld {
         return answers.askRemainder(input, key);
     }
 
+    long askUses(IPatternDetails.IInput input, AEKey key) {
+        return answers.askUses(grid.service(), input, key, grid.level());
+    }
+
     /** The slot's questions about {@code what} and every key of its family the stock holds, as its templates. */
     void askTemplates(IPatternDetails.IInput input, AEKey what) {
         askTemplate(input, what);
         for (AEKey key : stock.family(what)) {
-            askTemplate(input, key);
+            if (askValid(input, key)) {
+                askUses(input, key);
+            }
         }
     }
-
     /** Whether the slot takes {@code key}, and if so the container it leaves of it. */
     void askTemplate(IPatternDetails.IInput input, AEKey key) {
         if (askValid(input, key)) {

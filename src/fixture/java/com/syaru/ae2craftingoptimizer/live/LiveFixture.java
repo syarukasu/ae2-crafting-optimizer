@@ -45,6 +45,7 @@ public final class LiveFixture {
         Process claims = start("LiveClaims", "loop", "aco");
         Process holds = start("LiveHold", "aco");
         Process shown = start("LiveHold", "addon", "aco");
+        Process tools = start("LiveTools", "aco");
         Process big = start("LiveBigHold", "aco");
         Process bigShown = start("LiveBigHold", "addon", "aco");
         for (int from = 0; from < mixes.size(); from += AT_ONCE) {
@@ -59,15 +60,16 @@ public final class LiveFixture {
                 together.get(i).compare(alone.get(i), aco.get(i));
             }
         }
-        for (Process alone : List.of(stalls, claims, holds, shown, big, bigShown)) {
+        for (Process alone : List.of(stalls, claims, holds, shown, big, bigShown, tools)) {
             if (results(alone).size() != 1) {
-                throw new AssertionError("LiveStalls, LiveClaims, LiveHold or LiveBigHold ended early");
+                throw new AssertionError("LiveStalls, LiveClaims, LiveHold, LiveBigHold or LiveTools ended early");
             }
         }
         System.out.println("  LiveStalls: every reason told apart, asking changes nothing");
         System.out.println("  LiveClaims: an add-on's providers that push as AE2's run on ACO's engine");
         System.out.println("  LiveHold: the items of a slow plan are held until it starts, or are back");
         System.out.println("  LiveBigHold: so are those of an order beyond AE2's int");
+        System.out.println("  LiveTools: tools given back worn last as long as the plan said");
         System.out.println("Live fixture passed");
     }
 

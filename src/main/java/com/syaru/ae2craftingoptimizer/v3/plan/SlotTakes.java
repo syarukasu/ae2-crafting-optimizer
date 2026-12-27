@@ -7,8 +7,9 @@ import java.math.BigInteger;
 
 /**
  * What a planned task's crafts take in all, per input slot and key (dense key ids, amounts in items up to
- * {@code 10^1024}): the plan's own choice for every slot, which the job keeps to ({@code SlotBudget}). Immutable once
- * built.
+ * {@code 10^1024}): the plan's own choice for every slot, which the job keeps to ({@code SlotBudget}). Of a tool a craft
+ * leaves worn the amount is how often the slot takes one, worn however far, under a slot number of its own ({@link #tools}).
+ * Immutable once built.
  */
 public final class SlotTakes {
     private final int[] slots;
@@ -19,6 +20,11 @@ public final class SlotTakes {
         this.slots = slots;
         this.keys = keys;
         this.amounts = amounts;
+    }
+
+    /** The number under which slot {@code slot}'s tools are kept. */
+    public static int tools(int slot) {
+        return ~slot;
     }
 
     /** How many rows (slot and key) it holds. */

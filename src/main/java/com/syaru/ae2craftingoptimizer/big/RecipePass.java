@@ -39,7 +39,7 @@ final class RecipePass {
         table.set(RecipeTable.DEMAND, 0, amount);
         int[] order = run.graph().order();
         for (int at = 0; at < order.length && !(quick && missing()); at++) {
-            if (table.get(RecipeTable.DEMAND, order[at]).signum() > 0) {
+            if (table.demand(order[at], ledger).signum() > 0) {
                 visit(order[at]);
             }
         }
@@ -84,6 +84,9 @@ final class RecipePass {
         BigInteger looped = early.add(loops(node, need, pooled.add(stocked), false));
         BigInteger rest = need.subtract(pooled).subtract(stocked).subtract(looped);
         if (rest.signum() == 0) {
+            if (stocked.equals(need)) {
+                table.spare(node, ledger);
+            }
             return;
         }
         if (run.graph().nodes().kind(node) == RecipeGraph.Nodes.CRAFT && run.graph().usable(node) > 0) {

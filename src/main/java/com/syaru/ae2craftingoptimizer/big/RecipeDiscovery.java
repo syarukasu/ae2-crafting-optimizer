@@ -110,7 +110,7 @@ final class RecipeDiscovery {
         procs.owners().add(node);
         procs.edgeFrom().add(edges.size());
         for (IPatternDetails.IInput input : pattern.getInputs()) {
-            addEdge(input);
+            addEdge(key, input);
         }
         procs.edgeTo().add(edges.size());
         BigInteger made = made(pattern, key);
@@ -120,13 +120,14 @@ final class RecipeDiscovery {
         }
     }
 
-    private void addEdge(IPatternDetails.IInput input) {
+    private void addEdge(AEKey made, IPatternDetails.IInput input) {
         GenericStack[] possible = input.getPossibleInputs();
         if (possible.length > 0 && possible[0].amount() > 0 && input.getMultiplier() > 0) {
-            edges.add(crafted(input, possible), input, possible[0].amount());
+            AEKey key = crafted(input, possible);
+            boolean tool = possible[0].amount() == 1 && !key.equals(made);
+            edges.add(key, input, possible[0].amount(), tool ? world.uses(input, key) : 1);
         }
     }
-
     /** {@code findCraftedStack}: the primary input, or a fuzzy craftable substitute when nothing makes or emits it. */
     private AEKey crafted(IPatternDetails.IInput input, GenericStack[] possible) {
         AEKey primary = possible[0].what();

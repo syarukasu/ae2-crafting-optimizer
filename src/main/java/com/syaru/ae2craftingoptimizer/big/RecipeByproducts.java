@@ -11,7 +11,8 @@ import java.math.BigInteger;
 
 /**
  * What a process gives besides its own key, per craft, to another node of the graph: a secondary output, or the
- * container a slot leaves ({@code getRemainingKey}, one per template; a catalyst leaves its own key). A gift to a node
+ * container a slot leaves ({@code getRemainingKey}, one per template; a catalyst leaves its own key; a worn tool counts in
+ * its slot, {@link RecipeTemplates}). A gift to a node
  * the process itself needs below it (a catalyst, a bucket that goes round) has a seed ({@link RecipeSeeds}): what one
  * craft needs of that node, which the first craft cannot take from what later crafts give back.
  */
@@ -62,7 +63,7 @@ record RecipeByproducts(IntArrayList from, IntArrayList to, IntArrayList targets
         RecipeGraph.Edges edges = graph.edges();
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             AEKey left = world.remaining(edges.input(edge), edges.keys().get(edge));
-            int target = left == null ? -1 : graph.nodes().id(left);
+            int target = left == null || edges.lasts(edge) > 1 ? -1 : graph.nodes().id(left);
             if (target >= 0) {
                 add(target, edges.units(edge));
             }

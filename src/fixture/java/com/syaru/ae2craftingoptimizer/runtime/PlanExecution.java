@@ -7,6 +7,8 @@ import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +28,10 @@ final class PlanExecution {
     private static final BigInteger EMITTER = BigInteger.TEN.pow(1_100);
     private final Map<AEKey, BigInteger> pool = new LinkedHashMap<>();
     private final Map<IPatternDetails, BigInteger> left = new LinkedHashMap<>();
+    /** How often a slot still takes a tool of each kind that it leaves worn ({@link BigPlan.Items#slots}), no other there. */
+    private final Map<IPatternDetails.IInput, Map<Object, BigInteger>> tools = new IdentityHashMap<>();
+    /** What the crafts being fed take of them. */
+    private final Map<IPatternDetails.IInput, Map<Object, BigInteger>> drawn = new IdentityHashMap<>();
     private final boolean holdOwn;
     private final AEKey order;
     private final BigInteger ordered;
@@ -45,6 +51,16 @@ final class PlanExecution {
             pool.merge(entry.getKey(), EMITTER, BigInteger::add);
         }
         left.putAll(items.crafts());
+        items.slots().forEach((pattern, slots) -> {
+            for (int slot = 0; slot < slots.length; slot++) {
+                for (Object2ObjectMap.Entry<AEKey, BigInteger> entry : slots[slot].entries()) {
+                    if (entry.getValue().signum() < 0) {
+                        tools.computeIfAbsent(pattern.getInputs()[slot], ignored -> new HashMap<>())
+                                .merge(entry.getKey().getPrimaryKey(), entry.getValue().negate(), BigInteger::add);
+                    }
+                }
+            }
+        });
     }
 
     /** Null when {@code plan} runs and leaves {@code amount} of {@code what}; else why not. */
@@ -99,6 +115,7 @@ final class PlanExecution {
         if (taken == null) {
             return false;
         }
+        drawn.forEach((input, kinds) -> kinds.forEach((kind, times) -> tools.get(input).merge(kind, times.negate(), BigInteger::add)));
         Map<AEKey, BigInteger> containers = new LinkedHashMap<>();
         for (Map.Entry<AEKey, BigInteger> entry : taken.entrySet()) {
             pool.merge(entry.getKey(), entry.getValue().negate(), BigInteger::add);
@@ -134,6 +151,7 @@ final class PlanExecution {
      */
     private Map<AEKey, BigInteger> allocate(IPatternDetails pattern, BigInteger crafts, boolean own) {
         Map<AEKey, BigInteger> taken = new LinkedHashMap<>();
+        drawn.clear();
         for (int pass = 0; pass < 2; pass++) {
             for (IPatternDetails.IInput input : pattern.getInputs()) {
                 boolean single = options(input) <= 1;
@@ -178,11 +196,14 @@ final class PlanExecution {
     /** The containers the slot's keys taken leave. */
     private void returned(IPatternDetails.IInput input, Map<AEKey, BigInteger> taken,
             Map<AEKey, BigInteger> containers) {
-        for (GenericStack stack : input.getPossibleInputs()) {
-            AEKey container = input.getRemainingKey(stack.what());
-            BigInteger amount = taken.get(stack.what());
-            if (container != null && amount != null) {
-                containers.merge(container, amount.divide(BigInteger.valueOf(stack.amount())), BigInteger::add);
+        for (Map.Entry<AEKey, BigInteger> entry : taken.entrySet()) {
+            for (GenericStack stack : input.getPossibleInputs()) {
+                boolean one = entry.getKey().getPrimaryKey().equals(stack.what().getPrimaryKey());
+                AEKey container = one && input.isValid(entry.getKey(), null) ? input.getRemainingKey(entry.getKey()) : null;
+                if (container != null) {
+                    containers.merge(container, entry.getValue().divide(BigInteger.valueOf(stack.amount())), BigInteger::add);
+                    break;
+                }
             }
         }
     }
@@ -240,11 +261,23 @@ final class PlanExecution {
             for (GenericStack stack : stacks) {
                 for (AEKey key : accepted(input, stack)) {
                     boolean own = choice && holder != null && makes(holder, key);
-                    open = own ? open : open.subtract(takeKey(key, stack.amount(), open, taken, phase == 0));
+                    BigInteger most = own ? BigInteger.ZERO : open.min(uses(input, key, open));
+                    BigInteger got = takeKey(key, stack.amount(), most, taken, phase == 0);
+                    open = open.subtract(got);
+                    if (tools.containsKey(input)) {
+                        drawn.computeIfAbsent(input, ignored -> new HashMap<>()).merge(key.getPrimaryKey(), got, BigInteger::add);
+                    }
                 }
             }
         }
         return open.signum() == 0;
+    }
+
+    /** How often the slot still takes {@code key}: {@code any} where it is no tool it leaves worn. */
+    private BigInteger uses(IPatternDetails.IInput input, AEKey key, BigInteger any) {
+        Map<Object, BigInteger> kinds = tools.get(input);
+        BigInteger now = drawn.getOrDefault(input, Map.of()).getOrDefault(key.getPrimaryKey(), BigInteger.ZERO);
+        return kinds == null ? any : kinds.getOrDefault(key.getPrimaryKey(), BigInteger.ZERO).subtract(now);
     }
 
     /** Whether the slot accepts a key in the pool that {@code pattern} does not make. */

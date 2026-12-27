@@ -77,6 +77,7 @@ final class PlanWalk {
         AEKey primary = possible[0].what();
         enqueue(primary);
         made(world.askRemainder(input, primary));
+        world.askUses(input, primary);
         for (GenericStack stack : possible) {
             for (AEKey candidate : world.askFamily(stack.what())) {
                 craftable(input, candidate);
@@ -88,6 +89,7 @@ final class PlanWalk {
         if (world.askValid(input, candidate)) {
             enqueue(candidate);
             made(world.askRemainder(input, candidate));
+            world.askUses(input, candidate);
         }
     }
 

@@ -111,18 +111,21 @@ final class RecipeSupply {
         RecipeGraph graph = pass.run().graph();
         RecipeGraph.Edges edges = graph.edges();
         int target = edges.target(edge);
-        BigInteger template = BigInteger.valueOf(edges.template(edge));
-        BigInteger demand = units.multiply(template);
+        BigInteger asked = units;
         if (!pass.run().plain(edge, pass.ledger())) {
             ForwardSlot slot = new ForwardSlot(pass, edge);
             RecipeSlotWalk walk = new RecipeSlotWalk(pass.ledger(), edges.input(edge), graph.nodes().key(target), slot)
                     .walk(units);
-            demand = walk.open().add(walk.covered()).multiply(template);
+            asked = walk.open().add(walk.covered());
             if (slot.took) {
-                pass.takes().reclaims().asked(target, demand);
+                pass.takes().reclaims().asked(target, edges.items(edge, asked));
             }
         }
-        pass.table().add(RecipeTable.DEMAND, target, demand);
+        if (edges.lasts(edge) > 1) {
+            pass.table().wear(target, asked, edges.lasts(edge));
+        } else {
+            pass.table().add(RecipeTable.DEMAND, target, edges.items(edge, asked));
+        }
     }
 
     /**
@@ -143,7 +146,7 @@ final class RecipeSupply {
         public BigInteger own(BigInteger open) {
             RecipeGraph.Edges edges = pass.run().graph().edges();
             AEKey key = pass.run().graph().nodes().key(edges.target(edge));
-            return pass.ledger().left(key).divide(BigInteger.valueOf(edges.template(edge))).min(open);
+            return edges.met(edge, pass.ledger().left(key)).min(open);
         }
 
         @Override
@@ -152,10 +155,18 @@ final class RecipeSupply {
         }
 
         @Override
+        public void tool() {
+            pass.takes().free(edge);
+        }
+
+        @Override
         public void after(AEKey key, BigInteger amount, BigInteger units) {
-            took = true;
             RecipeGraph.Edges edges = pass.run().graph().edges();
-            BigInteger items = units.multiply(BigInteger.valueOf(edges.template(edge)));
+            if (edges.lasts(edge) > 1) {
+                return;
+            }
+            took = true;
+            BigInteger items = edges.items(edge, units);
             pass.takes().reclaims().add(edges.target(edge),
                     new RecipeTakes.Reclaims.Taken(key, amount, units, items, edge));
         }
@@ -175,7 +186,7 @@ final class RecipeSupply {
         BigInteger open = pass.run().plain(edge, pass.ledger()) ? units.subtract(slot.own(units))
                 : new RecipeSlotWalk(pass.ledger(), edges.input(edge), graph.nodes().key(target), slot).walk(units)
                         .open();
-        pass.table().add(RecipeTable.LACK, target, open.multiply(BigInteger.valueOf(edges.template(edge))));
+        pass.table().add(RecipeTable.LACK, target, edges.items(edge, open));
     }
 
     /** A back slot's own key: whole templates from its pool (only where it is the process's own key), then stock. */
@@ -184,19 +195,23 @@ final class RecipeSupply {
         public BigInteger own(BigInteger units) {
             RecipeGraph.Edges edges = pass.run().graph().edges();
             int target = edges.target(edge);
-            BigInteger template = BigInteger.valueOf(edges.template(edge));
-            BigInteger pooled = self ? pass.table().get(RecipeTable.POOL, target).divide(template).min(units)
+            BigInteger pooled = self ? edges.met(edge, pass.table().get(RecipeTable.POOL, target)).min(units)
                     : BigInteger.ZERO;
-            pass.table().take(target, pooled.multiply(template));
+            pass.table().take(target, edges.items(edge, pooled));
             AEKey key = pass.run().graph().nodes().key(target);
-            BigInteger stocked = pass.ledger().stock(key).divide(template).min(units.subtract(pooled));
-            pass.ledger().take(key, stocked.multiply(template));
+            BigInteger stocked = edges.met(edge, pass.ledger().stock(key)).min(units.subtract(pooled));
+            pass.ledger().take(key, edges.items(edge, stocked));
             return pooled.add(stocked);
         }
 
         @Override
         public void took(AEKey key, BigInteger amount, BigInteger units) {
             pass.takes().substitute(edge, key, amount, units);
+        }
+
+        @Override
+        public void tool() {
+            pass.takes().free(edge);
         }
 
         @Override

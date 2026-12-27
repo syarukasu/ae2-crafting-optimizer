@@ -28,7 +28,7 @@ final class RecipeSlots {
         for (int edge = 0; edge < others.length; edge++) {
             others[edge] = others(graph, edge);
             boolean forward = edges.forward(edge) && edges.target(edge) >= 0;
-            slot[edge] = forward ? (double) edges.units(edge) * edges.template(edge) : 0;
+            slot[edge] = forward ? edges.use(edge) : 0;
             plain.set(edge, run.plain(edge, stock));
         }
         this.process = new double[graph.procs().size() * 2];

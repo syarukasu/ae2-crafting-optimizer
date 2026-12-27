@@ -98,7 +98,7 @@ record RecipeGraph(Nodes nodes, Procs procs, Edges edges, RecipeByproducts gifts
         }
         for (int edge = procs.from(proc); edge < procs.to(proc); edge++) {
             if (edges.target(edge) == owner) {
-                use = use.add(BigInteger.valueOf(edges.units(edge)).multiply(BigInteger.valueOf(edges.template(edge))));
+                use = use.add(edges.items(edge, BigInteger.valueOf(edges.units(edge))));
             }
         }
         return use;
@@ -251,15 +251,15 @@ record RecipeGraph(Nodes nodes, Procs procs, Edges edges, RecipeByproducts gifts
     /**
      * The input slots of a recipe graph's processes: the node the slot requests (its primary input, or the fuzzy
      * craftable substitute AE2's {@code findCraftedStack} picks), how many templates one craft requests (the slot's
-     * multiplier) and the primary template's amount. A slot that closes a cycle (it takes a key on the walk above it,
+     * multiplier) and the primary template's amount, or how many of them one tool lasts ({@link RecipeTemplates}). A slot that closes a cycle (it takes a key on the walk above it,
      * or the process's own key) is a back slot: that key's crafts are already decided when the slot asks, so it takes
      * what the key's pool holds (the surplus and products of its crafts), then the network's stock, and lacks the rest;
      * it never crafts the key again, so a cycle never loops.
      */
-    record Edges(ObjectArrayList<AEKey> keys, IntArrayList targets, LongArrayList units, LongArrayList templates,
+    record Edges(ObjectArrayList<AEKey> keys, IntArrayList targets, LongArrayList units, RecipeTemplates templates,
             ObjectArrayList<IPatternDetails.IInput> inputs, BitSet back) {
         static Edges empty() {
-            return new Edges(new ObjectArrayList<>(), new IntArrayList(), new LongArrayList(), new LongArrayList(),
+            return new Edges(new ObjectArrayList<>(), new IntArrayList(), new LongArrayList(), RecipeTemplates.empty(),
                     new ObjectArrayList<>(), new BitSet());
         }
 
@@ -275,13 +275,23 @@ record RecipeGraph(Nodes nodes, Procs procs, Edges edges, RecipeByproducts gifts
             return units.getLong(edge);
         }
 
-        long template(int edge) {
-            return templates.getLong(edge);
+        /** The items slot {@code edge} takes of its key for {@code asked} units. */
+        BigInteger items(int edge, BigInteger asked) {
+            return templates.items(edge, asked);
         }
 
+        /** The units {@code held} items of its key meet in slot {@code edge}. */
+        BigInteger met(int edge, BigInteger held) {
+            return templates.units(edge, held);
+        }
+
+        /** The units one item of its key lasts in slot {@code edge}: more than one of a tool that is left worn. */
+        long lasts(int edge) {
+            return templates.uses().getLong(edge);
+        }
         /** The items of its key one craft takes by slot {@code edge}, in floating point. */
         double use(int edge) {
-            return (double) units(edge) * template(edge);
+            return units(edge) * templates.each(edge);
         }
 
         IPatternDetails.IInput input(int edge) {
@@ -292,11 +302,11 @@ record RecipeGraph(Nodes nodes, Procs procs, Edges edges, RecipeByproducts gifts
             return !back.get(edge);
         }
 
-        void add(AEKey key, IPatternDetails.IInput input, long template) {
+        void add(AEKey key, IPatternDetails.IInput input, long template, long lasts) {
             keys.add(key);
             targets.add(-1);
             units.add(input.getMultiplier());
-            templates.add(template);
+            templates.add(template, lasts);
             inputs.add(input);
         }
     }

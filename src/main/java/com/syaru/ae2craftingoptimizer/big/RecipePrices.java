@@ -190,7 +190,7 @@ final class RecipePrices {
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             int target = edges.target(edge);
             boolean round = target >= 0 && !edges.forward(edge) && target != owner;
-            cost += round ? (double) edges.units(edge) * edges.template(edge) * scarcity.weight(target, top) : 0;
+            cost += round ? edges.use(edge) * scarcity.weight(target, top) : 0;
         }
         return cost / slots.net(proc);
     }

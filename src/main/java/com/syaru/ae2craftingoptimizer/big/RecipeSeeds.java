@@ -121,9 +121,7 @@ final class RecipeSeeds {
         RecipeGraph.Edges edges = graph.edges();
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             if (edges.forward(edge)) {
-                BigInteger items = crafts.multiply(BigInteger.valueOf(edges.units(edge)))
-                        .multiply(BigInteger.valueOf(edges.template(edge)));
-                add(edges.target(edge), items);
+                add(edges.target(edge), edges.items(edge, crafts.multiply(BigInteger.valueOf(edges.units(edge)))));
             }
         }
     }
