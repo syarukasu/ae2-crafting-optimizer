@@ -23,7 +23,7 @@ import java.util.Map;
  */
 final class PlanExecution {
     /** An emitter keeps emitting while the job waits for its key. */
-    private static final BigInteger EMITTER = BigInteger.TEN.pow(40);
+    private static final BigInteger EMITTER = BigInteger.TEN.pow(1_100);
     private final Map<AEKey, BigInteger> pool = new LinkedHashMap<>();
     private final Map<IPatternDetails, BigInteger> left = new LinkedHashMap<>();
     private final boolean holdOwn;

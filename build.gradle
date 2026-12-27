@@ -317,6 +317,8 @@ def fixtureClasses = [
     'ProviderModesFixture': [:],
     // One task over several providers of its pattern equals AE2's sweeps of one copy per provider.
     'com.syaru.ae2craftingoptimizer.v3.fixture.ProviderRoundRobinFixture': [:],
+    // Orders among recipes that go both ways round: ACO makes what AE2 makes.
+    'CycleOrderFixture': [:],
     // Orders over recipes that give back what they take: none stands still.
     LoopJobFixture: [:],
     // AE2 and Advanced AE with their mixins applied by Mixin itself: ACO's, an add-on's, both and none.

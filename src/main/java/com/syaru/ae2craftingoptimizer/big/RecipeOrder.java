@@ -33,9 +33,14 @@ final class RecipeOrder {
 
     /** The visit order of {@code graph}'s nodes ({@code order} and {@code position} not read), ranks from the walk. */
     static int[] of(RecipeGraph graph, IntArrayList postorder) {
+        return of(graph, ranks(postorder, graph.size()));
+    }
+
+    /** The visit order of {@code graph}'s nodes, of those ready at once the one of the least {@code rank} first. */
+    static int[] of(RecipeGraph graph, int[] rank) {
         RecipeOrder order = new RecipeOrder(graph.nodes(), graph.procs(), graph.edges(), graph.gifts());
         order.count();
-        return order.sort(ranks(postorder, graph.size()));
+        return order.sort(rank);
     }
 
     /** The position of each node in {@code order}. */
