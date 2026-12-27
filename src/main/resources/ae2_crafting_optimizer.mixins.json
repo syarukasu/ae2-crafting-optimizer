@@ -17,6 +17,7 @@
     "CraftingCpuLogicUnifiedMixin",
     "CraftingCpuLogicWaitingMixin",
     "CraftingGridFillMixin",
+    "CraftingPlanSummaryMixin",
     "CraftingProviderCycleMixin",
     "CraftingServicePlanMixin",
     "CraftingServiceWaitingMixin",

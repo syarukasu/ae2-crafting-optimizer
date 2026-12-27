@@ -72,6 +72,12 @@ public record PlanSummary(AEKey what, BigInteger requested, BigInteger bytes, bo
         return new PlanEntry(key, row[MISSING], row[STORED], row[CRAFT]);
     }
 
+    /** AE2's summary, whose bytes and rows an exact one replaces ({@code CraftingPlanSummaryMixin}). */
+    public interface Shown {
+        /** Shows the bytes, kind and rows of {@code exact} from now on. */
+        void aco$show(CraftingPlanSummary exact);
+    }
+
     /** AE2's summary of the same plan, each amount saturated at {@link Long#MAX_VALUE}. */
     public CraftingPlanSummary toAe2() {
         ObjectArrayList<CraftingPlanSummaryEntry> rows = new ObjectArrayList<>(entries.size());

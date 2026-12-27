@@ -7,41 +7,24 @@ import static com.syaru.ae2craftingoptimizer.runtime.LiveOrders.pattern;
 import appeng.api.config.Actionable;
 import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingPlan;
-import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import appeng.api.stacks.KeyCounter;
-import appeng.api.storage.ISubMenuHost;
-import appeng.api.storage.MEStorage;
-import appeng.core.AEConfig;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.storage.NetworkStorage;
-import appeng.menu.AEBaseMenu;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 import com.google.gson.internal.UnsafeAllocator;
 import com.syaru.ae2craftingoptimizer.unified.plan.PlanFutureProbe;
 import com.syaru.ae2craftingoptimizer.unified.returns.HeldStock;
 import com.syaru.ae2craftingoptimizer.unified.returns.ReturnStores;
-import java.lang.reflect.Field;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Queue;
 import java.util.Random;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Future;
 import net.minecraft.DetectedVersion;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.thread.BlockableEventLoop;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.server.ServerLifecycleHooks;
 
 /**
  * The start of an order whose plan was slow and whose stock moved, over AE2's own confirm menu, crafting service, network
@@ -49,54 +32,21 @@ import net.minecraftforge.server.ServerLifecycleHooks;
  * them and ends; and however else it goes (nothing to make it of, called off, no CPU, a submit that throws, a full
  * network, a menu forgotten) every item is back.
  */
-public final class LiveHold {
+public final class LiveHold extends LiveTerminal {
     private static final int RANDOM = 400;
-    /** A leaf's worth of each item: a mid is made of 3 leaf, a top of 2 mid. */
-    private final Map<AEKey, Long> worth;
     private final AEKey top = key("top");
     private final AEKey mid = key("mid");
     private final AEKey leaf = key("leaf");
     private final BigWorld.Pattern makeMid = pattern("mid", mid, leaf, 3);
     private final BigWorld.Pattern makeTop = pattern("top", top, mid, 2);
-    private final LiveWorld world = new LiveWorld();
-    private final CraftingCPUCluster cpu = world.cpu(7);
-    private final MEStorage cells;
-    private final Queue<Runnable> server = new ConcurrentLinkedQueue<>();
-    private final Person player = UnsafeAllocator.INSTANCE.newInstance(Person.class);
-    private final CraftConfirmMenu menu = UnsafeAllocator.INSTANCE.newInstance(CraftConfirmMenu.class);
-    private int left;
-    /** The cells take nothing more. */
-    private boolean full;
-    private boolean broken;
 
     private LiveHold(long mids, long leaves) throws Exception {
-        worth = Map.of(top, 6L, mid, 3L, leaf, 1L);
-        ReturnStores.detach();
-        cells = world.network;
-        NetworkStorage network = new NetworkStorage();
-        network.mount(0, new Cells());
-        world.network = network;
+        // A leaf's worth of each item: a mid is made of 3 leaf, a top of 2 mid.
+        worth.putAll(Map.of(top, 6L, mid, 3L, leaf, 1L));
         world.stock.put(mid, mids);
         world.stock.put(leaf, leaves);
         world.provide(makeMid, makeTop);
         world.service.onServerEndTick();
-        MinecraftServer running = ServerLifecycleHooks.getCurrentServer();
-        set(BlockableEventLoop.class, "pendingRunnables", running, server);
-        set(AEConfig.class, "instance", null, UnsafeAllocator.INSTANCE.newInstance(AEConfig.class));
-        player.messages = new ArrayList<>();
-        player.where = world.level;
-        Inventory inventory = UnsafeAllocator.INSTANCE.newInstance(Inventory.class);
-        set(Inventory.class, "player", inventory, player);
-        LiveWorld.Core terminal = UnsafeAllocator.INSTANCE.newInstance(LiveWorld.Core.class);
-        set(LiveWorld.Core.class, "node", terminal, world.node(terminal, null));
-        set(AEBaseMenu.class, "playerInventory", menu, inventory);
-        set(AEBaseMenu.class, "blockEntity", menu, terminal);
-        set(AEBaseMenu.class, "mySrc", menu, new appeng.me.helpers.PlayerSource(player, terminal));
-        set(CraftConfirmMenu.class, "host", menu, BigWorld.proxy(ISubMenuHost.class, (m, a) -> {
-            left += "returnToMainMenu".equals(m.getName()) ? 1 : 0;
-            return null;
-        }));
-        set(CraftConfirmMenu.class, "selectedCpu", menu, cpu);
     }
 
     public static void main(String[] args) throws Exception {
@@ -147,12 +97,6 @@ public final class LiveHold {
         return (ICraftingPlan) job.get();
     }
 
-    private void serve() {
-        for (Runnable task = server.poll(); task != null; task = server.poll()) {
-            task.run();
-        }
-    }
-
     private Future<?> waiting() throws Exception {
         return (Future<?>) field(CraftConfirmMenu.class, "job").get(menu);
     }
@@ -171,30 +115,6 @@ public final class LiveHold {
 
     private boolean holding() throws Exception {
         return waiting() != null;
-    }
-
-    /** Another order takes up to {@code amount} of {@code key}. */
-    private long steal(AEKey key, long amount) {
-        long got = world.network.extract(key, amount, Actionable.MODULATE, world.player);
-        gone += got * worth.get(key);
-        return got;
-    }
-
-    private long gone;
-
-    /** Everything in the cells, the store and with the thieves, in leaf. */
-    private long total() {
-        long sum = gone;
-        for (Map.Entry<AEKey, Long> entry : worth.entrySet()) {
-            BigInteger waits = ReturnStores.pending(entry.getKey());
-            sum += entry.getValue() * (world.stock(entry.getKey()) + waits.longValueExact());
-        }
-        return sum;
-    }
-
-    private void nothingHeld(long total, String when) {
-        check(ReturnStores.ids().length == 0, when + ": nothing is held, " + ReturnStores.ids().length + " entries");
-        check(total() == total, when + ": every item is back, " + total() + " of " + total);
     }
 
     private void ends(long total) throws Exception {
@@ -454,75 +374,6 @@ public final class LiveHold {
             if (random.nextInt(3) == 0) {
                 steal(key, random.nextInt(key == mid ? 12 : 60));
             }
-        }
-    }
-
-    private static Field field(Class<?> owner, String name) throws NoSuchFieldException {
-        Field field = owner.getDeclaredField(name);
-        field.setAccessible(true);
-        return field;
-    }
-
-    private static void set(Class<?> owner, String name, Object object, Object value) throws Exception {
-        field(owner, name).set(object, value);
-    }
-
-    /** The drives of the network. */
-    private final class Cells implements MEStorage {
-        @Override
-        public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
-            return full ? 0L : cells.insert(what, amount, mode, source);
-        }
-
-        @Override
-        public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
-            check(!broken, "a plan all of whose items are held takes nothing from the cells");
-            return cells.extract(what, amount, mode, source);
-        }
-
-        @Override
-        public void getAvailableStacks(KeyCounter out) {
-            cells.getAvailableStacks(out);
-        }
-
-        @Override
-        public Component getDescription() {
-            return Component.literal("cells");
-        }
-    }
-
-    /** A player who remembers what they are told. */
-    private static final class Person extends Player {
-        private List<String> messages;
-        private Level where;
-
-        private Person() {
-            super(null, null, 0F, null);
-        }
-
-        @Override
-        public Level level() {
-            return where;
-        }
-
-        @Override
-        public Level getCommandSenderWorld() {
-            return where;
-        }
-
-        @Override
-        public void sendSystemMessage(Component message) {
-            messages.add(((TranslatableContents) message.getContents()).getKey());
-        }
-
-        @Override
-        public boolean isSpectator() {
-            return false;
-        }
-
-        @Override
-        public boolean isCreative() {
-            return false;
         }
     }
 }

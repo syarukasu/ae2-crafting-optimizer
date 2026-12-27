@@ -7,10 +7,16 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.NetworkStorage;
+import com.syaru.ae2craftingoptimizer.big.BigCounter;
+import com.syaru.ae2craftingoptimizer.v3.core.AmountMath;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import java.math.BigInteger;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
 
@@ -55,6 +61,22 @@ public final class HeldStock implements MEStorage {
         return got >= missing;
     }
 
+    /**
+     * Takes what is not held yet of {@code used} out of the network; the keys not all of which is held then, each with what
+     * is. At most a long of a key can be held: one {@code used} lists more of is among them.
+     */
+    public Object2LongMap<AEKey> takeAll(BigCounter used) {
+        Object2LongOpenHashMap<AEKey> lacking = new Object2LongOpenHashMap<>();
+        for (Object2ObjectMap.Entry<AEKey, BigInteger> entry : used.entries()) {
+            AEKey key = entry.getKey();
+            long most = AmountMath.minBigAndLong(entry.getValue(), Long.MAX_VALUE);
+            if (!take(key, most) || entry.getValue().bitLength() >= Long.SIZE) {
+                lacking.put(key, amount(key));
+            }
+        }
+        return lacking;
+    }
+
     /** Gives {@code to} each held key and its amount. */
     public void forEach(BiConsumer<AEKey, BigInteger> to) {
         BigCountTable items = entry.items();
@@ -66,11 +88,20 @@ public final class HeldStock implements MEStorage {
         store.release(entry, grid);
     }
 
+    /** {@code submit} with the held items in the network; what it leaves of them goes back, however it ends. */
+    public <T> T spend(Supplier<T> submit) {
+        try (Mount ignored = mount()) {
+            return submit.get();
+        } finally {
+            giveBack();
+        }
+    }
+
     /**
      * Shows the held items to the network, first to be taken, until the result is closed. A network that is not AE2's own
      * takes no mounts: it gets the items back at once instead.
      */
-    public Mount mount() {
+    private Mount mount() {
         if (grid.getStorageService().getInventory() instanceof NetworkStorage network) {
             network.mount(Integer.MIN_VALUE, this);
             return () -> network.unmount(this);
@@ -102,7 +133,7 @@ public final class HeldStock implements MEStorage {
 
     /** The held items as part of the network, until closed. */
     @FunctionalInterface
-    public interface Mount extends AutoCloseable {
+    private interface Mount extends AutoCloseable {
         @Override
         void close();
     }

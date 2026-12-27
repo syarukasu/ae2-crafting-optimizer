@@ -44,7 +44,7 @@ public abstract class CraftConfirmMenuBigMixin implements BigConfirm.Menu {
     @Inject(method = {"broadcastChanges", "m_38946_"}, at = @At("RETURN"), require = 1)
     private void aco$showExactPlan(CallbackInfo ci) {
         if (aco$order != null) {
-            BigConfirmFlow.poll((CraftConfirmMenu) (Object) this, aco$order);
+            BigConfirmFlow.poll((CraftConfirmMenu) (Object) this, aco$order, selectedCpu);
         }
     }
 

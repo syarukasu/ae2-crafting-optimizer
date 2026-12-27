@@ -15,8 +15,6 @@ import com.syaru.ae2craftingoptimizer.runtime.audit.PlanningVetoes;
 import com.syaru.ae2craftingoptimizer.unified.returns.HeldStock;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
-import java.math.BigInteger;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
@@ -85,12 +83,7 @@ public final class StartHolds {
         if (held == null) {
             return null;
         }
-        ICraftingSubmitResult result;
-        try (HeldStock.Mount ignored = held.mount()) {
-            result = submit.get();
-        } finally {
-            held.giveBack();
-        }
+        ICraftingSubmitResult result = held.spend(submit);
         if (result.successful()) {
             StartPlans.tell(source, "aco.order.start_replanned", plan.finalOutput());
         }
@@ -120,16 +113,9 @@ public final class StartHolds {
         /** Holds what {@code plan} takes. A plan that lacks items anyway takes nothing more. */
         @Override
         public Object2LongMap<AEKey> shortfalls(BigPlan plan) {
-            Object2LongOpenHashMap<AEKey> shortfalls = new Object2LongOpenHashMap<>();
-            if (plan.is(BigPlan.SIMULATION)) {
-                return shortfalls;
-            }
-            for (Object2ObjectMap.Entry<AEKey, BigInteger> entry : plan.items().used().entries()) {
-                if (!takes(entry.getKey(), entry.getValue().longValueExact())) {
-                    shortfalls.put(entry.getKey(), held.amount(entry.getKey()));
-                }
-            }
-            return shortfalls;
+            Object2LongMap<AEKey> lacking = BigHolds.lacking(held, plan);
+            caps.putAll(lacking);
+            return lacking;
         }
 
         @Override

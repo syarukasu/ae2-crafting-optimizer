@@ -121,9 +121,14 @@ public final class StartPlans {
 
     /** The player who starts the order of {@code output}, if a player does, is told {@code message} about it. */
     static void tell(IActionSource source, String message, GenericStack output) {
+        tell(source, message, output.what(), output.amount());
+    }
+
+    /** The player who starts an order of {@code amount} of {@code what}, if a player does, is told {@code message}. */
+    static void tell(IActionSource source, String message, AEKey what, Object amount) {
         Player player = source.player().orElse(null);
         if (player != null) {
-            player.sendSystemMessage(Component.translatable(message, output.what().getDisplayName(), output.amount()));
+            player.sendSystemMessage(Component.translatable(message, what.getDisplayName(), amount));
         }
     }
 
