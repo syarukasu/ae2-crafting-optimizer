@@ -11,11 +11,23 @@ import java.math.BigInteger;
 final class RecipeShares {
     private final double[] made;
     private final int[] chosen;
+    /** The items are to be made as they are, the last pattern making the rest, and not in proportion. */
+    private final boolean whole;
 
     /** Shares by {@code made}, the items per process, else {@code chosen}, the pattern per node (both copied). */
     RecipeShares(double[] made, int[] chosen) {
+        this(made, chosen, false);
+    }
+
+    private RecipeShares(double[] made, int[] chosen, boolean whole) {
         this.made = made.clone();
         this.chosen = chosen.clone();
+        this.whole = whole;
+    }
+
+    /** Shares that give each process the items {@code made} says, and the last of a key the rest ({@link RecipeCuts}). */
+    static RecipeShares whole(double[] made, int[] chosen) {
+        return new RecipeShares(made, chosen, true);
     }
 
     /** The items per process (a copy). */
@@ -50,6 +62,9 @@ final class RecipeShares {
         double total = total(run, run.graph().procs().owner(proc));
         if (made[proc] <= 0 || total <= 0) {
             return BigInteger.ZERO;
+        }
+        if (whole) {
+            return new BigDecimal(made[proc]).toBigInteger().min(items);
         }
         return new BigDecimal(made[proc] / total).multiply(new BigDecimal(items)).toBigInteger();
     }

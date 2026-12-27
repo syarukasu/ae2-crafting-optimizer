@@ -133,6 +133,7 @@ final class RecipeRun {
         private final BitSet banned = new BitSet();
         private final BitSet dropped = new BitSet();
         private boolean loopFirst;
+        private boolean ruled;
 
         /** Whether passes may not count on loop gift {@code gift}. */
         boolean banned(int gift) {
@@ -165,6 +166,15 @@ final class RecipeRun {
         /** Whether this attempt is a retry: an order's pattern dropped, or loops counted first. */
         boolean retrying() {
             return loopFirst || !dropped.isEmpty();
+        }
+
+        /** Whether a proof said that no choice of patterns plans the whole amount ({@link RecipeBound}). */
+        boolean ruled() {
+            return ruled;
+        }
+
+        void rule(boolean proved) {
+            ruled |= proved;
         }
 
         /** Whether passes count a key's loops before its stock. */

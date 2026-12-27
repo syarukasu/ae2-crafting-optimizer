@@ -28,8 +28,33 @@ record RecipeGraph(Nodes nodes, Procs procs, Edges edges, RecipeByproducts gifts
         return discovery.graph();
     }
 
+    /**
+     * This graph with {@code back} for its back slots ({@link RecipeCuts}): the same keys and processes, visited in an order
+     * near {@code rank}.
+     */
+    RecipeGraph cut(PlanWorld world, BitSet back, int[] rank) {
+        Edges cut = new Edges(edges.keys(), edges.targets(), edges.units(), edges.templates(), edges.inputs(), back);
+        RecipeByproducts given = RecipeByproducts.of(world, new RecipeGraph(nodes, procs, cut, gifts, null, null));
+        int[] visits = RecipeOrder.of(new RecipeGraph(nodes, procs, cut, given, null, null), rank);
+        RecipeGraph graph = new RecipeGraph(nodes, procs, cut, given, visits, RecipeOrder.positions(visits));
+        RecipeSeeds.fill(graph);
+        return graph;
+    }
+
     int size() {
         return nodes.size();
+    }
+
+    /** The first slot of {@code node}'s processes, which come one after the other. */
+    int firstSlot(int node) {
+        int first = nodes.procFrom().getInt(node);
+        return first < nodes.procTo().getInt(node) ? procs.from(first) : 0;
+    }
+
+    /** The slot after the last of {@code node}'s processes. */
+    int lastSlot(int node) {
+        int last = nodes.procTo().getInt(node) - 1;
+        return last >= nodes.procFrom().getInt(node) ? procs.to(last) : 0;
     }
 
     /** Whether a key of the graph has two usable processes or more (a pass then chooses between them). */
@@ -192,10 +217,22 @@ record RecipeGraph(Nodes nodes, Procs procs, Edges edges, RecipeByproducts gifts
             return edgeTo.getInt(proc);
         }
 
+        /** The process of slot {@code edge}. */
+        int of(int edge) {
+            int low = 0;
+            int high = size() - 1;
+            while (low < high) {
+                int middle = (low + high + 1) >>> 1;
+                boolean after = from(middle) > edge;
+                low = after ? low : middle;
+                high = after ? middle - 1 : high;
+            }
+            return low;
+        }
+
         BigInteger made(int proc) {
             return yields.get(proc).made();
         }
-
         /** What one craft makes of the key net ({@link RecipeGraph#net}). */
         BigInteger net(int proc) {
             return yields.get(proc).net();
@@ -240,6 +277,11 @@ record RecipeGraph(Nodes nodes, Procs procs, Edges edges, RecipeByproducts gifts
 
         long template(int edge) {
             return templates.getLong(edge);
+        }
+
+        /** The items of its key one craft takes by slot {@code edge}, in floating point. */
+        double use(int edge) {
+            return (double) units(edge) * template(edge);
         }
 
         IPatternDetails.IInput input(int edge) {

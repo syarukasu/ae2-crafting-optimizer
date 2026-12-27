@@ -35,7 +35,9 @@ final class RecipeVm {
             RecipeGraph graph = graph(calc.world(), calc);
             BitSet running = RecipeViable.running(graph, new RecipeLedger(network, calc.what(), calc.world()));
             RecipeVm vm = new RecipeVm(new RecipeRun(graph, calc.policies(), running), network, calc.world());
-            return vm.run(amount, craftLess);
+            Chosen chosen = vm.run(amount, craftLess);
+            Chosen best = fallsShort(chosen, amount) ? vm.otherWayRound(calc, amount, craftLess, chosen) : chosen;
+            return RecipePlan.build(best.pass(), best.amount(), best.simulate());
         } catch (PlanCancelled cancelled) {
             return BigPlan.cancelled(calc.what(), amount);
         }
@@ -56,14 +58,34 @@ final class RecipeVm {
      * The plan of {@code amount}, made again without the loops a plan counted on that the job may not close as planned
      * ({@link RecipeLoops}), until it counts on none: each round bans at least one more loop gift, so it ends.
      */
-    private BigPlan run(BigInteger amount, boolean craftLess) throws PlanCancelled {
+    private Chosen run(BigInteger amount, boolean craftLess) throws PlanCancelled {
         Chosen chosen = choose(amount, craftLess);
         while (!chosen.simulate() && run.trials().ban(RecipeLoops.unsafe(chosen.pass()))) {
             chosen = choose(amount, craftLess);
         }
-        return RecipePlan.build(chosen.pass(), chosen.amount(), chosen.simulate());
+        return chosen;
     }
 
+    /**
+     * Where {@code lacking}, the best attempt, falls short and no proof says every choice does: the plan by the crafts AE2's
+     * paths find ({@link RecipeReach}), on the graph with its cycles cut as they go round them ({@link RecipeCuts}), or by
+     * any on that graph; {@code lacking} where that is no better.
+     */
+    private Chosen otherWayRound(BigCalculation calc, BigInteger amount, boolean craftLess, Chosen lacking)
+            throws PlanCancelled {
+        double[] crafts = run.trials().ruled() ? new double[0] : RecipeReach.crafts(run, ledger(), amount);
+        if (crafts.length == 0) {
+            return lacking;
+        }
+        RecipeGraph graph = RecipeCuts.along(run.graph(), world, crafts);
+        BitSet running = RecipeViable.running(graph, new RecipeLedger(network, calc.what(), world));
+        RecipeVm there = new RecipeVm(new RecipeRun(graph, calc.policies(), running), network, world);
+        RecipePass pass = there.pass(RecipeCuts.shares(graph, crafts), false);
+        if (pass.plan(amount) && RecipeLoops.unsafe(pass).isEmpty()) {
+            return new Chosen(pass, amount, false);
+        }
+        return better(there.run(amount, craftLess), lacking);
+    }
     /** The pass a plan is built from: of {@code amount}, a simulation where {@code simulate}. */
     private record Chosen(RecipePass pass, BigInteger amount, boolean simulate) {
     }
@@ -136,6 +158,7 @@ final class RecipeVm {
     /** Counts an order shown short that no choice of patterns can plan ({@link PlannerStats#PROVED}), once. */
     private void count(BigInteger amount, RecipeBound bound) throws PlanCancelled {
         if (!run.trials().retrying() && (!run.graph().branches() || bound.rules(amount))) {
+            run.trials().rule(bound.rules(amount));
             PlannerStats.PROVED.increment();
         }
     }
