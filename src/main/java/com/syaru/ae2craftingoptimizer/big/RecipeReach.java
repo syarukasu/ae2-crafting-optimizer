@@ -12,7 +12,7 @@ import java.util.BitSet;
  * RecipeGraph.Edges}) can fall short of an order AE2 makes, as each path of AE2's goes its own way round them; the crafts
  * found here say which way the order needs, and {@link RecipeCuts} cuts them so. They are a guide, in floating point,
  * without substitutes or byproducts: an exact pass makes the plan. The paths of a graph can be many more than its keys,
- * so the walk gives up after {@value #MOST} steps.
+ * so the walk gives up after {@value #MOST} steps; and an order past what a double holds is not walked at all.
  */
 final class RecipeReach {
     private static final int MOST = 1 << 16;
@@ -38,15 +38,22 @@ final class RecipeReach {
         }
     }
 
-    /** {@code amount}, or, past what a double tells apart, a little less: crafts found on more than there is are of no use. */
+    /**
+     * {@code amount}, or, past what a double tells apart, a little less: crafts found on more than there is are of no use. Never
+     * infinite: what is taken off would leave no number.
+     */
     private static double atMost(BigInteger amount) {
-        return amount.bitLength() <= EXACT ? amount.doubleValue() : amount.doubleValue() * (1 - LESS);
+        return amount.bitLength() <= EXACT ? amount.doubleValue()
+                : Math.min(amount.doubleValue(), Double.MAX_VALUE) * (1 - LESS);
     }
 
     /** The crafts per process that make {@code amount} of the order's key on {@code stock}; empty where none are found. */
     static double[] crafts(RecipeRun run, RecipeLedger stock, BigInteger amount) throws PlanCancelled {
-        RecipeReach reach = new RecipeReach(run, stock);
         double want = amount.doubleValue();
+        if (!Double.isFinite(want)) {
+            return new double[0];
+        }
+        RecipeReach reach = new RecipeReach(run, stock);
         boolean made = reach.get(0, want, new BitSet(), 0) >= want && reach.steps < MOST;
         return made ? Arrays.copyOfRange(reach.held, reach.graph.size(), reach.held.length) : new double[0];
     }
@@ -107,13 +114,18 @@ final class RecipeReach {
         }
     }
 
-    /** Takes the slots of {@code times} crafts of {@code proc}; the crafts the first that falls short is enough for. */
+    /**
+     * Takes the slots of {@code times} crafts of {@code proc}; the crafts the first that falls short is enough for (none where
+     * they take more than a double holds), always fewer than {@code times}: the slots after it were not asked.
+     */
     private double feed(int proc, double times, BitSet above, int depth) throws PlanCancelled {
         for (int edge = graph.procs().from(proc); edge < graph.procs().to(proc); edge++) {
             double use = graph.edges().use(edge);
-            double got = get(graph.edges().target(edge), times * use, above, depth + 1);
-            if (got < times * use) {
-                return Math.floor(got / use);
+            double items = times * use;
+            double got = Double.isFinite(items) ? get(graph.edges().target(edge), items, above, depth + 1) : 0;
+            if (got < items) {
+                double enough = Math.floor(got / use);
+                return enough < times ? enough : Math.floor(Math.nextDown(times));
             }
         }
         return times;

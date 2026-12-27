@@ -8,6 +8,7 @@ import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.big.BigCalculation;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
+import com.syaru.ae2craftingoptimizer.big.RecipeReachProbe;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -43,6 +44,9 @@ public final class CycleOrderFixture {
         FixtureSupport.markBootstrapped();
         named();
         missing();
+        enormous();
+        infinite();
+        lastBits();
         random();
         System.out.println("Cycle order fixture passed");
     }
@@ -68,6 +72,118 @@ public final class CycleOrderFixture {
         check(!orders.plan("12a", BigInteger.ONE).is(BigPlan.SIMULATION), "but 12: the order's own stock stays out of it");
     }
 
+    /**
+     * Amounts a double cannot hold (it ends at 1.8 * 10^308; an order may be 10^1024), of the order, of the stock, of what an
+     * emitter gives or only of what a craft makes or takes: every order is planned to its end, and what is made runs.
+     */
+    private static void enormous() {
+        String[][] orders = {{"5a 5b 1000r", "10x", "a+b>x", "a>b", "b>a", "r>a"},
+                {"3block 10ore", "30ingot", "9ingot>block", "block>9ingot", "ore>ingot"},
+                {"57r 3s 5b", "7x", "s>b", "b>a", "a>b", "2r>b", "2a+3b>x"},
+                {"5a 9b 7r", "100x", "9000000000a+9000000000b>x", "a>9000000000b", "9000000000b>a", "r>9000000000a"}};
+        int planned = 0;
+        int made = 0;
+        for (int power : new int[] {290, 298, 306, 307, 308, 309, 400, 1_000}) {
+            for (String[] order : orders) {
+                for (int more = 0; more < 8; more++) {
+                    BigInteger times = BigInteger.TEN.pow(power).add(BigInteger.ONE);
+                    CycleOrderFixture net = new CycleOrderFixture(Arrays.asList(order).subList(2, order.length))
+                            .stock(order[0], (more & 1) == 0 ? times : BigInteger.TEN.pow(1_000));
+                    if ((more & 2) != 0) {
+                        net.world.emitters.add(net.key("r"));
+                    }
+                    made += net.ends(order[1], (more & 4) == 0 ? times : BigInteger.TEN.pow(20), Arrays.toString(order)) ? 1 : 0;
+                    planned++;
+                }
+            }
+        }
+        for (int seed = 0; seed < 4_000; seed++) {
+            for (int power : new int[] {306, 307, 400}) {
+                Random random = new Random(seed);
+                int forms = 2 + random.nextInt(3);
+                List<String> recipes = recipes(random, forms);
+                String top = recipes.get(0).endsWith(">x") ? "x" : FORMS[random.nextInt(forms)];
+                Collections.shuffle(recipes, random);
+                BigInteger times = BigInteger.TEN.pow(power);
+                CycleOrderFixture net = new CycleOrderFixture(recipes).stock(stock(random, forms), times);
+                made += net.ends(1 + random.nextInt(25) + top, times, "seed " + seed + " " + recipes) ? 1 : 0;
+                planned++;
+            }
+        }
+        check(made > planned / 2, made + " of " + planned + " made");
+        System.out.println("  amounts past what a double holds: " + planned + " orders planned to their end, " + made + " made");
+    }
+
+    private RecipeReachProbe probe(String what) {
+        BigStock stock = new BigStock();
+        exact.forEach(stock::exact);
+        return new RecipeReachProbe(new BigCalculation(world.service, null, stock, key(what)), stock);
+    }
+
+    /** Each step on its own: none leaves an infinite amount, or no number, to the next. */
+    private static void infinite() {
+        double none = Double.POSITIVE_INFINITY;
+        BigInteger large = BigInteger.TEN.pow(306);
+        CycleOrderFixture net = new CycleOrderFixture(List.of("9000000000a+b>x", "c>x", "a>b", "b>a", "s>a"));
+        for (String key : List.of("a", "b", "c", "s")) {
+            net.exact.put(net.key(key), BigInteger.TEN.pow(400));
+        }
+        RecipeReachProbe order = net.probe("x");
+        check(order.crafts(BigInteger.TEN.pow(309)).isEmpty(), "an order past a double is not walked");
+        Map<String, Double> found = order.crafts(large);
+        check(found.get("9000000000a+b>x") == 0 && found.get("c>x") == large.doubleValue(), "a slot past a double is not fed: " + found);
+        found = order.crafts(BigInteger.TEN);
+        check(found.get("9000000000a+b>x") == 10 && found.get("s>a") == 0, "a stock past a double is as good as any: " + found);
+        for (double other : new double[] {none, 5}) {
+            Map<String, Double> left = order.straight(Map.of("9000000000a+b>x", 1.0, "a>b", none, "b>a", other, "s>a", 3.0));
+            check(left.values().stream().allMatch(Double::isFinite), "every count is a number: " + left);
+            check(left.get("a>b") == 0 || left.get("b>a") == 0, "and none goes round: " + left);
+            check(left.get("s>a") == 3, "the others stay: " + left);
+        }
+        check(order.share(Map.of("b>a", none, "s>a", 1.0), "b>a", large).equals(large), "a pattern that makes no end makes all");
+        check(order.share(Map.of("b>a", 7.0, "s>a", 1.0), "b>a", large).intValueExact() == 7, "one that makes 7 makes 7");
+    }
+
+    /** Plans {@code order}; whether it is made, as it runs then. */
+    private boolean ends(String order, BigInteger times, String what) {
+        BigPlan plan;
+        try {
+            plan = plan(order, times);
+        } catch (RuntimeException failed) {
+            throw new AssertionError(what + " " + order + " by a number of " + times.bitLength() + " bits", failed);
+        }
+        boolean made = plan.known() && !plan.is(BigPlan.SIMULATION);
+        String stuck = made ? PlanExecution.check(plan, plan.what(), plan.amount()) : null;
+        check(plan.known() && stuck == null, what + " " + order + ": " + stuck);
+        return made;
+    }
+
+    /**
+     * A slot short by the last bits of a double, so that the crafts it is enough for round up to all of them: every craft
+     * found has all its slots fed, b too, which is made for each.
+     */
+    private static void lastBits() {
+        int less = 0;
+        for (int seed = 0; seed < 4_000; seed++) {
+            Random random = new Random(seed);
+            long use = 3 + 2L * random.nextInt(500);
+            BigInteger crafts = new BigInteger(45 + random.nextInt(40), random).setBit(44);
+            BigInteger needs = crafts.multiply(BigInteger.valueOf(use));
+            BigInteger lacks = BigInteger.ONE.shiftLeft(Math.max(0, needs.bitLength() - 50 - random.nextInt(8)));
+            BigInteger ore = needs.shiftRight(8 + random.nextInt(20));
+            CycleOrderFixture net = new CycleOrderFixture(List.of(use + "a+b>x", "c>x", "o>a", "r>b"));
+            net.exact.put(net.key("o"), ore);
+            net.exact.put(net.key("a"), needs.subtract(ore).subtract(lacks));
+            net.exact.put(net.key("r"), needs);
+            net.exact.put(net.key("c"), needs);
+            Map<String, Double> found = net.probe("x").crafts(crafts);
+            String what = "seed " + seed + ": " + found + " for " + crafts + " of " + use + " a, " + lacks + " short";
+            check(!found.isEmpty() && found.get("r>b").equals(found.get(use + "a+b>x")), what);
+            less += found.get("c>x") > 0 ? 1 : 0;
+        }
+        check(less > 1_000, "orders a slot falls short of: " + less);
+        System.out.println("  short by the last bits of a double: every craft found is fed");
+    }
     private static void makes(BigInteger times, String stock, String order, String... recipes) {
         BigPlan plan = new CycleOrderFixture(List.of(recipes)).stock(stock, times).plan(order, times);
         String what = Arrays.toString(recipes) + " " + order + " x " + times + " of " + stock;

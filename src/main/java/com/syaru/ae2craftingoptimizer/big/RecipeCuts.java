@@ -47,7 +47,10 @@ final class RecipeCuts {
         return RecipeShares.whole(made, chosen);
     }
 
-    /** Takes one cycle out of the crafts, as much of it as the least of them is; whether there was one. */
+    /**
+     * Takes one cycle out of the crafts, as much of it as the least of them is, or, where a double does not hold how much that
+     * is, all of its crafts; whether there was one.
+     */
     private boolean straighten() {
         IntArrayList cycle = new Walk().cycle();
         double[] part = new double[cycle.size()];
@@ -62,7 +65,7 @@ final class RecipeCuts {
         for (int i = 0; i < part.length; i++) {
             int proc = graph.procs().of(cycle.getInt(i));
             double left = crafts[proc] - part[i] * most;
-            crafts[proc] = left <= crafts[proc] * NONE ? 0 : left;
+            crafts[proc] = Double.isFinite(left) && left > crafts[proc] * NONE ? left : 0;
         }
         return part.length > 0;
     }

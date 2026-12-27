@@ -57,14 +57,14 @@ final class RecipeShares {
         return proc >= 0 && run.graph().procs().owner(proc) == node && run.candidate(proc);
     }
 
-    /** {@code proc}'s share of {@code items}, rounded down. */
+    /** {@code proc}'s share of {@code items}, rounded down; all of them where it made more than a double holds. */
     BigInteger items(RecipeRun run, int proc, BigInteger items) {
         double total = total(run, run.graph().procs().owner(proc));
         if (made[proc] <= 0 || total <= 0) {
             return BigInteger.ZERO;
         }
         if (whole) {
-            return new BigDecimal(made[proc]).toBigInteger().min(items);
+            return Double.isFinite(made[proc]) ? new BigDecimal(made[proc]).toBigInteger().min(items) : items;
         }
         return new BigDecimal(made[proc] / total).multiply(new BigDecimal(items)).toBigInteger();
     }
