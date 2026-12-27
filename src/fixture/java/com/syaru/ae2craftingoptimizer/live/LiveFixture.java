@@ -43,6 +43,8 @@ public final class LiveFixture {
         }
         Process stalls = start("LiveStalls", "pause", "aco");
         Process claims = start("LiveClaims", "loop", "aco");
+        Process holds = start("LiveHold", "aco");
+        Process shown = start("LiveHold", "addon", "aco");
         for (int from = 0; from < mixes.size(); from += AT_ONCE) {
             List<Mix> together = mixes.subList(from, Math.min(from + AT_ONCE, mixes.size()));
             List<Process> alone = new ArrayList<>();
@@ -55,11 +57,13 @@ public final class LiveFixture {
                 together.get(i).compare(alone.get(i), aco.get(i));
             }
         }
-        if (results(stalls).size() != 1 || results(claims).size() != 1) {
-            throw new AssertionError("LiveStalls or LiveClaims ended early");
+        if (results(stalls).size() != 1 || results(claims).size() != 1 || results(holds).size() != 1
+                || results(shown).size() != 1) {
+            throw new AssertionError("LiveStalls, LiveClaims or LiveHold ended early");
         }
         System.out.println("  LiveStalls: every reason told apart, asking changes nothing");
         System.out.println("  LiveClaims: an add-on's providers that push as AE2's run on ACO's engine");
+        System.out.println("  LiveHold: the items of a slow plan are held until it starts, or are back");
         System.out.println("Live fixture passed");
     }
 
@@ -131,6 +135,11 @@ public final class LiveFixture {
                 mixins.config("live.providers.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("AdvDirectionalBatchMixin"),
                         LivePlugin.class);
                 configs.add("live.providers.json");
+            }
+            if ("LiveHold".equals(name)) {
+                mixins.config("live.extraction.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("NetworkExtractionMixin"),
+                        LivePlugin.class);
+                configs.add("live.extraction.json");
             }
             String compat = with.contains("pause") ? "live.pause.json" : "ae2_crafting_optimizer.compat.mixins.json";
             configs.add(quantum ? "live.quantum.json" : compat);

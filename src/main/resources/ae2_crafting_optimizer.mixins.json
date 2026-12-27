@@ -8,6 +8,7 @@
     "AEItemKeyFuzzyMaxCacheMixin",
     "BasicCellTrackingMixin",
     "CraftConfirmMenuBigMixin",
+    "CraftConfirmMenuHoldMixin",
     "CraftingBlockEntityBreakMixin",
     "CraftingCpuClusterLogicMixin",
     "CraftingCpuClusterUnifiedMixin",

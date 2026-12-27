@@ -8,6 +8,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.core.AEConfig;
 import com.syaru.ae2craftingoptimizer.big.BigStock;
+import com.syaru.ae2craftingoptimizer.unified.returns.HeldStock;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 
@@ -22,16 +23,28 @@ import java.math.BigInteger;
  *
  * @param craftLess whether the order is AE2's {@code CRAFT_LESS}
  * @param source the requester's action source, or null
+ * What is held for an order that is starting ({@link StartHolds}) is no longer in the network, but the order's to use: it is
+ * counted beside it.
+ *
  * @param caps the most of a key the snapshot counts, or null for none
+ * @param held what is held for the order beside the network's stock, or null
  */
-public record NormalStock(boolean craftLess, IActionSource source, Object2LongMap<AEKey> caps) {
+public record NormalStock(boolean craftLess, IActionSource source, Object2LongMap<AEKey> caps, HeldStock held) {
+    /** A stock with nothing held. */
+    public NormalStock(boolean craftLess, IActionSource source, Object2LongMap<AEKey> caps) {
+        this(craftLess, source, caps, null);
+    }
+
     /** A stock with no caps. */
     public NormalStock(boolean craftLess, IActionSource source) {
         this(craftLess, source, null);
     }
 
-    /** Caps the snapshot's amounts of the capped keys (planner snapshot, before it is planned on). */
+    /** Adds what is held to the snapshot, then caps its amounts of the capped keys (before it is planned on). */
     void cap(BigStock stock) {
+        if (held != null) {
+            held.forEach(stock::add);
+        }
         if (caps == null) {
             return;
         }

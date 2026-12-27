@@ -3,6 +3,7 @@ package com.syaru.ae2craftingoptimizer.unified.returns;
 import com.syaru.ae2craftingoptimizer.unified.codec.JobCodec;
 import com.syaru.ae2craftingoptimizer.unified.codec.JobCodecs;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
+import java.lang.ref.WeakReference;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -21,6 +22,8 @@ final class ReturnEntry {
     private ResourceKey<Level> dimension;
     private long[] positions;
     private long lastVersion = Long.MIN_VALUE;
+    /** The {@link HeldStock} whose items these still are, or null; one nothing refers to any more holds nothing. */
+    private WeakReference<HeldStock> holder;
 
     ReturnEntry(int id, ResourceKey<Level> dimension, long[] positions) {
         this.id = id;
@@ -42,6 +45,16 @@ final class ReturnEntry {
 
     long[] positions() {
         return positions.clone();
+    }
+
+    /** Whether the items are held for an order that is starting: they are not to be returned yet. */
+    boolean held() {
+        return holder != null && holder.get() != null;
+    }
+
+    /** The items are {@code stock}'s from now on (null: to be returned). */
+    void holder(HeldStock stock) {
+        holder = stock == null ? null : new WeakReference<>(stock);
     }
 
     /** Whether a return into a grid of {@code version} was already tried with nothing changed since. */

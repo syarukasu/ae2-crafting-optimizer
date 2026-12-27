@@ -1,0 +1,109 @@
+package com.syaru.ae2craftingoptimizer.unified.returns;
+
+import appeng.api.config.Actionable;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.MEStorage;
+import appeng.me.storage.NetworkStorage;
+import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
+import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import java.math.BigInteger;
+import java.util.function.BiConsumer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.Level;
+
+/**
+ * Items taken out of a grid's network for an order that is about to start, so that nothing else takes them while the
+ * order is planned again. They are an entry of the {@link ReturnStore} from the first one on: a server that stops, or a
+ * holder that is forgotten, leaves them there and they go back to the grid as any other return does. The order's submit
+ * finds them in the network, where they are mounted for that one call ({@link #mount}), so that whichever CPU runs the
+ * order draws them as AE2 draws a job's items. Server thread only.
+ */
+public final class HeldStock implements MEStorage {
+    private final IGrid grid;
+    private final IActionSource source;
+    private final ReturnStore store;
+    private final ReturnEntry entry;
+
+    /** Holds nothing yet: items of {@code grid}, whose blocks are in {@code level}, taken as {@code source}. */
+    public HeldStock(IGrid grid, Level level, IActionSource source) {
+        this.grid = grid;
+        this.source = source;
+        this.store = ReturnStores.active();
+        this.entry = store.hold(grid, level, this);
+    }
+
+    /** How much of {@code key} is held. */
+    public long amount(AEKey key) {
+        int id = KeyIndex.GLOBAL.lookup(key);
+        return id < 0 ? 0L : entry.items().getLongClamped(id);
+    }
+
+    /** Takes what is not held yet of {@code amount} out of the network; whether all of it is held then. */
+    public boolean take(AEKey key, long amount) {
+        long missing = amount - amount(key);
+        if (missing <= 0L) {
+            return true;
+        }
+        long got = grid.getStorageService().getInventory().extract(key, missing, Actionable.MODULATE, source);
+        if (got > 0L) {
+            entry.items().addLong(KeyIndex.GLOBAL.idOf(key), got);
+            store.setDirty();
+        }
+        return got >= missing;
+    }
+
+    /** Gives {@code to} each held key and its amount. */
+    public void forEach(BiConsumer<AEKey, BigInteger> to) {
+        BigCountTable items = entry.items();
+        items.forEachNonZero(id -> to.accept(KeyIndex.GLOBAL.keyOf(id), items.getBig(id)));
+    }
+
+    /** The end of the hold: the network gets everything back, and what it does not store waits in the store. */
+    public void giveBack() {
+        store.release(entry, grid);
+    }
+
+    /**
+     * Shows the held items to the network, first to be taken, until the result is closed. A network that is not AE2's own
+     * takes no mounts: it gets the items back at once instead.
+     */
+    public Mount mount() {
+        if (grid.getStorageService().getInventory() instanceof NetworkStorage network) {
+            network.mount(Integer.MIN_VALUE, this);
+            return () -> network.unmount(this);
+        }
+        giveBack();
+        return () -> { };
+    }
+
+    @Override
+    public long extract(AEKey what, long amount, Actionable mode, IActionSource by) {
+        long taken = Math.min(amount(what), amount);
+        if (taken > 0L && mode == Actionable.MODULATE) {
+            entry.items().subtractUpToLong(KeyIndex.GLOBAL.idOf(what), taken);
+            store.setDirty();
+        }
+        return taken;
+    }
+
+    @Override
+    public void getAvailableStacks(KeyCounter out) {
+        BigCountTable items = entry.items();
+        items.forEachNonZero(id -> out.add(KeyIndex.GLOBAL.keyOf(id), items.getLongClamped(id)));
+    }
+
+    @Override
+    public Component getDescription() {
+        return Component.literal("ACO");
+    }
+
+    /** The held items as part of the network, until closed. */
+    @FunctionalInterface
+    public interface Mount extends AutoCloseable {
+        @Override
+        void close();
+    }
+}

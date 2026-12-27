@@ -21,7 +21,8 @@ import java.util.concurrent.TimeoutException;
  * network is asked, per key the plan takes from it, what it would give the requester ({@link Order#shortfalls});
  * a key it gives less of is capped at that and the order planned again, at most {@link #MAX_REPLANS} times, so that the
  * plan never counts on stock the job could not extract when it starts. A cancelled order is over: its planning is
- * cancelled, and so is a planning again in progress.
+ * cancelled, and so is a planning again in progress. What an order holds is given up whenever it ends without a plan, and
+ * when it is cancelled, though it has one ({@link Order#dropped}).
  */
 final class NormalPlanFuture implements Future<ICraftingPlan> {
     /** The most times an order is planned again on capped stock before its last plan is built as it is. */
@@ -57,11 +58,11 @@ final class NormalPlanFuture implements Future<ICraftingPlan> {
             return;
         }
         if (cancelled(plan, error)) {
-            result.cancel(false);
+            cancel(false);
         } else if (error != null) {
-            result.completeExceptionally(PlanFailures.planning(error));
+            fail(PlanFailures.planning(error));
         } else if (!PlanFailures.buildable(plan)) {
-            result.completeExceptionally(PlanFailures.declined(plan));
+            fail(PlanFailures.declined(plan));
         } else if (!replanned(plan)) {
             finish(plan);
         }
@@ -95,14 +96,20 @@ final class NormalPlanFuture implements Future<ICraftingPlan> {
         try {
             result.complete(order.build(plan));
         } catch (RuntimeException | Error failed) {
-            result.completeExceptionally(PlanFailures.build(plan, failed));
+            fail(PlanFailures.build(plan, failed));
         }
+    }
+
+    private void fail(Throwable reason) {
+        order.dropped();
+        result.completeExceptionally(reason);
     }
 
     @Override
     public synchronized boolean cancel(boolean interrupt) {
         boolean cancelled = result.cancel(interrupt);
         planning.cancel(interrupt);
+        order.dropped();
         return cancelled;
     }
 
@@ -144,6 +151,11 @@ final class NormalPlanFuture implements Future<ICraftingPlan> {
 
         /** The order planned again from a fresh snapshot, no key counted above its amount in {@code caps}. */
         CompletableFuture<BigPlan> replan(Object2LongMap<AEKey> caps);
+
+        /** The order ended without a plan, or was cancelled: it gives up what it holds, if anything. */
+        default void dropped() {
+            // Most orders hold nothing.
+        }
 
         /** Where {@link #build} and {@link #shortfalls} run: the server thread. */
         Executor server();
