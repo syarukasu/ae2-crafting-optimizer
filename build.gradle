@@ -324,6 +324,8 @@ def fixtureClasses = [
     // A bulk push into slotted inventories never queues more than AE2's push per copy: one slot or tank shared by two
     // keys of one type takes one copy; real item stack sizes; random slotted targets equal to AE2's push per copy.
     'com.syaru.ae2craftingoptimizer.runtime.bulk.SharedSlotFillFixture': [:],
+    // Bigger Stacks Long's slots of up to Long.MAX_VALUE: its limit less the content, else the item handler's own answer.
+    'com.syaru.ae2craftingoptimizer.compat.biggerstacks.LongStackSlotsFixture': [:],
     // Slow-lane inputs chosen in ACO equal AE2's extractPatternInputs copy for copy, batched.
     'InputResolverFixture': [:],
     // One tick of 3.62M pending executions over mixed providers at 528,384 and Integer.MAX_VALUE ops.

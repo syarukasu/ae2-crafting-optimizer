@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer;
 
 import com.syaru.ae2craftingoptimizer.api.KeyVariants;
 import com.syaru.ae2craftingoptimizer.compat.ModTargets;
+import com.syaru.ae2craftingoptimizer.compat.biggerstacks.LongStackSlots;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.compat.machines.TileContext;
 import com.syaru.ae2craftingoptimizer.compat.mekanism.ChemicalTargets;
@@ -33,6 +34,7 @@ public final class AcoMod {
     public AcoMod() {
         OrderNetwork.register(BigOrders::confirm);
         ChemicalTargets.install();
+        LongStackSlots.install();
         KeyVariants.install(new TearCards.Rules());
         SinkTargets.install(ModTargets::kind);
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);

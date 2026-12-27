@@ -85,12 +85,18 @@ public final class LiveFactory {
         CommonWorldTickHandler.flushTagAndRecipeCaches = true;
         boolean aco = Arrays.asList(args).contains("aco");
         long lost = one(9, 64, 1_000, 3, 9_000) + one(9, 300_000_000, 300_000_000, 1, 2_700_000_000L)
-                + one(5, 64, 1_000, 2, 5_000) + one(9, Integer.MAX_VALUE, Integer.MAX_VALUE, 1, 9L * Integer.MAX_VALUE);
+                + one(5, 64, 1_000, 2, 5_000) + one(256, 64, 1_000, 3, 200_000)
+                + one(256, Integer.MAX_VALUE, Integer.MAX_VALUE, 1, 200L * Integer.MAX_VALUE) + one(9, Integer.MAX_VALUE, Integer.MAX_VALUE, 1, 9L * Integer.MAX_VALUE);
         check(aco == (lost == 0L), (aco ? "with ACO nothing is lost: " : "Mekanism alone loses what it cannot count: ") + lost);
         Random random = new Random(20_261_224L);
         for (int c = 0; c < 4_000; c++) {
-            random(random, c, aco);
+            random(random, c, 3 + 2 * random.nextInt(4), aco);
         }
+        // Factories of add-ons have up to 256 processes, more than a long has bits.
+        for (int c = 0; c < 400; c++) {
+            random(random, 4_000 + c, 65 + random.nextInt(192), aco);
+        }
+        random(random, 4_400, 256, aco);
     }
 
     /** {@code amount} of one item in from the first slot on, then sorted; how many went missing. */
@@ -107,11 +113,11 @@ public final class LiveFactory {
         return amount - total(saw, Game.KINDS[0]);
     }
 
-    private static void random(Random random, int number, boolean aco) throws Exception {
+    private static void random(Random random, int number, int processes, boolean aco) throws Exception {
         int stack = random.nextBoolean() ? 64 : 1 << random.nextInt(4, 31);
         int slot = Math.max(64, random.nextBoolean() ? stack : 1 << random.nextInt(6, 31));
         setup(stack, slot, 1 + random.nextInt(random.nextBoolean() ? 1 : 8));
-        Saw saw = factory(3 + 2 * random.nextInt(4));
+        Saw saw = factory(processes);
         boolean mixed = random.nextInt(3) == 0;
         long all = 0L;
         boolean counted = true;
@@ -137,6 +143,8 @@ public final class LiveFactory {
         }
         if (!counted) {
             shares(saw, what);
+            boolean each = !mixed && before[0] / needed >= processes;
+            check(!each || !(" " + after + " ").contains(" 0 "), "every process has some, " + what);
             sort(saw);
             check(counts(saw).equals(after), "sorted stays sorted, " + what + ", then " + counts(saw));
         }
