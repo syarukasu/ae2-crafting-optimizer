@@ -13,7 +13,7 @@ ACO improves autocrafting and storage updates for Applied Energistics 2 on Minec
 - **Pattern lookup.** AE2's `getCraftingFor` sorts the patterns of an output by priority only after a provider is added, removed or updated, as upstream AE2 #9000 does. The returned order, elements, unmodifiable list and empty-key result are unchanged. It switches off on AE2 builds whose class shape differs. `CraftingSortOnceMixin=false` (or `craftingSortOnce=false`) turns it off.
 - **Mekanism factories with raised stack sizes.** With a mod such as Bigger Stacks, a factory's auto-sort could lose items. ACO sorts instead, keeping every item, only when a slot holds more than its item's stack size or the slots hold more than about 2.1 billion items in all (`MekFactorySortMixin`). `compat.mekanism.factorySort=false` turns it off.
 - **Crafts larger than one tank of a GTCEu machine.** GTCEu puts a fluid into one input tank alone, so AE2 fills that tank, keeps the rest in the pattern provider, and the machine never starts. Where one craft takes more of a fluid than a tank holds, but not more than all of the machine's or hatch's input tanks, a pattern provider now spreads it over several of them: whole, or not yet while they have no room. Crafts that fit a tank are pushed as before. Machines with a cover on that face, and AdvancedAE's providers, are left as they are. `compat.gtceu.splitTanks=false` turns it off.
-- **Orders whose stock changes before they start.** When the network no longer holds all a plan takes, the same order is planned again on what is left as it starts. A plan that took more than half a second would hold the server up, so when it is started from the confirm screen the items still there are set aside for it, the planning runs beside the game, and the order starts by itself with those items. If it can no longer be made, or the screen is closed or left, everything goes back to the network; what the network has no room for, or was set aside when the server stopped, is listed by `/aco returns` and goes back by itself.
+- **Orders whose stock changes before they start.** When the network no longer holds all a plan takes, the same order is planned again on what is left as it starts. A plan that took more than half a second would hold the server up, so when it is started from the confirm screen the items still there are set aside for it, the planning runs beside the game, and the order starts by itself with those items. An order for more than 2,147,483,647 from the confirm screen is handled the same way however long its plan took. If it can no longer be made, or the screen is closed or left, everything goes back to the network; what the network has no room for, or was set aside when the server stopped, is listed by `/aco returns` and goes back by itself.
 
 ## Finding out why a craft is stuck
 
@@ -42,7 +42,7 @@ ACO decides whether a fast path may run from what the applied mixins change, met
 
 ## Installation
 
-Use Minecraft **1.20.1**, **Forge 47.4.18 or later**, **Java 17 or later**, and **AE2 Forge 15.4.10 or later within the 1.20.1 line**. AE2 15.4.10 was used for the build checks. Install `aco3.0.11_1.20.1.jar` from Releases in `mods/`. Use matching ACO jars on the server and client for the large-order screen.
+Use Minecraft **1.20.1**, **Forge 47.4.18 or later**, **Java 17 or later**, and **AE2 Forge 15.4.10 or later within the 1.20.1 line**. AE2 15.4.10 was used for the build checks. Install `aco3.0.12_1.20.1.jar` from Releases in `mods/`. Use matching ACO jars on the server and client for the large-order screen.
 
 ## Verification and limits
 
@@ -62,6 +62,6 @@ The tested pack logged four existing third-party mixin application failures. Thu
 ./gradlew clean check build
 ```
 
-On Windows use `gradlew.bat`. The checks include Checkstyle, PMD, SpotBugs, Mixin target verification, and standalone fixtures. Place the matching ExtendedAE Plus JAR in `libs/` for the pack-specific target checks (only the pair its shape selects is checked against it); an ExtendedAE JAR placed there (`ExtendedAE*.jar`) also has its matrix batch fingerprints checked. The distributable is `build/distributions/3.0.10/aco3.0.11_1.20.1.jar`.
+On Windows use `gradlew.bat`. The checks include Checkstyle, PMD, SpotBugs, Mixin target verification, and standalone fixtures. Place the matching ExtendedAE Plus JAR in `libs/` for the pack-specific target checks (only the pair its shape selects is checked against it); an ExtendedAE JAR placed there (`ExtendedAE*.jar`) also has its matrix batch fingerprints checked. The distributable is `build/distributions/3.0.12/aco3.0.12_1.20.1.jar`.
 
 ACO is licensed under [LGPL-3.0-only](LICENSE). See [NOTICE.md](NOTICE.md) for third-party attribution.

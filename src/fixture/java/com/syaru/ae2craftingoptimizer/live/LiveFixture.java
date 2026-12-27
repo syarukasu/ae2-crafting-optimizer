@@ -45,6 +45,8 @@ public final class LiveFixture {
         Process claims = start("LiveClaims", "loop", "aco");
         Process holds = start("LiveHold", "aco");
         Process shown = start("LiveHold", "addon", "aco");
+        Process big = start("LiveBigHold", "aco");
+        Process bigShown = start("LiveBigHold", "addon", "aco");
         for (int from = 0; from < mixes.size(); from += AT_ONCE) {
             List<Mix> together = mixes.subList(from, Math.min(from + AT_ONCE, mixes.size()));
             List<Process> alone = new ArrayList<>();
@@ -57,13 +59,15 @@ public final class LiveFixture {
                 together.get(i).compare(alone.get(i), aco.get(i));
             }
         }
-        if (results(stalls).size() != 1 || results(claims).size() != 1 || results(holds).size() != 1
-                || results(shown).size() != 1) {
-            throw new AssertionError("LiveStalls, LiveClaims or LiveHold ended early");
+        for (Process alone : List.of(stalls, claims, holds, shown, big, bigShown)) {
+            if (results(alone).size() != 1) {
+                throw new AssertionError("LiveStalls, LiveClaims, LiveHold or LiveBigHold ended early");
+            }
         }
         System.out.println("  LiveStalls: every reason told apart, asking changes nothing");
         System.out.println("  LiveClaims: an add-on's providers that push as AE2's run on ACO's engine");
         System.out.println("  LiveHold: the items of a slow plan are held until it starts, or are back");
+        System.out.println("  LiveBigHold: so are those of an order beyond AE2's int");
         System.out.println("Live fixture passed");
     }
 
@@ -136,7 +140,7 @@ public final class LiveFixture {
                         LivePlugin.class);
                 configs.add("live.providers.json");
             }
-            if ("LiveHold".equals(name)) {
+            if (name.endsWith("Hold")) {
                 mixins.config("live.extraction.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("NetworkExtractionMixin"),
                         LivePlugin.class);
                 configs.add("live.extraction.json");
@@ -148,6 +152,10 @@ public final class LiveFixture {
             mixins.config("live.addon.json", "net.example.addon.mixin",
                     quantum ? List.of("QuantumLogicMixin") : List.of("LogicMixin", "JobPatternsMixin", "JobTasks", "TaskCount"));
             configs.add("live.addon.json");
+        }
+        if (with.contains("addon") && name.endsWith("Hold")) {
+            mixins.config("live.tree.json", "net.example.addon.mixin", List.of("TreeMixin"));
+            configs.add("live.tree.json");
         }
         if (with.contains("loop")) {
             mixins.config("live.loop.json", "net.example.addon.mixin", List.of("LoopMixin"));

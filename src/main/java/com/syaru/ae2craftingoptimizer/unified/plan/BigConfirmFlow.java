@@ -35,7 +35,8 @@ import net.minecraft.server.level.ServerPlayer;
  * capped, as a normal order does, before anything is shown or started: {@link BigConfirm#replans}), shows AE2's summary
  * (saturated longs, for its table and CPU list) beside the exact one, lists the CPUs that take the plan's exact bytes, and starts it as one unified job
  * ({@link UnifiedSubmit}) on the chosen CPU or, on automatic, the one AE2 would pick for the player; a
- * quantum computer's capacity is AQE's exact BigInteger.
+ * quantum computer's capacity is AQE's exact BigInteger. An order whose items moved while its plan was shown is planned
+ * again as it starts, what is left of them held for it, and then starts by itself ({@link BigHolds}).
  */
 public final class BigConfirmFlow {
     private BigConfirmFlow() {
@@ -56,52 +57,70 @@ public final class BigConfirmFlow {
             order.cancel();
             return;
         }
+        order.cancel();
         order.planning(UnifiedPlanner.calculate(grid, order.what(), order.amount()));
     }
 
-    /** After AE2's {@code broadcastChanges}: shows a finished plan, and starts it when asked to. */
-    public static void poll(CraftConfirmMenu menu, BigConfirm order) {
+    /** After AE2's {@code broadcastChanges}: shows a finished plan, and starts it when asked to, on {@code selectedCpu}. */
+    public static void poll(CraftConfirmMenu menu, BigConfirm order, ICraftingCPU selectedCpu) {
         CompletableFuture<BigPlan> pending = order.pending();
         if (pending == null || !pending.isDone()) {
             return;
         }
         BigPlan plan = pending.handle((result, error) -> result).join();
         IGrid grid = grid(menu);
-        if (grid != null && order.replans(plan, shortfalls(grid, menu, plan),
-                caps -> UnifiedPlanner.calculate(grid, order.what(), order.amount(), caps))) {
+        if (grid != null && order.replans(plan, shortfalls(grid, menu, order, plan), caps -> replanned(grid, menu, order, caps))) {
             return;
         }
         order.planned(plan);
-        planned(menu, order, plan);
+        if (grid == null) {
+            order.release();
+            return;
+        }
+        planned(menu, order, grid, selectedCpu);
+    }
+
+    private static CompletableFuture<BigPlan> replanned(IGrid grid, CraftConfirmMenu menu, BigConfirm order,
+            Object2LongMap<AEKey> caps) {
+        return order.held() == null ? UnifiedPlanner.calculate(grid, order.what(), order.amount(), caps)
+                : BigHolds.again(grid, menu.getActionSource(), order, caps);
     }
 
     /**
      * What the network gives the menu's player less of than finished {@code plan} takes ({@link UsedStockCheck}, used
      * keys only, {@code SIMULATE}): nothing where the plan is not known, the menu has no action source or AE2's config
-     * already plans on simulated extraction.
+     * already plans on simulated extraction. An order that is starting takes it at once ({@link BigHolds#lacking}).
      */
-    private static Object2LongMap<AEKey> shortfalls(IGrid grid, CraftConfirmMenu menu, BigPlan plan) {
+    private static Object2LongMap<AEKey> shortfalls(IGrid grid, CraftConfirmMenu menu, BigConfirm order, BigPlan plan) {
         if (plan == null || !plan.known()) {
             return new Object2LongOpenHashMap<>();
+        }
+        if (order.held() != null) {
+            return BigHolds.lacking(order.held(), plan);
         }
         return UsedStockCheck.shortfalls(grid.getStorageService().getInventory(), menu.getActionSource(),
                 plan.items().used(), AEConfig.instance().isCraftingSimulatedExtraction());
     }
 
-    private static void planned(CraftConfirmMenu menu, BigConfirm order, BigPlan plan) {
+    private static void planned(CraftConfirmMenu menu, BigConfirm order, IGrid grid, ICraftingCPU selectedCpu) {
+        BigPlan plan = order.plan();
         if (plan == null || !plan.known()) {
             fail(menu, order, plan == null ? "aco.order.failed" : "aco.order.unfinished");
             return;
         }
         PlanSummary summary = PlanSummary.of(plan);
+        menu.setPlan(ShownPlans.of(plan, summary, grid, menu.getActionSource()));
         show(menu, summary);
-        if (!summary.simulation() && menu.isAutoStart()) {
-            start(menu, order, null);
+        if (summary.simulation()) {
+            BigHolds.lacks(menu.getActionSource(), order);
+        } else if (order.held() != null) {
+            launch(menu, order, grid, selectedCpu);
+        } else if (menu.isAutoStart()) {
+            start(menu, order, selectedCpu);
         }
     }
 
     private static void show(CraftConfirmMenu menu, PlanSummary summary) {
-        menu.setPlan(summary.toAe2());
         if (menu.getPlayer() instanceof ServerPlayer player) {
             OrderNetwork.toPlayer(player, new PlanSummaryMessage(menu.containerId, summary));
             NetworkHandler.instance().sendTo(new CraftConfirmPlanPacket(menu.getPlan()), player);
@@ -113,7 +132,10 @@ public final class BigConfirmFlow {
         back(menu, order);
     }
 
-    /** AE2's start button: submits the plan, then returns to the terminal, or shows why not. */
+    /**
+     * AE2's start button: submits the plan, then returns to the terminal, or shows why not. A plan whose items moved is made
+     * again first ({@link BigHolds}), and {@link #poll} starts the new one.
+     */
     public static void start(CraftConfirmMenu menu, BigConfirm order, ICraftingCPU selectedCpu) {
         menu.clearError();
         BigPlan plan = order.plan();
@@ -122,7 +144,14 @@ public final class BigConfirmFlow {
             return;
         }
         menu.setAutoStart(false);
-        AcoSubmitResult result = submit(menu, plan, slot(selectedCpu));
+        if (!BigHolds.begin(grid, menu.getActionSource(), order)) {
+            launch(menu, order, grid, selectedCpu);
+        }
+    }
+
+    private static void launch(CraftConfirmMenu menu, BigConfirm order, IGrid grid, ICraftingCPU selectedCpu) {
+        AcoSubmitResult result = BigHolds.submit(menu.getActionSource(), order,
+                () -> submit(grid, menu, order.plan(), slot(selectedCpu)));
         if (result.isAccepted()) {
             menu.getHost().returnToMainMenu(menu.getPlayer(), menu);
             return;
@@ -136,14 +165,14 @@ public final class BigConfirmFlow {
                 ? CraftingSubmitErrorCode.NO_CPU_FOUND : CraftingSubmitErrorCode.INCOMPLETE_PLAN;
     }
 
-    private static AcoSubmitResult submit(CraftConfirmMenu menu, BigPlan plan, int slot) {
+    private static AcoSubmitResult submit(IGrid grid, CraftConfirmMenu menu, BigPlan plan, int slot) {
         UnifiedPlan unified;
         try {
             unified = UnifiedPlanner.convert(plan);
         } catch (ArithmeticException | IllegalArgumentException outOfRange) {
             return AcoSubmitResult.rejected(AcoSubmitResult.Status.AMOUNT_EXCEEDS_LIMIT);
         }
-        return UnifiedSubmit.submit(grid(menu), unified, slot, menu.getActionSource(),
+        return UnifiedSubmit.submit(grid, unified, slot, menu.getActionSource(),
                 TickHandler.instance().getCurrentTick());
     }
 
@@ -178,7 +207,7 @@ public final class BigConfirmFlow {
         return plan == null || UnifiedSubmit.takes(cpu, plan.bytes());
     }
 
-    /** Stops an order's planning when its menu closes or plans one of AE2's own. */
+    /** Stops an order's planning, and gives back what is held for it, when its menu closes or plans one of AE2's own. */
     public static void end(BigConfirm order) {
         if (order != null) {
             order.cancel();
