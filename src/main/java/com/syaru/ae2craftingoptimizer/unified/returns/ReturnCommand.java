@@ -36,7 +36,7 @@ public final class ReturnCommand {
         int count = 0;
         for (ReturnEntry entry : ReturnStores.active().entries()) {
             String line = "#" + entry.id() + " in " + entry.dimension().location() + near(entry) + ": "
-                    + describe(entry.items());
+                    + describe(entry.items()) + (entry.held() ? " (held for an order that is starting)" : "");
             context.getSource().sendSuccess(() -> Component.literal(line), false);
             count++;
         }

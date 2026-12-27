@@ -65,6 +65,10 @@ final class LiveWorld {
     final IActionSource player = proxy(IActionSource.class, (m, a) -> Optional.empty());
     private final Set<CraftingBlockEntity> cores = new java.util.LinkedHashSet<>();
     final Level level;
+    /** What the grid's storage service gives as its inventory. */
+    MEStorage network;
+    /** What the grid's cached inventory shows beyond what there is. */
+    final Map<AEKey, Long> phantom = new HashMap<>();
     double energyUsed;
     /** The network has no power. */
     boolean dark;
@@ -107,10 +111,15 @@ final class LiveWorld {
             case "getAvailableStacks" -> list(a == null ? new KeyCounter() : (KeyCounter) a[0]);
             default -> throw new AssertionError(m.getName());
         });
+        network = inventory;
         IStorageService storage = proxy(IStorageService.class,
                 (m, a) -> switch (m.getName()) {
-                    case "getInventory" -> inventory;
-                    case "getCachedInventory" -> list(new KeyCounter());
+                    case "getInventory" -> network;
+                    case "getCachedInventory" -> {
+                        KeyCounter shown = list(new KeyCounter());
+                        phantom.forEach(shown::add);
+                        yield shown;
+                    }
                     default -> null;
                 });
         IEnergyService energy = proxy(IEnergyService.class, (m, a) -> {

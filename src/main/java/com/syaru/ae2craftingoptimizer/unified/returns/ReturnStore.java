@@ -56,12 +56,32 @@ public final class ReturnStore extends SavedData {
         if (leftovers.nonZeroCount() == 0) {
             return;
         }
-        ReturnEntry entry = level == null ? new ReturnEntry(nextId++, Level.OVERWORLD, new long[0])
-                : new ReturnEntry(nextId++, level.dimension(), positions(grid));
+        ReturnEntry entry = add(grid, level);
         leftovers.forEachNonZero(id -> entry.items().setExact(id, leftovers.getBig(id)));
         leftovers.clearAll();
+    }
+
+    private ReturnEntry add(IGrid grid, Level level) {
+        ReturnEntry entry = level == null ? new ReturnEntry(nextId++, Level.OVERWORLD, new long[0])
+                : new ReturnEntry(nextId++, level.dimension(), positions(grid));
         entries.put(entry.id(), entry);
         setDirty();
+        return entry;
+    }
+
+    /** An empty entry for what {@code holder} takes out of {@code grid}: saved like any other, returned once released. */
+    ReturnEntry hold(IGrid grid, Level level, HeldStock holder) {
+        ReturnEntry entry = add(grid, level);
+        entry.holder(holder);
+        return entry;
+    }
+
+    /** The items of a held {@code entry} go back into {@code grid}, what it does not take as any other return. */
+    void release(ReturnEntry entry, IGrid grid) {
+        if (entry.held()) {
+            entry.holder(null);
+            offer(entry, grid);
+        }
     }
 
     /** Up to {@link #MAX_POSITIONS} blocks of {@code grid} that are not crafting CPUs. */
@@ -100,7 +120,9 @@ public final class ReturnStore extends SavedData {
             return;
         }
         for (ReturnEntry entry : new ObjectArrayList<>(entries.values())) {
-            retry(entry, server, serverTick);
+            if (!entry.held()) {
+                retry(entry, server, serverTick);
+            }
         }
     }
 
@@ -126,14 +148,15 @@ public final class ReturnStore extends SavedData {
 
     /**
      * Returns entry {@code id} into {@code grid} (a player's {@code /aco returns claim}); what the grid
-     * does not take stays, now aimed at the grid at {@code pos}. Returns the entry, or null if none.
+     * does not take stays, now aimed at the grid at {@code pos}. Returns the entry, or null if none (or one still held).
      */
     public ReturnEntry claim(int id, IGrid grid, ResourceKey<Level> level, BlockPos pos) {
         ReturnEntry entry = entries.get(id);
-        if (entry != null) {
-            entry.retarget(level, pos);
-            offer(entry, grid);
+        if (entry == null || entry.held()) {
+            return null;
         }
+        entry.retarget(level, pos);
+        offer(entry, grid);
         return entry;
     }
 

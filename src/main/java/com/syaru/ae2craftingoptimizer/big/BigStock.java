@@ -82,6 +82,12 @@ public final class BigStock {
         list.set(key, amount);
     }
 
+    /** Counts {@code amount} more of {@code key} (what is kept for the order beside the network's stock). */
+    public void add(AEKey key, BigInteger amount) {
+        families.clear();
+        list.add(key, amount);
+    }
+
     /** Lowers the amount of {@code key} to {@code max} when it holds more (what the network would really give). */
     public void cap(AEKey key, BigInteger max) {
         if (list.get(key).compareTo(max) > 0) {

@@ -5,5 +5,7 @@
   "aco.order.server_missing": "The server does not have ACO: up to 2,147,483,647 can be ordered.",
   "aco.order.failed": "ACO could not calculate the crafting plan.",
   "aco.order.unfinished": "The crafting plan could not be finished (it was cancelled, or the network's patterns kept changing).",
-  "aco.order.start_replanned": "The stock changed after the plan was made: %s x%s was planned again on what the network holds now and started. It may use other ingredients than shown."
+  "aco.order.start_replanned": "The stock changed after the plan was made: %s x%s was planned again on what the network holds now and started. It may use other ingredients than shown.",
+  "aco.order.start_held": "The stock changed after the plan was made. The ingredients left for %s x%s are set aside for you while it is planned again; it starts by itself when that is done. Close or leave this screen to call it off.",
+  "aco.order.start_short": "%s x%s can no longer be made from what the network holds and was not started. The ingredients set aside for it went back."
 }

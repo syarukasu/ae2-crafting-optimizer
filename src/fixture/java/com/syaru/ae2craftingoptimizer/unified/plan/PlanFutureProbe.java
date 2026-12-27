@@ -71,6 +71,11 @@ public final class PlanFutureProbe {
         }, planning);
     }
 
+    /** ACO's {@code plan} as one that took {@code nanos} to make. */
+    public static void took(ICraftingPlan plan, long nanos) {
+        StartPlans.keep(plan, nanos);
+    }
+
     /** What a fixture's network and planner answer to a plan that starts ({@link StartPlans}). */
     public interface Start {
         long gives(AEKey key, long amount);

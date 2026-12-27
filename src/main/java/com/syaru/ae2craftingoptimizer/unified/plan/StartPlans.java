@@ -28,7 +28,9 @@ import org.slf4j.Logger;
  * less the same order (the output and amount that were confirmed, nothing else) is planned again on what is there, as
  * ACO's own orders are before they start ({@link BigConfirmFlow}). The start stays one synchronous call: the planner
  * runs on the server thread, so only for a plan it made quickly ({@link #MOST_NANOS}). Where the order can no longer be
- * made whole, the plan goes on as it was, and AE2 says which item is missing. Plans of others are left alone.
+ * made whole, the plan goes on as it was, and AE2 says which item is missing. A slower plan started from AE2's confirm
+ * menu is planned again off the server thread, what it takes held for it meanwhile ({@link StartHolds}). Plans of others
+ * are left alone.
  */
 public final class StartPlans {
     /** The longest a plan may have taken, asked to built, to be made again while the server waits. */
@@ -46,6 +48,23 @@ public final class StartPlans {
         return plan;
     }
 
+    /** Forgets that ACO made {@code plan}: it starts, or fails to, as any other. */
+    static ICraftingPlan forget(ICraftingPlan plan) {
+        TOOK.remove(plan);
+        return plan;
+    }
+
+    /** Whether ACO made {@code plan}, too slowly for it to be made again while the server waits. */
+    static boolean slow(ICraftingPlan plan) {
+        Long took = TOOK.get(plan);
+        return took != null && took > MOST_NANOS;
+    }
+
+    /** Whether {@code grid} gives {@code source} less of a key than {@code plan} takes. */
+    static boolean isShort(ICraftingPlan plan, IGrid grid, IActionSource source) {
+        return !shortfalls(plan, new Network(grid, source)).isEmpty();
+    }
+
     /** The plan to start for {@code plan} on {@code grid}: itself while the network gives {@code source} all it takes. */
     public static ICraftingPlan current(ICraftingPlan plan, IGrid grid, IActionSource source) {
         if (source == null || !again(plan) || !PlanningTerms.allow(PlanningVetoes.gate(), grid)) {
@@ -54,7 +73,8 @@ public final class StartPlans {
         try {
             ICraftingPlan now = current(plan, new Network(grid, source));
             if (now != plan) {
-                tell(source, now.finalOutput());
+                LOG.debug("ACO planned {} again at its start: the network gave less than the plan took", now.finalOutput());
+                tell(source, "aco.order.start_replanned", now.finalOutput());
             }
             return now;
         } catch (RuntimeException failed) {
@@ -99,13 +119,11 @@ public final class StartPlans {
         return shortfalls;
     }
 
-    /** The player who starts the order is told that its ingredients are not those of the plan shown. */
-    private static void tell(IActionSource source, GenericStack output) {
-        LOG.debug("ACO planned {} again at its start: the network gave less than the plan took", output);
+    /** The player who starts the order of {@code output}, if a player does, is told {@code message} about it. */
+    static void tell(IActionSource source, String message, GenericStack output) {
         Player player = source.player().orElse(null);
         if (player != null) {
-            player.sendSystemMessage(Component.translatable("aco.order.start_replanned", output.what().getDisplayName(),
-                    output.amount()));
+            player.sendSystemMessage(Component.translatable(message, output.what().getDisplayName(), output.amount()));
         }
     }
 

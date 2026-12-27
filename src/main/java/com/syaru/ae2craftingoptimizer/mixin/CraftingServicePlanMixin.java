@@ -13,6 +13,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.me.service.CraftingService;
 import com.syaru.ae2craftingoptimizer.unified.plan.NormalOrders;
+import com.syaru.ae2craftingoptimizer.unified.plan.StartHolds;
 import com.syaru.ae2craftingoptimizer.unified.plan.StartPlans;
 import java.util.concurrent.Future;
 import net.minecraft.world.level.Level;
@@ -28,7 +29,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * before AE2 makes its {@code CraftingCalculation}: AE2's argument checks and every HEAD hook of other mods (InsaneAE
  * flushes pending patterns there) have run. No mixin is put on AE2's planning classes themselves; an order the VM does
  * not stand for goes on through AE2's own method unchanged. A plan of ACO's that starts ({@code submitJob}) is first
- * brought up to what the network holds by then ({@link StartPlans}).
+ * brought up to what the network holds by then ({@link StartPlans}), and one whose items are held for it finds them in the
+ * network ({@link StartHolds}).
  */
 @Mixin(value = CraftingService.class, remap = false)
 public abstract class CraftingServicePlanMixin {
@@ -44,6 +46,17 @@ public abstract class CraftingServicePlanMixin {
                 new NormalOrders.Request(grid, level, requester, new GenericStack(what, amount)), strategy);
         if (planned != null) {
             cir.setReturnValue(planned);
+        }
+    }
+
+    /** Asked again while the items held for the plan are in the network. */
+    @Inject(method = "submitJob", at = @At("HEAD"), cancellable = true, require = 1)
+    private void aco$startHeld(ICraftingPlan job, ICraftingRequester requester, ICraftingCPU target,
+            boolean prioritizePower, IActionSource source, CallbackInfoReturnable<ICraftingSubmitResult> cir) {
+        ICraftingSubmitResult held = StartHolds.submit(job, source,
+                () -> ((ICraftingService) this).submitJob(job, requester, target, prioritizePower, source));
+        if (held != null) {
+            cir.setReturnValue(held);
         }
     }
 

@@ -10,6 +10,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.core.AEConfig;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
 import com.syaru.ae2craftingoptimizer.runtime.audit.PlanningVetoes;
+import com.syaru.ae2craftingoptimizer.unified.returns.HeldStock;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.math.BigInteger;
 import java.util.concurrent.CompletableFuture;
@@ -54,7 +55,7 @@ public final class NormalOrders {
         Order order = new Order(request, strategy, System.nanoTime());
         CompletableFuture<BigPlan> planning;
         try {
-            planning = order.plan(null);
+            planning = order.plan(null, null);
         } catch (RuntimeException snapshotFailed) {
             return CompletableFuture.failedFuture(PlanFailures.snapshot(request.output().what(),
                     request.output().amount(), snapshotFailed));
@@ -76,10 +77,13 @@ public final class NormalOrders {
     }
 
     /** The order as its future checks, plans again and builds it on the server thread. */
-    private record Order(Request request, CalculationStrategy strategy, long asked) implements NormalPlanFuture.Order {
-        /** The order planned from a snapshot taken now, no key above its amount in {@code caps} (null: none). */
-        CompletableFuture<BigPlan> plan(Object2LongMap<AEKey> caps) {
-            NormalStock stock = new NormalStock(strategy == CalculationStrategy.CRAFT_LESS, source(request), caps);
+    record Order(Request request, CalculationStrategy strategy, long asked) implements NormalPlanFuture.Order {
+        /**
+         * The order planned from a snapshot taken now, with what is {@code held} for it (null: nothing) and no key above its
+         * amount in {@code caps} (null: none).
+         */
+        CompletableFuture<BigPlan> plan(Object2LongMap<AEKey> caps, HeldStock held) {
+            NormalStock stock = new NormalStock(strategy == CalculationStrategy.CRAFT_LESS, source(request), caps, held);
             return UnifiedPlanner.calculate(request.grid(), request.output().what(),
                     BigInteger.valueOf(request.output().amount()), stock);
         }
@@ -99,7 +103,7 @@ public final class NormalOrders {
 
         @Override
         public CompletableFuture<BigPlan> replan(Object2LongMap<AEKey> caps) {
-            return plan(caps);
+            return plan(caps, null);
         }
 
         @Override
