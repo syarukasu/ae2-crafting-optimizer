@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.compat.mekanism;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import java.util.BitSet;
 import java.util.List;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.inventory.slot.FactoryInputInventorySlot;
@@ -20,8 +21,8 @@ public final class FactorySort {
     private static final FactorySort DEAL = new FactorySort();
     /** The processes the item being dealt goes to. */
     private final IntArrayList mine = new IntArrayList();
-    /** The processes dealt already (bit per process). */
-    private long dealt;
+    /** The processes dealt already. A factory of an add-on may have hundreds. */
+    private final BitSet dealt = new BitSet();
 
     private FactorySort() {
     }
@@ -41,18 +42,18 @@ public final class FactorySort {
         for (int i = 0; i < inputs.size(); i++) {
             ItemStack stack = inputs.get(i).getStack();
             if (!stack.isEmpty() && stack.getCount() > stack.getMaxStackSize()) {
-                return inputs.size() <= Long.SIZE;
+                return true;
             }
             total += stack.getCount();
         }
-        return total > Integer.MAX_VALUE && inputs.size() <= Long.SIZE;
+        return total > Integer.MAX_VALUE;
     }
 
     /** Sorts {@code inputs}, one per process; {@code outputs} are the processes' output slots, as many for each. */
     public static void sort(Factory factory, List<IInventorySlot> inputs, List<IInventorySlot> outputs) {
-        DEAL.dealt = 0L;
+        DEAL.dealt.clear();
         for (int i = 0; i < inputs.size(); i++) {
-            if (!inputs.get(i).isEmpty() && (DEAL.dealt & 1L << i) == 0L) {
+            if (!inputs.get(i).isEmpty() && !DEAL.dealt.get(i)) {
                 DEAL.item(factory, i, inputs, outputs);
             }
         }
@@ -68,7 +69,7 @@ public final class FactorySort {
         int needed = Math.max(1, factory.aco$needed(first, all, outputs.get(first * each), second(outputs, first, each)));
         long recipes = total / needed;
         for (int i = 0; i < inputs.size() && mine.size() < recipes; i++) {
-            if (inputs.get(i).isEmpty() && (dealt & 1L << i) == 0L
+            if (inputs.get(i).isEmpty() && !dealt.get(i)
                     && factory.aco$works(i, kind, outputs.get(i * each), second(outputs, i, each))) {
                 take(i);
             }
@@ -85,7 +86,7 @@ public final class FactorySort {
 
     private void take(int process) {
         mine.add(process);
-        dealt |= 1L << process;
+        dealt.set(process);
     }
 
     /** The processes that hold {@code kind} already, and how much they hold. */

@@ -7,9 +7,20 @@ import appeng.api.stacks.AEItemKey;
 public interface SlotRooms {
     /** Slots of an unknown target: a stack each. */
     SlotRooms STACKS = CopyInputs::stackSize;
+    /** {@link #sure} of slots a simulated insert can count. */
+    long COUNTED = -1L;
 
     /** The most of {@code item} one slot of the target takes now, a stack at least. */
     long of(AEItemKey item);
+
+    /**
+     * What {@code item} is sure to find in one slot of the target beside {@code sharing - 1} other items that take no more
+     * than they are sure of themselves: slots so large ({@link LongSlots}) that what all of them take is past a long, and a
+     * simulated insert cannot tell one of them from two. {@link #COUNTED} for any other target.
+     */
+    default long sure(AEItemKey item, int sharing) {
+        return COUNTED;
+    }
 
     /** {@code target}'s own view of its slots when it has one (a fixture's target), else {@link #STACKS}. */
     static SlotRooms own(Object target) {

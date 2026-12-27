@@ -74,7 +74,8 @@ public final class CopyTargets {
      * sure of an equal share of the whole free slots, each of what one slot takes ({@code slots}: a stack, or more in a
      * drawer or an enlarged slot), none when there are fewer such slots than keys (room left in a
      * key's own part-filled stack is not counted: AE2's insert fills a target's slots in slot order, so an empty slot
-     * before that stack can take the key first and leave another key short). Other types share tanks or buffers whose
+     * before that stack can take the key first and leave another key short). Slots of more than an int are counted one by
+     * one instead ({@link SlotRooms#sure}). Other types share tanks or buffers whose
      * bounds a simulation does not show: until one whole copy went into the target ({@code seated}) at most one copy,
      * which a machine with one tank queues in part as AE2's push does. That copy shows the space ({@link #measured}): a
      * shared budget is divided among the keys of the type; anything else (tanks, whose room a fit does not tell apart
@@ -106,8 +107,9 @@ public final class CopyTargets {
             return Math.max(fit, 0L) / amount;
         }
         if (inputs.key(index) instanceof AEItemKey item) {
+            long sure = slots.sure(item, same);
             long slot = slots.of(item);
-            return fit / slot / same * slot / amount;
+            return (sure >= 0L ? Math.min(fit, sure) : fit / slot / same * slot) / amount;
         }
         return shareOfType(target, index, fit, seated) / amount;
     }
