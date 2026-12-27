@@ -89,7 +89,7 @@ public final class LiveSplit {
     }
 
     /** Forge's fluid registry, which a fluid stack asks for its fluid. */
-    private static void fluids() throws Exception {
+    static void fluids() throws Exception {
         Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
         field.setAccessible(true);
         sun.misc.Unsafe unsafe = (sun.misc.Unsafe) field.get(null);
@@ -100,7 +100,7 @@ public final class LiveSplit {
     }
 
     /** A pattern of {@code inputs} for one diamond. */
-    private record Recipe(GenericStack... inputs) implements IPatternDetails {
+    record Recipe(GenericStack... inputs) implements IPatternDetails {
         @Override
         public AEItemKey getDefinition() {
             return AEItemKey.of(Items.PAPER);

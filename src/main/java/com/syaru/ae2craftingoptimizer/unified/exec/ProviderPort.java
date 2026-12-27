@@ -9,6 +9,7 @@ import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixViews;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkPort;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.RepeatPort;
 
 /**
  * How one provider takes a push, decided once per push (never per copy). The fast lane pushes whole batches
@@ -28,6 +29,8 @@ enum ProviderPort {
     ADV_DIRECTIONAL,
     /** AE2's pattern provider ({@link BulkPort}) ready for the pattern: the whole batch in one call. */
     BULK,
+    /** A provider without a limit ({@link RepeatPort}): the batch in one push of its own. */
+    REPEAT,
     /** An ExtendedAE assembler matrix ({@link MatrixBatchPort}): the batch in one call, as its push per copy. */
     MATRIX_BATCH,
     /** A pre-cache ExtendedAE assembler matrix: AE2's push per copy, from rows it never keeps. */
@@ -53,6 +56,9 @@ enum ProviderPort {
         }
         if (provider instanceof AdvDirectionalPort adv && AdvDirectionalBatch.ready(adv, details)) {
             return ADV_DIRECTIONAL;
+        }
+        if (provider instanceof RepeatPort repeat && repeat.aco$repeats()) {
+            return REPEAT;
         }
         return provider instanceof BulkPort port && port.aco$bulkReady(details, tick) ? BULK : crafting(provider, details);
     }

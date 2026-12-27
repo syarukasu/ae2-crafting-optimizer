@@ -11,6 +11,7 @@ import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkPort;
 import com.syaru.ae2craftingoptimizer.runtime.bulk.CraftingSlots;
 import com.syaru.ae2craftingoptimizer.runtime.bulk.ProviderBulk;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.Repeats;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 
 /**
@@ -25,6 +26,7 @@ import com.syaru.ae2craftingoptimizer.v3.core.Diag;
  *       processing pattern (directional, or into the default faces) in one call ({@link AdvDirectionalBatch}); the
  *       copies after them go on per copy, as
  *       {@link ProviderPort#AE2}, from the provider's state after the batch.</li>
+ *   <li>{@link ProviderPort#REPEAT}: the whole batch in one push of a provider without a limit ({@link Repeats}).</li>
  *   <li>{@link ProviderPort#MATRIX_BATCH}: the whole batch in one call of the ExtendedAE matrix
  *       ({@link MatrixBatchPort}), which reports every copy to the receipt as AE2's push per copy does; a
  *       choice the batch does not take (container items, substituted or other keys) goes on per copy.</li>
@@ -81,7 +83,10 @@ final class PushStep {
         if (port == ProviderPort.ADV_DIRECTIONAL) {
             return directionalPush(provider, details, copies, tick);
         }
-        return slow.reserve(copies) ? copies(provider, details, copies, port) : 0L;
+        if (!slow.reserve(copies)) {
+            return 0L;
+        }
+        return port == ProviderPort.REPEAT ? repeated(provider, details, copies) : copies(provider, details, copies, port);
     }
 
     private static boolean edged(ProviderPort port, ICraftingProvider provider) {
@@ -167,6 +172,24 @@ final class PushStep {
         } finally {
             receipt.bulk(bulk.pushed(), bulk.strandedCopies(), bulk.strandedKeys());
         }
+    }
+
+    /**
+     * All copies in one push, but where the provider turns out not to have added them that way ({@link Repeats#opened}): the
+     * others then go one by one, as into any provider.
+     */
+    private long repeated(ICraftingProvider provider, IPatternDetails details, long copies) {
+        slow.resolution().resolveContainers();
+        Diag.count(Diag.Counter.PATTERN_PUSHES);
+        boolean returned = false;
+        long taken = 0L;
+        try {
+            taken = Repeats.push(provider, details, slow.resolution().counters(details.getInputs().length), copies);
+            returned = true;
+        } finally {
+            receipt.bulk(taken, returned ? 0L : Repeats.stranded(), Integer.MAX_VALUE);
+        }
+        return Repeats.opened() || taken == 0L ? taken : perCopy(provider, details, copies, ProviderPort.AE2);
     }
 
     private long copies(ICraftingProvider provider, IPatternDetails details, long copies, ProviderPort port) {

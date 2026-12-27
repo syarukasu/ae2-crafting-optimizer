@@ -15,6 +15,7 @@ Forge 1.20.1 用。設定ファイルを置かなくても起動時に自動判�
 - AdvancedAE の量子コンピュータとの連携（Accessor 3 個を含む 11 個の Mixin）は、対象クラスの形を起動時に検査し、すべて合うときだけ 11 個まとめて当てます。形の違う版では 1 つも当てず、量子コンピュータは AdvancedAE 自身のクラフトのまま起動します。`advanced_ae=false` でも止まります。
 - 組立マトリックスへの作業台パターン投入は、1 回の呼び出しで複数 copy をまとめて渡します。どの Crafter・スレッドに何 copy 入るかは本体の `pushPattern` を 1 copy ずつ呼んだ場合と同じで、スレッド数・速度・電力・出力・残存アイテムの扱いは変えません。1.4.17 未満は `MatrixBatchMixin`・`MatrixClusterMixin`・`MatrixCrafterMixin`・`MatrixThreadMixin` の 4 つ（1 つを `false` にすると 4 つとも停止）、1.4.17 以降は `MatrixNativeBatchMixin` を使います。代替キー・残存アイテム・パターン以外のキーを含む投入は 1 copy ずつの投入に戻ります。
 - Mekanism の搬出面の判定（`MekOutputsMixin`）は既定で無効です。単体の A/B 計測で短縮を確認する場合だけ `MekOutputsMixin=true` で有効にします。有効時も Mekanism 本体の `ConfigInfo` で向きが分かる場合に限り、機械の向きと面設定の現在値から搬出先を求めます。ApoEx が対応版なら、各機械の処理後に機械への参照を消してスレッド内の空き枠を再利用します。
+- GTCEu の ME パターンバッファは、受け入れる量に上限がありません。コプロセッサの多い CPU で大量に注文すると、1 回分ずつの搬入が 1 tick の中で何分も続き、サーバーが強制終了されることがありました。ACO は、バッファ自身の搬入 1 回で全部渡します。結果は 1 回分ずつ渡した場合と同じです。これを継承した追加 Mod のバッファ（GTMUtils、GT Extra）にも対応し、独自の処理があるものは 1 回分ずつ渡します。`compat.gtceu.bufferBatch=false` で停止できます。パターンの一覧を返す前に読み直すだけの追加 Mod のプロバイダー（InsaneAE）にも、AE2 のプロバイダーと同じくまとめて搬入します。
 - GTCEu のレシピ判定では、標準のアイテム・液体・EU が持つ固定の分離判定を再利用します。キーの入れ替えは毎回確認します。元の参照処理を継承する AE2 パターンバッファにも適用します。それ以外の能力が混ざった機械は、最初の確認でその機械を元の実装に戻し、以後は確認を繰り返しません。
 - 搬入先の面設定・カバー・向きの変更を確認できないときは、その機械への直接搬入を使いません。AE2 の通常搬入は利用できます。
 - AE2 本体のパターン検索（`getCraftingFor`）は、出力キーごとの優先度順の並べ替えを、プロバイダの追加・削除・更新があったときだけ行います（AE2 本家 #9000 相当）。返すパターンの並び・要素・変更不可のリスト・空キーの戻り値は本体と同じです。対象クラスの形が想定と違う AE2 では自動で切れます。`CraftingSortOnceMixin=false`（または `craftingSortOnce=false`）で停止できます。
@@ -66,7 +67,7 @@ ACO は、相手の Mod の版や Mixin の名前ではなく、実際に適用�
 
 ## 導入
 
-Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge 15.4.10以上の1.20.1向けビルド**が必要です。ビルド検証はAE2 15.4.10で行いました。リリースから `aco3.0.13_1.20.1.jar` を取得し、`mods/` に入れてください。大口注文画面を使う場合は、サーバーとクライアントに同じ版を入れてください。
+Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge 15.4.10以上の1.20.1向けビルド**が必要です。ビルド検証はAE2 15.4.10で行いました。リリースから `aco3.0.14_1.20.1.jar` を取得し、`mods/` に入れてください。大口注文画面を使う場合は、サーバーとクライアントに同じ版を入れてください。
 
 ## 実測と既知の制限
 
@@ -86,6 +87,6 @@ Minecraft **1.20.1**、**Forge 47.4.18以上**、**Java 17以上**、**AE2 Forge
 .\gradlew.bat clean check build
 ```
 
-`check` でCheckstyle、PMD、SpotBugs、Mixinターゲットと非起動fixtureを検証します。実パック向けのターゲット検査には、該当するExtendedAE PlusのJARを `libs/` に配置してください（そのJARの形で選ばれる組だけを照合します）。ExtendedAE本体のJAR（`ExtendedAE*.jar`）を置くと、組立マトリックスのバッチ投入の指紋も照合します。配布用JARは `build/distributions/3.0.13/aco3.0.13_1.20.1.jar` です。
+`check` でCheckstyle、PMD、SpotBugs、Mixinターゲットと非起動fixtureを検証します。実パック向けのターゲット検査には、該当するExtendedAE PlusのJARを `libs/` に配置してください（そのJARの形で選ばれる組だけを照合します）。ExtendedAE本体のJAR（`ExtendedAE*.jar`）を置くと、組立マトリックスのバッチ投入の指紋も照合します。配布用JARは `build/distributions/3.0.14/aco3.0.14_1.20.1.jar` です。
 
 ライセンスは [LGPL-3.0-only](LICENSE) です。第三者への帰属表示は [NOTICE.md](NOTICE.md) に記載しています。

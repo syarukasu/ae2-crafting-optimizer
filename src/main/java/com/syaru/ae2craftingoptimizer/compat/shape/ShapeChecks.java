@@ -1,9 +1,11 @@
 package com.syaru.ae2craftingoptimizer.compat.shape;
 
+import java.io.InputStream;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.objectweb.asm.Opcodes;
 
 /**
@@ -180,6 +182,14 @@ public final class ShapeChecks {
      */
     public static List<ClassShape> earlier(String mixin) {
         return EARLIER.getOrDefault(mixin, List.of());
+    }
+
+    /**
+     * Why one push of {@code owner} (its name with dots), which extends GTCEu's ME pattern buffer, may not stand for many
+     * ({@code GtBufferMixin}), or "": its own push, if it has one, only asks and hands on to the buffer's slot.
+     */
+    public static String bufferProblem(String owner, Function<String, InputStream> lookup) {
+        return IndustrialShapes.buffer(new ClassShape(owner.replace('.', '/'))).problem(lookup);
     }
 
     /** The shapes {@code mixin} needs, or an empty list for an unknown mixin. */

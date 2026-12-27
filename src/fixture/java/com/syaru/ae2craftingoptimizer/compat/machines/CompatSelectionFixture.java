@@ -80,6 +80,13 @@ public final class CompatSelectionFixture {
             CompatOptions unsplit = CompatOptions.read(config, mods);
             check("configuration".equals(unsplit.disabled("GtSplitTanksMixin"))
                     && unsplit.disabled("GtMachineGenMixin").isEmpty(), "its own key turns it off alone");
+            check(old.disabled("GtBufferMixin").isEmpty() && old.disabled("GtBufferSlotMixin").isEmpty(), "pattern buffers: on");
+            for (String off : List.of("compat.gtceu.bufferBatch=false", "GtBufferSlotMixin=false", "gtceu=false")) {
+                Files.writeString(config, off + "\n");
+                CompatOptions unbatched = CompatOptions.read(config, mods);
+                check("configuration".equals(unbatched.disabled("GtBufferMixin"))
+                        && "configuration".equals(unbatched.disabled("GtBufferSlotMixin")), off + ": both off");
+            }
             check(!toggled.disabled("GtMachineGenMixin").isEmpty() && !toggled.disabled("GtCoverGenMixin").isEmpty(),
                     "both hooks off");
         } finally {
