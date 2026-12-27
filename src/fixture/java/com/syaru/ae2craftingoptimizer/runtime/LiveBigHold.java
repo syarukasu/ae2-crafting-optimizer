@@ -375,10 +375,13 @@ public final class LiveBigHold extends LiveTerminal {
         show();
         steal(mid, 8 * B);
         menu.startJob();
-        BigWorld.Pattern small = LiveOrders.pattern("small", mid, leaf, 3);
+        // Of another item: the planning still under way may see its pattern.
+        AEKey nail = key("nail");
+        worth.put(nail, 3L);
+        BigWorld.Pattern small = LiveOrders.pattern("small", nail, leaf, 3);
         world.provide(small);
         world.service.onServerEndTick();
-        check(world.submit(LiveWorld.plan(mid, 2, Map.of(leaf, 6L), Map.of(small, 2L)), null, cpu).successful(), "taken");
+        check(world.submit(LiveWorld.plan(nail, 2, Map.of(leaf, 6L), Map.of(small, 2L)), null, cpu).successful(), "taken");
         check(!arrives() && menu.submitError.result() != null, "the menu shows AE2's error");
         check(ReturnStores.ids().length == 0 && world.stock(mid) == 12 * B, "everything is back");
         check(world.run(100) && total() == total, "the other craft ends");
