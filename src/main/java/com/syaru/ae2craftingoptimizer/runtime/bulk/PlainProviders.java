@@ -5,7 +5,10 @@ import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 import com.syaru.ae2craftingoptimizer.runtime.audit.PushHooks;
 import java.io.IOException;
 import java.util.Set;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.service.MixinService;
 
@@ -29,6 +32,7 @@ public final class PlainProviders {
     public static final Set<String> REPLACED = Set.of("pushPattern", "findAdapter", "adapterAcceptsAll", "addToSendList",
             "sendStacksOut", "isBusy", "getCraftingLockedReason", "isBlocking", "onPushPatternSuccess",
             "rearrangeRoundRobin", "resetCraftingLock", "getAvailablePatterns", "getConfigManager");
+    private static final String PATTERNS = "getAvailablePatterns";
     private static final ClassValue<Integer> CACHE = new ClassValue<>() {
         @Override
         protected Integer computeValue(Class<?> type) {
@@ -108,10 +112,31 @@ public final class PlainProviders {
 
     public static boolean inheritsPush(ClassNode node) {
         for (MethodNode method : node.methods) {
-            if (PUSH.contains(method.name)) {
+            if (PUSH.contains(method.name) && !asAe2(node, method)) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * Whether {@code method} lists the provider's patterns as AE2 does: all it returns is what AE2's returns, whatever it
+     * does before (InsaneAE's reads the patterns changed since the last tick first).
+     */
+    private static boolean asAe2(ClassNode node, MethodNode method) {
+        if (!PATTERNS.equals(method.name)) {
+            return false;
+        }
+        boolean returns = false;
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn.getOpcode() == Opcodes.ARETURN) {
+                returns = true;
+                if (!(insn.getPrevious() instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKESPECIAL
+                        && call.name.equals(PATTERNS) && call.owner.equals(node.superName))) {
+                    return false;
+                }
+            }
+        }
+        return returns;
     }
 }

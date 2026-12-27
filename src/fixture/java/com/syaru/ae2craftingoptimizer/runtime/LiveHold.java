@@ -5,10 +5,15 @@ import static com.syaru.ae2craftingoptimizer.runtime.LiveOrders.key;
 import static com.syaru.ae2craftingoptimizer.runtime.LiveOrders.pattern;
 
 import appeng.api.config.Actionable;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingPlan;
+import appeng.api.networking.crafting.ICraftingService;
+import appeng.api.networking.crafting.ICraftingSimulationRequester;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import appeng.hooks.ticking.TickHandler;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.storage.NetworkStorage;
 import appeng.menu.me.crafting.CraftConfirmMenu;
@@ -16,6 +21,7 @@ import com.google.gson.internal.UnsafeAllocator;
 import com.syaru.ae2craftingoptimizer.unified.plan.PlanFutureProbe;
 import com.syaru.ae2craftingoptimizer.unified.returns.HeldStock;
 import com.syaru.ae2craftingoptimizer.unified.returns.ReturnStores;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +31,7 @@ import net.minecraft.DetectedVersion;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 
 /**
  * The start of an order whose plan was slow and whose stock moved, over AE2's own confirm menu, crafting service, network
@@ -52,6 +59,7 @@ public final class LiveHold extends LiveTerminal {
     public static void main(String[] args) throws Exception {
         SharedConstants.setVersion(DetectedVersion.BUILT_IN);
         FixtureSupport.markBootstrapped();
+        new LiveHold(20, 100).notOnTheNetwork();
         new LiveHold(20, 100).untouched();
         new LiveHold(20, 100).quick();
         new LiveHold(20, 100).moved();
@@ -122,6 +130,37 @@ public final class LiveHold extends LiveTerminal {
         check(cpu.isBusy() && ReturnStores.ids().length == 0, "the CPU has the items, nothing is held any more");
         check(world.run(200), "the craft ends");
         check(world.stock(top) == 10 && total() == total, "ten top, nothing lost or made: " + total() + " of " + total);
+    }
+
+    /**
+     * AE2 looks for patterns through the requester's own node: one without a node, or on another network, has nothing
+     * crafted on this one, whatever its patterns.
+     */
+    private void notOnTheNetwork() throws Exception {
+        ICraftingService none = BigWorld.proxy(ICraftingService.class, (m, a) -> switch (m.getName()) {
+            case "getCraftingFor" -> List.of();
+            default -> false;
+        });
+        IGrid other = BigWorld.proxy(IGrid.class, (m, a) -> "getCraftingService".equals(m.getName()) ? none : null);
+        IGridNode elsewhere = BigWorld.proxy(IGridNode.class, (m, a) -> "getGrid".equals(m.getName()) ? other : null);
+        for (IGridNode node : new IGridNode[] {null, elsewhere}) {
+            ICraftingSimulationRequester requester = BigWorld.proxy(ICraftingSimulationRequester.class,
+                    (m, a) -> "getGridNode".equals(m.getName()) ? node : world.player);
+            Future<ICraftingPlan> job = world.service.beginCraftingCalculation(world.level, requester, top, 10,
+                    CalculationStrategy.REPORT_MISSING_ITEMS);
+            // AE2's own calculation runs while the server's tick waits for it.
+            Method tick = TickHandler.class.getDeclaredMethod("simulateCraftingJobs", LevelAccessor.class);
+            tick.setAccessible(true);
+            long end = System.nanoTime() + 30_000_000_000L;
+            while (!job.isDone() && System.nanoTime() < end) {
+                tick.invoke(TickHandler.instance(), world.level);
+            }
+            check(job.isDone(), "AE2's calculation ends");
+            ICraftingPlan plan = job.get();
+            check(plan.simulation() && plan.patternTimes().isEmpty() && plan.missingItems().get(top) == 10,
+                    "nothing is crafted: " + plan.patternTimes());
+        }
+        check(!show(1_000_000L).simulation(), "from the terminal it is");
     }
 
     /** Nothing moved: AE2's start as it is. */

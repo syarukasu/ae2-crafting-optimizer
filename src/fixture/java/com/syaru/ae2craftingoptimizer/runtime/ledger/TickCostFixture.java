@@ -23,6 +23,7 @@ import java.lang.reflect.Method;
 import java.util.function.IntSupplier;
 import jp.main.taikun.insaneae.provider.InsanePatternProviderLogic;
 import net.oktawia.crazyae2addons.tracking.TrackingMEStorage;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -73,7 +74,19 @@ public final class TickCostFixture {
             method.name = name;
             check(!PlainProviders.inheritsPush(type), "custom " + name + " stays with the provider");
         }
-    }
+        // InsaneAE's provider: it reads its changed patterns, then answers as AE2.
+        type.superName = "appeng/helpers/patternprovider/PatternProviderLogic";
+        method.name = "getAvailablePatterns";
+        check(!PlainProviders.inheritsPush(type), "a list that returns nothing of AE2's");
+        method.visitVarInsn(Opcodes.ALOAD, 0);
+        method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "InsaneProvider", "flushPatternUpdate", "()V", false);
+        method.visitVarInsn(Opcodes.ALOAD, 0);
+        method.visitMethodInsn(Opcodes.INVOKESPECIAL, type.superName, method.name, "()Ljava/util/List;", false);
+        method.visitInsn(Opcodes.ARETURN);
+        check(PlainProviders.inheritsPush(type), "AE2's own list, after something else");
+        method.visitVarInsn(Opcodes.ALOAD, 1);
+        method.visitInsn(Opcodes.ARETURN);
+        check(!PlainProviders.inheritsPush(type), "another list at times");    }
 
     private static void fuzzyMaxIsComputedOnce() throws ReflectiveOperationException {
         Method head = AEItemKeyFuzzyMaxCacheMixin.class.getDeclaredMethod("aco$cachedFuzzyMax",

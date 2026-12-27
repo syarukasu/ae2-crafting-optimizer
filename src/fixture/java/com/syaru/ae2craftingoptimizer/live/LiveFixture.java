@@ -33,7 +33,7 @@ public final class LiveFixture {
             return;
         }
         List<Mix> mixes = new ArrayList<>(List.of(new Mix("LiveAddons", "known"), new Mix("LiveDeal", ""), new Mix("LiveFactory", "slots"), new Mix("LiveSpread", ""),
-                new Mix("LiveSplit", "tanks"),
+                new Mix("LiveSplit", "tanks"), new Mix("LiveBuffer", "buffer"),
                 new Mix("LivePause", "pause"),
                 new Mix("LivePause", "pause addon")));
         for (String name : List.of("LiveOrders", "LiveQuantum")) {
@@ -134,6 +134,11 @@ public final class LiveFixture {
                 mixins.config("live.tanks.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("GtSplitTanksMixin"),
                         LivePlugin.class);
                 configs.add("live.tanks.json");
+            }
+            if (with.contains("buffer")) {
+                mixins.config("live.buffer.json", "com.syaru.ae2craftingoptimizer.mixin.compat",
+                        List.of("GtBufferMixin", "GtBufferSlotMixin"), LivePlugin.class);
+                configs.add("live.buffer.json");
             }
             if ("LiveStalls".equals(name)) {
                 mixins.config("live.providers.json", "com.syaru.ae2craftingoptimizer.mixin", List.of("AdvDirectionalBatchMixin"),

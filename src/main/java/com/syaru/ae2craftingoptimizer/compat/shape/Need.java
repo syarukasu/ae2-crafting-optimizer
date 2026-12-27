@@ -188,6 +188,13 @@ public record Need(String what, Predicate<AbstractInsnNode> insn, Predicate<Meth
                 insn -> insn instanceof MethodInsnNode call && owner.equals(call.owner) && !names.contains(call.name)));
     }
 
+    /** Calls no method but those named {@code allowed}, whatever their owner. */
+    public static Need callsAmong(String... allowed) {
+        Set<String> names = Set.of(allowed);
+        return whole("calls only " + names, method -> !Bytecode.contains(method,
+                insn -> insn instanceof MethodInsnNode call && !names.contains(call.name)));
+    }
+
     /** Reads no field of {@code owner} but {@code allowed}. */
     public static Need readsOnly(String owner, String... allowed) {
         Set<String> names = Set.of(allowed);

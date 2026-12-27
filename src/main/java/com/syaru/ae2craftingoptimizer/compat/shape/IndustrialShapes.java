@@ -120,7 +120,35 @@ final class IndustrialShapes {
                     .method("pushPattern", "(Lappeng/api/crafting/IPatternDetails;" + INPUTS,
                             Need.calls(PROVIDER, "findAdapter", null), Need.calls(PROVIDER, "adapterAcceptsAll", null)));
 
+    private static final String BUFFER = "com/gregtechceu/gtceu/integration/ae2/machine/MEPatternBufferPartMachine";
+    private static final String BUFFER_SLOT = BUFFER + "$InternalSlot";
+    private static final String MAPS = "it/unimi/dsi/fastutil/objects/Object2LongOpen";
+    /** A push asks whether the pattern is the buffer's, then hands it to its slot, which adds each input to its amounts. */
+    private static final List<ClassShape> GT_BUFFER = List.of(buffer(new ClassShape(BUFFER)
+                    .method("pushPattern", "(Lappeng/api/crafting/IPatternDetails;" + INPUTS).method("isBusy", "()Z")),
+            new ClassShape(BUFFER_SLOT)
+                    .field("itemInventory", "L" + MAPS + "CustomHashMap;")
+                    .field("fluidInventory", "L" + MAPS + "HashMap;")
+                    .method("pushPattern", "(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)V", Need.pure(),
+                            Need.once(Need.calls("appeng/api/crafting/IPatternDetails", "pushInputsToExternalInventory", null)),
+                            Need.callsAmong("pushInputsToExternalInventory", "onContentsChanged"))
+                    .method("add", "(Lappeng/api/stacks/AEKey;J)V", Need.pure(),
+                            Need.calls("appeng/api/stacks/AEItemKey", "toStack", "()Lnet/minecraft/world/item/ItemStack;"),
+                            Need.calls("appeng/api/stacks/AEFluidKey", "toStack", "(I)Lnet/minecraftforge/fluids/FluidStack;"),
+                            Need.once(Need.calls(MAPS + "CustomHashMap", "addTo", null)),
+                            Need.once(Need.calls(MAPS + "HashMap", "addTo", null)), Need.callsAmong("toStack", "addTo"))
+                    .method("onContentsChanged", "()V", Need.callsAmong("run")));
+
     private IndustrialShapes() {
+    }
+
+    /** {@code shape} of a buffer: where it has a push of its own, that only asks and hands on, and it is never busy. */
+    static ClassShape buffer(ClassShape shape) {
+        return shape
+                .optional("pushPattern", "(Lappeng/api/crafting/IPatternDetails;" + INPUTS, Need.pure(),
+                        Need.once(Need.calls(BUFFER_SLOT, "pushPattern", null)), Need.callsAmong("isFormed", "getMainNode",
+                                "isActive", "containsKey", "checkInput", "get", "pushPattern"))
+                .optional("isBusy", "()Z", Need.constant());
     }
 
     /** A built-in capability: its answer is a constant, its own or the base class's. */
@@ -138,6 +166,7 @@ final class IndustrialShapes {
             case "GtMachineGenMixin", "GtCoverGenMixin" -> List.of(GT_COVER, GT_MACHINE);
             case "GtCapabilitiesMixin" -> GT_RULES;
             case "GtSplitTanksMixin" -> GT_SPLIT;
+            case "GtBufferMixin", "GtBufferSlotMixin" -> GT_BUFFER;
             default -> MekanismShapes.of(mixin);
         };
     }

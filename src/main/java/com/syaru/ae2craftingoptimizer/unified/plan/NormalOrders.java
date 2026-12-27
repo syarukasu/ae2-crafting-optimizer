@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.unified.plan;
 
 import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingSimulationRequester;
@@ -41,11 +42,11 @@ public final class NormalOrders {
     }
 
     /**
-     * The order's plan as it will come from ACO's planner, or null when a veto leaves the order to AE2 from the start
-     * (server thread).
+     * The order's plan as it will come from ACO's planner, or null when a veto, or a requester that is not on the network,
+     * leaves the order to AE2 from the start (server thread).
      */
     public static Future<ICraftingPlan> begin(Request request, CalculationStrategy strategy) {
-        if (!PlanningTerms.allow(PlanningVetoes.gate(), request.grid())) {
+        if (!connected(request) || !PlanningTerms.allow(PlanningVetoes.gate(), request.grid())) {
             return null;
         }
         String invalid = invalid(request, strategy);
@@ -61,6 +62,19 @@ public final class NormalOrders {
                     request.output().amount(), snapshotFailed));
         }
         return NormalPlanFuture.start(order, planning);
+    }
+
+    /**
+     * Whether the requester stands on the network it orders from. AE2 looks for patterns through the requester's own node
+     * alone ({@code ICraftingSimulationRequester.getGridNode}): without one it finds none, and on another network that
+     * one's. Such an order is AE2's.
+     */
+    private static boolean connected(Request request) {
+        if (request.requester() == null) {
+            return true;
+        }
+        IGridNode node = request.requester().getGridNode();
+        return node != null && node.getGrid() == request.grid();
     }
 
     /** What in the order's arguments cannot be planned, or null. */
