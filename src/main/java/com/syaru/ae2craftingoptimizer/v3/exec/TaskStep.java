@@ -118,7 +118,8 @@ final class TaskStep {
         if (most <= 0L) {
             return most;
         }
-        final boolean pushed = this.pushes.dispatchWhole(task, pattern, providers, most);
+        final long left = leaveSeeds(index, task, task.remainingClamped());
+        final boolean pushed = this.pushes.dispatchWhole(task, pattern, providers, most, left);
         this.sink.releaseSlowInputs();
         return pushed ? 1L : 0L;
     }

@@ -26,6 +26,8 @@ final class StartPlanCases {
     /** What the network shows of the ore and never gives. */
     private long phantom;
     private int planned;
+    /** How long a planning takes, in milliseconds. */
+    private long takes;
 
     private StartPlanCases() {
         world.add(pattern("plate", plate, ingot, 2));
@@ -39,6 +41,8 @@ final class StartPlanCases {
         new StartPlanCases().moved();
         new StartPlanCases().gone();
         new StartPlanCases().shownNotGiven();
+        new StartPlanCases().inTime();
+        budget();
         System.out.println("  starts: a plan whose stock moved is planned again for the same output, else left to AE2");
     }
 
@@ -72,6 +76,25 @@ final class StartPlanCases {
         check(start(plan) == plan && planned == 2, "ore shown and not given is not counted twice: " + planned);
     }
 
+    /** No planning begins once the time is up: the plan goes on as it was (issue 340). */
+    private void inTime() {
+        ICraftingPlan plan = first();
+        world.stock.remove(ingot, 2);
+        check(start(plan, 0L) == plan && planned == 0, "no time left: not planned again");
+        phantom = 9;
+        takes = 30L;
+        check(start(plan, 10_000_000L) == plan && planned == 1, "the second planning does not begin: " + planned);
+        phantom = 0;
+        planned = 0;
+        check(start(plan, 60_000_000_000L) != plan && planned == 1, "in time it is planned again");
+    }
+
+    /** The starts of a tick share their time, the next tick's have it anew. */
+    private static void budget() {
+        long[] left = PlanFutureProbe.budget(500L, new long[][] {{7, 200}, {7, 200}, {7, 400}, {8, 100}, {7, 0}});
+        check(java.util.Arrays.equals(left, new long[] {300, 100, 0, 400, 500}), java.util.Arrays.toString(left));
+    }
+
     private ICraftingPlan first() {
         BigPlan plan = calculate(null);
         ICraftingPlan built = world.built(plate, AMOUNT, false, plan);
@@ -88,6 +111,10 @@ final class StartPlanCases {
     }
 
     private ICraftingPlan start(ICraftingPlan plan) {
+        return start(plan, Long.MAX_VALUE);
+    }
+
+    private ICraftingPlan start(ICraftingPlan plan, long nanos) {
         return PlanFutureProbe.starts(plan, new PlanFutureProbe.Start() {
             @Override
             public long gives(AEKey key, long amount) {
@@ -98,6 +125,7 @@ final class StartPlanCases {
             @Override
             public BigPlan plan(GenericStack output, Object2LongMap<AEKey> caps) {
                 planned++;
+                java.util.concurrent.locks.LockSupport.parkNanos(takes * 1_000_000L);
                 check(output.what() == plate && output.amount() == AMOUNT, "the order that was confirmed: " + output);
                 return calculate(caps);
             }
@@ -106,7 +134,7 @@ final class StartPlanCases {
             public ICraftingPlan build(BigPlan again) {
                 return world.built(plate, AMOUNT, false, again);
             }
-        });
+        }, nanos);
     }
 
     private static BigWorld.Pattern pattern(String name, AEKey output, AEKey input, long count) {

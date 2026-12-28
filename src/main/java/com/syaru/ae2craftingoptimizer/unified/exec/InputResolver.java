@@ -6,6 +6,7 @@ import appeng.api.stacks.GenericStack;
 import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
+import java.util.function.IntPredicate;
 import net.minecraft.world.level.Level;
 
 /**
@@ -53,7 +54,15 @@ final class InputResolver {
                 return 0L;
             }
         }
-        return into.split() ? Math.min(1L, max) : copies(into.merged(), max);
+        return copies(max, id -> false);
+    }
+
+    /**
+     * The copies the last choice covers, at most {@code max}, where the keys {@code reused} accepts come back from each copy to
+     * the next (a tool, worn): how many of those are held bounds nothing, and all else does as ever.
+     */
+    long copies(long max, IntPredicate reused) {
+        return into.split() ? Math.min(1L, max) : copies(into.merged(), max, reused);
     }
 
     /** One slot as AE2 fills it; whether it is covered. */
@@ -109,11 +118,11 @@ final class InputResolver {
         return multiples;
     }
 
-    /** The copies every chosen key covers: its count over its amount per copy. */
-    private long copies(CopyInputs merged, long max) {
+    /** The copies every chosen key covers but the {@code reused}: its count over its amount per copy. */
+    private long copies(CopyInputs merged, long max, IntPredicate reused) {
         long copies = Math.min(max, merged.maxCopies());
         for (int i = 0; i < merged.size() && copies > 0L; i++) {
-            copies = Math.min(copies, stock(merged.keyId(i)) / merged.amount(i));
+            copies = reused.test(merged.keyId(i)) ? copies : Math.min(copies, stock(merged.keyId(i)) / merged.amount(i));
         }
         return copies > 0L ? rule.copies(merged, copies) : 0L;
     }

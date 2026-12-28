@@ -87,6 +87,11 @@ public final class PlanFutureProbe {
 
     /** The plan that starts for {@code plan} ({@link StartPlans#current}). */
     public static ICraftingPlan starts(ICraftingPlan plan, Start start) {
+        return starts(plan, start, Long.MAX_VALUE);
+    }
+
+    /** The same with {@code nanos} to plan it again in. */
+    public static ICraftingPlan starts(ICraftingPlan plan, Start start, long nanos) {
         return StartPlans.current(plan, new StartPlans.Start() {
             @Override
             public long gives(AEKey key, long amount) {
@@ -102,7 +107,19 @@ public final class PlanFutureProbe {
             public ICraftingPlan build(BigPlan again) {
                 return start.build(again);
             }
-        });
+        }, nanos);
+    }
+
+    /** What a budget of {@code most} a tick leaves after each of {@code spent}, spent in the tick beside it. */
+    public static long[] budget(long most, long[][] spent) {
+        StartBudget budget = new StartBudget(most);
+        long[] left = new long[spent.length];
+        for (int i = 0; i < spent.length; i++) {
+            budget.left(spent[i][0]);
+            budget.spend(spent[i][1]);
+            left[i] = budget.left(spent[i][0]);
+        }
+        return left;
     }
 
     /** A failure log on {@code clock}, {@code interval} between two lines of one key, writing into {@code lines}. */

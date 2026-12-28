@@ -80,6 +80,7 @@ public final class LiveBigHold extends LiveTerminal {
             new LiveBigHold(20, 100).calledOff(off);
         }
         new LiveBigHold(20, 100).planningFails();
+        new LiveBigHold(20, 100).storageFails();
         new LiveBigHold(20, 100).terminalGone();
         new LiveBigHold(20, 100).noCpu();
         new LiveBigHold(20, 100).throwing();
@@ -354,6 +355,18 @@ public final class LiveBigHold extends LiveTerminal {
         set(BigConfirm.class, "pending", order, CompletableFuture.failedFuture(new IllegalStateException("broken")));
         check(!arrives() && player.messages.contains("aco.order.failed"), said());
         nothingHeld(total, "a planning that failed");
+    }
+
+    /** A storage throws as the new plan is checked: the order ends, not the server's tick (issue 337). */
+    private void storageFails() throws Exception {
+        long total = total();
+        show();
+        steal(mid, 8 * B);
+        menu.startJob();
+        fails = new IllegalStateException("another mod's storage");
+        check(!arrives() && !planning() && player.messages.contains("aco.order.failed"), said());
+        fails = null;
+        nothingHeld(total, "a storage that threw");
     }
 
     /** The terminal is no longer on a network when the new plan is there. */

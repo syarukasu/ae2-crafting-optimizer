@@ -47,7 +47,10 @@ public final class HeldStock implements MEStorage {
         return id < 0 ? 0L : entry.items().getLongClamped(id);
     }
 
-    /** Takes what is not held yet of {@code amount} out of the network; whether all of it is held then. */
+    /**
+     * Takes what is not held yet of {@code amount} out of the network; whether all of it is held then. AE2 reads its stock once
+     * a tick at most: it reads it anew after this, so that a planning in the same tick does not find there what is held.
+     */
     public boolean take(AEKey key, long amount) {
         long missing = amount - amount(key);
         if (missing <= 0L) {
@@ -57,6 +60,7 @@ public final class HeldStock implements MEStorage {
         if (got > 0L) {
             entry.items().addLong(KeyIndex.GLOBAL.idOf(key), got);
             store.setDirty();
+            grid.getStorageService().invalidateCache();
         }
         return got >= missing;
     }

@@ -185,7 +185,8 @@ public interface BatchSink {
      * expected outputs are then booked. It counts as one operation, however many executions it is. The default has none.
      *
      * @param most how many executions the job's stock covers and the job's other tasks leave, positive
-     * @param left the task's executions left: a batch whose crafts give back the tool they take may be of more than {@code most}
+     * @param left the task's executions left, as far as the job's other tasks leave seeds: a batch whose crafts give back the
+     *        tool they take may be of more than {@code most}, up to these
      * @return executions pushed, or 0 where the provider takes no batch now
      */
     default long pushWhole(ProviderBinding binding, FlatPattern pattern, long most, long left) {

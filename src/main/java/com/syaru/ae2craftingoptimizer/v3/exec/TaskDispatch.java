@@ -91,7 +91,7 @@ final class TaskDispatch {
      * went. The task may have more: it is asked again in the tick's next pass.
      */
     boolean dispatchWhole(final TaskState task, final FlatPattern pattern, final List<ProviderBinding> providers,
-            final long most) {
+            final long most, final long left) {
         this.skips.begin();
         final int count = providers.size();
         this.sink.joinCycle(task, providers);
@@ -99,7 +99,7 @@ final class TaskDispatch {
         for (int offset = 0; offset < count; offset++) {
             final ProviderBinding binding = providers.get((start + offset) % count);
             final boolean open = binding.wholeBatches() && !this.skips.skipped(binding, binding.pairKey(pattern.patternId()));
-            final long pushed = open ? this.sink.pushWhole(binding, pattern, most, task.remainingClamped()) : 0L;
+            final long pushed = open ? this.sink.pushWhole(binding, pattern, most, left) : 0L;
             if (pushed > 0L) {
                 task.decrementByLong(pushed);
                 task.advanceCursor(offset + 1L, count);

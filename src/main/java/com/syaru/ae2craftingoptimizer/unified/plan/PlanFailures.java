@@ -43,6 +43,11 @@ final class PlanFailures {
         return failure(plan.amount() + " x " + plan.what(), "BUILD " + failed.getClass().getSimpleName(), failed);
     }
 
+    /** Checking {@code plan} against the network, or planning its order again after that, threw {@code failed}. */
+    static RuntimeException replanning(BigPlan plan, Throwable failed) {
+        return failure(plan.amount() + " x " + plan.what(), "REPLANNING " + failed.getClass().getSimpleName(), failed);
+    }
+
     /** The planning itself ended with {@code error} (not a cancel). */
     static RuntimeException planning(Throwable error) {
         Throwable cause = error.getCause() != null ? error.getCause() : error;
