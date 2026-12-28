@@ -362,10 +362,10 @@ public final class LiveBigHold extends LiveTerminal {
         long total = total();
         show();
         steal(mid, 8 * B);
+        poisoned = leaf;
         menu.startJob();
-        fails = new IllegalStateException("another mod's storage");
         check(!arrives() && !planning() && player.messages.contains("aco.order.failed"), said());
-        fails = null;
+        poisoned = null;
         nothingHeld(total, "a storage that threw");
     }
 

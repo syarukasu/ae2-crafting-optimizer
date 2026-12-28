@@ -319,13 +319,14 @@ public final class LiveHold extends LiveTerminal {
         long total = total();
         show(1_000_000_000L);
         steal(mid, 8);
+        // Only the new plan takes leaf: however soon it is there, the start itself does not meet it.
+        poisoned = leaf;
         menu.startJob();
-        fails = new IllegalStateException("another mod's storage");
         try {
             job();
             throw new AssertionError("the order ends as failed");
         } catch (java.util.concurrent.ExecutionException expected) {
-            fails = null;
+            poisoned = null;
         }
         nothingHeld(total, "a storage that threw");
         check(!cpu.isBusy(), "not started");
