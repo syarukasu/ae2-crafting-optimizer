@@ -18,12 +18,16 @@ import java.util.List;
 /**
  * A batch into a NeoECOAE provider ({@link EcoCrafting}), as NeoECOAE's own hook on AE2's push loop hands it one: of the
  * copy the job's slots choose now, as many crafts as the provider takes, the job's stock covers and the network's energy
- * pays for. The provider says what all of them take, make and leave (a tool wears through a whole batch), and that is what
- * is booked. Where the provider breaks off without knowing whether it holds the inputs, they stay out and the craft is
- * paused, as NeoECOAE does it: nothing is handed over twice.
+ * pays for. The provider says what all of them take, make and leave (a tool wears through a whole batch, so its number does
+ * not bound the batch; what the craft takes beside it does), and that is what is booked. Where the provider breaks off
+ * without knowing whether it holds the inputs, they stay out and the craft is paused, as NeoECOAE does it, from that moment
+ * on ({@link SinkContext#halt}): nothing is handed over twice.
  */
 record WholeBatch(UnifiedJob job, SlowInputs slow, SinkContext context) {
-    /** Pushes a batch of the step's choice, which covers {@code covered} of the task's {@code left} crafts; its crafts, or 0. */
+    /**
+     * Pushes a batch of the step's choice, which covers {@code covered} crafts of the {@code left} the task may still do; its
+     * crafts, or 0.
+     */
     long push(ICraftingProvider provider, IPatternDetails details, long covered, long left) {
         Resolution choice = slow.resolution();
         choice.resolveContainers();
@@ -31,7 +35,7 @@ record WholeBatch(UnifiedJob job, SlowInputs slow, SinkContext context) {
         EcoCrafting.Copy copy = new EcoCrafting.Copy(details, choice.counters(details.getInputs().length), made(details),
                 left(choice), power);
         IEnergyService energy = context.grid().getEnergyService();
-        EcoBatch batch = EcoCrafting.prepare(provider, copy, held(choice.merged()), reuses(choice) ? left : covered,
+        EcoBatch batch = EcoCrafting.prepare(provider, copy, held(choice.merged()), most(choice, covered, left),
                 new EcoCrafting.Place(energy, context.level(), context.craftId()));
         if (batch == null || !handed(batch)) {
             return 0L;
@@ -49,8 +53,11 @@ record WholeBatch(UnifiedJob job, SlowInputs slow, SinkContext context) {
         if (outcome != EcoBatch.Outcome.REFUSED) {
             take(batch.inputs());
         }
-        if (outcome == EcoBatch.Outcome.UNKNOWN && (context.front() == null || !context.front().pause())) {
-            throw new IllegalStateException("a batch of " + batch.crafts() + " crafts broke off; its inputs stay out");
+        if (outcome == EcoBatch.Outcome.UNKNOWN) {
+            context.halt();
+            if (context.front() == null || !context.front().pause()) {
+                throw new IllegalStateException("a batch of " + batch.crafts() + " crafts broke off; its inputs stay out");
+            }
         }
         return outcome == EcoBatch.Outcome.TAKEN;
     }
@@ -69,15 +76,18 @@ record WholeBatch(UnifiedJob job, SlowInputs slow, SinkContext context) {
         return left;
     }
 
-    /** Whether a craft leaves a variant of a key it takes (a tool, worn): the next craft of a batch then takes that. */
-    private static boolean reuses(Resolution choice) {
-        CopyInputs merged = choice.merged();
+    /**
+     * The crafts of a batch: {@code covered}, or more where a craft leaves a variant of a key it takes (a tool, worn), which
+     * the next craft of the batch then takes: as many of {@code left} as the other keys cover.
+     */
+    private long most(Resolution choice, long covered, long left) {
+        return Math.max(covered, slow.reusing(left, id -> comesBack(choice, KeyIndex.GLOBAL.keyOf(id))));
+    }
+
+    private static boolean comesBack(Resolution choice, AEKey taken) {
         for (var container : choice.containers()) {
-            for (int i = 0; i < merged.size(); i++) {
-                Object primary = KeyIndex.GLOBAL.keyOf(merged.keyId(i)).getPrimaryKey();
-                if (primary.equals(container.getKey().getPrimaryKey())) {
-                    return true;
-                }
+            if (taken.getPrimaryKey().equals(container.getKey().getPrimaryKey())) {
+                return true;
             }
         }
         return false;

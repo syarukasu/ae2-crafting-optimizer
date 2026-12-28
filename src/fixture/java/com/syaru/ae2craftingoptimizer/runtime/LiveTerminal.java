@@ -47,6 +47,8 @@ class LiveTerminal {
     boolean full;
     /** Nothing may be taken from the cells now. */
     boolean broken;
+    /** Another mod's storage throws when this is taken from it. */
+    AEKey poisoned;
     /** The worth of what others took. */
     long gone;
     private final MEStorage cells;
@@ -125,6 +127,9 @@ class LiveTerminal {
         @Override
         public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
             check(!broken, "a plan all of whose items are held takes nothing from the cells");
+            if (what.equals(poisoned)) {
+                throw new IllegalStateException("another mod's storage");
+            }
             return cells.extract(what, amount, mode, source);
         }
 

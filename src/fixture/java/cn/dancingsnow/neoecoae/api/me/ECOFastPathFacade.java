@@ -4,6 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.inv.ListCraftingInventory;
@@ -33,10 +34,21 @@ public final class ECOFastPathFacade {
             copy.addAll(slot);
         }
         for (var input : copy) {
-            crafts = Math.min(crafts, inventory.list.get(input.getKey()) / input.getLongValue());
+            crafts = wears(input.getKey(), remainders) ? crafts
+                    : Math.min(crafts, inventory.list.get(input.getKey()) / input.getLongValue());
         }
         return crafts <= 0L ? null : new PreparedBatch((BatchTaker) provider, pattern, inventory, jobId, crafts,
                 new List[] {times(copy, crafts), times(outputs, crafts), times(remainders, crafts)}, singlePower * crafts);
+    }
+
+    /** A tool a craft gives back worn serves the whole batch. */
+    private static boolean wears(AEKey key, KeyCounter remainders) {
+        for (var left : remainders) {
+            if (left.getKey().getPrimaryKey() == key.getPrimaryKey()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<GenericStack> times(KeyCounter counter, long crafts) {

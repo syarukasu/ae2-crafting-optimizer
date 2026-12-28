@@ -4,6 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
+import java.util.function.IntPredicate;
 import net.minecraft.world.level.Level;
 
 /**
@@ -41,6 +42,11 @@ final class SlowInputs {
     /** The copies the step's choice for pattern {@code id} still covers, choosing anew when it covers none. */
     long covering(int id, IPatternDetails details, Level level, long max) {
         return patternId == id && covered > 0L ? Math.min(covered, max) : cover(id, details, level, max);
+    }
+
+    /** The copies the step's choice covers, at most {@code max}, the keys {@code reused} accepts given back by each copy. */
+    long reusing(long max, IntPredicate reused) {
+        return resolver.copies(max, reused);
     }
 
     /** The held keys of {@code key}'s family. */

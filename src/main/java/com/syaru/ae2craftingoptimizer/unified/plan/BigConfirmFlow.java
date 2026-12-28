@@ -69,7 +69,15 @@ public final class BigConfirmFlow {
         }
         BigPlan plan = pending.handle((result, error) -> result).join();
         IGrid grid = grid(menu);
-        if (grid != null && order.replans(plan, shortfalls(grid, menu, order, plan), caps -> replanned(grid, menu, order, caps))) {
+        try {
+            if (grid != null && order.replans(plan, shortfalls(grid, menu, order, plan), caps -> replanned(grid, menu, order, caps))) {
+                return;
+            }
+        } catch (RuntimeException failed) {
+            // Another mod's storage or pattern: the order ends as one that could not be planned, not the server's tick.
+            PlanFailures.replanning(plan, failed);
+            order.planned(null);
+            fail(menu, order, "aco.order.failed");
             return;
         }
         order.planned(plan);

@@ -63,7 +63,24 @@ final class NormalPlanFuture implements Future<ICraftingPlan> {
             fail(PlanFailures.planning(error));
         } else if (!PlanFailures.buildable(plan)) {
             fail(PlanFailures.declined(plan));
-        } else if (!replanned(plan)) {
+        } else {
+            settle(plan);
+        }
+    }
+
+    /**
+     * Plans the order again where {@code plan} is short, else builds it. The check and the next snapshot ask the network and
+     * the patterns of other mods, on the server thread: one that throws ends the order as a first planning that throws does.
+     */
+    private void settle(BigPlan plan) {
+        boolean again;
+        try {
+            again = replanned(plan);
+        } catch (RuntimeException | Error failed) {
+            fail(PlanFailures.replanning(plan, failed));
+            return;
+        }
+        if (!again) {
             finish(plan);
         }
     }
@@ -100,9 +117,13 @@ final class NormalPlanFuture implements Future<ICraftingPlan> {
         }
     }
 
+    /** The order ends with {@code reason}, also where giving up what it holds throws. */
     private void fail(Throwable reason) {
-        order.dropped();
-        result.completeExceptionally(reason);
+        try {
+            order.dropped();
+        } finally {
+            result.completeExceptionally(reason);
+        }
     }
 
     @Override

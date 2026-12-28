@@ -17,11 +17,23 @@ public final class SinkContext {
     private Craft front;
     /** The last slow push found the provider free and the inputs there, and the energy for no copy. */
     private boolean starved;
+    /** A provider broke off without knowing what it holds: the job pushes nothing more in this tick. */
+    private boolean halted;
 
     void set(JobPlace cpu, WaitingBitMask waitingMask, long serverTick) {
         this.place = cpu;
         this.mask = waitingMask;
         this.tick = serverTick;
+        this.halted = false;
+    }
+
+    boolean halted() {
+        return halted;
+    }
+
+    /** The job pushes nothing more in this tick. */
+    void halt() {
+        this.halted = true;
     }
 
     /** The standard craft the job is, or null for an ACO order. */

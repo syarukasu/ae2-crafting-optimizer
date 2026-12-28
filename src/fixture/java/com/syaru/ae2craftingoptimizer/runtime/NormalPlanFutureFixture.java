@@ -53,6 +53,7 @@ public final class NormalPlanFutureFixture {
         replannedOnShortStock();
         replansAreBounded();
         cancelReachesTheReplan();
+        failuresOfTheReplanEndIt();
         bigOrderReplans();
         System.out.println("Normal plan future fixture passed (cancel reaches the planning and stops its run; no "
                 + "bound ends a plan; stale and wide plans, a failed planning and a failed build end the order at once, with no "
@@ -299,6 +300,33 @@ public final class NormalPlanFutureFixture {
         }, CompletableFuture.completedFuture(plan));
         check(replans.get() == PlanFutureProbe.maxReplans() && built.get() == 1, "planned again "
                 + replans.get() + " times, then built once");
+    }
+
+    /** The check of a plan or the planning again throws, in a storage or pattern of another mod: the order ends (issue 337). */
+    private static void failuresOfTheReplanEndIt() {
+        AEKey fluid = key("i", 19);
+        for (boolean check : new boolean[] {true, false}) {
+            Future<ICraftingPlan> order = PlanFutureProbe.start(new PlanFutureProbe.Order() {
+                @Override
+                public ICraftingPlan build(BigPlan ignored) {
+                    throw new AssertionError("not built");
+                }
+
+                @Override
+                public Object2LongMap<AEKey> shortfalls(BigPlan ignored) {
+                    if (check) {
+                        throw new IllegalStateException("storage");
+                    }
+                    return shortfall(fluid, 0);
+                }
+
+                @Override
+                public CompletableFuture<BigPlan> replan(Object2LongMap<AEKey> caps) {
+                    throw new IllegalStateException("pattern");
+                }
+            }, CompletableFuture.completedFuture(completed(key("j", 20))));
+            check(cause(order).getCause() instanceof IllegalStateException, "the order ends with the cause kept");
+        }
     }
 
     /** Cancelling the order while it is planned again cancels that planning. */

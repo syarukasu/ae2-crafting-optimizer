@@ -9,6 +9,7 @@ import appeng.api.networking.crafting.ICraftingSimulationRequester;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import appeng.hooks.ticking.TickHandler;
 import com.google.common.collect.MapMaker;
 import com.mojang.logging.LogUtils;
 import com.syaru.ae2craftingoptimizer.big.BigPlan;
@@ -27,7 +28,8 @@ import org.slf4j.Logger;
  * reads the plan fails the start. So the network is asked, per key the plan takes, what it gives now, and where that is
  * less the same order (the output and amount that were confirmed, nothing else) is planned again on what is there, as
  * ACO's own orders are before they start ({@link BigConfirmFlow}). The start stays one synchronous call: the planner
- * runs on the server thread, so only for a plan it made quickly ({@link #MOST_NANOS}). Where the order can no longer be
+ * runs on the server thread, so only for a plan it made quickly ({@link #MOST_NANOS}), and only while the plannings of the
+ * tick's starts together took no longer than that ({@link StartBudget}). Where the order can no longer be
  * made whole, the plan goes on as it was, and AE2 says which item is missing. A slower plan started from AE2's confirm
  * menu is planned again off the server thread, what it takes held for it meanwhile ({@link StartHolds}). Plans of others
  * are left alone.
@@ -36,6 +38,7 @@ public final class StartPlans {
     /** The longest a plan may have taken, asked to built, to be made again while the server waits. */
     private static final long MOST_NANOS = 500_000_000L;
     private static final Logger LOG = LogUtils.getLogger();
+    private static final StartBudget BUDGET = new StartBudget(MOST_NANOS);
     /** ACO's plans of normal orders with how long each took. Holds no requester: a menu holds its plan. */
     private static final ConcurrentMap<ICraftingPlan, Long> TOOK = new MapMaker().weakKeys().makeMap();
 
@@ -70,8 +73,10 @@ public final class StartPlans {
         if (source == null || !again(plan) || !PlanningTerms.allow(PlanningVetoes.gate(), grid)) {
             return plan;
         }
+        long left = BUDGET.left(TickHandler.instance().getCurrentTick());
+        long from = System.nanoTime();
         try {
-            ICraftingPlan now = current(plan, new Network(grid, source));
+            ICraftingPlan now = current(plan, new Network(grid, source), left);
             if (now != plan) {
                 LOG.debug("ACO planned {} again at its start: the network gave less than the plan took", now.finalOutput());
                 tell(source, "aco.order.start_replanned", now.finalOutput());
@@ -80,6 +85,8 @@ public final class StartPlans {
         } catch (RuntimeException failed) {
             LOG.warn("ACO could not plan {} again at its start; the plan starts as it was", plan.finalOutput(), failed);
             return plan;
+        } finally {
+            BUDGET.spend(System.nanoTime() - from);
         }
     }
 
@@ -88,14 +95,21 @@ public final class StartPlans {
         return took != null && took <= MOST_NANOS;
     }
 
-    /** {@code plan}, or the same order planned on what {@code start}'s network gives; {@code plan} where none covers it. */
-    static ICraftingPlan current(ICraftingPlan plan, Start start) {
+    /**
+     * {@code plan}, or the same order planned on what {@code start}'s network gives; {@code plan} where none covers it, or
+     * none was found in {@code nanos}: no planning begins after that.
+     */
+    static ICraftingPlan current(ICraftingPlan plan, Start start, long nanos) {
+        long from = System.nanoTime();
         Object2LongOpenHashMap<AEKey> caps = new Object2LongOpenHashMap<>();
         ICraftingPlan now = plan;
         for (int round = 0; round <= NormalPlanFuture.MAX_REPLANS; round++) {
             Object2LongMap<AEKey> shortfalls = shortfalls(now, start);
             if (shortfalls.isEmpty()) {
                 return now;
+            }
+            if (System.nanoTime() - from >= nanos) {
+                return plan;
             }
             UsedStockCheck.merge(caps, shortfalls);
             BigPlan again = start.plan(plan.finalOutput(), caps);

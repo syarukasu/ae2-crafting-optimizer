@@ -70,6 +70,7 @@ public final class LiveHold extends LiveTerminal {
         for (Off off : Off.values()) {
             new LiveHold(20, 100).calledOff(off);
         }
+        new LiveHold(20, 100).storageFails();
         new LiveHold(20, 100).noCpu();
         new LiveHold(20, 100).throwing();
         new LiveHold(20, 100).fullNetwork();
@@ -311,6 +312,24 @@ public final class LiveHold extends LiveTerminal {
         serve();
         nothingHeld(total, off + ", the planning over");
         check(world.stock(mid) == 12 && !cpu.isBusy(), "the network has its 12 mid");
+    }
+
+    /** A storage throws as the new plan is checked: the menu's job ends, and everything is back (issue 337). */
+    private void storageFails() throws Exception {
+        long total = total();
+        show(1_000_000_000L);
+        steal(mid, 8);
+        // Only the new plan takes leaf: however soon it is there, the start itself does not meet it.
+        poisoned = leaf;
+        menu.startJob();
+        try {
+            job();
+            throw new AssertionError("the order ends as failed");
+        } catch (java.util.concurrent.ExecutionException expected) {
+            poisoned = null;
+        }
+        nothingHeld(total, "a storage that threw");
+        check(!cpu.isBusy(), "not started");
     }
 
     /** The CPU is taken meanwhile: AE2's error, everything back, and the start button works again. */

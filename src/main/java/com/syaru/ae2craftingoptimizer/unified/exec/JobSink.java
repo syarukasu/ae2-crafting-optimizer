@@ -127,7 +127,12 @@ public final class JobSink implements BatchSink {
 
     @Override
     public boolean providerBusy(ProviderBinding binding) {
-        return asked() != PushScope.NONE || fast.bindings().provider(binding).isBusy();
+        return stops() || fast.bindings().provider(binding).isBusy();
+    }
+
+    /** Whether the job pushes nothing more in this tick: its end was asked for, or a provider broke off. */
+    private boolean stops() {
+        return asked() != PushScope.NONE || context.halted();
     }
 
     /** What the binding's target takes now ({@link FastLane#capacity}). */
@@ -210,7 +215,7 @@ public final class JobSink implements BatchSink {
             fast.bindings().invalidate(pattern.patternId());
         }
         context.starved(false);
-        long limit = details == null || asked() != PushScope.NONE || entry.provider().isBusy() ? 0L
+        long limit = details == null || stops() || entry.provider().isBusy() ? 0L
                 : covering(pattern, details, max);
         if (limit <= 0L) {
             return 0L;
@@ -236,7 +241,7 @@ public final class JobSink implements BatchSink {
     public long pushWhole(ProviderBinding binding, FlatPattern pattern, long most, long left) {
         IPatternDetails details = PatternIds.details(pattern.patternId());
         ICraftingProvider provider = fast.bindings().entry(binding.providerId()).provider();
-        long covered = details == null || asked() != PushScope.NONE || provider.isBusy() ? 0L
+        long covered = details == null || stops() || provider.isBusy() ? 0L
                 : covering(pattern, details, most);
         return covered <= 0L ? 0L : new WholeBatch(job, slow, context).push(provider, details, covered, left);
     }
