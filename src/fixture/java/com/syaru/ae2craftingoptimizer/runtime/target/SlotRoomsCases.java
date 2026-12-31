@@ -40,6 +40,13 @@ public final class SlotRoomsCases {
         }
     }
 
+    /** What the slots of {@code handler} take, as the bulk pushes ask the platform's handler of a block. */
+    public static SlotRooms read(IItemHandler handler) {
+        ForgeSlots slots = new ForgeSlots();
+        slots.read(handler);
+        return slots;
+    }
+
     private static void longs() {
         AEItemKey stone = AEItemKey.of(Items.STONE);
         Vault vault = new Vault(MAX, MAX, MAX);

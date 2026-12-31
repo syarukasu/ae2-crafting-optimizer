@@ -22,6 +22,14 @@ public interface SlotRooms {
         return COUNTED;
     }
 
+    /**
+     * What goes on top of {@code item} in the first slot that takes it: room no other item can take. 0 when that slot is
+     * empty, or for an unknown target.
+     */
+    default long onTop(AEItemKey item) {
+        return 0L;
+    }
+
     /** {@code target}'s own view of its slots when it has one (a fixture's target), else {@link #STACKS}. */
     static SlotRooms own(Object target) {
         return target instanceof SlotRooms rooms ? rooms : STACKS;
