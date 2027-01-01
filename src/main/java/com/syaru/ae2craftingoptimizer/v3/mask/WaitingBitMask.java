@@ -20,6 +20,8 @@ public final class WaitingBitMask {
      * proves that no tracked CPU or v3 job of any grid waits for the key.
      */
     public static final WaitingBitMask SHARED = new WaitingBitMask();
+    /** Of {@link #SHARED}, what CPU logics wait for themselves, for jobs of their own: none of it is a v3 job's. */
+    public static final WaitingBitMask LOGICS = new WaitingBitMask();
 
     private long[] waitingBits;
     private int[] refCounts;

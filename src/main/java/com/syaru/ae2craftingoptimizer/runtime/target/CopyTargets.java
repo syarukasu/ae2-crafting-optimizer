@@ -17,6 +17,8 @@ public final class CopyTargets {
     private final TankRooms rooms = new TankRooms();
     /** Per key, what it took on its face before the key being inserted in a first copy; -1 when not read. */
     private long[] cross = new long[0];
+    /** The target looked at last keeps keys of different types apart. */
+    private boolean apart;
 
     /** What the pushes of copies of {@code inputs} learn of their targets. */
     public CopyTargets(CopyInputs inputs) {
@@ -40,6 +42,12 @@ public final class CopyTargets {
      * target then go by it.
      */
     public void space(int target, TargetCells cells) {
+        space(target, cells, false);
+    }
+
+    /** {@link #space} of a target that keeps keys of different types apart ({@code typesApart}): no first copy has to show it. */
+    public void space(int target, TargetCells cells, boolean typesApart) {
+        apart = typesApart;
         rooms.look(target, cells, inputs);
     }
 
@@ -98,7 +106,7 @@ public final class CopyTargets {
      * target to itself. A target that declares room of its own per key needs no such copy.
      */
     private boolean probing(int target, boolean seated) {
-        return !seated && inputs.types() > 1 && !rooms.independent(target);
+        return !seated && inputs.types() > 1 && !apart && !rooms.independent(target);
     }
 
     private long jointOfType(int target, int index, long fit, boolean seated, SlotRooms slots) {

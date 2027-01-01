@@ -22,9 +22,19 @@ import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
  */
 public final class UnifiedTicker {
     private static final ReferenceLinkedOpenHashSet<UnifiedHost> HOSTS = new ReferenceLinkedOpenHashSet<>();
+    /** Of {@link #HOSTS}, the quantum computers ({@link UnifiedHost#aco$ordersOnCluster}). */
+    private static final ReferenceLinkedOpenHashSet<UnifiedHost> CLUSTERS = new ReferenceLinkedOpenHashSet<>();
     private static final ObjectArrayList<UnifiedHost> SCRATCH = new ObjectArrayList<>();
     private static boolean scanning;
     private static int nextSlotId;
+    /**
+     * Of {@link #HOSTS}, those no logic ran in the last tick and those that came since: the only ones a crafting service looks
+     * for at the end of its tick. Any other is ticked by its logic, as in the tick before; should that stop, it is looked for
+     * from the next tick on.
+     */
+    private static final ReferenceLinkedOpenHashSet<UnifiedHost> LATE = new ReferenceLinkedOpenHashSet<>();
+    /** The last tick a crafting service ended. */
+    private static long ended = Long.MIN_VALUE;
 
     private UnifiedTicker() {
     }
@@ -34,12 +44,24 @@ public final class UnifiedTicker {
     }
 
     public static void register(UnifiedHost host) {
-        HOSTS.add(host);
+        if (HOSTS.add(host)) {
+            LATE.add(host);
+            if (host.aco$ordersOnCluster()) {
+                CLUSTERS.add(host);
+            }
+        }
+    }
+
+    private static void forget(UnifiedHost host) {
+        if (HOSTS.remove(host)) {
+            LATE.remove(host);
+            CLUSTERS.remove(host);
+        }
     }
 
     /** {@code host} has no v3 work here any more (its core's chunk unloaded). */
     static void unregister(UnifiedHost host) {
-        HOSTS.remove(host);
+        forget(host);
     }
 
     /** Whether {@code host} is driven by the ticker. */
@@ -52,9 +74,11 @@ public final class UnifiedTicker {
      * with no v3 work costs one set lookup.
      */
     public static void tickHost(UnifiedHost host, long serverTick) {
-        if (host != null && HOSTS.contains(host) && host.aco$jobs().tryClaimTick(serverTick)
-                && !UnifiedJobs.tick(host, serverTick)) {
-            HOSTS.remove(host);
+        if (host == null || !HOSTS.contains(host) || !host.aco$jobs().tryClaimTick(serverTick)) {
+            return;
+        }
+        if (!UnifiedJobs.tick(host, serverTick)) {
+            forget(host);
         }
     }
 
@@ -63,6 +87,7 @@ public final class UnifiedTicker {
      * {@code serverTick} run now.
      */
     public static void catchUp(IGrid grid, long serverTick) {
+        ended = serverTick;
         catchUp(grid, serverTick, false);
     }
 
@@ -71,12 +96,13 @@ public final class UnifiedTicker {
      * {@code clustersOnly}: where Advanced AE ticks its sub-CPUs in the service's tick ({@link QuantumWaits#tick}).
      */
     static void catchUp(IGrid grid, long serverTick, boolean clustersOnly) {
-        if (HOSTS.isEmpty() || grid == null) {
+        ReferenceLinkedOpenHashSet<UnifiedHost> hosts = clustersOnly ? CLUSTERS : LATE;
+        if (hosts.isEmpty() || grid == null) {
             return;
         }
         ObjectArrayList<UnifiedHost> due = borrow();
         try {
-            for (UnifiedHost host : HOSTS) {
+            for (UnifiedHost host : hosts) {
                 if (behind(host, grid, serverTick, clustersOnly)) {
                     due.add(host);
                 }
@@ -94,9 +120,9 @@ public final class UnifiedTicker {
                 && (!clustersOnly || host.aco$ordersOnCluster());
     }
 
-    /** The CPUs with v3 work, in registration order (live: read it, never change it, while iterating). */
-    static Iterable<UnifiedHost> live() {
-        return HOSTS;
+    /** The quantum computers with v3 work, in registration order (live: read it, never change it, while iterating). */
+    static Iterable<UnifiedHost> clusters() {
+        return CLUSTERS;
     }
 
     /**
@@ -105,6 +131,7 @@ public final class UnifiedTicker {
      * crafting tick on a grid.
      */
     public static void sweep() {
+        LATE.clear();
         if (HOSTS.isEmpty()) {
             return;
         }
@@ -113,6 +140,9 @@ public final class UnifiedTicker {
             for (UnifiedHost host : HOSTS) {
                 if (host.aco$cpuGone() || RuntimeHost.of(host.aco$grid()) == null) {
                     due.add(host);
+                }
+                if (ended == Long.MIN_VALUE || !host.aco$jobs().tickedIn(ended)) {
+                    LATE.add(host);
                 }
             }
             settle(due);
@@ -126,7 +156,7 @@ public final class UnifiedTicker {
         for (int i = 0; i < due.size(); i++) {
             UnifiedHost host = due.get(i);
             if (!UnifiedJobs.tick(host, Long.MIN_VALUE)) {
-                HOSTS.remove(host);
+                forget(host);
             }
         }
     }
@@ -166,6 +196,9 @@ public final class UnifiedTicker {
     /** Forgets every CPU when the server stops. */
     public static void clear() {
         HOSTS.clear();
+        CLUSTERS.clear();
+        LATE.clear();
+        ended = Long.MIN_VALUE;
         QuantumWaits.clear();
         SCRATCH.clear();
         scanning = false;

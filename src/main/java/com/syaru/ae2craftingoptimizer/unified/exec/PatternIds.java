@@ -184,6 +184,7 @@ public final class PatternIds {
         /** Forgets every server-wide id; only after the server stopped ({@code ServerStoppedEvent}), jobs and tickers cleared. */
         public static void release() {
             WaitingBitMask.SHARED.clearAll();
+            WaitingBitMask.LOGICS.clearAll();
             PatternIds.clear();
             KeyIndex.GLOBAL.clear();
         }

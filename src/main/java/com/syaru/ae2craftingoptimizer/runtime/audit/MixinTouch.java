@@ -16,6 +16,7 @@ import org.objectweb.asm.tree.MethodNode;
 final class MixinTouch {
     private static final String MIXIN = "Lorg/spongepowered/asm/mixin/";
     private static final String IMPLEMENTS = MIXIN + "Implements;";
+    private static final String INJECT = MIXIN + "injection/Inject;";
     /** Members of the mixin that stand for the target's own, or never replace one of them. */
     private static final Set<String> OWN = Set.of(MIXIN + "Shadow;", MIXIN + "Unique;", MIXIN + "gen/Accessor;",
             MIXIN + "gen/Invoker;");
@@ -54,6 +55,17 @@ final class MixinTouch {
             }
         }
         return false;
+    }
+
+    /** Whether {@code method} is a hook on, or stands in for, a method of one of the names {@code guarded}. */
+    static boolean hooks(MethodNode method, Set<String> guarded) {
+        return injects(method.visibleAnnotations, guarded) || injects(method.invisibleAnnotations, guarded)
+                || guarded.contains(method.name) && merged(method);
+    }
+
+    /** Whether {@code method} is called beside the code it hooks ({@code @Inject}), not in place of some of it. */
+    static boolean injected(MethodNode method) {
+        return annotated(method.visibleAnnotations, INJECT) || annotated(method.invisibleAnnotations, INJECT);
     }
 
     private static boolean injects(List<AnnotationNode> annotations, Set<String> guarded) {

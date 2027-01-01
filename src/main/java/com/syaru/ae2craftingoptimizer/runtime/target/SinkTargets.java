@@ -15,6 +15,7 @@ public final class SinkTargets {
     public static final int GTCEU = 2;
     public static final int INTERFACE = 3;
     private static volatile ModKinds modKinds = (blockEntity, face) -> REJECT;
+    private static volatile SideState.Reader sideStates = (blockEntity, face) -> null;
 
     private SinkTargets() {
     }
@@ -31,6 +32,11 @@ public final class SinkTargets {
         modKinds = kinds;
     }
 
+    /** Installs the reader of their faces, with {@link #install(ModKinds)}. */
+    public static void install(SideState.Reader states) {
+        sideStates = states;
+    }
+
     /** Classifies the block entity at {@code packed}, entered through its {@code face}. */
     public static int classify(Level level, long packed, Direction face) {
         BlockPos pos = BlockPos.of(packed);
@@ -42,6 +48,11 @@ public final class SinkTargets {
             return INTERFACE;
         }
         return modKinds.kind(blockEntity, face);
+    }
+
+    /** What {@code face} of {@code block} shows now, to be compared later; null for a block of no mod known. */
+    static SideState state(BlockEntity block, Direction face) {
+        return sideStates.of(block, face);
     }
 
     /** Whether {@code kind} may take {@code pattern}: an ME interface only with a single key. */

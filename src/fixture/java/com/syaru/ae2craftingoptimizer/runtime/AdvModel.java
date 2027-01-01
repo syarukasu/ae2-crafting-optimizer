@@ -280,6 +280,11 @@ final class AdvModel {
         }
 
         @Override
+        public net.minecraft.world.level.block.entity.BlockEntity aco$host() {
+            return null;
+        }
+
+        @Override
         public int aco$rotation() {
             return roundRobinIndex;
         }

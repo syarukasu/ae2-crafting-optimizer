@@ -18,7 +18,8 @@ import java.util.UUID;
  */
 public final class JobRegistry {
 
-    private final Map<UUID, UnifiedJob> jobsById;
+    private final Map<UUID, AwaitingJobs.Seat> jobsById;
+    private final AwaitingJobs awaiting = new AwaitingJobs();
     /** Stable insertion order across reentrant deliveries. Only membership changes copy the rows. */
     private List<UnifiedJob> active = List.of();
     /** Counts membership changes, so that a walk over an older {@link #activeJobs} can tell. */
@@ -36,9 +37,20 @@ public final class JobRegistry {
      */
     public void register(final UnifiedJob job) {
         Objects.requireNonNull(job, "job");
-        if (this.jobsById.put(job.meta().jobId(), job) != job) {
-            changed();
+        final AwaitingJobs.Seat before = this.jobsById.get(job.meta().jobId());
+        if (before != null && before.job() == job) {
+            return;
         }
+        if (before != null) {
+            this.awaiting.leave(before);
+        }
+        this.jobsById.put(job.meta().jobId(), this.awaiting.join(job, before));
+        changed();
+    }
+
+    /** The registered jobs by the keys they await. */
+    public AwaitingJobs awaiting() {
+        return this.awaiting;
     }
 
     /**
@@ -58,11 +70,15 @@ public final class JobRegistry {
      * @return {@code true} while it is the registered job of its id
      */
     public boolean holds(final UnifiedJob job) {
-        return this.jobsById.get(job.meta().jobId()) == job;
+        return get(job.meta().jobId()) == job;
     }
 
     private void changed() {
-        this.active = List.copyOf(this.jobsById.values());
+        final List<UnifiedJob> rows = new ArrayList<>(this.jobsById.size());
+        for (final AwaitingJobs.Seat seat : this.jobsById.values()) {
+            rows.add(seat.job());
+        }
+        this.active = List.copyOf(rows);
         this.epoch++;
     }
 
@@ -73,7 +89,8 @@ public final class JobRegistry {
      * @return job or {@code null}
      */
     public UnifiedJob get(final UUID jobId) {
-        return this.jobsById.get(jobId);
+        final AwaitingJobs.Seat seat = this.jobsById.get(jobId);
+        return seat == null ? null : seat.job();
     }
 
     /**
@@ -128,11 +145,13 @@ public final class JobRegistry {
      * @return the removed job or {@code null}
      */
     public UnifiedJob remove(final UUID jobId) {
-        final UnifiedJob removed = this.jobsById.remove(jobId);
-        if (removed != null) {
-            changed();
+        final AwaitingJobs.Seat removed = this.jobsById.remove(jobId);
+        if (removed == null) {
+            return null;
         }
-        return removed;
+        this.awaiting.leave(removed);
+        changed();
+        return removed.job();
     }
 
     /**
@@ -143,7 +162,7 @@ public final class JobRegistry {
      */
     public List<AcoJobSnapshot> snapshotGrid(final long currentTick) {
         final List<AcoJobSnapshot> out = new ArrayList<>(this.jobsById.size());
-        for (final UnifiedJob job : this.jobsById.values()) {
+        for (final UnifiedJob job : this.active) {
             out.add(job.toSnapshot(currentTick));
         }
         return Collections.unmodifiableList(out);
@@ -158,7 +177,7 @@ public final class JobRegistry {
      */
     public List<AcoJobSnapshot> snapshotCpu(final int cpuSlotId, final long currentTick) {
         final List<AcoJobSnapshot> out = new ArrayList<>();
-        for (final UnifiedJob job : this.jobsById.values()) {
+        for (final UnifiedJob job : this.active) {
             if (job.meta().cpuSlotId() == cpuSlotId) {
                 out.add(job.toSnapshot(currentTick));
             }

@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime.audit;
 
 import com.mojang.logging.LogUtils;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.List;
 import java.util.Set;
 import org.objectweb.asm.tree.AnnotationNode;
@@ -45,11 +46,68 @@ public final class PushHooks {
             "yuuki1293.pccard.mixins", "lu.kolja.expandedae", "cn.dancingsnow.neoecoae", "com.lhy.ae2utility",
             "com.syaru.ae2machines");
     private static final Set<String> SUCCESS = Set.of("onPushPatternSuccess");
+    /**
+     * AE2 Machines' hooks: the push and the busy question of a provider in the world of a factory cell, and the look-ups of
+     * one it hosts itself ({@code runtime.bulk.FactoryProviders}).
+     */
+    private static final String FACTORIES = "com.syaru.ae2machines";
     private static final List<String> POINTS = List.of("Ljava/util/List;contains(", ";containsPatternInput(");
 
     private PushHooks() {
     }
 
+    /**
+     * When the foreign hooks on the methods {@code guarded} of {@code type} do nothing outside blocking
+     * mode ({@link Idle}); null where one of them may act on any push.
+     */
+    public static Idle idle(Class<?> type, Set<String> guarded) {
+        List<HookGuards.Question> asked = new ObjectArrayList<>();
+        boolean factories = false;
+        for (AppliedMixins.Applied mixin : acting(type.getName(), guarded)) {
+            boolean factory = FACTORIES.equals(FrontMixins.root(mixin.name()));
+            List<HookGuards.Question> questions = factory ? List.of() : HookGuards.of(mixin.node(), guarded, type);
+            if (questions == null) {
+                LOG.info("ACO keeps the first and last copy apart in {}: {} acts on any push", type.getName(), mixin.name());
+                return null;
+            }
+            factories |= factory;
+            asked.addAll(questions);
+        }
+        return new Idle(asked.toArray(new HookGuards.Question[0]), factories);
+    }
+
+    /** The foreign mixins of the class that do more on the methods {@code guarded} than look. */
+    private static List<AppliedMixins.Applied> acting(String className, Set<String> guarded) {
+        List<AppliedMixins.Applied> acting = new ObjectArrayList<>();
+        for (AppliedMixins.Applied mixin : ForeignMixins.serviceRunning() ? AppliedMixins.of(className) : acting) {
+            boolean known = ForeignMixins.own(mixin.name()) || BESIDE.contains(mixin.name()) || mixin.accessorOnly();
+            if (!known && MixinTouch.touches(mixin.node(), guarded) && !looksOnly(mixin.node(), guarded)) {
+                acting.add(mixin);
+            }
+        }
+        return acting;
+    }
+
+    /** Whether hooks on a provider's push do nothing now: asked again before each batch. */
+    public static final class Idle {
+        private final HookGuards.Question[] questions;
+        private final boolean factories;
+
+        private Idle(HookGuards.Question[] questions, boolean factories) {
+            this.questions = questions;
+            this.factories = factories;
+        }
+
+        /** Whether none acts on a push of {@code provider}, out of blocking mode, standing in dimension {@code namespace}. */
+        public boolean now(Object provider, String namespace) {
+            for (HookGuards.Question question : questions) {
+                if (!question.no(provider)) {
+                    return false;
+                }
+            }
+            return !(factories && "ae2machines".equals(namespace));
+        }
+    }
     /** What the foreign mixins on the class named {@code className} leave of its methods {@code guarded}, scanned now. */
     public static int of(String className, Set<String> guarded) {
         int worst = NONE;

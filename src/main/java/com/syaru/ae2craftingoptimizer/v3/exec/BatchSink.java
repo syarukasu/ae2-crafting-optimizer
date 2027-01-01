@@ -203,6 +203,22 @@ public interface BatchSink {
         return 0L;
     }
 
+    /**
+     * Whether the last slow push ended with the provider refusing one more copy of the very inputs the next push would hand
+     * it. AE2's push loop asks it once more and hears the same.
+     */
+    default boolean refusedMore() {
+        return false;
+    }
+
+    /**
+     * Whether every machine beside {@code binding}'s provider is as full as the last push of {@code pattern} left it: a push
+     * would take nothing, and is not made.
+     */
+    default boolean stillFull(ProviderBinding binding, FlatPattern pattern) {
+        return false;
+    }
+
     /** A fast push found the job's inventory short of an input it took: counted; the push does not go. */
     default void inventoryShort() {
     }

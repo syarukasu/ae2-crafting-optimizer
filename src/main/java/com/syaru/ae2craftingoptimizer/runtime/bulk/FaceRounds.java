@@ -54,11 +54,43 @@ final class FaceRounds {
         last = target;
     }
 
+    /** An insert into target {@code target} begins. */
+    void attempt(int target) {
+        attempted = target;
+    }
+
+    /** Every copy of a deal is in: the last went into target {@code end}, the one before it into {@code previous}. */
+    void ended(int end, int previous) {
+        last = end;
+        before = previous;
+    }
+
+    /** {@code copies} copies went into target {@code target} as the last copies pushed so far. */
+    void took(int target, long copies) {
+        if (copies > 0L) {
+            before = copies > 1L ? target : last;
+            last = target;
+        }
+    }
+
+    /**
+     * The targets that still take none of the key they took none of last leave the deal before it begins, as AE2's push passes
+     * over each of them; whether any is left.
+     */
+    boolean leave(BulkTargets targets, long want) {
+        for (int target = 0; target < targets.count(); target++) {
+            if (fill.answers().refusesAgain(targets, target, want)) {
+                active &= ~(1 << target);
+            }
+        }
+        return active != 0;
+    }
+
     /** Deals copies from target {@code from} on until the push holds {@code want}, the provider is busy or full. */
     void deal(BulkPort port, BulkTargets targets, int from, long want) {
         int next = from;
-        while (next >= 0 && fill.delivered() < want && !port.aco$bulkBusy() && active != 0) {
-            next = pass(port, targets, next, want - fill.delivered());
+        while (next >= 0 && fill.done().delivered() < want && !port.aco$bulkBusy() && active != 0) {
+            next = pass(port, targets, next, want - fill.done().delivered());
         }
     }
 
@@ -116,7 +148,7 @@ final class FaceRounds {
 
     /** The next copy does not fit target {@code target} whole: AE2's partial push into it, or the target leaves. */
     private int miss(BulkPort port, BulkTargets targets, int target) {
-        if (fill.acceptsAny(targets.target(target))) {
+        if (fill.answers().acceptsAny(targets, target)) {
             put(port, targets, target, 1L);
             return -1;
         }

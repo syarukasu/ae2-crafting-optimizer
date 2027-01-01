@@ -23,6 +23,7 @@
     "CraftingServiceWaitingMixin",
     "DelegatingInventoryViewMixin",
     "ExecutingCraftingJobAccessor",
+    "GridNodeLinksAccessor",
     "InscriberWorkMixin",
     "InternalInventoryProbeMixin",
     "InternalInventoryStacksAccessor",

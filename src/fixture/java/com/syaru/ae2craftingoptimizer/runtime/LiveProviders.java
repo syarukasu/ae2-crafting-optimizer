@@ -36,7 +36,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic;
 import net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogicHost;
 import net.pedroksl.advanced_ae.common.logic.FixtureAdvTargetCache;
@@ -83,6 +85,12 @@ final class LiveProviders {
         @Override
         public BlockEntity getBlockEntity(BlockPos pos) {
             return beside;
+        }
+
+        /** No air: the providers' caches find a target there. */
+        @Override
+        public BlockState getBlockState(BlockPos pos) {
+            return Blocks.STONE.defaultBlockState();
         }
 
         @Override

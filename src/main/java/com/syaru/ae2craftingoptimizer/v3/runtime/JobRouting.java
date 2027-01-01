@@ -1,5 +1,6 @@
 package com.syaru.ae2craftingoptimizer.v3.runtime;
 
+import com.syaru.ae2craftingoptimizer.v3.job.AwaitingJobs;
 import com.syaru.ae2craftingoptimizer.v3.job.JobRegistry;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.mask.WaitingBitMask;
@@ -15,6 +16,7 @@ import java.util.function.IntPredicate;
  * and returns what its requester took, so the rest goes on to the next job and then to ME storage, as in AE2. A
  * simulation walks the same order and moves nothing. Jobs that left the registry during the call (cancelled,
  * finished, moved) are skipped, as AE2's CPU with no job takes nothing; jobs that joined it wait for the next call.
+ * A job that awaits none of the key would take nothing, so only those that do are asked ({@link AwaitingJobs}).
  */
 final class JobRouting {
     private final JobRegistry jobs;
@@ -26,14 +28,13 @@ final class JobRouting {
     }
 
     long routeLong(final int keyId, final long amount, final boolean simulate) {
-        final List<UnifiedJob> rows = this.jobs.activeJobs();
-        final int epoch = this.jobs.epoch();
+        final AwaitingJobs awaiting = this.jobs.awaiting();
+        final long end = awaiting.end();
         long taken = 0L;
-        for (int index = 0; index < rows.size() && taken < amount; index++) {
-            final UnifiedJob job = rows.get(index);
-            if (current(job, epoch)) {
-                taken += offerLong(job, keyId, amount - taken, simulate);
-            }
+        AwaitingJobs.Seat seat = awaiting.next(keyId, -1L);
+        while (seat != null && seat.order() < end && taken < amount) {
+            taken += offerLong(seat.job(), keyId, amount - taken, simulate);
+            seat = awaiting.next(keyId, seat.order());
         }
         return taken;
     }
@@ -56,14 +57,13 @@ final class JobRouting {
     }
 
     BigInteger route(final int keyId, final BigInteger amount, final boolean simulate) {
-        final List<UnifiedJob> rows = this.jobs.activeJobs();
-        final int epoch = this.jobs.epoch();
+        final AwaitingJobs awaiting = this.jobs.awaiting();
+        final long end = awaiting.end();
         BigInteger taken = BigInteger.ZERO;
-        for (int index = 0; index < rows.size() && taken.compareTo(amount) < 0; index++) {
-            final UnifiedJob job = rows.get(index);
-            if (current(job, epoch)) {
-                taken = taken.add(offer(job, keyId, amount.subtract(taken), simulate));
-            }
+        AwaitingJobs.Seat seat = awaiting.next(keyId, -1L);
+        while (seat != null && seat.order() < end && taken.compareTo(amount) < 0) {
+            taken = taken.add(offer(seat.job(), keyId, amount.subtract(taken), simulate));
+            seat = awaiting.next(keyId, seat.order());
         }
         return taken;
     }

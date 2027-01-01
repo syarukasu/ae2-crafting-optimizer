@@ -8,6 +8,7 @@ import com.syaru.ae2craftingoptimizer.compat.machines.TileContext;
 import com.syaru.ae2craftingoptimizer.compat.mekanism.ChemicalTargets;
 import com.syaru.ae2craftingoptimizer.order.OrderNetwork;
 import com.syaru.ae2craftingoptimizer.runtime.ledger.StoreOwners;
+import com.syaru.ae2craftingoptimizer.runtime.target.SideState;
 import com.syaru.ae2craftingoptimizer.runtime.target.SinkTargets;
 import com.syaru.ae2craftingoptimizer.unified.UnifiedCommand;
 import com.syaru.ae2craftingoptimizer.unified.exec.PatternIds;
@@ -37,6 +38,7 @@ public final class AcoMod {
         LongStackSlots.install();
         KeyVariants.install(new TearCards.Rules());
         SinkTargets.install(ModTargets::kind);
+        SinkTargets.install((SideState.Reader) ModTargets::state);
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(this::onServerTick);
         MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {

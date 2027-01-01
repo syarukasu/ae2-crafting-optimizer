@@ -43,7 +43,7 @@ public final class QuantumWaits {
 
     /** Adds every key the ACO orders of the grid's quantum computers await (the service's recount). */
     public static void addAll(IGrid grid, Set<AEKey> out) {
-        for (UnifiedHost host : UnifiedTicker.live()) {
+        for (UnifiedHost host : UnifiedTicker.clusters()) {
             if (onCluster(host, grid)) {
                 OrderWaits.addOrders(host, out);
             }
@@ -53,7 +53,7 @@ public final class QuantumWaits {
     /** What the ACO orders of the grid's quantum computers await of {@code key}, up to a long. */
     public static long requested(IGrid grid, AEKey key) {
         long sum = 0L;
-        for (UnifiedHost host : UnifiedTicker.live()) {
+        for (UnifiedHost host : UnifiedTicker.clusters()) {
             sum = plus(sum, onCluster(host, grid) ? OrderWaits.orders(host, key) : 0L);
         }
         return sum;
@@ -96,7 +96,7 @@ public final class QuantumWaits {
     /** The quantum computers on {@code grid} with v3 work the service has not heard of yet, read. */
     private static boolean read(IGrid grid) {
         boolean changed = false;
-        for (UnifiedHost host : UnifiedTicker.live()) {
+        for (UnifiedHost host : UnifiedTicker.clusters()) {
             if (onCluster(host, grid) && SHOWN.add(host)) {
                 changed |= host.aco$waitsChanged(OrderWaits.stamp(host));
             }

@@ -6,11 +6,13 @@ import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.compat.shape.ShapeChecks;
 import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 import com.syaru.ae2craftingoptimizer.runtime.audit.PushHooks;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.IdleHooks;
 import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 import com.syaru.ae2craftingoptimizer.runtime.target.CopyTargets;
 import com.syaru.ae2craftingoptimizer.runtime.target.SlotRooms;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
 import net.minecraft.core.Direction;
+import net.pedroksl.advanced_ae.common.logic.AdvPatternProviderLogic;
 import net.pedroksl.advanced_ae.common.patterns.AdvProcessingPattern;
 
 /**
@@ -55,8 +57,8 @@ public final class AdvDirectionalBatch {
     }
 
     /** Whether the first and last copy of a batch go through the provider's own push ({@code PushHooks.EDGED}). */
-    public static boolean edged() {
-        return Vetoes.edged();
+    public static boolean edged(AdvDirectionalPort port) {
+        return Vetoes.edged() && !Vetoes.IDLE.now(port, port.aco$host());
     }
 
     /** Pushes up to {@code copies} whole copies of {@code details} into {@code port}; returns the copies pushed. */
@@ -304,6 +306,7 @@ public final class AdvDirectionalBatch {
             "appeng.crafting.pattern.AEProcessingPattern"};
         /** Declared after {@link #AUDITED}, which it reads. */
         private static final int HOOKS = hooks();
+        private static final IdleHooks IDLE = new IdleHooks(AdvPatternProviderLogic.class, ShapeChecks.methods(MIXIN, PROVIDER));
 
         private Vetoes() {
         }

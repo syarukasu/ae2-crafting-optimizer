@@ -67,10 +67,15 @@ public final class TargetSpaces {
 
     /** Slot {@code slot} is face {@code face} of {@code block}, looked up when first used. */
     public void lookUp(int slot, BlockEntity block, Direction face) {
+        lookUp(slot, block, face, null);
+    }
+
+    /** {@link #lookUp(int, BlockEntity, Direction)} of a face whose item slots are {@code items}, null if not known. */
+    public void lookUp(int slot, BlockEntity block, Direction face, ItemSlots items) {
         cells[slot] = null;
         blocks[slot] = block;
         faces[slot] = face;
-        rooms[slot] = views(slot).slots.bind(block, face);
+        rooms[slot] = views(slot).slots.bind(block, face, items);
     }
 
     /** Keeps {@code view} (a fixture's target) in slot {@code slot}. */

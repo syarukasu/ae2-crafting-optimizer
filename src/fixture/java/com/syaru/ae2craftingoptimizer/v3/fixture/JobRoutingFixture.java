@@ -4,14 +4,17 @@ import com.syaru.ae2craftingoptimizer.v3.core.BigCountTable;
 import com.syaru.ae2craftingoptimizer.v3.core.DispatchLane;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatPattern;
 import com.syaru.ae2craftingoptimizer.v3.core.FlatSide;
+import com.syaru.ae2craftingoptimizer.v3.job.TargetSink;
 import com.syaru.ae2craftingoptimizer.v3.job.UnifiedJob;
 import com.syaru.ae2craftingoptimizer.v3.plan.BigIntegerPlanner;
 import com.syaru.ae2craftingoptimizer.v3.plan.PatternCatalog;
 import com.syaru.ae2craftingoptimizer.v3.plan.UnifiedPlan;
 import com.syaru.ae2craftingoptimizer.v3.runtime.GridRuntime;
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 /**
  * Per-key turns of {@code insertIntoCpus} over the grid's jobs: once a job actually took part of a key,
@@ -46,6 +49,112 @@ public final class JobRoutingFixture {
         beyondLongMixes(catalog, plan);
         leaversAreSkipped(catalog, plan);
         laterJobsComeAfter(catalog, plan);
+        everyJobAsked(catalog, plan);
+    }
+
+    /**
+     * Twin grids under the same random life (jobs come, go, move, start and stop awaiting, arrive in parts, simulated or
+     * not, requesters that take a part or insert again): one is given what comes as the service does, the other asks every
+     * job in registration order. The same is taken, and every job awaits and holds the same.
+     */
+    private static void everyJobAsked(final PatternCatalog catalog, final UnifiedPlan plan) {
+        long offers = 0L;
+        for (int seed = 0; seed < 400; seed++) {
+            final Random random = new Random(seed * 7919L + 17L);
+            final Twin direct = new Twin(runtime(catalog), false);
+            final Twin asked = new Twin(runtime(catalog), true);
+            for (int step = 0; step < 120; step++) {
+                offers += same(random.nextLong(), direct, asked, plan);
+            }
+        }
+        FixtureAssert.check(offers > 15_000L, "offers compared: " + offers);
+        System.out.println("  arrivals to the awaiting jobs alone equal to asking every job: " + offers);
+    }
+
+    private static int same(final long seed, final Twin direct, final Twin asked, final UnifiedPlan plan) {
+        final BigInteger mine = direct.step(new Random(seed), plan);
+        final BigInteger theirs = asked.step(new Random(seed), plan);
+        FixtureAssert.checkEquals(theirs, mine, "taken");
+        for (int i = 0; i < direct.jobs.size(); i++) {
+            for (int key = 0; key <= 4; key++) {
+                FixtureAssert.checkEquals(asked.jobs.get(i).waitingFor().getBig(key), direct.jobs.get(i).waitingFor().getBig(key),
+                        "job " + i + " awaits of key " + key);
+                FixtureAssert.checkEquals(asked.jobs.get(i).cpuInventory().getBig(key),
+                        direct.jobs.get(i).cpuInventory().getBig(key), "job " + i + " holds of key " + key);
+            }
+        }
+        return mine.signum() >= 0 ? 1 : 0;
+    }
+
+    /** One of two grids: its jobs in the order they were made, registered or not. */
+    private static final class Twin {
+        final GridRuntime<Integer> runtime;
+        final boolean every;
+        final List<UnifiedJob> jobs = new ArrayList<>();
+        int nested;
+
+        Twin(final GridRuntime<Integer> runtime, final boolean every) {
+            this.runtime = runtime;
+            this.every = every;
+        }
+
+        /** One random event; what was taken of an arrival, or -1 for another event. */
+        BigInteger step(final Random random, final UnifiedPlan plan) {
+            final int kind = random.nextInt(12);
+            final UnifiedJob job = this.jobs.isEmpty() ? null : this.jobs.get(random.nextInt(this.jobs.size()));
+            final int key = random.nextInt(5);
+            if (job == null || kind == 0 && this.jobs.size() < 12) {
+                final UnifiedJob made = this.runtime.submitDirect(new java.util.UUID(1L, this.jobs.size()), 1, plan, 0L);
+                made.deliverTargetTo(requester(random.nextInt(4), made));
+                this.jobs.add(made);
+            } else if (kind == 1) {
+                this.runtime.jobs().remove(job.meta().jobId());
+            } else if (kind == 2) {
+                this.runtime.adopt(job);
+            } else if (kind == 3 && random.nextInt(4) == 0) {
+                this.runtime.cancel(job.meta().jobId(), (id, amount) -> amount);
+            } else if (kind < 7) {
+                if (!job.isCancelled()) {
+                    job.expectOutput(key, random.nextInt(9) == 0 ? HUGE : BigInteger.valueOf(1L + random.nextInt(20)),
+                            this.runtime.waitingMask());
+                }
+            } else {
+                final boolean simulate = random.nextInt(4) == 0;
+                return offer(key, random.nextInt(9) == 0 ? HUGE : BigInteger.valueOf(1L + random.nextInt(50)), simulate);
+            }
+            return BigInteger.ONE.negate();
+        }
+
+        /** What a job's requester does with its final output: takes none, some or all, or inserts some of it again. */
+        private TargetSink requester(final int kind, final UnifiedJob job) {
+            return (key, amount, simulate) -> {
+                if (kind == 3 && !simulate && this.nested < 3) {
+                    this.nested++;
+                    offer(FINAL, BigInteger.valueOf(3L), false);
+                    offer(MID, BigInteger.valueOf(2L), false);
+                    job.expectOutputLong(MID, 1L, this.runtime.waitingMask());
+                    this.nested--;
+                }
+                return kind == 0 ? BigInteger.ZERO : kind == 1 ? amount.min(BigInteger.TWO) : amount;
+            };
+        }
+
+        private BigInteger offer(final int key, final BigInteger amount, final boolean simulate) {
+            final boolean small = amount.bitLength() < 64;
+            if (!this.every) {
+                return small ? BigInteger.valueOf(this.runtime.routeInsertLong(key, amount.longValue(), simulate))
+                        : this.runtime.routeInsertIntoJobs(key, amount, simulate);
+            }
+            BigInteger taken = BigInteger.ZERO;
+            for (final UnifiedJob job : this.runtime.jobs().activeJobs()) {
+                if (taken.compareTo(amount) < 0 && this.runtime.jobs().holds(job)) {
+                    final BigInteger rest = amount.subtract(taken);
+                    taken = taken.add(simulate ? job.acceptable(key, rest)
+                            : job.acceptInserted(key, rest, this.runtime.waitingMask()));
+                }
+            }
+            return taken;
+        }
     }
 
     private static GridRuntime<Integer> runtime(final PatternCatalog catalog) {

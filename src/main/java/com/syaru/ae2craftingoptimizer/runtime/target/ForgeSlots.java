@@ -19,31 +19,44 @@ import net.minecraftforge.items.IItemHandler;
 final class ForgeSlots implements SlotRooms {
     /** What a slot holds of any item unless its handler names more. */
     private static final int USUAL = 64;
+    private static final int UNREAD = -1;
     private BlockEntity block;
     private Direction face;
-    /** Null without a handler, or when no slot names more than the usual. */
-    private IItemHandler deep;
-    /** The handler whatever its slots hold; null without one. */
+    /** The handler whatever its slots hold, known already or looked up when first asked for; null without one. */
     private IItemHandler all;
+    /** The most a slot of it names; {@link #UNREAD} before the first question. */
     private int limit;
+    /** The item asked about last, and what one slot takes of it, until something goes in. */
+    private AEItemKey last;
+    private long most;
 
-    /** The slots behind {@code nextFace} of {@code nextBlock}, looked up when first asked for. */
-    ForgeSlots bind(BlockEntity nextBlock, Direction nextFace) {
+    /** The slots behind {@code nextFace} of {@code nextBlock}, {@code items} or, without them, looked up when first asked for. */
+    ForgeSlots bind(BlockEntity nextBlock, Direction nextFace, ItemSlots items) {
         block = nextBlock;
         face = nextFace;
-        deep = null;
-        all = null;
-        limit = 0;
+        last = null;
+        all = items;
+        limit = nextBlock != null || items != null ? UNREAD : 0;
         return this;
     }
 
     @Override
     public long of(AEItemKey item) {
-        if (block != null) {
-            look();
+        if (last != item) {
+            most = ask(item);
+            last = item;
         }
+        return most;
+    }
+
+    @Override
+    public void filled() {
+        last = null;
+    }
+
+    private long ask(AEItemKey item) {
         long stack = CopyInputs.stackSize(item);
-        IItemHandler slots = deep;
+        IItemHandler slots = deep();
         boolean usual = slots == null || limit <= stack && LongSlots.Source.get() == null;
         return usual ? stack : Math.max(stack, most(slots, item));
     }
@@ -56,10 +69,7 @@ final class ForgeSlots implements SlotRooms {
     @Override
     public long sure(AEItemKey item, int sharing) {
         LongSlots longs = LongSlots.Source.get();
-        if (block != null) {
-            look();
-        }
-        IItemHandler slots = deep;
+        IItemHandler slots = deep();
         return longs == null || slots == null ? COUNTED : sure(slots, item.toStack(Integer.MAX_VALUE), sharing, longs);
     }
 
@@ -69,9 +79,7 @@ final class ForgeSlots implements SlotRooms {
      */
     @Override
     public long onTop(AEItemKey item) {
-        if (block != null) {
-            look();
-        }
+        look();
         IItemHandler slots = all;
         ItemStack offer = item.toStack(Integer.MAX_VALUE);
         for (int slot = 0; slots != null && slot < slots.getSlots(); slot++) {
@@ -101,7 +109,22 @@ final class ForgeSlots implements SlotRooms {
         long sure = empty == sharing ? least : Math.min(own, least);
         return told ? sure : COUNTED;
     }
+    /** The handler if a slot of it names more than the usual, else null. */
+    private IItemHandler deep() {
+        look();
+        return limit > USUAL ? all : null;
+    }
+
     private void look() {
+        if (limit != UNREAD) {
+            return;
+        }
+        limit = 0;
+        if (all != null) {
+            block = null;
+            read(all);
+            return;
+        }
         LazyOptional<IItemHandler> items = block.getCapability(Capabilities.STORAGE, face).isPresent() ? LazyOptional.empty()
                 : block.getCapability(ForgeCapabilities.ITEM_HANDLER, face);
         block = null;
@@ -116,7 +139,6 @@ final class ForgeSlots implements SlotRooms {
             limit = Math.max(limit, handler.getSlotLimit(slot));
         }
         all = handler;
-        deep = limit > USUAL ? handler : null;
     }
 
     /**

@@ -20,6 +20,8 @@ final class IndustrialShapes {
     private static final String BASIC = "mekanism/common/capabilities/holder/BasicHolder";
     private static final String CONFIG_HOLDER = "mekanism/common/capabilities/holder/ConfigHolder";
     private static final String FROM_DIRECTIONS = "(" + DIRECTION + DIRECTION + ")" + SIDE;
+    private static final String SIDED = "mekanism/api/inventory/ISidedItemHandler";
+    private static final String SLOT = "mekanism/common/inventory/slot/BasicInventorySlot";
     private static final String CONTAINS = "(Ljava/lang/Object;)Z";
     private static final String HANDLERS = "com/gregtechceu/gtceu/api/machine/trait/RecipeHandlerList";
     private static final String CAPABILITY = "com/gregtechceu/gtceu/api/capability/recipe/RecipeCapability";
@@ -56,6 +58,51 @@ final class IndustrialShapes {
                     Need.reads(CONFIG_HOLDER, "cachedSlotInfo"), Need.once(Need.calls(MAP, "containsKey", CONTAINS)),
                     Need.before(Need.calls(MAP, "clear", "()V"), Need.calls(MAP, "containsKey", CONTAINS)),
                     Need.calls(MAP, "get", null), Need.calls(MAP, "put", null));
+    /** An item into a slot of a face: the handler passes it to the machine unless the face is closed. */
+    private static final ClassShape MEK_PROXY = new ClassShape("mekanism/common/capabilities/proxy/ProxyItemHandler")
+            .field("inventory", "L" + SIDED + ";")
+            .method("insertItem", null, Need.calls(SIDED, "insertItem", null),
+                    Need.calls("java/util/function/BooleanSupplier", "getAsBoolean", "()Z"));
+    private static final ClassShape MEK_CLOSED = new ClassShape("mekanism/common/capabilities/proxy/ProxyHandler")
+            .field("side", DIRECTION)
+            .field("readOnly", "Z")
+            .field("readOnlyInsert", "Ljava/util/function/BooleanSupplier;");
+    /** The machine gives it to the slot of that number among the face's. */
+    private static final ClassShape MEK_INVENTORY = new ClassShape("mekanism/api/inventory/IMekanismInventory")
+            .method("getInventorySlots", "(" + DIRECTION + ")Ljava/util/List;")
+            .method("insertItem", null, Need.calls("mekanism/api/inventory/IInventorySlot", "insertItem", null));
+    /** The slot takes what its two checks let in up to its limit, and tells of it; so does a change of its count. */
+    private static final ClassShape MEK_SLOT = new ClassShape(SLOT)
+            .method("insertItem", null, Need.calls(SLOT, "isItemValid", null), Need.calls(SLOT, "getLimit", null),
+                    Need.calls(SLOT, "getCount", "()I"), Need.calls("java/util/function/BiPredicate", "test", null),
+                    Need.calls(SLOT, "onContentsChanged", "()V"))
+            .method("isItemValidForInsertion", null, Need.calls("java/util/function/Predicate", "test", null),
+                    Need.calls("java/util/function/BiPredicate", "test", null))
+            .method("setStackSize", null, Need.calls(SLOT, "getLimit", null), Need.calls(SLOT, "onContentsChanged", "()V"));
+    private static final String FLUID_TANK = "mekanism/common/capabilities/fluid/BasicFluidTank";
+    private static final String CHEMICAL_TANK = "mekanism/api/chemical/BasicChemicalTank";
+    private static final String MERGED = "mekanism/api/chemical/merged/ChemicalTankWrapper";
+    private static final String TILE = "mekanism/common/tile/base/TileEntityMekanism";
+    /** Every method that changes what a slot or a tank holds tells of it there; the machine hears of it, and of its upgrades. */
+    private static final List<ClassShape> MEK_CONTENTS = List.of(MEK_SLOT,
+            new ClassShape(FLUID_TANK).method("onContentsChanged", "()V").method("setStackSize", null, tells(FLUID_TANK))
+                    .method("growStack", null).method("insert", null).method("extract", null),
+            new ClassShape(CHEMICAL_TANK).method("onContentsChanged", "()V").method("setStackSize", null, tells(CHEMICAL_TANK))
+                    .method("insert", null),
+            new ClassShape(MERGED).field("internal", "Lmekanism/api/chemical/IChemicalTank;")
+                    .method("insert", null, Need.reads(MERGED, "internal")).method("getNeeded", "()J", Need.reads(MERGED, "internal")),
+            new ClassShape(TILE).method("onContentsChanged", "()V").method("recalculateUpgrades", "(Lmekanism/api/Upgrade;)V"));
+    private static final String CACHES = "mekanism/common/recipe/lookup/cache/";
+    private static final String ABSTRACT = CACHES + "AbstractInputRecipeCache";
+    private static final String TABLE = "Ljava/lang/Object;Ljava/util/function/Function;L" + CACHES + "type/IInputCache;Ljava/util/Set;";
+    /** Whether recipes take inputs together goes by the recipes in the cache's tables, which every cache clears there. */
+    private static final List<ClassShape> MEK_ANSWERS = List.of(
+            new ClassShape(ABSTRACT).method("clear", "()V")
+                    .method("containsInput", "(Lnet/minecraft/world/level/Level;" + TABLE + ")Z")
+                    .method("containsPairing", "(Lnet/minecraft/world/level/Level;" + TABLE + TABLE + ")Z"),
+            clears("SingleInputRecipeCache"), clears("DoubleInputRecipeCache"),
+            clears("TripleInputRecipeCache")
+                    .method("containsGrouping", "(Lnet/minecraft/world/level/Level;" + TABLE + TABLE + TABLE + ")Z"));
     /** Supported types: NONE plus the slot info keys; sides: those whose data type is the one asked for. */
     private static final ClassShape MEK_OUTPUTS = new ClassShape(CONFIG_INFO)
             .field("slotInfo", "Ljava/util/Map;")
@@ -151,6 +198,14 @@ final class IndustrialShapes {
                 .optional("isBusy", "()Z", Need.constant());
     }
 
+    private static ClassShape clears(String cache) {
+        return new ClassShape(CACHES + cache).method("clear", "()V", Need.calls(ABSTRACT, "clear", "()V"));
+    }
+
+    private static Need tells(String container) {
+        return Need.calls(container, "onContentsChanged", "()V");
+    }
+
     /** A built-in capability: its answer is a constant, its own or the base class's. */
     private static ClassShape rule(String name) {
         return new ClassShape("com/gregtechceu/gtceu/api/capability/recipe/" + name)
@@ -162,6 +217,9 @@ final class IndustrialShapes {
             case "MekanismConfigGenMixin" -> List.of(MEK_CONFIG, MEK_DATA, MEK_FACES);
             case "MekSlotsMixin" -> List.of(MEK_BASIC, MEK_FACES);
             case "MekConfigSlotsMixin" -> List.of(MEK_CACHE);
+            case "MekProxySlotsMixin" -> List.of(MEK_PROXY, MEK_CLOSED, MEK_INVENTORY, MEK_SLOT);
+            case "MekContentsMixin", "MekMergedContentsMixin", "MekUpgradesMixin" -> MEK_CONTENTS;
+            case "MekAnswersMixin", "MekGroupAnswersMixin" -> MEK_ANSWERS;
             case "MekOutputsMixin" -> List.of(MEK_OUTPUTS, MEK_FACES);
             case "GtMachineGenMixin", "GtCoverGenMixin" -> List.of(GT_COVER, GT_MACHINE);
             case "GtCapabilitiesMixin" -> GT_RULES;

@@ -25,6 +25,12 @@ public final class ForeignMixins {
     private static final String TB = "com.moakiee.thunderbolt.ae2.mixin.";
     private static final String LT = "com.moakiee.ae2lt.mixin.";
     private static final String LOGIC = "appeng.crafting.execution.CraftingCpuLogic";
+    private static final String ADV_LOGIC = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic";
+    /** ExtendedAE Plus' items a player is to bring for a craft ({@code compat.extendedae.ManualWaits}). */
+    private static final String MANUAL = "com.extendedae_plus.mixin.ae2.crafting.CraftingCpuLogicManualWaitingMixin";
+    private static final String ADV_MANUAL = "com.extendedae_plus.mixin.advancedae.crafting.AdvCraftingCPULogicManualWaitingMixin";
+    /** Crazy AE2 Addons' {@code insertIntoCpus}: Advanced AE's over the same CPUs, those of a higher priority first. */
+    private static final String SORTED = "net.oktawia.crazyae2addons.mixins.compat.MixinAdvancedAECraftingServiceCompat";
     private static final String UTILITY = "com.lhy.ae2utility.mixin.";
     /** AE2 Utility's hooks that do nothing but for a provider holding its NBT tear card ({@code compat.extendedae.TearCards}). */
     static final String TEAR_LOGIC = UTILITY + "MixinCraftingCpuLogicGroup";
@@ -33,14 +39,17 @@ public final class ForeignMixins {
     /**
      * Compatible with the insertIntoCpus gate (overloads are probed, extra CPUs are listed by getCpus)
      * and with the executeCrafting gate: their push wrappers keep the vanilla call, their batch
-     * dispatch serves only their own batch providers, and replays require no pending overload.
+     * dispatch serves only their own batch providers, and replays require no pending overload. ExtendedAE Plus' hooks take
+     * only what {@code ManualWaits} tells of, Crazy AE2 Addons' method visits the same CPUs in another order ({@link
+     * #sortsCpus}), and Advanced Quantum Engineering's hook on {@code insert} only refuses what comes for its own jobs.
      */
     private static final Gate WAITING = new Gate(Set.of(
             "net.pedroksl.advanced_ae.mixins.cpu.MixinCraftingService",
             "com.syaru.advancedquantumengineering.mixin.CraftingServiceAqeClustersMixin",
             TB + "ExtendedCraftingCpuServiceMixin", TB + "CraftingCpuLogicMixin", TB + "CraftingCpuLogicBatchMixin",
             TB + "AdvCraftingCpuLogicMixin", TB + "AdvCraftingCpuLogicBatchMixin",
-            LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin"),
+            LT + "thunderbolt.CraftingCpuLogicMixin", LT + "thunderbolt.AdvCraftingCpuLogicMixin",
+            MANUAL, ADV_MANUAL, SORTED, "com.syaru.advancedquantumengineering.mixin.AdvCraftingExactLogicMixin"),
             Set.of("insertIntoCpus", "insert", "postChange"));
     /**
      * Compatible with the network ledger: pattern migration refunds touch insert and mounting only, and Thunderbolt's
@@ -53,6 +62,22 @@ public final class ForeignMixins {
     private static final Gate PATTERN = new Gate(TEAR_ONLY, Set.of("<init>", "getDefinition", "getInputs", "getOutputs",
             "getPrimaryOutput", "getSparseInputs", "getSparseOutputs", "supportsPushInputsToExternalInventory",
             "pushInputsToExternalInventory", "equals", "hashCode"));
+    /**
+     * How an item goes into a slot of Mekanism's. Mekanism Optimizer's hook asks a slot all it is asked anyway, first and
+     * once more.
+     */
+    private static final Gate SLOTS = new Gate(Set.of("com.mekanismoptimizer.mixin.BasicInventorySlotMixin"),
+            Set.of("insertItem", "isItemValid", "isItemValidForInsertion", "setStackSize", "getCount", "isEmpty", "getStack"));
+    /**
+     * How much goes into a tank of Mekanism's: no more than {@code getNeeded} says. Mekanism Optimizer's hooks refuse first
+     * where that is nothing, and AE2 Machines' wide tanks go by it in their own insert.
+     */
+    private static final Gate TANKS = new Gate(Set.of("com.mekanismoptimizer.mixin.BasicFluidTankMixin",
+            "com.mekanismoptimizer.mixin.BasicChemicalTankMixin", "com.syaru.ae2machines.mixin.MekWideFluidMixin"),
+            Set.of("insert", "getNeeded"));
+    /** Which sides a pattern provider pushes into: AdvancedAE's hook leaves out its own providers, told by the connections. */
+    private static final Gate SIDES = new Gate(Set.of("net.pedroksl.advanced_ae.mixins.MixinPatternProviderLogic"),
+            Set.of("getActiveSides"));
     /** No foreign mixin allowed but accessors. */
     private static final Gate NONE = new Gate(Set.of(), null);
     /** Without a mixin service (plain JVM fixtures) no class can carry any mixin at all. */
@@ -99,6 +124,30 @@ public final class ForeignMixins {
         return SERVICE && scan(className, TEAR_ONLY, guarded.isEmpty() ? null : guarded);
     }
 
+    /** Whether an item may go into the slots of Mekanism's class {@code className} in a way nobody read. */
+    public static boolean slotsVetoed(String className) {
+        return vetoed(className, SLOTS);
+    }
+
+    /** Whether a tank of Mekanism's class {@code className} may take more than it says it needs. */
+    public static boolean tanksVetoed(String className) {
+        return vetoed(className, TANKS);
+    }
+
+    /** Whether the sides the provider class {@code className} pushes into may go by more than its connections. */
+    public static boolean sidesVetoed(String className) {
+        return vetoed(className, SIDES);
+    }
+
+    /** Whether there is a class named {@code className}; it is not initialised. */
+    public static boolean present(String className) {
+        try {
+            return Class.forName(className, false, ForeignMixins.class.getClassLoader()) != null;
+        } catch (ClassNotFoundException | LinkageError absent) {
+            return false;
+        }
+    }
+
     /** Whether the class named {@code className} (loaded or not) carries a mixin of another mod. */
     public static boolean classVetoed(String className) {
         return vetoed(className, NONE);
@@ -124,6 +173,16 @@ public final class ForeignMixins {
     /** Whether NeoECOAE hooks the CPU's push loop, to hand its own providers batches. */
     public static boolean ecoLoop() {
         return applied(LOGIC, "cn.dancingsnow.neoecoae.mixins.ae2.crafting.Ae2CraftingCpuFastPathMixin");
+    }
+
+    /** Whether ExtendedAE Plus' hooks on a CPU logic take what a player brings for a craft started short of it. */
+    public static boolean manualWaits() {
+        return applied(LOGIC, MANUAL) || applied(ADV_LOGIC, ADV_MANUAL);
+    }
+
+    /** Whether the crafting service class {@code type} visits its CPUs in an order of Crazy AE2 Addons' own. */
+    public static boolean sortsCpus(Class<?> type) {
+        return applied(type.getName(), SORTED);
     }
 
     /** Whether ExtendedAE Plus takes the power of one craft for a push of its scaled matrix patterns. */

@@ -62,6 +62,20 @@ public final class CopyInputs {
         largest = Math.max(largest, sum);
     }
 
+    /** Where {@code key} is in the copy, or -1. */
+    public int indexOf(AEKey key) {
+        return key == null ? -1 : keys.indexOf(key);
+    }
+
+    /** Whether no two keys of the copy but items are of one type: none may find the other in the tank it could use. */
+    public boolean onePerTank() {
+        for (int i = 0; i < keys.size(); i++) {
+            if (!(keys.get(i) instanceof AEItemKey) && types.sameType(i) > 1) {
+                return false;
+            }
+        }
+        return true;
+    }
     public int size() {
         return keys.size();
     }
@@ -119,6 +133,11 @@ public final class CopyInputs {
 
     static long stackSize(AEItemKey item) {
         return Math.max(1, item.getMaxStackSize());
+    }
+
+    /** Whether no two keys of the copy are of one type. */
+    public boolean onePerType() {
+        return types.types() == keys.size();
     }
 
     /** How many key types the copy holds. */

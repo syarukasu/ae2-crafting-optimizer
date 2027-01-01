@@ -44,6 +44,11 @@ final class SlowInputs {
         return patternId == id && covered > 0L ? Math.min(covered, max) : cover(id, details, level, max);
     }
 
+    /** Whether the choice pushed last covers more copies: the next push of the step is of the same inputs. */
+    boolean covers() {
+        return covered > 0L;
+    }
+
     /** The copies the step's choice covers, at most {@code max}, the keys {@code reused} accepts given back by each copy. */
     long reusing(long max, IntPredicate reused) {
         return resolver.copies(max, reused);

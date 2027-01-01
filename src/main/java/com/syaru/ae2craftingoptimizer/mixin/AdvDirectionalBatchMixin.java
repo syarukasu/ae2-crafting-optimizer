@@ -141,6 +141,11 @@ public abstract class AdvDirectionalBatchMixin implements AdvDirectionalPort {
     }
 
     @Override
+    public BlockEntity aco$host() {
+        return host == null ? null : host.getBlockEntity();
+    }
+
+    @Override
     public int aco$rotation() {
         return roundRobinIndex;
     }
@@ -153,9 +158,14 @@ public abstract class AdvDirectionalBatchMixin implements AdvDirectionalPort {
     @Override
     public void aco$finished(IPatternDetails pattern, Direction side, int rotation) {
         onPushPatternSuccess(pattern);
-        sendDirection = side;
-        directionMap = aco$directionMap(pattern);
-        sendStacksOut();
+        boolean sends = isBusy();
+        sendDirection = null;
+        directionMap = null;
+        if (sends) {
+            sendDirection = side;
+            directionMap = aco$directionMap(pattern);
+            sendStacksOut();
+        }
         roundRobinIndex = rotation;
     }
 
