@@ -75,6 +75,7 @@ public final class AdvDirectionalFixture {
         throughStep();
         large();
         sharedSlots();
+        slotForEachItem();
         shortfall();
         thrown();
         plainProcessing();
@@ -399,6 +400,23 @@ public final class AdvDirectionalFixture {
         long taken = perCopy(batched, pattern, 500L, delivered);
         check(taken == perCopy, where + ": the same copies " + taken + " vs " + perCopy);
         check(vanilla.state(pattern.details()).equals(batched.state(pattern.details())), where + ": the same state");
+    }
+
+    /**
+     * A machine with one slot for each item, each holding far more than a stack: after a first copy by the provider's own
+     * push the batch goes in whole, on top of what each item has.
+     */
+    private static void slotForEachItem() throws Exception {
+        Pattern pattern = real(AEItemKey.of(Items.STONE), AEItemKey.of(Items.IRON_INGOT));
+        AdvModel.Logic vanilla = sharedWorld(pattern, 2, 1_000_000L);
+        check(perCopy(vanilla, pattern, 20_001L, 0L) == 20_001L, "per copy: all go in");
+        AdvModel.Logic batched = sharedWorld(pattern, 2, 1_000_000L);
+        check(perCopy(batched, pattern, 1L, 0L) == 1L, "the first copy goes in");
+        int before = modulates(batched);
+        long delivered = new AdvDirectionalBatch(pattern.copy()).push(batched, pattern.details(), 20_000L, 1L);
+        int inserts = modulates(batched) - before;
+        check(delivered == 20_000L && inserts <= 4, "a slot for each item: " + delivered + " copies in " + inserts);
+        check(vanilla.state(pattern.details()).equals(batched.state(pattern.details())), "a slot for each item: the same");
     }
 
     /** One neighbour whose every face is one inventory of {@code slots} slots of {@code limit} each. */

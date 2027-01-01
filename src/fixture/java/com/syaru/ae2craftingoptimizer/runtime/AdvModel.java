@@ -3,12 +3,15 @@ package com.syaru.ae2craftingoptimizer.runtime;
 import appeng.api.config.Actionable;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvDirectionalPort;
 import com.syaru.ae2craftingoptimizer.compat.advancedae.AdvTargets;
+import com.syaru.ae2craftingoptimizer.runtime.target.SlotRooms;
+import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -340,7 +343,22 @@ final class AdvModel {
     }
 
     /** A wrapper made anew per lookup, as AdvancedAE's target cache makes one. */
-    private record Face(Machine machine, Inventory inventory) implements PatternProviderTarget {
+    private record Face(Machine machine, Inventory inventory) implements PatternProviderTarget, TargetCells, SlotRooms {
+        @Override
+        public int shape() {
+            return OPAQUE;
+        }
+
+        @Override
+        public long of(AEItemKey item) {
+            return Math.max(SlotRooms.STACKS.of(item), inventory.limit);
+        }
+
+        @Override
+        public long onTop(AEItemKey item) {
+            return inventory.onTop(item);
+        }
+
         @Override
         public long insert(AEKey what, long amount, Actionable mode) {
             if (mode == Actionable.MODULATE && ++machine.modulates == machine.throwAt) {
@@ -399,6 +417,16 @@ final class AdvModel {
                 }
             }
             return amount - left;
+        }
+
+        /** What goes on top of {@code what} in the slot {@link #insert} fills first; 0 when it starts a slot. */
+        long onTop(AEKey what) {
+            for (int i = 0; i < slots; i++) {
+                if (what.equals(keys[i]) && counts[i] < limit) {
+                    return limit - counts[i];
+                }
+            }
+            return 0L;
         }
 
         private final Map<AEKey, Long> pool = new LinkedHashMap<>();

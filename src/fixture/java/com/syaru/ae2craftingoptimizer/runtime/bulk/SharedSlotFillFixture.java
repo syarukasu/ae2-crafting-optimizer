@@ -19,8 +19,10 @@ import java.util.Set;
 import net.minecraft.DetectedVersion;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraftforge.items.IItemHandler;
 
 /**
  * Bulk pushes ({@link ProviderBulk}, {@link TargetFill}) into targets whose space is in slots and tanks, as a
@@ -29,7 +31,8 @@ import net.minecraft.world.level.material.Fluids;
  * slot. A bulk push then never queues more than AE2's push per copy would: one empty slot and two items, or one
  * empty tank and two fluids, take one copy and queue its remainder, as AE2's push does; free slots enough for
  * every key take whole batches without a remainder; a key alone of its type still batches its whole fit. Over
- * random slotted targets a bulk push leaves exactly what AE2's push per copy leaves.
+ * random slotted targets a bulk push leaves exactly what AE2's push per copy leaves. A machine with one slot for each
+ * ingredient takes a first copy, then the rest at once on top of it.
  */
 public final class SharedSlotFillFixture {
     private static final int CASES = 3_000;
@@ -58,6 +61,7 @@ public final class SharedSlotFillFixture {
         fourSlotsTwoItems();
         smallStacks();
         deepSlots();
+        slotForEachItem();
         SlotRoomsCases.run();
         oneTankTwoFluids();
         ownTanksOneEmpty();
@@ -68,6 +72,7 @@ public final class SharedSlotFillFixture {
         keyAloneOfItsType();
         long seed = Long.getLong("aco.bigSeed", 20_261_217L);
         randomSlotsEqualAe2(new Random(seed));
+        randomMachinesEqualAe2(new Random(seed));
         System.out.println("Shared slot fill fixture passed (seed " + seed + "; one slot or tank shared by two keys "
                 + "takes one copy as AE2's push does; free slots enough batch without a remainder; stack sizes 16 and "
                 + "1; a key alone of its type batches its whole fit; " + CASES + " random slotted targets equal to "
@@ -111,6 +116,28 @@ public final class SharedSlotFillFixture {
             check(push.port.queued() <= 1L, slots + " slots of 1000: at most one copy's key queued: " + push.port.sendList);
             push.equalsAe2(slots + " slots of 1000");
             check(push.target.modulates < 12, slots + " slots of 1000: still in batches: " + push.target.modulates);
+        }
+    }
+
+    /**
+     * A machine: one slot for each ingredient, holding far more than a stack. No item finds a free slot for every share, but
+     * each goes on top of what it has: a batch after the first copy, not a call for each copy.
+     */
+    private static void slotForEachItem() {
+        CopyInputs copy = copy(stone, 1, iron, 3);
+        for (boolean only : new boolean[] {true, false}) {
+            Slots machine = Slots.machine(2, 1_000_000);
+            machine.slotOnly[0] = only ? iron : null;
+            machine.slotOnly[1] = only ? stone : null;
+            Push push = Push.of(copy, machine, 300_000);
+            String where = "a slot for each item" + (only ? "" : ", either in either");
+            check(push.pushed == 300_000L && push.port.sendList.isEmpty(), where + ": all go in: " + push.pushed);
+            check(push.target.modulates <= 6, where + ": a copy, then the rest at once: " + push.target.modulates);
+            push.equalsAe2(where);
+            Push full = Push.of(copy, machine, 500_000);
+            check(full.port.queued() <= 3L, where + ": at most one copy's key queued: " + full.port.sendList);
+            check(full.target.modulates <= 12, where + ": in batches to the end: " + full.target.modulates);
+            full.equalsAe2(where + ", filled up");
         }
     }
 
@@ -329,6 +356,33 @@ public final class SharedSlotFillFixture {
         }
     }
 
+    /**
+     * Random machines, filled slot after slot as the platform's handler is: slots of any size, for one item only or for any,
+     * some holding a key already. Equal to AE2's push per copy.
+     */
+    private static void randomMachinesEqualAe2(Random random) {
+        AEKey[] items = {stone, iron, pearl, sword};
+        int[] limits = {64, 700, 2_048, 1_000_000};
+        for (int c = 0; c < CASES; c++) {
+            CopyInputs copy = new CopyInputs();
+            int first = random.nextInt(items.length);
+            int keys = 2 + random.nextInt(3);
+            for (int i = 0; i < keys; i++) {
+                copy.add(items[(first + i) % items.length], 1 + random.nextInt(random.nextBoolean() ? 4 : 70));
+            }
+            int slots = 1 + random.nextInt(7);
+            Slots machine = Slots.machine(slots, limits[random.nextInt(limits.length)]);
+            for (int s = 0; s < slots; s++) {
+                // With four free slots any item may take, an even share is two of them, which one copy after the other mixes.
+                boolean only = slots >= 4 || random.nextInt(3) > 0;
+                machine.slotOnly[s] = only ? copy.key(random.nextInt(keys)) : null;
+            }
+            machine.prefill(random, copy);
+            Push push = Push.of(copy, machine, 1 + random.nextInt(400));
+            push.equalsAe2("machine " + c + " " + keys + " items");
+        }
+    }
+
     /** A chunk of {@code copy} into {@code target}, its only target, as a bulk push asks it. */
     private static long chunk(CopyInputs copy, Slots target, long ask, boolean seated) {
         return new TargetFill(copy).chunk(new OnePort(target).cache, 0, ask, seated);
@@ -404,6 +458,10 @@ public final class SharedSlotFillFixture {
         final int slotLimit;
         /** Slots go by their limit alone, not by the item's stack size. */
         boolean deep;
+        /** The one item a slot takes, null for any (a machine's input slots). */
+        final AEKey[] slotOnly;
+        /** Items go through the slots in their order, as through the platform's handler, and ACO reads them as one. */
+        private boolean machine;
         final AEKey[] tankKey;
         final long[] tankAmount;
         final long tankCapacity;
@@ -415,6 +473,7 @@ public final class SharedSlotFillFixture {
         public Slots(int slots, int slotLimit, int tanks, long tankCapacity) {
             this.slotKey = new AEKey[slots];
             this.slotAmount = new long[slots];
+            this.slotOnly = new AEKey[slots];
             this.slotLimit = slotLimit;
             this.tankKey = new AEKey[tanks];
             this.tankAmount = new long[tanks];
@@ -422,9 +481,19 @@ public final class SharedSlotFillFixture {
             this.tankOnly = new AEKey[tanks];
         }
 
+        /** The item slots of a machine, each up to {@code slotLimit} where that is more than a stack. */
+        static Slots machine(int slots, int slotLimit) {
+            Slots machine = new Slots(slots, slotLimit, 0, 0);
+            machine.deep = slotLimit > 64;
+            machine.machine = true;
+            return machine;
+        }
+
         Slots copy() {
             Slots copy = new Slots(slotKey.length, slotLimit, tankKey.length, tankCapacity);
             copy.deep = deep;
+            copy.machine = machine;
+            System.arraycopy(slotOnly, 0, copy.slotOnly, 0, slotOnly.length);
             System.arraycopy(tankOnly, 0, copy.tankOnly, 0, tankOnly.length);
             System.arraycopy(slotKey, 0, copy.slotKey, 0, slotKey.length);
             System.arraycopy(slotAmount, 0, copy.slotAmount, 0, slotAmount.length);
@@ -437,7 +506,8 @@ public final class SharedSlotFillFixture {
         void prefill(Random random, CopyInputs copy) {
             for (int s = 0; s < slotKey.length; s++) {
                 AEKey key = copy.key(random.nextInt(copy.size()));
-                if (key instanceof AEItemKey && random.nextInt(3) == 0) {
+                boolean takes = slotOnly[s] == null || slotOnly[s].equals(key);
+                if (key instanceof AEItemKey && random.nextInt(3) == 0 && takes) {
                     slotKey[s] = key;
                     slotAmount[s] = 1 + random.nextInt((int) limit(key));
                 }
@@ -467,6 +537,11 @@ public final class SharedSlotFillFixture {
             return deep ? slotLimit : SlotRooms.STACKS.of(item);
         }
 
+        @Override
+        public long onTop(AEItemKey item) {
+            return machine ? SlotRoomsCases.read(new Handler(this)).onTop(item) : 0L;
+        }
+
         private long limit(AEKey key) {
             return deep ? slotLimit : Math.min(slotLimit, ((AEItemKey) key).getMaxStackSize());
         }
@@ -476,7 +551,8 @@ public final class SharedSlotFillFixture {
             modulates += mode == Actionable.MODULATE ? 1 : 0;
             simulates += mode == Actionable.SIMULATE ? 1 : 0;
             if (what instanceof AEItemKey) {
-                return fill(slotKey, slotAmount, null, limit(what), what, amount, mode);
+                return machine ? inOrder(what, amount, mode)
+                        : fill(slotKey, slotAmount, null, limit(what), what, amount, mode);
             }
             return what instanceof AEFluidKey ? fill(tankKey, tankAmount, tankOnly, tankCapacity, what, amount, mode) : 0L;
         }
@@ -527,6 +603,27 @@ public final class SharedSlotFillFixture {
             return key instanceof AEFluidKey && (tankOnly[tank] == null || tankOnly[tank].equals(key));
         }
 
+        /** Slot after slot, each as far as it goes, as AE2 inserts into the platform's handler. */
+        private long inOrder(AEKey what, long amount, Actionable mode) {
+            long left = amount;
+            for (int slot = 0; slot < slotKey.length && left > 0L; slot++) {
+                long put = Math.min(room(slot, what), left);
+                if (put > 0L && mode == Actionable.MODULATE) {
+                    slotKey[slot] = what;
+                    slotAmount[slot] += put;
+                }
+                left -= put;
+            }
+            return amount - left;
+        }
+
+        /** What slot {@code slot} takes of {@code what} now. */
+        long room(int slot, AEKey what) {
+            boolean takes = slotKey[slot] == null ? slotOnly[slot] == null || slotOnly[slot].equals(what)
+                    : slotKey[slot].equals(what);
+            return takes ? Math.max(0L, limit(what) - slotAmount[slot]) : 0L;
+        }
+
         /** Same key first, then empty places a key may take, in order; a simulation changes nothing. */
         private static long fill(AEKey[] keys, long[] amounts, AEKey[] only, long cap, AEKey what, long amount,
                 Actionable mode) {
@@ -550,6 +647,42 @@ public final class SharedSlotFillFixture {
         @Override
         public boolean containsPatternInput(Set<AEKey> keys) {
             return false;
+        }
+    }
+
+    /** A machine's item slots as the platform's handler shows them; ACO only asks. */
+    private record Handler(Slots slots) implements IItemHandler {
+        @Override
+        public int getSlots() {
+            return slots.slotKey.length;
+        }
+
+        @Override
+        public ItemStack getStackInSlot(int slot) {
+            return slots.slotKey[slot] instanceof AEItemKey item ? item.toStack((int) slots.slotAmount[slot])
+                    : ItemStack.EMPTY;
+        }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            check(simulate, "asking inserts nothing");
+            long took = Math.min(stack.getCount(), slots.room(slot, AEItemKey.of(stack)));
+            return stack.copyWithCount(stack.getCount() - (int) took);
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            throw new AssertionError("asking takes nothing");
+        }
+
+        @Override
+        public int getSlotLimit(int slot) {
+            return slots.slotLimit;
+        }
+
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return true;
         }
     }
 

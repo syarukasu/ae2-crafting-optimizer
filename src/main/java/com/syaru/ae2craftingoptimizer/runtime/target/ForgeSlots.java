@@ -23,6 +23,8 @@ final class ForgeSlots implements SlotRooms {
     private Direction face;
     /** Null without a handler, or when no slot names more than the usual. */
     private IItemHandler deep;
+    /** The handler whatever its slots hold; null without one. */
+    private IItemHandler all;
     private int limit;
 
     /** The slots behind {@code nextFace} of {@code nextBlock}, looked up when first asked for. */
@@ -30,6 +32,7 @@ final class ForgeSlots implements SlotRooms {
         block = nextBlock;
         face = nextFace;
         deep = null;
+        all = null;
         limit = 0;
         return this;
     }
@@ -58,6 +61,26 @@ final class ForgeSlots implements SlotRooms {
         }
         IItemHandler slots = deep;
         return longs == null || slots == null ? COUNTED : sure(slots, item.toStack(Integer.MAX_VALUE), sharing, longs);
+    }
+
+    /**
+     * AE2's insert goes through the slots in their order: within the room of the first slot that takes the item, one insert
+     * ends where one insert after the other does.
+     */
+    @Override
+    public long onTop(AEItemKey item) {
+        if (block != null) {
+            look();
+        }
+        IItemHandler slots = all;
+        ItemStack offer = item.toStack(Integer.MAX_VALUE);
+        for (int slot = 0; slots != null && slot < slots.getSlots(); slot++) {
+            long room = room(slots, slot, offer, LongSlots.Source.get());
+            if (room > 0L) {
+                return slots.getStackInSlot(slot).isEmpty() ? 0L : room;
+            }
+        }
+        return 0L;
     }
 
     private static long sure(IItemHandler slots, ItemStack offer, int sharing, LongSlots longs) {
@@ -92,6 +115,7 @@ final class ForgeSlots implements SlotRooms {
         for (int slot = 0; slot < handler.getSlots(); slot++) {
             limit = Math.max(limit, handler.getSlotLimit(slot));
         }
+        all = handler;
         deep = limit > USUAL ? handler : null;
     }
 
