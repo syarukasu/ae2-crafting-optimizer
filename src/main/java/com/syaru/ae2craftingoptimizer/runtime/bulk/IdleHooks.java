@@ -22,7 +22,7 @@ public final class IdleHooks {
         PushHooks.Idle[] found = new PushHooks.Idle[depth];
         Class<?> at = type;
         for (int i = 0; i < depth && found != null; i++, at = at.getSuperclass()) {
-            found[i] = PushHooks.idle(at.getName(), guarded);
+            found[i] = PushHooks.idle(at, guarded);
             found = found[i] == null ? null : found;
         }
         this.hooks = found;

@@ -314,6 +314,14 @@ def fixtureClasses = [
     'BulkPushFixture': [:],
     // A provider refilled tick after tick, full machines asked once: every tick ends as AE2's push per copy ends it.
     'RefilledPushFixture': [:],
+    // Machines kept from tick to tick, filled in one go: slots, tanks, leftovers and round robin as AE2's push per copy.
+    'com.syaru.ae2craftingoptimizer.runtime.bulk.KeptPushFixture': [:],
+    // What tells a full machine from one that changed: changes noted by several threads, none lost.
+    'com.syaru.ae2craftingoptimizer.runtime.target.ChangesFixture': [:],
+    // Answers kept for Mekanism's recipe caches: none without a level, told apart by the table of every input.
+    'com.syaru.ae2craftingoptimizer.mixin.compat.MekAnswersFixture': [:],
+    // Hooks of other mods on a push: only a getter asked of the provider itself stands for one.
+    'com.syaru.ae2craftingoptimizer.runtime.audit.HookGuardsFixture': [:],
     // Blocking mode, the crafting lock modes and AE2's assembler beside the provider equal AE2's push per copy; a foreign
     // crafting machine keeps AE2's push (its counterexample).
     'ProviderModesFixture': [:],

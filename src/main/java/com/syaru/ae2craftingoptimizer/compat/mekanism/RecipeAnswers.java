@@ -1,7 +1,9 @@
 package com.syaru.ae2craftingoptimizer.compat.mekanism;
 
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import mekanism.api.chemical.ChemicalStack;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraftforge.common.capabilities.CapabilityDispatcher;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -17,17 +19,48 @@ public final class RecipeAnswers {
     public static final byte UNKNOWN = -1;
     public static final byte NO = 0;
     public static final byte YES = 1;
-    /** In place of an input the question does not have. */
-    public static final Object ABSENT = new Object();
     private static final Object EMPTY = new Object();
     private static final int SIZE = 1 << 10;
-    private Answer[] answers = new Answer[SIZE];
+    /** Replaced whole by {@link #clear}, which another thread than those that ask may call. */
+    private volatile AtomicReferenceArray<Answer> answers = new AtomicReferenceArray<>(SIZE);
 
-    /** {@code table}: the cache's own table of the input asked about, which tells its questions apart. */
-    private record Answer(Object table, Object first, Object second, Object third, boolean takes) {
-        boolean to(Object asked, Object one, Object two, Object three) {
-            return table == asked && first == one && second == two && third == three;
+    /**
+     * What a cache is asked: whether a recipe takes an input of {@code kind}, looked up in {@code table}, {@code beside} others,
+     * each in a table of its own: of two inputs of one type only the table says which is which.
+     */
+    public record Question(Object table, Object kind, Question beside) {
+        /** No other input beside. */
+        public static final Question ALONE = new Question(null, null, null);
+
+        /**
+         * The question about {@code input}; null where its answer is not to be kept: the input has data of its own, or there is
+         * no level yet, without which a cache may have no recipes to answer by.
+         */
+        public static Question of(Level level, Object table, Object input, Question beside) {
+            Object kind = level == null || beside == null ? null : RecipeAnswers.kind(input);
+            return kind == null ? null : new Question(table, kind, beside);
         }
+
+        private boolean same(Question other) {
+            Question one = this;
+            Question two = other;
+            while (one != ALONE && two != ALONE && one.table == two.table && one.kind == two.kind) {
+                one = one.beside;
+                two = two.beside;
+            }
+            return one == ALONE && two == ALONE;
+        }
+
+        private int slot() {
+            int hash = 0;
+            for (Question at = this; at != ALONE; at = at.beside) {
+                hash = (hash * 31 + System.identityHashCode(at.kind)) * 31 + System.identityHashCode(at.table);
+            }
+            return hash * 0x9E3779B9 >>> 22;
+        }
+    }
+
+    private record Answer(Question question, boolean takes) {
     }
 
     /** A recipe cache that keeps its answers (a mixin). */
@@ -35,42 +68,25 @@ public final class RecipeAnswers {
         RecipeAnswers aco$answers();
     }
 
-    /** The answer kept for the kinds of these inputs, or {@link #UNKNOWN}. */
-    public byte known(Object table, Object first, Object second, Object third) {
-        Object one = kind(first);
-        Object two = kind(second);
-        Object three = kind(third);
-        if (one == null || two == null || three == null) {
-            return UNKNOWN;
-        }
-        Answer answer = answers[slot(table, one, two, three)];
-        if (answer == null || !answer.to(table, one, two, three)) {
+    /** The answer kept for {@code question}, or {@link #UNKNOWN}. */
+    public byte known(Question question) {
+        Answer answer = question == null ? null : answers.get(question.slot());
+        if (answer == null || !answer.question.same(question)) {
             return UNKNOWN;
         }
         return answer.takes ? YES : NO;
     }
 
-    public void learn(Object table, Object first, Object second, Object third, boolean takes) {
-        Object one = kind(first);
-        Object two = kind(second);
-        Object three = kind(third);
-        if (one != null && two != null && three != null) {
-            answers[slot(table, one, two, three)] = new Answer(table, one, two, three, takes);
+    public void learn(Question question, boolean takes) {
+        if (question != null) {
+            answers.set(question.slot(), new Answer(question, takes));
         }
     }
 
     /** The recipes changed: nothing is known. */
     public void clear() {
-        answers = new Answer[SIZE];
+        answers = new AtomicReferenceArray<>(SIZE);
     }
-
-    private static int slot(Object table, Object one, Object two, Object three) {
-        int hash = System.identityHashCode(one) * 31 + System.identityHashCode(two);
-        hash = hash * 31 + System.identityHashCode(three);
-        hash = (hash * 31 + System.identityHashCode(table)) * 0x9E3779B9;
-        return hash >>> 22;
-    }
-
     private static Object item(ItemStack stack) {
         if (stack.isEmpty()) {
             return EMPTY;
@@ -96,6 +112,6 @@ public final class RecipeAnswers {
         if (input instanceof FluidStack fluid) {
             return fluid(fluid);
         }
-        return input == ABSENT ? ABSENT : null;
+        return null;
     }
 }

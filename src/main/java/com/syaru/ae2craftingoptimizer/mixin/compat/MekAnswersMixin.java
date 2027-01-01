@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin.compat;
 
 import com.syaru.ae2craftingoptimizer.compat.mekanism.RecipeAnswers;
+import com.syaru.ae2craftingoptimizer.compat.mekanism.RecipeAnswers.Question;
 import java.util.Set;
 import java.util.function.Function;
 import mekanism.common.recipe.lookup.cache.AbstractInputRecipeCache;
@@ -32,7 +33,7 @@ public abstract class MekAnswersMixin implements RecipeAnswers.Keeper {
     @Inject(method = "containsInput", at = @At("HEAD"), cancellable = true, require = 1)
     void aco$knownInput(Level level, Object input, Function<?, ?> extractor, IInputCache<?, ?, ?> table, Set<?> complex,
             CallbackInfoReturnable<Boolean> cir) {
-        byte known = aco$answers.known(table, input, RecipeAnswers.ABSENT, RecipeAnswers.ABSENT);
+        byte known = aco$answers.known(Question.of(level, table, input, Question.ALONE));
         if (known != RecipeAnswers.UNKNOWN) {
             cir.setReturnValue(known == RecipeAnswers.YES);
         }
@@ -41,14 +42,15 @@ public abstract class MekAnswersMixin implements RecipeAnswers.Keeper {
     @Inject(method = "containsInput", at = @At("RETURN"), require = 1)
     void aco$learnInput(Level level, Object input, Function<?, ?> extractor, IInputCache<?, ?, ?> table, Set<?> complex,
             CallbackInfoReturnable<Boolean> cir) {
-        aco$answers.learn(table, input, RecipeAnswers.ABSENT, RecipeAnswers.ABSENT, cir.getReturnValueZ());
+        aco$answers.learn(Question.of(level, table, input, Question.ALONE), cir.getReturnValueZ());
     }
 
     @Inject(method = "containsPairing", at = @At("HEAD"), cancellable = true, require = 1)
     void aco$knownPair(Level level, Object input, Function<?, ?> extractor, IInputCache<?, ?, ?> table, Set<?> complex,
             Object beside, Function<?, ?> besideExtractor, IInputCache<?, ?, ?> besideTable, Set<?> besideComplex,
             CallbackInfoReturnable<Boolean> cir) {
-        byte known = aco$answers.known(table, input, beside, RecipeAnswers.ABSENT);
+        Question other = Question.of(level, besideTable, beside, Question.ALONE);
+        byte known = aco$answers.known(Question.of(level, table, input, other));
         if (known != RecipeAnswers.UNKNOWN) {
             cir.setReturnValue(known == RecipeAnswers.YES);
         }
@@ -58,6 +60,7 @@ public abstract class MekAnswersMixin implements RecipeAnswers.Keeper {
     void aco$learnPair(Level level, Object input, Function<?, ?> extractor, IInputCache<?, ?, ?> table, Set<?> complex,
             Object beside, Function<?, ?> besideExtractor, IInputCache<?, ?, ?> besideTable, Set<?> besideComplex,
             CallbackInfoReturnable<Boolean> cir) {
-        aco$answers.learn(table, input, beside, RecipeAnswers.ABSENT, cir.getReturnValueZ());
+        Question other = Question.of(level, besideTable, beside, Question.ALONE);
+        aco$answers.learn(Question.of(level, table, input, other), cir.getReturnValueZ());
     }
 }

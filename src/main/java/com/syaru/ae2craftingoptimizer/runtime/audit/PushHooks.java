@@ -57,17 +57,17 @@ public final class PushHooks {
     }
 
     /**
-     * When the foreign hooks on the methods {@code guarded} of the class named {@code className} do nothing outside blocking
+     * When the foreign hooks on the methods {@code guarded} of {@code type} do nothing outside blocking
      * mode ({@link Idle}); null where one of them may act on any push.
      */
-    public static Idle idle(String className, Set<String> guarded) {
+    public static Idle idle(Class<?> type, Set<String> guarded) {
         List<HookGuards.Question> asked = new ObjectArrayList<>();
         boolean factories = false;
-        for (AppliedMixins.Applied mixin : acting(className, guarded)) {
+        for (AppliedMixins.Applied mixin : acting(type.getName(), guarded)) {
             boolean factory = FACTORIES.equals(FrontMixins.root(mixin.name()));
-            List<HookGuards.Question> questions = factory ? List.of() : HookGuards.of(mixin.node(), guarded);
+            List<HookGuards.Question> questions = factory ? List.of() : HookGuards.of(mixin.node(), guarded, type);
             if (questions == null) {
-                LOG.info("ACO keeps the first and last copy apart in {}: {} acts on any push", className, mixin.name());
+                LOG.info("ACO keeps the first and last copy apart in {}: {} acts on any push", type.getName(), mixin.name());
                 return null;
             }
             factories |= factory;

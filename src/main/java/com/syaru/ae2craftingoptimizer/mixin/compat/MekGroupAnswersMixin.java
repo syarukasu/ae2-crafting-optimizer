@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.mixin.compat;
 
 import com.syaru.ae2craftingoptimizer.compat.mekanism.RecipeAnswers;
+import com.syaru.ae2craftingoptimizer.compat.mekanism.RecipeAnswers.Question;
 import java.util.Set;
 import java.util.function.Function;
 import mekanism.common.recipe.lookup.cache.TripleInputRecipeCache;
@@ -19,7 +20,8 @@ public abstract class MekGroupAnswersMixin {
             Object second, Function<?, ?> secondExtractor, IInputCache<?, ?, ?> secondTable, Set<?> secondComplex,
             Object third, Function<?, ?> thirdExtractor, IInputCache<?, ?, ?> thirdTable, Set<?> thirdComplex,
             CallbackInfoReturnable<Boolean> cir) {
-        byte known = ((RecipeAnswers.Keeper) this).aco$answers().known(table, input, second, third);
+        Question others = Question.of(level, secondTable, second, Question.of(level, thirdTable, third, Question.ALONE));
+        byte known = ((RecipeAnswers.Keeper) this).aco$answers().known(Question.of(level, table, input, others));
         if (known != RecipeAnswers.UNKNOWN) {
             cir.setReturnValue(known == RecipeAnswers.YES);
         }
@@ -30,6 +32,7 @@ public abstract class MekGroupAnswersMixin {
             Object second, Function<?, ?> secondExtractor, IInputCache<?, ?, ?> secondTable, Set<?> secondComplex,
             Object third, Function<?, ?> thirdExtractor, IInputCache<?, ?, ?> thirdTable, Set<?> thirdComplex,
             CallbackInfoReturnable<Boolean> cir) {
-        ((RecipeAnswers.Keeper) this).aco$answers().learn(table, input, second, third, cir.getReturnValueZ());
+        Question others = Question.of(level, secondTable, second, Question.of(level, thirdTable, third, Question.ALONE));
+        ((RecipeAnswers.Keeper) this).aco$answers().learn(Question.of(level, table, input, others), cir.getReturnValueZ());
     }
 }
