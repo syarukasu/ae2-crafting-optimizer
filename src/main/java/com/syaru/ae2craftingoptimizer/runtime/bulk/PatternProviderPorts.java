@@ -12,6 +12,9 @@ import com.extendedae_plus.api.crafting.ScaledProcessingPattern;
 import com.syaru.ae2craftingoptimizer.api.ProviderAccess;
 import com.syaru.ae2craftingoptimizer.runtime.audit.ForeignMixins;
 import com.syaru.ae2craftingoptimizer.runtime.audit.PushHooks;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
+import com.syaru.ae2craftingoptimizer.runtime.target.TargetPlace;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -52,6 +55,63 @@ public final class PatternProviderPorts {
     /** Whether the first and last copy of a batch go through the provider's own push ({@link PushHooks#EDGED}). */
     public static boolean edged(Object provider) {
         return PlainProviders.edged(provider.getClass());
+    }
+
+    /** Whether hooks act on the first and last copy of a batch of {@code details} now ({@link IdleHooks}). */
+    public static boolean ends(Object provider, IPatternDetails details) {
+        return edged(provider) && (Listed.scaled(details) || !(provider instanceof ProviderAccess access
+                && Idle.HOOKS.get(provider.getClass()).now(provider, access.aco$host().getBlockEntity())));
+    }
+
+    /** The adapter on {@code side}: of those {@code pushing} now found in this tick, else the one {@code targets} keeps. */
+    public static PatternProviderTarget found(Object provider, BulkTargets targets, BulkTargets pushing, Direction side) {
+        return pushing == null ? kept(provider, targets, side) : found(pushing, side);
+    }
+
+    /** The adapter found on {@code side} in this tick ({@link BulkTargets#found}). */
+    public static PatternProviderTarget found(BulkTargets targets, Direction side) {
+        return targets.found(side);
+    }
+
+    /** AE2's own look-up of the adapter on {@code side}. */
+    public static PatternProviderTarget look(Object provider, Direction side) {
+        return provider instanceof ProviderAccess access ? access.aco$findAdapter(side) : null;
+    }
+
+    /** The adapter kept for {@code side} from an earlier push of a job ({@link BulkTargets#kept}), or null. */
+    public static PatternProviderTarget kept(Object provider, BulkTargets targets, Direction side) {
+        return targets != null && lends(provider) && provider instanceof ProviderAccess access
+                ? targets.kept(side, access.aco$host().getBlockEntity().getLevel()) : null;
+    }
+
+    /**
+     * Whether the provider's own push may use the adapters found in the tick: its host stands in the world, not in an
+     * assembly that finds its machines itself, and no hook of a mod ACO has not read is on the look-up.
+     */
+    public static boolean lends(Object provider) {
+        return provider instanceof ProviderAccess access && Lent.LOOKUPS
+                && !FactoryProviders.own(access.aco$host().getClass());
+    }
+
+    /** Read at the first push, after every mod's mixins were applied. */
+    private static final class Lent {
+        static final boolean LOOKUPS = PushHooks.of(PatternProviderLogic.class.getName(), Set.of("findAdapter")) != PushHooks.KEPT;
+
+        private Lent() {
+        }
+    }
+
+    /** Read at a class's first batch, after every mod's mixins were applied. */
+    private static final class Idle {
+        static final ClassValue<IdleHooks> HOOKS = new ClassValue<>() {
+            @Override
+            protected IdleHooks computeValue(Class<?> type) {
+                return new IdleHooks(type, PlainProviders.REPLACED);
+            }
+        };
+
+        private Idle() {
+        }
     }
 
     /**
@@ -123,10 +183,50 @@ public final class PatternProviderPorts {
 
     /** The provider's targets of server tick {@code tick}, resolved into {@code cache} once in it. */
     public static BulkTargets targets(Object provider, BulkTargets cache, long tick) {
-        if (!cache.resolvedAt(tick) && provider instanceof ProviderAccess access) {
+        if (!cache.resolvedAt(tick) && provider instanceof ProviderAccess access && !again(access, cache, tick)) {
             resolve(access, cache, tick);
         }
         return cache;
+    }
+
+    private static boolean again(ProviderAccess access, BulkTargets cache, long tick) {
+        BlockEntity host = access.aco$host().getBlockEntity();
+        return host.getLevel() != null && cache.again(access, host.getLevel(), host.getBlockPos(), tick);
+    }
+
+    /**
+     * Whether a push of {@code inputs} is sure to take nothing, told from what the machines beside hold, before anything is
+     * taken out of the job for it: AE2's push would look at each and go by. Not where the push does more than refuse: another
+     * mod's hooks act on it, or it would bring AE2's round robin index back below the targets' number.
+     */
+    public static boolean full(Object provider, BulkTargets cache, CopyInputs inputs, IPatternDetails details, long tick,
+            FullMark mark) {
+        if (!(provider instanceof PatternProviderLogic logic && provider instanceof ProviderAccess access)
+                || !plainPattern(details) && !scaled(logic, details) || !quiet(logic, access, details)) {
+            return false;
+        }
+        BulkTargets targets = targets(provider, cache, tick);
+        if (!targets.full(inputs)) {
+            return false;
+        }
+        cache.mark(mark, tick);
+        return true;
+    }
+
+    /** {@link #full}, where the last push of the pattern found so and nothing changed since: no input needs to be chosen for it. */
+    public static boolean stillFull(Object provider, BulkTargets cache, IPatternDetails details, long tick, FullMark mark) {
+        if (!(provider instanceof PatternProviderLogic logic && provider instanceof ProviderAccess access)) {
+            return false;
+        }
+        BlockEntity host = access.aco$host().getBlockEntity();
+        return mark.stands(host.getLevel(), tick) && quiet(logic, access, details)
+                && cache.seen().standIn(tick, access, host.getLevel(), host.getBlockPos())
+                && access.aco$roundRobin() >= 0 && access.aco$roundRobin() < Math.max(1, cache.count());
+    }
+
+    private static boolean quiet(PatternProviderLogic logic, ProviderAccess access, IPatternDetails details) {
+        return Lanes.standard(logic)
+                || edged(logic) && !FactoryProviders.own(access.aco$host().getClass()) && !ends(logic, details);
     }
 
     /**
@@ -140,15 +240,40 @@ public final class PatternProviderPorts {
         if (level == null) {
             return;
         }
-        for (Direction side : access.aco$activeSides()) {
+        boolean whole = true;
+        int airs = 0;
+        for (Direction side : cache.seen().of(access)) {
+            if (cache.addKept(side, level)) {
+                continue;
+            }
             BlockPos pos = host.getBlockPos().relative(side);
             BlockEntity beside = level.getBlockEntity(pos);
-            ICraftingMachine machine = ICraftingMachine.of(level, pos, side.getOpposite(), beside);
-            PatternProviderTarget target = machine != null && cache.machine(machine) ? null : access.aco$findAdapter(side);
-            if (target != null) {
-                cache.add(side, target, beside, side.getOpposite());
+            if (beside == null && level.getBlockState(pos).isAir()) {
+                airs |= 1 << side.get3DDataValue();
+            } else {
+                whole &= added(access, cache, side, place(level, pos, side, beside));
             }
         }
+        cache.seen().resolved(whole, airs);
+    }
+
+    private static TargetPlace place(Level level, BlockPos pos, Direction side, BlockEntity beside) {
+        return new TargetPlace(level, pos, side.getOpposite(), beside);
+    }
+
+    /** Adds what {@code access} pushes into at {@code place}, on its side {@code side}; whether that stands from tick to tick. */
+    private static boolean added(ProviderAccess access, BulkTargets cache, Direction side, TargetPlace place) {
+        ICraftingMachine machine = ICraftingMachine.of(place.level(), place.pos(), place.face(), place.block());
+        PatternProviderTarget target = machine != null && cache.machine(machine) ? null : access.aco$findAdapter(side);
+        if (target == null) {
+            return false;
+        }
+        if (machine != null) {
+            cache.add(side, target, place.block(), place.face());
+            return false;
+        }
+        return cache.addFound(side, place, target,
+                () -> access instanceof BulkPort port ? port.aco$look(side) : access.aco$findAdapter(side));
     }
 
     /** AE2's round robin index of the provider. */
@@ -177,8 +302,11 @@ public final class PatternProviderPorts {
     public static void pushed(Object provider, IPatternDetails details, Direction side, int advance) {
         if (provider instanceof ProviderAccess access) {
             access.aco$onPushPatternSuccess(details);
-            access.aco$setSendDirection(side);
-            access.aco$sendStacksOut();
+            boolean sends = access.aco$sendsPending();
+            access.aco$setSendDirection(sends ? side : null);
+            if (sends) {
+                access.aco$sendStacksOut();
+            }
             access.aco$setRoundRobin(access.aco$roundRobin() + advance);
         }
     }

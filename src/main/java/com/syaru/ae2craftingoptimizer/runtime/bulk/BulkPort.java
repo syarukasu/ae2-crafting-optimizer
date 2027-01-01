@@ -1,8 +1,11 @@
 package com.syaru.ae2craftingoptimizer.runtime.bulk;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import com.syaru.ae2craftingoptimizer.runtime.target.CopyInputs;
 import net.minecraft.core.Direction;
 
 /**
@@ -21,8 +24,31 @@ public interface BulkPort {
      */
     boolean aco$bulkReady(IPatternDetails details, long tick);
 
+    /** Whether a push of {@code details}, a copy of it {@code inputs}, is sure to take nothing now; false where it is not known. */
+    default boolean aco$bulkFull(CopyInputs inputs, IPatternDetails details, long tick, FullMark mark) {
+        return false;
+    }
+
+    /** {@link #aco$bulkFull} by what the last push of {@code details} left in {@code mark} alone. */
+    default boolean aco$stillFull(IPatternDetails details, long tick, FullMark mark) {
+        return false;
+    }
+
     /** The provider's targets in server tick {@code tick}, resolved at most once in it. */
     BulkTargets aco$bulkTargets(long tick);
+
+    /**
+     * The provider's own {@code pushPattern} in server tick {@code tick}, with every hook on it: where it looks up an adapter
+     * it finds the one looked up in this tick already. A stand-in pushes as it does.
+     */
+    default boolean aco$push(IPatternDetails details, KeyCounter[] inputs, long tick) {
+        return this instanceof ICraftingProvider provider && provider.pushPattern(details, inputs);
+    }
+
+    /** The adapter on {@code side} looked up now, as AE2's push does; null without one. */
+    default PatternProviderTarget aco$look(Direction side) {
+        return null;
+    }
 
     /** AE2's round robin index: where the provider's next push starts among its targets. */
     int aco$bulkRotation();
@@ -56,7 +82,7 @@ public interface BulkPort {
      * Whether another mod's hooks act on the first and last copy of a run of pushes: those two go through the provider's
      * own {@code pushPattern}, a bulk push stands for the copies between them.
      */
-    default boolean aco$bulkEdged() {
+    default boolean aco$bulkEdged(IPatternDetails details) {
         return false;
     }
 

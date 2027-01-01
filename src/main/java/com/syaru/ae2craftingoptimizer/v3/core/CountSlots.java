@@ -96,7 +96,7 @@ final class CountSlots {
         for (int id = 0; id < this.small.length && events.nonZeroCount() > 0; id++) {
             if (!isZero(id)) {
                 clear(id);
-                events.clearedSlot();
+                events.clearedSlot(id);
                 dirty.set(id);
                 keys.changed(id, version);
             }
@@ -104,10 +104,8 @@ final class CountSlots {
     }
 
     void visit(final IntConsumer consumer, final KeyEvents events) {
-        for (int id = 0; id < this.small.length && events.nonZeroCount() > 0; id++) {
-            if (!isZero(id)) {
-                consumer.accept(id);
-            }
+        for (int id = events.positiveFrom(0); id >= 0; id = events.positiveFrom(id + 1)) {
+            consumer.accept(id);
         }
     }
 

@@ -2,6 +2,7 @@ package com.syaru.ae2craftingoptimizer.mixin;
 
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.ManualWaits;
 import com.syaru.ae2craftingoptimizer.runtime.waiting.CpuWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.waiting.GridWaiting;
 import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
@@ -38,7 +39,7 @@ public abstract class AdvCraftingCpuLogicWaitingMixin implements CpuWaiting.Host
 
     @Override
     public boolean aco$awaitsAside() {
-        return Fronts.aside((FrontLogic) (Object) this);
+        return Fronts.aside((FrontLogic) (Object) this) || ManualWaits.any(this);
     }
 
     @Override

@@ -385,7 +385,7 @@ public final class SharedSlotFillFixture {
 
     /** A chunk of {@code copy} into {@code target}, its only target, as a bulk push asks it. */
     private static long chunk(CopyInputs copy, Slots target, long ask, boolean seated) {
-        return new TargetFill(copy).chunk(new OnePort(target).cache, 0, ask, seated);
+        return new TargetFill(copy, new TargetAnswers(copy), new Handover()).chunk(new OnePort(target).cache, 0, ask, seated);
     }
 
     private static CopyInputs copy(AEKey first, long firstAmount, AEKey second, long secondAmount) {

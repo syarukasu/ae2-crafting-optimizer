@@ -23,7 +23,8 @@ import org.slf4j.Logger;
  * outside its exact {@code waitingFor} list (unknown CPU types, CPUs with a job that the crafting service's
  * CPU list leaves out, pending overload claims, unknown foreign mixins). While the grid has no such CPU, it
  * delivers the key itself to the CPUs it tracks, in the order and with the amounts {@code insertIntoCpus}
- * would, instead of running the method (whose Advanced AE and add-on versions rebuild their CPU lists).
+ * would, instead of running the method (whose Advanced AE and add-on versions rebuild their CPU lists). The grid's v3
+ * jobs were offered the key before, so only what CPU logics wait for themselves counts here ({@link WaitingBitMask#LOGICS}).
  */
 public final class GridWaiting {
     /** {@link #route}: the gate cannot stand in, {@code insertIntoCpus} runs. */
@@ -33,8 +34,7 @@ public final class GridWaiting {
     private static final ObjectOpenHashSet<String> REPORTED = new ObjectOpenHashSet<>();
     private static final int ELIGIBLE = 1;
     private static final int DIRECT = 2;
-
-    private final Tracked tracked = new Tracked();
+    private final Tracked tracked;
     private final CpuCensus census;
     private final Class<?> serviceType;
     private final Census stamp = new Census();
@@ -45,21 +45,71 @@ public final class GridWaiting {
     /** The CPUs the gate stands for, and how many are offered every key ({@link CpuWaiting.Host#aco$awaitsAside}). */
     private static final class Tracked {
         private final ReferenceArrayList<CpuWaiting.Host> cpus = new ReferenceArrayList<>();
+        /** Of {@link #cpus}, those that run a job themselves: only such a CPU comes to new overload claims. */
+        private final ReferenceArrayList<CpuWaiting.Host> own = new ReferenceArrayList<>();
+        /** Whether the method visits the CPUs in an order that is not {@link #cpus}'. */
+        private final boolean sorted;
         private int asides;
+        private boolean overloaded;
+
+        Tracked(boolean sorted) {
+            this.sorted = sorted;
+        }
 
         void clear() {
             cpus.clear();
+            own.clear();
             asides = 0;
+            overloaded = false;
         }
 
         void add(CpuWaiting.Host cpu) {
             cpus.add(cpu);
             asides += cpu.aco$awaitsAside() ? 1 : 0;
+            if (cpu.aco$hasJob()) {
+                own.add(cpu);
+            } else {
+                overloaded |= Overload.ACTIVE && Overload.pending(cpu);
+            }
+        }
+
+        /** Whether a CPU may take keys beyond its list for an overload claim. */
+        boolean overloaded() {
+            for (int i = 0; Overload.ACTIVE && !overloaded && i < own.size(); i++) {
+                if (Overload.pending(own.get(i))) {
+                    return true;
+                }
+            }
+            return overloaded;
+        }
+
+        /** Whether any CPU can take the key of global id {@code id}. */
+        boolean wants(int id) {
+            return asides > 0 || WaitingBitMask.LOGICS.isWaited(id);
+        }
+
+        /** Whether the order of the visits decides who gets the key, and it is not known here. */
+        boolean contested(int id) {
+            int takers = 0;
+            for (int i = 0; sorted && wants(id) && takers < 2 && i < cpus.size(); i++) {
+                takers += takes(cpus.get(i), id) ? 1 : 0;
+            }
+            return takers > 1;
+        }
+
+        static boolean takes(CpuWaiting.Host host, int id) {
+            return host.aco$cpuWaiting().waits(id) || host.aco$awaitsAside();
         }
     }
 
     public GridWaiting(Object service, CpuCensus census) {
+        this(service, census, ForeignMixins.sortsCpus(service.getClass()));
+    }
+
+    /** {@code sorted}: whether the service's method visits its CPUs in an order of its own. */
+    public GridWaiting(Object service, CpuCensus census, boolean sorted) {
         this.serviceType = service.getClass();
+        this.tracked = new Tracked(sorted);
         this.census = census;
     }
 
@@ -91,7 +141,7 @@ public final class GridWaiting {
         if (bypass(what, tick)) {
             return 0;
         }
-        return direct() ? deliver(what, amount, type) : METHOD;
+        return direct() && !tracked.contested(KeyIndex.GLOBAL.lookup(what)) ? deliver(what, amount, type) : METHOD;
     }
 
     /**
@@ -126,10 +176,10 @@ public final class GridWaiting {
     public long deliver(AEKey what, long amount, Actionable type) {
         int id = KeyIndex.GLOBAL.lookup(what);
         long inserted = 0;
-        if (tracked.asides > 0 || id >= 0 && WaitingBitMask.SHARED.isWaited(id)) {
-            for (int i = 0, size = tracked.cpus.size(); i < size; i++) {
+        if (tracked.wants(id)) {
+            for (int i = 0; i < tracked.cpus.size(); i++) {
                 CpuWaiting.Host host = tracked.cpus.get(i);
-                if (host.aco$cpuWaiting().waits(id) || host.aco$awaitsAside()) {
+                if (Tracked.takes(host, id)) {
                     inserted += host.aco$insert(what, amount - inserted, type);
                 }
             }
@@ -178,10 +228,10 @@ public final class GridWaiting {
 
     /** Every CPU that can take a key is tracked unless a special waiter or a pending overload exists. */
     private int judge(AEKey what) {
-        if (specialWaiters != 0 || anyOverloadPending()) {
+        if (specialWaiters != 0 || tracked.overloaded()) {
             return 0;
         }
-        return tracked.asides > 0 || WaitingBitMask.SHARED.isWaited(KeyIndex.GLOBAL.lookup(what)) ? DIRECT : DIRECT | ELIGIBLE;
+        return tracked.wants(KeyIndex.GLOBAL.lookup(what)) ? DIRECT : DIRECT | ELIGIBLE;
     }
 
     private void recount() {
@@ -222,18 +272,6 @@ public final class GridWaiting {
     private static boolean mirrored(CpuWaiting.Host host) {
         Class<?> logic = host.getClass();
         return !ForeignMixins.waitingVetoed(logic) || !host.aco$hasJob() && !FrontMixins.vetoed(logic);
-    }
-
-    private boolean anyOverloadPending() {
-        if (!Overload.ACTIVE) {
-            return false;
-        }
-        for (CpuWaiting.Host host : tracked.cpus) {
-            if (host.aco$hasJob() && Overload.pending(host)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** One INFO line the first time a cause keeps {@code insertIntoCpus} on the original method. */
@@ -324,10 +362,13 @@ public final class GridWaiting {
     /**
      * Whether a CPU has pending overload claims of Thunderbolt or AE2 Lightning Tech. Such a CPU accepts
      * keys beyond its exact {@code waitingFor} list, so the insert gate must visit every CPU while one
-     * is pending. Any linkage problem with those mods is treated as "pending" for good.
+     * is pending. Thunderbolt 2 leaves the claims to AE2 Lightning Tech and has no such class: nothing is pending there (what
+     * else may hook an insert is {@link ForeignMixins#waitingVetoed}'s). Any other linkage problem with those mods is treated
+     * as "pending" for good.
      */
     private static final class Overload {
-        private static final boolean THUNDERBOLT = loaded("thunderbolt");
+        private static final boolean THUNDERBOLT = loaded("thunderbolt")
+                && ForeignMixins.present("com.moakiee.thunderbolt.ae2.overload.cpu.OverloadCpuStateManager");
         private static final boolean AE2LT = loaded("ae2lt");
         public static final boolean ACTIVE = THUNDERBOLT || AE2LT;
         private static boolean broken;

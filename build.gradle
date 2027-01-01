@@ -312,6 +312,8 @@ def fixtureClasses = [
     'SharedInputFixture': ['aco.diag': 'true'],
     // Bulk pushes equal AE2's push per copy; over several targets, AE2's round robin deal (FaceDealCases).
     'BulkPushFixture': [:],
+    // A provider refilled tick after tick, full machines asked once: every tick ends as AE2's push per copy ends it.
+    'RefilledPushFixture': [:],
     // Blocking mode, the crafting lock modes and AE2's assembler beside the provider equal AE2's push per copy; a foreign
     // crafting machine keeps AE2's push (its counterexample).
     'ProviderModesFixture': [:],

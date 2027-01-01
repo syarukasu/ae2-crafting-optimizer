@@ -29,9 +29,13 @@ public final class CompatOptions {
     private static final List<String> INPUT_CACHE = List.of("MekInputCacheMixin", "MekRecipeFlushMixin");
     /** A push into GTCEu's pattern buffer for many copies, and its slot that adds them: both or neither. */
     private static final List<String> BUFFER = List.of("GtBufferMixin", "GtBufferSlotMixin");
+    /** What a machine tells of its contents, and of how much it may hold: all or none. */
+    private static final List<String> CONTENTS = List.of("MekContentsMixin", "MekMergedContentsMixin", "MekUpgradesMixin");
+    /** What recipes take together, two inputs or three: both or neither. */
+    private static final List<String> ANSWERS = List.of("MekAnswersMixin", "MekGroupAnswersMixin");
     /** The mixins that apply together or not at all. */
     private static final List<List<String>> GROUPS = List.of(MatrixShapes.PRE_CACHE_MIXINS, AdvShapes.Cpu.MIXINS,
-            INPUT_CACHE, BUFFER, InfinityShapes.LEGACY_MIXINS, InfinityShapes.SPLIT_MIXINS,
+            INPUT_CACHE, BUFFER, CONTENTS, ANSWERS, InfinityShapes.LEGACY_MIXINS, InfinityShapes.SPLIT_MIXINS,
             InfinityShapes.EARLY_MIXINS);
     private final Map<String, String> versions;
     private final Properties settings;
@@ -138,7 +142,9 @@ public final class CompatOptions {
             case "HandlerSlotsMixin" -> "mbd2";
             case "CrazyTrackingStorageViewMixin" -> "crazyae2addons";
             case "ApoExTileContextMixin" -> "apoex";
-            case "MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin", "MekOutputsMixin",
+            case "MekanismConfigGenMixin", "MekSlotsMixin", "MekConfigSlotsMixin", "MekProxySlotsMixin", "MekOutputsMixin",
+                    "MekContentsMixin", "MekMergedContentsMixin", "MekUpgradesMixin", "MekAnswersMixin",
+                    "MekGroupAnswersMixin",
                     "MekInputCacheMixin", "MekRecipeFlushMixin", "MekEjectorMixin",
                     "MekFactorySortMixin" -> "mekanism";
             case "MekTanksMixin" -> "appmek";

@@ -42,6 +42,9 @@ public interface AdvDirectionalPort {
      */
     BlockEntity aco$beside(Direction side);
 
+    /** The block entity the provider is in, or null. */
+    BlockEntity aco$host();
+
     /** Its round robin index ({@code roundRobinIndex}). */
     int aco$rotation();
 

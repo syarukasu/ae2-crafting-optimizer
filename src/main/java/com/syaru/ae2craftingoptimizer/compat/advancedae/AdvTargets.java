@@ -1,8 +1,10 @@
 package com.syaru.ae2craftingoptimizer.compat.advancedae;
 
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import com.syaru.ae2craftingoptimizer.runtime.target.KeptTargets;
 import com.syaru.ae2craftingoptimizer.runtime.target.SlotRooms;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetCells;
+import com.syaru.ae2craftingoptimizer.runtime.target.TargetPlace;
 import com.syaru.ae2craftingoptimizer.runtime.target.TargetSpaces;
 import java.util.Arrays;
 import net.minecraft.core.Direction;
@@ -20,6 +22,7 @@ public final class AdvTargets {
     private static final int DEFAULT = 6;
     private final Direction[] sides = new Direction[6];
     private final Faces faces = new Faces(6 * FACES);
+    private final KeptTargets kept = new KeptTargets(6 * FACES);
     private long stamp = Long.MIN_VALUE;
     private int count;
     private boolean machine;
@@ -39,18 +42,36 @@ public final class AdvTargets {
             if (port.aco$machineAt(side)) {
                 machine = true;
             } else {
-                add(port, side, port.aco$adapter(side, null));
+                add(port, side);
             }
         }
         return this;
     }
 
-    private void add(AdvDirectionalPort port, Direction side, PatternProviderTarget target) {
+    private void add(AdvDirectionalPort port, Direction side) {
+        BlockEntity beside = port.aco$beside(side);
+        PatternProviderTarget target = adapter(port, side, null, beside);
         if (target != null && count < sides.length) {
             sides[count] = side;
-            faces.remember(count * FACES + DEFAULT, target, port.aco$beside(side), side.getOpposite());
+            faces.remember(count * FACES + DEFAULT, target, beside, side.getOpposite());
             count++;
         }
+    }
+
+    /** {@code findAdapter(side, face)}, or the adapter it gave before where it would find the same ({@link KeptTargets}). */
+    private PatternProviderTarget adapter(AdvDirectionalPort port, Direction side, Direction face, BlockEntity beside) {
+        if (beside == null || beside.getLevel() == null) {
+            return port.aco$adapter(side, face);
+        }
+        int slot = side.ordinal() * FACES + (face == null ? DEFAULT : face.ordinal());
+        KeptTargets.Kept last = kept.at(slot, beside.getLevel());
+        if (last != null) {
+            return last.target();
+        }
+        PatternProviderTarget target = port.aco$adapter(side, face);
+        kept.keep(slot, new TargetPlace(beside.getLevel(), beside.getBlockPos(), face == null ? side.getOpposite() : face, beside),
+                target, () -> port.aco$adapter(side, face));
+        return target;
     }
 
     /** Whether a side faces a crafting machine that accepts plans. */
@@ -91,7 +112,8 @@ public final class AdvTargets {
         if (!faces.looked(slot)) {
             Direction side = sides[index];
             Direction named = face == null ? side.getOpposite() : face;
-            faces.remember(slot, port.aco$adapter(side, face), port.aco$beside(side), named);
+            BlockEntity beside = port.aco$beside(side);
+            faces.remember(slot, adapter(port, side, face, beside), beside, named);
         }
         return slot;
     }

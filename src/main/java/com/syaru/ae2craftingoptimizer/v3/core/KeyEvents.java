@@ -11,14 +11,14 @@ import java.util.function.IntConsumer;
  */
 final class KeyEvents {
     private CountWatcher watcher = CountWatcher.NONE;
-    private int nonZeroCount;
+    private final PositiveSlots positive = new PositiveSlots();
     private boolean journaling;
     private int[] raised = new int[0];
     private int raisedSize;
     private long[] queued = new long[0];
 
     int nonZeroCount() {
-        return this.nonZeroCount;
+        return this.positive.count();
     }
 
     void watch(final CountWatcher next) {
@@ -35,9 +35,14 @@ final class KeyEvents {
         }
     }
 
+    /** The first positive slot from {@code from} on, or -1. */
+    int positiveFrom(final int from) {
+        return this.positive.from(from);
+    }
+
     /** One positive slot was reset by {@link BigCountTable#clearAll}; {@link #cleared} follows. */
-    void clearedSlot() {
-        this.nonZeroCount--;
+    void clearedSlot(final int id) {
+        this.positive.turned(id, false);
     }
 
     void cleared() {
@@ -58,11 +63,10 @@ final class KeyEvents {
     }
 
     private void turned(final int id, final boolean nowZero) {
+        this.positive.turned(id, !nowZero);
         if (nowZero) {
-            this.nonZeroCount--;
             this.watcher.zero(id);
         } else {
-            this.nonZeroCount++;
             this.watcher.positive(id);
         }
     }

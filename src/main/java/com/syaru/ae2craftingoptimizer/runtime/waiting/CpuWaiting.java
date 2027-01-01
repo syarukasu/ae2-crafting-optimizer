@@ -25,13 +25,13 @@ public final class CpuWaiting {
         if (waiting != null && waiting.get(key) > 0) {
             int id = KeyIndex.GLOBAL.idOf(key);
             if (ids.add(id)) {
-                WaitingBitMask.SHARED.registerWait(id);
+                register(id);
             }
             return;
         }
         int id = KeyIndex.GLOBAL.lookup(key);
         if (id >= 0 && ids.remove(id)) {
-            WaitingBitMask.SHARED.unregisterWait(id);
+            unregister(id);
         }
     }
 
@@ -42,7 +42,7 @@ public final class CpuWaiting {
             int id = iterator.nextInt();
             if (waiting == null || waiting.get(KeyIndex.GLOBAL.keyOf(id)) <= 0) {
                 iterator.remove();
-                WaitingBitMask.SHARED.unregisterWait(id);
+                unregister(id);
             }
         }
         if (waiting != null) {
@@ -54,9 +54,19 @@ public final class CpuWaiting {
         for (Object2LongMap.Entry<AEKey> entry : waiting) {
             int id = entry.getLongValue() > 0 ? KeyIndex.GLOBAL.idOf(entry.getKey()) : -1;
             if (id >= 0 && ids.add(id)) {
-                WaitingBitMask.SHARED.registerWait(id);
+                register(id);
             }
         }
+    }
+
+    private static void register(int id) {
+        WaitingBitMask.SHARED.registerWait(id);
+        WaitingBitMask.LOGICS.registerWait(id);
+    }
+
+    private static void unregister(int id) {
+        WaitingBitMask.SHARED.unregisterWait(id);
+        WaitingBitMask.LOGICS.unregisterWait(id);
     }
 
     /** Whether this CPU waits for the key of global id {@code id}. */

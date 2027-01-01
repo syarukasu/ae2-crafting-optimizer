@@ -19,9 +19,11 @@ import java.util.function.LongPredicate;
  * send list.
  */
 public final class ProviderBulk {
-    private final CopyInputs inputs;
+    /** In place of the first chunk's copies: those of the deal. */
+    private static final long DEALT = -1L;
     private final TargetFill fill;
     private final FaceRounds rounds;
+    private final SureDeal deal;
     private final LongPredicate reserve;
     private BulkTargets targets = new BulkTargets();
     private IPatternDetails details;
@@ -33,9 +35,11 @@ public final class ProviderBulk {
 
     /** The job supplies its debit once. An empty port or a full single face needs no debit or undo. */
     public ProviderBulk(CopyInputs inputs, LongPredicate reserve) {
-        this.inputs = inputs;
-        this.fill = new TargetFill(inputs);
+        TargetAnswers answers = new TargetAnswers(inputs);
+        Handover done = new Handover();
+        this.fill = new TargetFill(inputs, answers, done);
         this.rounds = new FaceRounds(fill);
+        this.deal = new SureDeal(new SureFill(inputs, answers, done), answers, rounds);
         this.reserve = reserve;
     }
 
@@ -48,7 +52,7 @@ public final class ProviderBulk {
     public long push(BulkPort port, IPatternDetails pattern, long copies, long tick) {
         fill.reset();
         details = pattern;
-        long want = Math.min(Math.min(copies, inputs.maxCopies()), port.aco$bulkLimit());
+        long want = Math.min(Math.min(copies, fill.inputs().maxCopies()), port.aco$bulkLimit());
         if (want <= 0L || port.aco$bulkBusy()) {
             return 0L;
         }
@@ -61,7 +65,24 @@ public final class ProviderBulk {
         if (port.aco$bulkBlocking()) {
             return reserve.test(want) ? blocking(port, want) : 0L;
         }
-        return targets.count() == 1 ? single(port, want) : reservedPush(port, want, 0L);
+        long sure = targets.own(fill.inputs()) ? sure(port, want) : SureFill.UNTOLD;
+        if (sure != SureFill.UNTOLD) {
+            return sure;
+        }
+        return targets.count() == 1 ? single(port, want) : several(port, want);
+    }
+
+    /**
+     * Machines that keep what they are given to themselves: what they take tells the copies AE2's push per copy gets in, so
+     * that nothing is asked again after them ({@link SureDeal}). {@link SureFill#UNTOLD} where that cannot be told; nothing
+     * went in then.
+     */
+    private long sure(BulkPort port, long want) {
+        long dealt = deal.deal(targets, Math.floorMod(port.aco$bulkRotation(), targets.count()), want);
+        if (dealt == 0L) {
+            finish(port, -1, want);
+        }
+        return dealt <= 0L ? dealt : reservedPush(port, want, DEALT);
     }
 
     /**
@@ -85,7 +106,7 @@ public final class ProviderBulk {
         int start = Math.floorMod(rotation, count);
         for (int i = 0; i < count; i++) {
             int index = (start + i) % count;
-            if (!port.aco$bulkHolds(targets.target(index)) && fill.acceptsAny(targets.target(index))) {
+            if (!port.aco$bulkHolds(targets.target(index)) && fill.answers().acceptsAny(targets, index)) {
                 fill.chunk(targets, index, 1L, fill.seated(index));
                 fill.insert(port, targets, index, 1L);
                 port.aco$bulkPushed(details, targets.side(index), start + i + 1 - rotation);
@@ -100,15 +121,28 @@ public final class ProviderBulk {
 
     /** The usual first SIMULATE. A partial copy ends this push even if the target opens during MODULATE. */
     private long single(BulkPort port, long want) {
+        if (fill.answers().refusesAgain(targets, 0, want)) {
+            finish(port, -1, want);
+            return 0L;
+        }
         long first = fill.chunk(targets, 0, want, false);
         if (first > 0L) {
             return reservedPush(port, want, first);
         }
-        if (fill.acceptsAny(targets.target(0))) {
+        if (fill.answers().acceptsAny(targets, 0)) {
             return reservedPush(port, 1L, 1L);
         }
         finish(port, -1, want);
         return 0L;
+    }
+
+    private long several(BulkPort port, long want) {
+        rounds.begin(targets.count());
+        if (!rounds.leave(targets, want)) {
+            finish(port, -1, want);
+            return 0L;
+        }
+        return reservedPush(port, want, 0L);
     }
 
     private long reservedPush(BulkPort port, long want, long first) {
@@ -117,12 +151,13 @@ public final class ProviderBulk {
 
     /** Every input was taken before the first MODULATE. Multiple faces keep AE2's round robin. */
     private long send(BulkPort port, long want, long first) {
-        rounds.begin(targets.count());
+        if (targets.count() == 1 || first == DEALT) {
+            rounds.begin(targets.count());
+        }
         try {
-            if (first > 0L) {
-                rounds.put(port, targets, 0, first);
-            }
-            if (pushed() < want) {
+            if (first == DEALT) {
+                deal.put(port, targets);
+            } else if (first <= 0L || !fills(port, want, first)) {
                 rounds.deal(port, targets, Math.floorMod(port.aco$bulkRotation(), targets.count()), want);
             }
         } catch (RuntimeException | Error failure) {
@@ -133,9 +168,16 @@ public final class ProviderBulk {
         return pushed();
     }
 
+    /** The first chunk goes into the only target; whether that is all it takes: of the key it took all it had room for. */
+    private boolean fills(BulkPort port, long want, long first) {
+        int key = fill.emptied();
+        rounds.put(port, targets, 0, first);
+        return key >= 0 && first < want && !port.aco$bulkBusy() && fill.answers().full(targets, 0, key);
+    }
+
     /** The copies the last {@link #push} put into the provider so far, also when a target threw. */
     public long pushed() {
-        return fill.delivered();
+        return fill.done().delivered();
     }
 
     /**
@@ -143,12 +185,12 @@ public final class ProviderBulk {
      * unless the last {@link #push} threw there.
      */
     public long strandedCopies() {
-        return fill.stranded();
+        return fill.done().stranded();
     }
 
     /** How many keys of the {@link #strandedCopies} the throwing insert began to hand over, in key order. */
     public int strandedKeys() {
-        return fill.reached();
+        return fill.done().reached();
     }
 
     /** Earlier chunks are already committed, even if the next insert on the same side failed. */

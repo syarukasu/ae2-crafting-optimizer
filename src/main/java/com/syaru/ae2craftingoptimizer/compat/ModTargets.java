@@ -1,7 +1,10 @@
 package com.syaru.ae2craftingoptimizer.compat;
 
 import com.syaru.ae2craftingoptimizer.compat.machines.GtCapabilities;
+import com.syaru.ae2craftingoptimizer.compat.gtceu.GtFaceState;
+import com.syaru.ae2craftingoptimizer.compat.mekanism.MekFaceState;
 import com.syaru.ae2craftingoptimizer.compat.mekanism.MekanismFaces;
+import com.syaru.ae2craftingoptimizer.runtime.target.SideState;
 import com.syaru.ae2craftingoptimizer.runtime.target.SinkTargets;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -24,6 +27,12 @@ public final class ModTargets {
     public static int kind(BlockEntity blockEntity, Direction face) {
         int mekanism = MEKANISM_LOADED ? MekanismFaces.kind(blockEntity, face) : SinkTargets.REJECT;
         return mekanism != SinkTargets.REJECT ? mekanism : gtceuKind(blockEntity);
+    }
+
+    /** What {@code face} of a machine of Mekanism's or GTCEu's, or of a mod built on them, shows now; null for any other. */
+    public static SideState state(BlockEntity blockEntity, Direction face) {
+        SideState mekanism = MEKANISM_LOADED ? MekFaceState.of(blockEntity, face) : null;
+        return mekanism == null && GTCEU_LOADED ? GtFaceState.of(blockEntity, face) : mekanism;
     }
 
     private static int gtceuKind(BlockEntity blockEntity) {

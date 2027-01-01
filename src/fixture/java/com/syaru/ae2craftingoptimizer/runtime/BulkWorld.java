@@ -219,7 +219,7 @@ public final class BulkWorld {
         }
 
         @Override
-        public boolean aco$bulkEdged() {
+        public boolean aco$bulkEdged(appeng.api.crafting.IPatternDetails details) {
             return edged;
         }
 

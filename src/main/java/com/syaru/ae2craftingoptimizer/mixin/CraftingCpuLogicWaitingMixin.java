@@ -7,6 +7,7 @@ import appeng.crafting.execution.ExecutingCraftingJob;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.hooks.ticking.TickHandler;
+import com.syaru.ae2craftingoptimizer.compat.extendedae.ManualWaits;
 import com.syaru.ae2craftingoptimizer.runtime.waiting.CpuWaiting;
 import com.syaru.ae2craftingoptimizer.runtime.waiting.GridWaiting;
 import com.syaru.ae2craftingoptimizer.unified.front.FrontLogic;
@@ -54,7 +55,7 @@ public abstract class CraftingCpuLogicWaitingMixin implements CpuWaiting.Host, S
 
     @Override
     public boolean aco$awaitsAside() {
-        return Fronts.aside((FrontLogic) (Object) this);
+        return Fronts.aside((FrontLogic) (Object) this) || ManualWaits.any(this);
     }
 
     @Override

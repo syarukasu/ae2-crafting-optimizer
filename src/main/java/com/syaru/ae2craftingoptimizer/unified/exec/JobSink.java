@@ -198,6 +198,18 @@ public final class JobSink implements BatchSink {
         return pushSlowBatch(binding, pattern, 1L) == 1L;
     }
 
+    /** Told by what the last push of the pattern found, where its inputs are always the same ({@link PushStep#stillFull}). */
+    @Override
+    public boolean stillFull(ProviderBinding binding, FlatPattern pattern) {
+        IPatternDetails details = pattern.exactInputs() ? PatternIds.details(pattern.patternId()) : null;
+        if (details == null || stops()) {
+            return false;
+        }
+        BindingEntry entry = fast.bindings().entry(binding.providerId());
+        boolean full = PushStep.stillFull(entry.provider(), details, context.tick(), entry.full());
+        return full;
+    }
+
     /**
      * Pushes up to {@code max} copies of a slow-lane {@code pattern} into one provider ({@link PushStep}),
      * at most what the step's choice of inputs covers and the network's energy pays for. As in AE2, their
@@ -232,6 +244,9 @@ public final class JobSink implements BatchSink {
                 slow.finish(push.receipt());
                 booked(details, push.receipt().taken(), perCopy);
             }
+            if (push.receipt().taken() < copies) {
+                push.full(entry.provider(), details, context.tick(), entry.full());
+            }
         }
         return push.receipt().taken();
     }
@@ -249,6 +264,11 @@ public final class JobSink implements BatchSink {
     @Override
     public long slowPushedSoFar() {
         return push.receipt().taken();
+    }
+
+    @Override
+    public boolean refusedMore() {
+        return push.refused() && slow.covers();
     }
 
     @Override

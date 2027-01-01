@@ -10,6 +10,7 @@ import com.syaru.ae2craftingoptimizer.compat.extendedae.MatrixBatchPort;
 import com.syaru.ae2craftingoptimizer.compat.extendedae.TearCards;
 import com.syaru.ae2craftingoptimizer.runtime.bulk.BulkPort;
 import com.syaru.ae2craftingoptimizer.runtime.bulk.CraftingSlots;
+import com.syaru.ae2craftingoptimizer.runtime.bulk.FullMark;
 import com.syaru.ae2craftingoptimizer.runtime.bulk.ProviderBulk;
 import com.syaru.ae2craftingoptimizer.runtime.bulk.Repeats;
 import com.syaru.ae2craftingoptimizer.v3.core.Diag;
@@ -62,11 +63,27 @@ final class PushStep {
         return receipt;
     }
 
+    /** Whether the provider refused the next copy at the end of the last {@link #push}: asked again, it does so again. */
+    boolean refused() {
+        return receipt.refused();
+    }
+
     /** Hands up to {@code copies} copies to {@code provider}; returns the copies it took. */
     long push(ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
-        receipt.reset();
+        receipt.begin(tick);
         return refusesVariants(provider, details) ? 0L
                 : push(ProviderPort.slow(provider, details, tick), provider, details, copies, tick);
+    }
+
+    /** Whether {@code provider} is sure to take none of the step's choice now: nothing needs to leave the job for it. */
+    boolean full(ICraftingProvider provider, IPatternDetails details, long tick, FullMark mark) {
+        return provider instanceof BulkPort port && !TearCards.holds(provider)
+                && port.aco$bulkFull(slow.resolution().merged(), details, tick, mark);
+    }
+
+    /** {@link #full} as the last push of the pattern left it, where its inputs are always the same. */
+    static boolean stillFull(ICraftingProvider provider, IPatternDetails details, long tick, FullMark mark) {
+        return provider instanceof BulkPort port && !TearCards.holds(provider) && port.aco$stillFull(details, tick, mark);
     }
 
     private boolean refusesVariants(ICraftingProvider provider, IPatternDetails details) {
@@ -74,7 +91,7 @@ final class PushStep {
     }
 
     private long push(ProviderPort port, ICraftingProvider provider, IPatternDetails details, long copies, long tick) {
-        if (edged(port, provider)) {
+        if (edged(port, provider, details)) {
             return edged(provider, details, copies, tick);
         }
         if (port == ProviderPort.BULK && provider instanceof BulkPort bulkPort) {
@@ -89,9 +106,10 @@ final class PushStep {
         return port == ProviderPort.REPEAT ? repeated(provider, details, copies) : copies(provider, details, copies, port);
     }
 
-    private static boolean edged(ProviderPort port, ICraftingProvider provider) {
-        return port == ProviderPort.BULK && provider instanceof BulkPort bulkPort && bulkPort.aco$bulkEdged()
-                || port == ProviderPort.ADV_DIRECTIONAL && AdvDirectionalBatch.edged();
+    private static boolean edged(ProviderPort port, ICraftingProvider provider, IPatternDetails details) {
+        return port == ProviderPort.BULK && provider instanceof BulkPort bulkPort && bulkPort.aco$bulkEdged(details)
+                || port == ProviderPort.ADV_DIRECTIONAL && provider instanceof AdvDirectionalPort adv
+                && AdvDirectionalBatch.edged(adv);
     }
 
     /**
@@ -168,7 +186,9 @@ final class PushStep {
         slow.resolution().resolveContainers();
         Diag.count(Diag.Counter.BULK_PUSHES);
         try {
-            return bulk.push(port, details, copies, tick);
+            long pushed = bulk.push(port, details, copies, tick);
+            receipt.refused(pushed < copies);
+            return pushed;
         } finally {
             receipt.bulk(bulk.pushed(), bulk.strandedCopies(), bulk.strandedKeys());
         }
@@ -224,6 +244,7 @@ final class PushStep {
         while (took && receipt.taken() < copies) {
             took = one(provider, details, rows == null ? resolution.counters(slots) : resolution.refill(rows));
         }
+        receipt.refused(!took);
         if (rows != null) {
             matrix = rows;
         }
@@ -233,7 +254,8 @@ final class PushStep {
     private boolean one(ICraftingProvider provider, IPatternDetails details, KeyCounter[] inputs) {
         Diag.count(Diag.Counter.PATTERN_PUSHES);
         receipt.handing();
-        boolean took = provider.pushPattern(details, inputs);
+        boolean took = provider instanceof BulkPort port ? port.aco$push(details, inputs, receipt.tick())
+                : provider.pushPattern(details, inputs);
         receipt.handed(took);
         return took;
     }

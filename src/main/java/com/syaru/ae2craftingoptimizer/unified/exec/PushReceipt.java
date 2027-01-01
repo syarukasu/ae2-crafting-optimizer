@@ -17,12 +17,35 @@ final class PushReceipt {
     private int strandedKeys;
     /** What another mod asked of the job in the middle of a push ({@link PushScope}); kept from push to push. */
     private int asked = PushScope.NONE;
+    /** Whether the provider refused another copy of the same inputs at the end of the push. */
+    private boolean refused;
+    /** The server tick of the push. */
+    private long tick;
 
     /** No push yet: nothing taken, nothing stranded. */
     void reset() {
         taken = 0L;
         stranded = 0L;
         strandedKeys = 0;
+    }
+
+    /** A push in server tick {@code now} begins. */
+    void begin(long now) {
+        reset();
+        refused = false;
+        tick = now;
+    }
+
+    long tick() {
+        return tick;
+    }
+
+    boolean refused() {
+        return refused;
+    }
+
+    void refused(boolean now) {
+        refused = now;
     }
 
     /** One copy is about to be handed to {@code pushPattern}: should it throw, the copy is stranded whole. */

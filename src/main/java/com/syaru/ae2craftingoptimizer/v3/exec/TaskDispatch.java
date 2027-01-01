@@ -133,10 +133,20 @@ final class TaskDispatch {
     private long tryProvider(final TaskState task, final ProviderBinding binding, final FlatPattern pattern,
             final long maxBatch) {
         final long pair = binding.pairKey(pattern.patternId());
+        if (this.sink.stillFull(binding, pattern)) {
+            this.owner.guard().markRejected(pair);
+            return 0L;
+        }
         if (this.skips.skipped(binding, pair)) {
             Diag.count(Diag.Counter.BATCH_NEGATIVE_SKIPS);
             return -1L;
         }
+        return pushAll(task, binding, pattern, maxBatch);
+    }
+
+    private long pushAll(final TaskState task, final ProviderBinding binding, final FlatPattern pattern,
+            final long maxBatch) {
+        final long pair = binding.pairKey(pattern.patternId());
         long pushed = 0L;
         while (pushed < maxBatch) {
             final long got = pushOnce(task, binding, pattern, maxBatch - pushed);
@@ -147,6 +157,10 @@ final class TaskDispatch {
             pushed += got;
             if (pushed < maxBatch && this.sink.providerBusy(binding)) {
                 this.owner.guard().markRejected(binding.busyKey());
+                break;
+            }
+            if (pushed < maxBatch && !fastLane(binding, pattern) && this.sink.refusedMore()) {
+                this.skips.refused(pattern, pair, false);
                 break;
             }
         }

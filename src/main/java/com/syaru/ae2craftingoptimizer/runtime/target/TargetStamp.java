@@ -1,6 +1,7 @@
 package com.syaru.ae2craftingoptimizer.runtime.target;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -18,8 +19,10 @@ public final class TargetStamp {
     private final BlockState state;
     private final BlockEntity entity;
     private final int seen;
+    private final LevelChunk chunk;
 
-    private TargetStamp(BlockPos pos, BlockState state, BlockEntity entity, int seen) {
+    private TargetStamp(LevelChunk chunk, BlockPos pos, BlockState state, BlockEntity entity, int seen) {
+        this.chunk = chunk;
         this.pos = pos;
         this.state = state;
         this.entity = entity;
@@ -39,13 +42,22 @@ public final class TargetStamp {
     /** The target at {@code pos} as it is now, or null while its chunk is not loaded. */
     public static TargetStamp take(Level level, BlockPos pos) {
         LevelChunk chunk = chunk(level, pos);
-        return chunk == null ? null : new TargetStamp(pos, chunk.getBlockState(pos), chunk.getBlockEntity(pos), epoch);
+        return chunk == null ? null : new TargetStamp(chunk, pos, chunk.getBlockState(pos), chunk.getBlockEntity(pos), epoch);
     }
 
     /** Whether the target is loaded and unchanged since it was taken; allocates nothing. */
     public boolean unchanged(Level level) {
+        if (entity != null) {
+            return seen == epoch && stands(level);
+        }
         LevelChunk chunk = seen == epoch ? chunk(level, pos) : null;
         return chunk != null && chunk.getBlockState(pos) == state && chunk.getBlockEntity(pos) == entity;
+    }
+
+    /** A block entity told of its removal, its unloading and its new state is at its place for as long as it was told of none. */
+    private boolean stands(Level level) {
+        return !entity.isRemoved() && entity.getBlockState() == state && entity.getLevel() == level
+                && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL);
     }
 
     public BlockPos pos() {

@@ -50,6 +50,7 @@ public final class WaitingBitMaskFixture {
         check(falseNegatives == 0, "false negatives: " + falseNegatives);
         gridWithoutCpusBypassesAtOnce();
         directDeliveryEqualsInsertIntoCpus();
+        otherOrdersAndManualItems();
         gateNeverListsMachines();
         aqeClusterMixinIsAllowedInWaitingGate();
         System.out.println("M1/M2 WaitingBitMask fixture passed (randomized false negatives = 0)");
@@ -138,6 +139,74 @@ public final class WaitingBitMaskFixture {
             grid.logics.forEach(Logic::finish);
         }
         System.out.println("  direct delivery: " + calls + " inserts equal to insertIntoCpus, method run 0 times");
+    }
+
+    /**
+     * A service that visits its CPUs in an order of its own (Crazy AE2 Addons' priorities), and CPUs that await items a player
+     * brings beside their job's (ExtendedAE Plus): the gate hands a key to the one CPU that takes it and leaves the method the
+     * keys more than one would, so every call returns and leaves what the method alone does.
+     */
+    private static void otherOrdersAndManualItems() {
+        Random random = new Random(27010L);
+        List<AEKey> keys = new ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            keys.add(new FixtureSupport.Key("order" + i));
+        }
+        Grid gated = new Grid(6, () -> 0, true);
+        Grid vanilla = new Grid(6, () -> 0, true);
+        long calls = 0;
+        long direct = 0;
+        for (int step = 0; step < 30000; step++) {
+            int cpu = random.nextInt(6);
+            AEKey key = keys.get(random.nextInt(keys.size()));
+            int action = random.nextInt(9);
+            long amount = 1 + random.nextInt(40);
+            boolean manual = random.nextInt(6) == 0;
+            if (action < 4) {
+                for (Grid grid : List.of(gated, vanilla)) {
+                    Logic logic = grid.logics.get(cpu);
+                    if (action == 0) {
+                        KeyCounter loaded = new KeyCounter();
+                        loaded.add(key, amount);
+                        logic.start(loaded);
+                        if (manual) {
+                            logic.manual.add(keys.get(0), amount);
+                            GridWaiting.bumpEpoch();
+                        }
+                    } else if (action == 1) {
+                        logic.finish();
+                    } else {
+                        logic.add(key, amount);
+                    }
+                }
+                continue;
+            }
+            Actionable type = random.nextInt(3) == 0 ? Actionable.SIMULATE : Actionable.MODULATE;
+            long routed = gated.gate.route(key, amount, type, ++tick);
+            direct += routed == GridWaiting.METHOD ? 0 : 1;
+            long mine = routed == GridWaiting.METHOD ? lastFirst(gated, key, amount, type) : routed;
+            long theirs = lastFirst(vanilla, key, amount, type);
+            check(mine == theirs, "the service took " + theirs + " of " + key + ", the gate " + mine);
+            for (int i = 0; i < 6; i++) {
+                check(same(gated.logics.get(i).list, vanilla.logics.get(i).list)
+                        && same(gated.logics.get(i).manual, vanilla.logics.get(i).manual), "what CPU " + i + " awaits");
+            }
+            calls++;
+        }
+        check(direct * 2 > calls && direct < calls, "most calls direct, the contested ones not: " + direct + " of " + calls);
+        for (Grid grid : List.of(gated, vanilla)) {
+            grid.logics.forEach(Logic::finish);
+        }
+        System.out.println("  another order and manual items: " + calls + " inserts as the method alone, " + direct + " without it");
+    }
+
+    /** {@code insertIntoCpus} of a service that visits the CPU listed last first. */
+    private static long lastFirst(Grid grid, AEKey what, long amount, Actionable type) {
+        long inserted = 0;
+        for (int i = grid.logics.size() - 1; i >= 0; i--) {
+            inserted += grid.logics.get(i).aco$insert(what, amount - inserted, type);
+        }
+        return inserted;
     }
 
     /** {@code CraftingServiceWaitingMixin.aco$gate}: HEAD skip, else direct delivery, else the method. */
@@ -338,6 +407,10 @@ public final class WaitingBitMaskFixture {
         }
 
         Grid(int count, java.util.function.IntSupplier hiddenJobs) {
+            this(count, hiddenJobs, false);
+        }
+
+        Grid(int count, java.util.function.IntSupplier hiddenJobs, boolean sorted) {
             gate = new GridWaiting(new Object(), new GridWaiting.CpuCensus() {
                 @Override
                 public Iterable<ICraftingCPU> aco$cpus() {
@@ -348,7 +421,7 @@ public final class WaitingBitMaskFixture {
                 public int aco$hiddenJobs() {
                     return hiddenJobs.getAsInt();
                 }
-            });
+            }, sorted);
             for (int i = 0; i < count; i++) {
                 Logic logic = new Logic();
                 logics.add(logic);
@@ -360,6 +433,8 @@ public final class WaitingBitMaskFixture {
     /** The CPU logic as the waiting mixins see it: postChange per row, resync on submit/load/finish. */
     private static final class Logic implements CpuWaiting.Host {
         final CpuWaiting waiting = new CpuWaiting();
+        /** What a player is to bring for the job, beside its list. */
+        final KeyCounter manual = new KeyCounter();
         KeyCounter list;
 
         void start(KeyCounter loaded) {
@@ -368,8 +443,14 @@ public final class WaitingBitMaskFixture {
             GridWaiting.bumpEpoch();
         }
 
+        @Override
+        public boolean aco$awaitsAside() {
+            return !manual.isEmpty();
+        }
+
         void finish() {
             list = null;
+            manual.clear();
             waiting.resync(null);
             GridWaiting.bumpEpoch();
         }
@@ -404,13 +485,15 @@ public final class WaitingBitMaskFixture {
         @Override
         public long aco$insert(AEKey what, long amount, Actionable type) {
             long take = list == null ? 0 : Math.min(amount, list.get(what));
-            if (take <= 0) {
-                return 0;
-            }
-            if (type == Actionable.MODULATE) {
+            if (take > 0 && type == Actionable.MODULATE) {
                 add(what, -take);
             }
-            return take;
+            long more = list == null ? 0 : Math.min(amount - Math.max(0, take), manual.get(what));
+            if (more > 0 && type == Actionable.MODULATE) {
+                manual.remove(what, more);
+                manual.removeZeros();
+            }
+            return Math.max(0, take) + Math.max(0, more);
         }
     }
 

@@ -30,6 +30,11 @@ public interface SlotRooms {
         return 0L;
     }
 
+    /** Something went into the target: what was told of its slots before is forgotten. */
+    default void filled() {
+        // Nothing is kept.
+    }
+
     /** {@code target}'s own view of its slots when it has one (a fixture's target), else {@link #STACKS}. */
     static SlotRooms own(Object target) {
         return target instanceof SlotRooms rooms ? rooms : STACKS;
