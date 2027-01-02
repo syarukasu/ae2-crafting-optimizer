@@ -122,10 +122,18 @@ final class RecipeSupply {
             }
         }
         if (edges.lasts(edge) > 1) {
-            pass.table().wear(target, asked, edges.lasts(edge));
+            pass.table().wear(target, worn(edges, edge, asked), edges.lasts(edge));
         } else {
             pass.table().add(RecipeTable.DEMAND, target, edges.items(edge, asked));
         }
+    }
+
+    /**
+     * The uses {@code asked} units of tool slot {@code edge} wear: its own, where a craft holds one tool; else every tool
+     * its lanes hold whole ({@link ToolLanes}), as the job cannot pass one tool between the lanes of a craft.
+     */
+    private static BigInteger worn(RecipeGraph.Edges edges, int edge, BigInteger asked) {
+        return edges.units(edge) > 1 ? edges.items(edge, asked).multiply(BigInteger.valueOf(edges.lasts(edge))) : asked;
     }
 
     /**

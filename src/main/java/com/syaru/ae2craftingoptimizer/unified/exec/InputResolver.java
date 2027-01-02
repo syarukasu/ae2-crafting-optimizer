@@ -20,7 +20,8 @@ import net.minecraft.world.level.Level;
  * any slot is a batch of none, and nothing was taken. One thing differs from AE2: a slot takes a key only as far as
  * the job's slot rule allows ({@link Rule}): what the task's plan gave the slot ({@link PlannedTakes}), or, where
  * the plan did not say, what leaves the job's other slots their needs of a key alone or first
- * ({@link ReservedTakes}), so a substitute never takes a key a task was planned to wait for.
+ * ({@link ReservedTakes}), so a substitute never takes a key a task was planned to wait for; and a slot leaves what
+ * the plan gave the job's other slots of a key alone ({@link Rule#kept}).
  */
 final class InputResolver {
     private final JobInventory inventory;
@@ -103,7 +104,7 @@ final class InputResolver {
         CopyInputs merged = into.merged();
         int index = merged.indexOfId(id);
         long taken = index < 0 ? 0L : merged.amount(index);
-        long available = Math.min(stock(id) - taken, rule.room(key, id, taken));
+        long available = Math.min(stock(id) - taken - rule.kept(id), rule.room(key, id, taken));
         if (available < amount) {
             if (available > 0L) {
                 into.row(key, 0L);
@@ -169,5 +170,10 @@ final class InputResolver {
 
         /** {@code copies} copies of the last choice were pushed. */
         void pushed(long copies);
+
+        /** What the current slot leaves of key {@code id} (what the job holds) for the task's other slots. */
+        default long kept(int id) {
+            return 0L;
+        }
     }
 }

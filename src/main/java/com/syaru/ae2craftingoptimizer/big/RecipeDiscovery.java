@@ -125,8 +125,17 @@ final class RecipeDiscovery {
         if (possible.length > 0 && possible[0].amount() > 0 && input.getMultiplier() > 0) {
             AEKey key = crafted(input, possible);
             boolean tool = possible[0].amount() == 1 && !key.equals(made);
-            edges.add(key, input, possible[0].amount(), tool ? world.uses(input, key) : 1);
+            long lasts = tool ? world.uses(input, key) : 1;
+            edges.add(key, input, possible[0].amount(), lasts > 1 && kept(world.remaining(input, key), made) ? lasts : 1);
         }
+    }
+
+    /**
+     * Whether the job keeps a tool worn to {@code worn} for the next craft: not where it is the process's own key or the
+     * root's, which the job counts as the craft's product (the root's goes to the requester).
+     */
+    private boolean kept(AEKey worn, AEKey made) {
+        return !worn.equals(made) && !worn.equals(nodes.key(0));
     }
     /** {@code findCraftedStack}: the primary input, or a fuzzy craftable substitute when nothing makes or emits it. */
     private AEKey crafted(IPatternDetails.IInput input, GenericStack[] possible) {

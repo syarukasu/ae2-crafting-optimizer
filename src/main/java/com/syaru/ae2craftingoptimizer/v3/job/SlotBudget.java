@@ -54,32 +54,59 @@ public final class SlotBudget {
         return false;
     }
 
-    /** What slot {@code slot} may still take of key {@code keyId}, at most the largest long. */
-    public long left(int slot, int keyId) {
-        int row = row(slot, keyId);
-        return row < 0 ? 0L : left[row];
+    /** Whether the plan has slot {@code slot} wear a tool ({@link SlotTakes#tools}): its rows count uses, not items. */
+    public boolean wears(int slot) {
+        for (int s : slots) {
+            if (s == SlotTakes.tools(slot)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the plan gave slot {@code slot} key {@code keyId} itself, or as a tool. */
+    public boolean gave(int slot, int keyId) {
+        for (int row = 0; row < slots.length; row++) {
+            if (mine(row, slot) && keys[row] == keyId) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
-     * How often slot {@code slot} may still take a tool whose key {@code kind} accepts, at most the largest long; -1 where the
-     * plan gave it none of the kind.
+     * What the slots but {@code slot} may still take of key {@code keyId} itself (not as a tool), at most the largest long;
+     * every slot's where {@code slot} is negative.
      */
-    public long uses(int slot, IntPredicate kind) {
-        long uses = -1L;
+    public long others(int slot, int keyId) {
+        long left = 0L;
         for (int row = 0; row < slots.length; row++) {
-            if (slots[row] == SlotTakes.tools(slot) && kind.test(keys[row])) {
-                uses = Math.max(uses, 0L);
-                uses = left[row] > Long.MAX_VALUE - uses ? Long.MAX_VALUE : uses + left[row];
+            if (slots[row] >= 0 && slots[row] != slot && keys[row] == keyId) {
+                left = this.left[row] > Long.MAX_VALUE - left ? Long.MAX_VALUE : left + this.left[row];
             }
         }
-        return uses;
+        return left;
     }
 
-    /** Slot {@code slot} took a tool whose key {@code kind} accepts {@code times} times. */
-    public void wear(int slot, IntPredicate kind, long times) {
-        long open = times;
+    /**
+     * What slot {@code slot} may still take of the keys {@code kind} accepts, at most the largest long: of a tool, how often it
+     * may still take one of them.
+     */
+    public long left(int slot, IntPredicate kind) {
+        long left = 0L;
+        for (int row = 0; row < slots.length; row++) {
+            if (mine(row, slot) && kind.test(keys[row])) {
+                left = this.left[row] > Long.MAX_VALUE - left ? Long.MAX_VALUE : left + this.left[row];
+            }
+        }
+        return left;
+    }
+
+    /** Slot {@code slot} took {@code amount} of keys {@code kind} accepts (of a tool, as often), charged in the plan's order. */
+    public void charge(int slot, IntPredicate kind, long amount) {
+        long open = amount;
         for (int row = 0; row < slots.length && open > 0L; row++) {
-            if (slots[row] == SlotTakes.tools(slot) && kind.test(keys[row])) {
+            if (mine(row, slot) && kind.test(keys[row])) {
                 long taken = Math.min(open, left[row]);
                 charge(row, taken);
                 open -= taken;
@@ -87,12 +114,8 @@ public final class SlotBudget {
         }
     }
 
-    /** Slot {@code slot} took {@code amount} of key {@code keyId}. */
-    public void charge(int slot, int keyId, long amount) {
-        int row = row(slot, keyId);
-        if (row >= 0 && amount > 0L) {
-            charge(row, amount);
-        }
+    private boolean mine(int row, int slot) {
+        return slots[row] == slot || slots[row] == SlotTakes.tools(slot);
     }
 
     private void charge(int row, long amount) {
@@ -101,15 +124,6 @@ public final class SlotBudget {
         } else {
             left[row] = Math.max(0L, left[row] - amount);
         }
-    }
-
-    private int row(int slot, int keyId) {
-        for (int row = 0; row < slots.length; row++) {
-            if (slots[row] == slot && keys[row] == keyId) {
-                return row;
-            }
-        }
-        return -1;
     }
 
     /** What is left, as a plan's takes (to save the job). */
