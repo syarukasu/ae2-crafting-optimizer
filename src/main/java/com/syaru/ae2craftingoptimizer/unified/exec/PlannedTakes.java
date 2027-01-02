@@ -14,9 +14,9 @@ import java.util.function.IntPredicate;
  * Keeps a slow-lane copy's slots to what the task's plan gave them ({@link SlotBudget}): a slot takes a key, in AE2's
  * order, only up to what the plan left it of that key, so the crafts that run first never take a key the plan gave
  * another slot, whichever key the job holds when they run; a tool that comes back worn, as often as the plan has it take one
- * of that kind. A tool slot takes the worn one first, as the plan counted its uses, then any of its kind, but for what the
- * plan gave the job's other slots of that very key; a choice that takes such a key holds for one copy, as what it may
- * take changes with every copy. A slot the plan gave nothing chooses as AE2's CPU does. A batch of the same choice is as
+ * of that kind. A tool slot takes any of its kind, as the plan counted its uses and cannot tell which of them the job will
+ * hold, but for what the plan gave the job's other slots of that very key; a choice that takes a key others were planned
+ * to take too holds for one copy, as what it may take changes with every copy. A slot the plan gave nothing chooses as AE2's CPU does. A batch of the same choice is as
  * many copies as the budget covers; the pushed copies are charged to it.
  */
 final class PlannedTakes implements InputResolver.Rule {
@@ -25,7 +25,10 @@ final class PlannedTakes implements InputResolver.Rule {
     private final IntArrayList ids = new IntArrayList();
     private final LongArrayList amounts = new LongArrayList();
     private int slot;
-    /** Whether a slot took another key of its kind than the plan gave it: the choice holds for one copy only. */
+    /**
+     * Whether a slot took a key it leaves other slots some of ({@link InputResolver.Rule#kept}): what it may take changes
+     * with every copy, so the choice holds for one copy only. Else the copies are as many as the budget and the stock cover.
+     */
     private boolean shared;
 
     PlannedTakes(SlotBudget budget) {
@@ -43,11 +46,6 @@ final class PlannedTakes implements InputResolver.Rule {
     @Override
     public void slot(int index) {
         slot = index;
-    }
-
-    @Override
-    public boolean wornFirst() {
-        return budget.wears(slot);
     }
 
     /**
@@ -111,9 +109,13 @@ final class PlannedTakes implements InputResolver.Rule {
         return own -> own == id || key != null && key.getPrimaryKey().equals(KeyIndex.GLOBAL.keyOf(own).getPrimaryKey());
     }
 
+    /** The current slot took a key it leaves other slots some of: the choice holds for one copy. */
+    void share() {
+        shared = true;
+    }
+
     @Override
     public void took(AEKey key, int id, long amount) {
-        shared |= borrows(id);
         slots.add(slot);
         ids.add(id);
         amounts.add(amount);

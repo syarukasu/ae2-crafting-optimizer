@@ -9,6 +9,8 @@ import com.syaru.ae2craftingoptimizer.big.BigStock;
 import com.syaru.ae2craftingoptimizer.unified.front.FixtureTicks;
 import com.syaru.ae2craftingoptimizer.unified.plan.UnifiedPlanner;
 import com.syaru.ae2craftingoptimizer.unified.submit.UnifiedSubmit;
+import com.syaru.ae2craftingoptimizer.v3.config.AcoFlags;
+import com.syaru.ae2craftingoptimizer.v3.core.Diag;
 import com.syaru.ae2craftingoptimizer.v3.core.KeyIndex;
 import com.syaru.ae2craftingoptimizer.v3.job.TaskState;
 import java.math.BigInteger;
@@ -44,11 +46,13 @@ public final class RealJobStressFixture {
         sameKeySlots();
         endlessLoop();
         wornTools();
+        toolBatch();
         int vm = run(false);
         int big = run(true);
         System.out.println("Real job fixture passed: " + vm + " plans of the VM networks and " + big
                 + " of the planner networks ran to their end as jobs, none stopped; two slots of one key on a loop, a "
-                + "loop of 10^30 rounds given up, " + WORN.length + " networks of worn tools");
+                + "loop of 10^30 rounds given up, " + WORN.length + " networks of worn tools, a tool recipe's copies pushed "
+                + "in batches");
     }
 
     /**
@@ -108,6 +112,30 @@ public final class RealJobStressFixture {
             String stopped = plan.is(BigPlan.SIMULATION) ? null : job(order.world(), plan);
             check(stopped == null, "planner network " + seed + " of worn tools: " + stopped);
         }
+    }
+
+    /**
+     * 32 planks, each of a log and a saw that the craft leaves worn, 16 saws in stock: the job pushes the copies in batches,
+     * as many as the saws held cover, not one choice per copy (no other slot wants the saws).
+     */
+    private static void toolBatch() {
+        check(AcoFlags.ENABLE_DIAG, "run with -Daco.diag=true: the fixture counts the slow lane's choices");
+        BigWorld world = new BigWorld();
+        Object saws = new Object();
+        AEKey saw = new BigWorld.Key("batch saw", BigWorld.ITEMS, saws, 0, 100);
+        AEKey worn = new BigWorld.Key("batch saw worn", BigWorld.ITEMS, saws, 50, 100);
+        AEKey log = RecipeVmFixture.key("batch log");
+        AEKey plank = RecipeVmFixture.key("batch plank");
+        RecipeVmFixture.add(world, "batch plank", RecipeVmFixture.out(plank, 1), RecipeVmFixture.in(log, 1),
+                new BigWorld.Input(new GenericStack[] {new GenericStack(saw, 1)}, 1, worn, true));
+        world.stock.add(log, 1_000);
+        world.stock.add(saw, 16);
+        BigPlan plan = new BigCalculation(world.service, null, BigStock.of(world.stock), plank)
+                .run(BigInteger.valueOf(32), false);
+        long before = Diag.get(Diag.Counter.SLOW_RESOLVES);
+        String stopped = job(world, plan);
+        long choices = Diag.get(Diag.Counter.SLOW_RESOLVES) - before;
+        check(stopped == null && choices <= 8, "32 planks of 16 saws: " + stopped + ", " + choices + " choices");
     }
 
     /** Runs every plan of one generator's networks; how many ran. */

@@ -55,11 +55,6 @@ final class TakeRules implements InputResolver.Rule {
         }
     }
 
-    @Override
-    public boolean wornFirst() {
-        return current.wornFirst();
-    }
-
     /**
      * What the current slot leaves of key {@code id}: where it would take it beyond what its task's plan gave it, what the
      * plan gave the task's other slots of that very key; and where it is another key of its kind than the plan gave it,
@@ -90,6 +85,9 @@ final class TakeRules implements InputResolver.Rule {
 
     @Override
     public void took(AEKey key, int id, long amount) {
+        if (task != null && kept(id) > 0L) {
+            task.share();
+        }
         current.took(key, id, amount);
     }
 
