@@ -127,7 +127,7 @@ public final class LiveHold extends LiveTerminal {
         ICraftingPlan plan = job();
         set(CraftConfirmMenu.class, "result", menu, plan);
         if (!plan.simulation() && menu.isAutoStart()) {
-            menu.startJob();
+            start();
             return true;
         }
         set(CraftConfirmMenu.class, "job", menu, null);
@@ -180,7 +180,7 @@ public final class LiveHold extends LiveTerminal {
     private void untouched() throws Exception {
         long total = total();
         show(1_000_000_000L);
-        menu.startJob();
+        start();
         check(!holding() && player.messages.isEmpty(), "a slow plan whose items are there starts at once");
         ends(total);
     }
@@ -190,7 +190,7 @@ public final class LiveHold extends LiveTerminal {
         long total = total();
         show(1_000_000L);
         steal(mid, 8);
-        menu.startJob();
+        start();
         check(!holding() && player.messages.equals(List.of("aco.order.start_replanned")), "started: " + player.messages);
         ends(total);
     }
@@ -199,11 +199,11 @@ public final class LiveHold extends LiveTerminal {
         long total = total();
         show(1_000_000_000L);
         steal(mid, 8);
-        menu.startJob();
+        start();
         check(holding() && !cpu.isBusy() && world.stock(mid) == 0, "the 12 mid left are out of the network");
         check(ReturnStores.pending(mid).longValueExact() == 12 && total() == total, "and held");
         check(steal(mid, 5) == 0, "nothing takes them");
-        menu.startJob();
+        start();
         check(holding() && !cpu.isBusy(), "pressing start again changes nothing");
         ICraftingPlan plan = job();
         check(plan.usedItems().get(mid) == 12 && plan.usedItems().get(leaf) == 24, "12 mid, and 8 made of 24 leaf");
@@ -218,7 +218,7 @@ public final class LiveHold extends LiveTerminal {
         long total = total();
         show(1_000_000_000L);
         steal(mid, 4);
-        menu.startJob();
+        start();
         steal(leaf, 90);
         check(!arrives(), "10 leaf make 3 of the 4 mid: not started");
         check(player.messages.contains("aco.order.start_short"), "said so: " + player.messages);
@@ -227,7 +227,7 @@ public final class LiveHold extends LiveTerminal {
         gone -= 90;
         show(1_000_000_000L);
         steal(mid, 1);
-        menu.startJob();
+        start();
         steal(leaf, 80);
         check(arrives(), "20 leaf make the 5 mid");
         ends(total);
@@ -238,7 +238,7 @@ public final class LiveHold extends LiveTerminal {
         ICraftingPlan first = show(1_000_000_000L);
         steal(mid, 20);
         steal(leaf, 60);
-        menu.startJob();
+        start();
         check(!arrives(), "40 leaf are not enough");
         ICraftingPlan plan = (ICraftingPlan) field(CraftConfirmMenu.class, "result").get(menu);
         check(plan != first && plan.simulation() && !plan.missingItems().isEmpty(), "the menu shows what is missing");
@@ -254,7 +254,7 @@ public final class LiveHold extends LiveTerminal {
         show(1_000_000_000L);
         steal(mid, 8);
         world.phantom.put(mid, 8L);
-        menu.startJob();
+        start();
         check(job().usedItems().get(mid) == 12 && arrives(), "only the 12 it gave");
         world.phantom.clear();
         ends(total);
@@ -279,7 +279,7 @@ public final class LiveHold extends LiveTerminal {
         set(CraftConfirmMenu.class, "job", menu, null);
         check(plan.usedItems().get(kinds.get(0)) == 10, "of the first kind");
         world.stock.put(kinds.get(0), 0L);
-        menu.startJob();
+        start();
         int next = 1;
         while (!waiting().isDone()) {
             world.stock.put(kinds.get(next++), 0L);
@@ -289,7 +289,7 @@ public final class LiveHold extends LiveTerminal {
                 task = server.poll();
             }
             if (task != null) {
-                task.run();
+                queued(task::run);
             }
         }
         ICraftingPlan last = job();
@@ -309,7 +309,7 @@ public final class LiveHold extends LiveTerminal {
         long total = total();
         show(1_000_000_000L);
         steal(mid, 8);
-        menu.startJob();
+        start();
         check(total() == total && ReturnStores.ids().length == 1, "held");
         if (off == Off.ONCE_PLANNED) {
             job();
@@ -333,7 +333,7 @@ public final class LiveHold extends LiveTerminal {
         steal(mid, 8);
         // Only the new plan takes leaf: however soon it is there, the start itself does not meet it.
         poisoned = leaf;
-        menu.startJob();
+        start();
         try {
             job();
             throw new AssertionError("the order ends as failed");
@@ -349,12 +349,12 @@ public final class LiveHold extends LiveTerminal {
         long total = total();
         show(1_000_000_000L);
         steal(mid, 8);
-        menu.startJob();
+        start();
         check(world.submit(LiveWorld.plan(mid, 2, Map.of(leaf, 6L), Map.of(makeMid, 2L)), null, cpu).successful(), "taken");
         check(arrives() && left == 0 && menu.submitError.result() != null, "the menu shows AE2's error");
         check(ReturnStores.ids().length == 0 && world.stock(mid) == 12, "everything is back");
         check(world.run(100) && total() == total, "the other craft ends");
-        menu.startJob();
+        start();
         ends(total);
     }
 
@@ -363,7 +363,7 @@ public final class LiveHold extends LiveTerminal {
         long total = total();
         show(1_000_000_000L);
         steal(mid, 8);
-        menu.startJob();
+        start();
         job();
         broken = true;
         // The hold takes nothing from the cells any more; the craft's CPU is what fails.
@@ -383,7 +383,7 @@ public final class LiveHold extends LiveTerminal {
         long total = total();
         show(1_000_000_000L);
         steal(mid, 8);
-        menu.startJob();
+        start();
         int[] ids = ReturnStores.ids();
         check(ids.length == 1 && !ReturnStores.claim(ids[0], world.grid, Level.OVERWORLD, BlockPos.ZERO),
                 "held items are not to be claimed");
@@ -420,7 +420,7 @@ public final class LiveHold extends LiveTerminal {
             return false;
         }
         trade(random);
-        menu.startJob();
+        start();
         boolean started = left == 1;
         while (!started && holding()) {
             trade(random);
