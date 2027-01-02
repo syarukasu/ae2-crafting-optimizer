@@ -37,6 +37,16 @@ public final class RealJobStressFixture {
      * the order's own key counted as going on.
      */
     private static final int[] WORN = {117, 966, 3333, 15855, 18067, 22341, 24425, 27664, 32949, 43553, 45483, 53428};
+    /**
+     * Planner networks whose jobs stopped as a slot that wears a tool took another item of its kind as the plan's tool uses,
+     * or took the fresh tool another task was planned to take while a worn one would come back.
+     */
+    private static final int[] TOOL_SLOTS = {30567, 44597};
+    /**
+     * VM networks whose jobs stopped as a task of its own key took first what another task was planned to take as a
+     * substitute (a process that takes back, as a substitute, the byproduct it gives).
+     */
+    private static final int[] BORROWED = {25899};
 
     private RealJobStressFixture() {
     }
@@ -45,14 +55,16 @@ public final class RealJobStressFixture {
         FixtureSupport.markBootstrapped();
         sameKeySlots();
         endlessLoop();
-        wornTools();
+        stopped(WORN, true, "of worn tools");
+        stopped(TOOL_SLOTS, true, "of tool slots");
+        stopped(BORROWED, false, "of borrowed keys");
         toolBatch();
         int vm = run(false);
         int big = run(true);
         System.out.println("Real job fixture passed: " + vm + " plans of the VM networks and " + big
                 + " of the planner networks ran to their end as jobs, none stopped; two slots of one key on a loop, a "
-                + "loop of 10^30 rounds given up, " + WORN.length + " networks of worn tools, a tool recipe's copies pushed "
-                + "in batches");
+                + "loop of 10^30 rounds given up, " + WORN.length + " networks of worn tools, " + TOOL_SLOTS.length
+                + " of tool slots, " + BORROWED.length + " of borrowed keys, a tool recipe's copies pushed in batches");
     }
 
     /**
@@ -103,14 +115,14 @@ public final class RealJobStressFixture {
         check(plan.known(), "10^30 R of the loop are answered");
     }
 
-    /** The planner networks of worn tools whose jobs stopped ({@link #WORN}) run to their end. */
-    private static void wornTools() {
-        for (int seed : WORN) {
-            Order order = order(new Random(seed), true);
+    /** The networks of {@code seeds} (the planner's where {@code big}, else the VM's), whose jobs stopped, run to their end. */
+    private static void stopped(int[] seeds, boolean big, String what) {
+        for (int seed : seeds) {
+            Order order = order(new Random(seed), big);
             BigPlan plan = new BigCalculation(order.world().service, null, BigStock.of(order.world().stock),
                     order.what()).run(order.amount(), order.craftLess());
             String stopped = plan.is(BigPlan.SIMULATION) ? null : job(order.world(), plan);
-            check(stopped == null, "planner network " + seed + " of worn tools: " + stopped);
+            check(stopped == null, (big ? "planner" : "VM") + " network " + seed + " " + what + ": " + stopped);
         }
     }
 

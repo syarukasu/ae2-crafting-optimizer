@@ -15,7 +15,8 @@ import java.util.function.IntPredicate;
  * order, only up to what the plan left it of that key, so the crafts that run first never take a key the plan gave
  * another slot, whichever key the job holds when they run; a tool that comes back worn, as often as the plan has it take one
  * of that kind. A tool slot takes any of its kind, as the plan counted its uses and cannot tell which of them the job will
- * hold, but for what the plan gave the job's other slots of that very key; a choice that takes a key others were planned
+ * hold, but for what the plan gave the task's other slots and the job's other tasks of that very key (of another task, what
+ * its crafts left do not give back: {@link TakeRules#kept}); a choice that takes a key others were planned
  * to take too holds for one copy, as what it may take changes with every copy. A slot the plan gave nothing chooses as AE2's CPU does. A batch of the same choice is as
  * many copies as the budget covers; the pushed copies are charged to it.
  */
@@ -80,9 +81,29 @@ final class PlannedTakes implements InputResolver.Rule {
         return budget.holds(slot) && !budget.gave(slot, id);
     }
 
+    /** What the plan gave slot {@code at} of key {@code id} itself (not as a tool), still left. */
+    private long items(int at, int id) {
+        return Math.max(0L, budget.others(-1, id) - budget.others(at, id));
+    }
+
     /** What the plan gave the task's slots of key {@code id} itself, still left. */
     long planned(int id) {
         return budget.others(-1, id);
+    }
+
+    /**
+     * What the plan gave the slots of {@code details}, the task's pattern, of key {@code id} where it is not their own key
+     * (a substitute, another key of their kind; items, not a tool's uses), still left.
+     */
+    long borrowed(IPatternDetails details, int id) {
+        AEKey key = KeyIndex.GLOBAL.keyOf(id);
+        IPatternDetails.IInput[] inputs = details.getInputs();
+        long left = 0L;
+        for (int at = 0; at < inputs.length; at++) {
+            long more = inputs[at].getPossibleInputs()[0].what().equals(key) ? 0L : items(at, id);
+            left = more > Long.MAX_VALUE - left ? Long.MAX_VALUE : left + more;
+        }
+        return left;
     }
 
     @Override

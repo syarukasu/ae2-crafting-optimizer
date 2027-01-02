@@ -163,8 +163,8 @@ final class RecipeSupply {
         }
 
         @Override
-        public void tool() {
-            pass.takes().free(edge);
+        public void tool(AEKey key) {
+            pass.takes().tool(edge, key);
         }
 
         @Override
@@ -218,8 +218,8 @@ final class RecipeSupply {
         }
 
         @Override
-        public void tool() {
-            pass.takes().free(edge);
+        public void tool(AEKey key) {
+            pass.takes().tool(edge, key);
         }
 
         @Override

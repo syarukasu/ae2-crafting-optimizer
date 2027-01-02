@@ -196,7 +196,7 @@ public final class LiveBigHold extends LiveTerminal {
         long total = total();
         show();
         check(left == 0 && !cpu.isBusy(), "shown, not started");
-        menu.startJob();
+        start();
         check(!planning() && player.messages.isEmpty(), "an order whose items are there starts at once");
         ends(total, cpu);
     }
@@ -210,12 +210,12 @@ public final class LiveBigHold extends LiveTerminal {
         long total = total();
         show();
         steal(mid, 8 * B);
-        menu.startJob();
+        start();
         check(planning() && !cpu.isBusy() && !other.isBusy(), "it is planned again: " + said());
         check(world.stock(mid) == 0 && ReturnStores.pending(mid).longValueExact() == 12 * B && total() == total,
                 "the 12 mid left are out of the network and held");
         check(steal(mid, 5) == 0, "nothing takes them");
-        menu.startJob();
+        start();
         check(planning() && ReturnStores.ids().length == 1, "pressing start again changes nothing");
         planned();
         broadcast();
@@ -232,7 +232,7 @@ public final class LiveBigHold extends LiveTerminal {
         long total = total();
         show();
         steal(mid, 4 * B);
-        menu.startJob();
+        start();
         steal(leaf, 90 * B);
         check(!arrives() && !cpu.isBusy(), "10 leaf make 3 of the 4 mid: not started");
         check(player.messages.equals(List.of("aco.order.start_held", "aco.order.start_short")), said());
@@ -241,7 +241,7 @@ public final class LiveBigHold extends LiveTerminal {
         gone -= 90 * B;
         show();
         steal(mid, B);
-        menu.startJob();
+        start();
         steal(leaf, 80 * B);
         check(arrives(), "20 leaf make the 5 mid: " + said());
         ends(total, cpu);
@@ -262,12 +262,12 @@ public final class LiveBigHold extends LiveTerminal {
         BigPlan first = show();
         steal(mid, 20 * B);
         steal(leaf, 60 * B);
-        menu.startJob();
+        start();
         check(!arrives(), "40 leaf are not enough");
         check(order.plan() != first && order.plan().is(BigPlan.SIMULATION), "the menu shows what is missing");
         check(menu.getPlan().isSimulation() && !cpu.isBusy(), "nothing started");
         nothingHeld(total, "not enough");
-        menu.startJob();
+        start();
         check(!planning() && left == 0, "nothing to start");
         world.stock.merge(leaf, 60 * B, Long::sum);
         gone -= 60 * B;
@@ -281,7 +281,7 @@ public final class LiveBigHold extends LiveTerminal {
         show();
         steal(mid, 8 * B);
         world.phantom.put(mid, 8 * B);
-        menu.startJob();
+        start();
         planned();
         broadcast();
         check(left == 1 && used(mid) == 12, "only the 12 it gave, planned once: " + said());
@@ -304,7 +304,7 @@ public final class LiveBigHold extends LiveTerminal {
         show(wide, BigInteger.valueOf(10 * B));
         check(used(kinds.get(0)) == 10, "of the first kind");
         world.stock.put(kinds.get(0), 0L);
-        menu.startJob();
+        start();
         int next = 1;
         while (planning()) {
             planned();
@@ -323,7 +323,7 @@ public final class LiveBigHold extends LiveTerminal {
         long total = total();
         show();
         steal(mid, 8 * B);
-        menu.startJob();
+        start();
         CompletableFuture<BigPlan> held = PlanFutureProbe.pending(order);
         check(total() == total && ReturnStores.ids().length == 1, "held");
         switch (off) {
@@ -340,7 +340,7 @@ public final class LiveBigHold extends LiveTerminal {
         nothingHeld(total, off + ", the planning over");
         if (off == Off.REPLAN) {
             check(!arrives() && used(mid) == 12 && left == 0, "planned anew on the 12 mid, and shown");
-            menu.startJob();
+            start();
             ends(total, cpu);
         }
         check(!cpu.isBusy(), "nothing runs");
@@ -351,7 +351,7 @@ public final class LiveBigHold extends LiveTerminal {
         long total = total();
         show();
         steal(mid, 8 * B);
-        menu.startJob();
+        start();
         set(BigConfirm.class, "pending", order, CompletableFuture.failedFuture(new IllegalStateException("broken")));
         check(!arrives() && player.messages.contains("aco.order.failed"), said());
         nothingHeld(total, "a planning that failed");
@@ -363,7 +363,7 @@ public final class LiveBigHold extends LiveTerminal {
         show();
         steal(mid, 8 * B);
         poisoned = leaf;
-        menu.startJob();
+        start();
         check(!arrives() && !planning() && player.messages.contains("aco.order.failed"), said());
         poisoned = null;
         nothingHeld(total, "a storage that threw");
@@ -374,7 +374,7 @@ public final class LiveBigHold extends LiveTerminal {
         long total = total();
         show();
         steal(mid, 8 * B);
-        menu.startJob();
+        start();
         planned();
         set(appeng.menu.AEBaseMenu.class, "blockEntity", menu, null);
         broadcast();
@@ -387,7 +387,7 @@ public final class LiveBigHold extends LiveTerminal {
         long total = total();
         show();
         steal(mid, 8 * B);
-        menu.startJob();
+        start();
         // Of another item: the planning still under way may see its pattern.
         AEKey nail = key("nail");
         worth.put(nail, 3L);
@@ -398,7 +398,7 @@ public final class LiveBigHold extends LiveTerminal {
         check(!arrives() && menu.submitError.result() != null, "the menu shows AE2's error");
         check(ReturnStores.ids().length == 0 && world.stock(mid) == 12 * B, "everything is back");
         check(world.run(100) && total() == total, "the other craft ends");
-        menu.startJob();
+        start();
         check(!planning(), "all of the new plan is there");
         ends(total, cpu);
     }
@@ -408,7 +408,7 @@ public final class LiveBigHold extends LiveTerminal {
         long total = total();
         show();
         steal(mid, 8 * B);
-        menu.startJob();
+        start();
         planned();
         CraftingCPUCluster none = UnsafeAllocator.INSTANCE.newInstance(CraftingCPUCluster.class);
         set(CraftConfirmMenu.class, "selectedCpu", menu, none);
@@ -427,7 +427,7 @@ public final class LiveBigHold extends LiveTerminal {
         long total = total();
         show();
         steal(mid, 8 * B);
-        menu.startJob();
+        start();
         full = true;
         menu.goBack();
         check(total() == total && ReturnStores.pending(mid).longValueExact() == 12 * B, "they wait");
@@ -453,7 +453,7 @@ public final class LiveBigHold extends LiveTerminal {
         check(!first.is(BigPlan.SIMULATION) && used(sand) == much, "every sand and glass there is");
         world.stock.put(glass, 0L);
         world.phantom.put(sand, much * B);
-        menu.startJob();
+        start();
         check(ReturnStores.pending(sand).equals(BigInteger.valueOf(much * B)), "the sand is held");
         check(!arrives() && !cpu.isBusy(), "what is held and as much again is more than a long");
         check(order.plan().is(BigPlan.SIMULATION) && order.plan().items().used().get(sand).compareTo(LONG) <= 0,
@@ -468,7 +468,7 @@ public final class LiveBigHold extends LiveTerminal {
             return false;
         }
         trade(random);
-        menu.startJob();
+        start();
         while (planning()) {
             trade(random);
             planned();
