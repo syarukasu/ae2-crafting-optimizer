@@ -18,6 +18,8 @@ final class TakeRules implements InputResolver.Rule {
     private final ReservedTakes reserved;
     private Reference2ObjectOpenHashMap<IPatternDetails, PlannedTakes> planned;
     private InputResolver.Rule current;
+    /** The plan's rule of the current copy, or null where its task's plan gave its slots no choice. */
+    private PlannedTakes task;
 
     /** The rules of {@code job}'s copies; {@code reserved} where a task's plan gave its slots no choice. */
     TakeRules(UnifiedJob job, ReservedTakes reserved) {
@@ -29,7 +31,8 @@ final class TakeRules implements InputResolver.Rule {
     @Override
     public void begin(IPatternDetails pattern) {
         PlannedTakes rule = planned().get(pattern);
-        current = rule != null && !PatternIds.loose(pattern) ? rule : reserved;
+        task = rule != null && !PatternIds.loose(pattern) ? rule : null;
+        current = task != null ? task : reserved;
         current.begin(pattern);
     }
 
@@ -50,6 +53,29 @@ final class TakeRules implements InputResolver.Rule {
         if (details != null) {
             planned.put(details, new PlannedTakes(budget));
         }
+    }
+
+    @Override
+    public boolean wornFirst() {
+        return current.wornFirst();
+    }
+
+    /**
+     * What the current slot leaves of key {@code id}: where it would take it beyond what its task's plan gave it, what the
+     * plan gave the task's other slots of that very key; and where it is another key of its kind than the plan gave it,
+     * what the plans gave the job's other tasks of it too.
+     */
+    @Override
+    public long kept(int id) {
+        if (task == null || !task.foreign(id)) {
+            return current.kept(id);
+        }
+        long kept = task.kept(id);
+        for (PlannedTakes other : planned().values()) {
+            long planned = other == task ? 0L : other.planned(id);
+            kept = planned > Long.MAX_VALUE - kept ? Long.MAX_VALUE : kept + planned;
+        }
+        return kept;
     }
 
     @Override

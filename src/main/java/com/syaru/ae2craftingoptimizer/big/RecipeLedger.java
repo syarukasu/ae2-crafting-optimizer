@@ -53,7 +53,8 @@ final class RecipeLedger {
 
     /** How many units of the slot one item of {@code key} meets, more than one of a tool it leaves worn. */
     BigInteger lasts(IPatternDetails.IInput input, AEKey key) {
-        return BigInteger.valueOf(world.uses(input, key));
+        long uses = world.uses(input, key);
+        return uses > 1 && !root.equals(world.remaining(input, key)) ? BigInteger.valueOf(uses) : BigInteger.ONE;
     }
 
     /** What this pass took of {@code key}. */    BigInteger took(AEKey key) {
@@ -93,14 +94,15 @@ final class RecipeLedger {
     }
 
     /**
-     * Meets up to {@code units} from tools {@code key}, each of which lasts {@code lasts}: by what is left in those taken
-     * before, whichever slot they were taken for, then by more of them.
+     * Meets up to {@code units} from tools {@code key}, each of which lasts {@code lasts}, in a slot of {@code lanes} lanes
+     * ({@link ToolLanes}): by what is left in those taken before, whichever slot they were taken for, where a craft holds
+     * one tool; then by more of them.
      */
-    Uses wear(AEKey key, BigInteger lasts, BigInteger units) {
-        BigInteger left = spare(key, lasts, units);
+    Uses wear(AEKey key, BigInteger lasts, BigInteger units, long lanes) {
+        BigInteger left = lanes > 1 ? BigInteger.ZERO : spare(key, lasts, units);
         BigInteger open = units.subtract(left);
-        BigInteger items = lend(key, Exact.ceilDiv(open, lasts));
-        BigInteger met = items.multiply(lasts).min(open);
+        BigInteger items = lend(key, ToolLanes.tools(open, lanes, lasts.longValueExact()));
+        BigInteger met = ToolLanes.units(items, lanes, lasts.longValueExact()).min(open);
         spare.merge(new Tool(key, lasts), items.multiply(lasts).subtract(met), BigInteger::add);
         return new Uses(left.add(met), items);
     }

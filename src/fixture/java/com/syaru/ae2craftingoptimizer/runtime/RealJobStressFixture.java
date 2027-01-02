@@ -29,6 +29,12 @@ public final class RealJobStressFixture {
     private static final int IDLE = 40;
     /** Plans of this many crafts or more are left out (the run stays a few seconds). */
     private static final BigInteger MOST = BigInteger.valueOf(200_000);
+    /**
+     * Planner networks (outside 4001 to 12000) whose jobs stopped on worn tools: a slot holding two tools in one craft
+     * planned for one, a tool slot taking the fresh tool another slot needed where a worn one would do, a tool worn into
+     * the order's own key counted as going on.
+     */
+    private static final int[] WORN = {117, 966, 3333, 15855, 18067, 22341, 24425, 27664, 32949, 43553, 45483, 53428};
 
     private RealJobStressFixture() {
     }
@@ -37,11 +43,12 @@ public final class RealJobStressFixture {
         FixtureSupport.markBootstrapped();
         sameKeySlots();
         endlessLoop();
+        wornTools();
         int vm = run(false);
         int big = run(true);
         System.out.println("Real job fixture passed: " + vm + " plans of the VM networks and " + big
                 + " of the planner networks ran to their end as jobs, none stopped; two slots of one key on a loop, a "
-                + "loop of 10^30 rounds given up");
+                + "loop of 10^30 rounds given up, " + WORN.length + " networks of worn tools");
     }
 
     /**
@@ -90,6 +97,17 @@ public final class RealJobStressFixture {
         BigPlan plan = CompletableFuture.supplyAsync(() -> order.run(BigInteger.TEN.pow(30), false))
                 .orTimeout(30, TimeUnit.SECONDS).join();
         check(plan.known(), "10^30 R of the loop are answered");
+    }
+
+    /** The planner networks of worn tools whose jobs stopped ({@link #WORN}) run to their end. */
+    private static void wornTools() {
+        for (int seed : WORN) {
+            Order order = order(new Random(seed), true);
+            BigPlan plan = new BigCalculation(order.world().service, null, BigStock.of(order.world().stock),
+                    order.what()).run(order.amount(), order.craftLess());
+            String stopped = plan.is(BigPlan.SIMULATION) ? null : job(order.world(), plan);
+            check(stopped == null, "planner network " + seed + " of worn tools: " + stopped);
+        }
     }
 
     /** Runs every plan of one generator's networks; how many ran. */

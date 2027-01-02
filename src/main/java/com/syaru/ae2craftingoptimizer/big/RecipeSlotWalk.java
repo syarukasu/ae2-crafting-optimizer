@@ -108,7 +108,7 @@ final class RecipeSlotWalk {
 
     /** Takes tools {@code key}, each good for {@code lasts} units, for the open units. */
     private void tool(AEKey key, BigInteger lasts) {
-        RecipeLedger.Uses met = ledger.wear(key, lasts, open);
+        RecipeLedger.Uses met = ledger.wear(key, lasts, open, input.getMultiplier());
         if (met.units().signum() > 0) {
             own.took(key, met.items(), met.units());
             own.tool();

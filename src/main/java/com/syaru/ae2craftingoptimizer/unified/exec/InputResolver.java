@@ -20,7 +20,9 @@ import net.minecraft.world.level.Level;
  * any slot is a batch of none, and nothing was taken. One thing differs from AE2: a slot takes a key only as far as
  * the job's slot rule allows ({@link Rule}): what the task's plan gave the slot ({@link PlannedTakes}), or, where
  * the plan did not say, what leaves the job's other slots their needs of a key alone or first
- * ({@link ReservedTakes}), so a substitute never takes a key a task was planned to wait for.
+ * ({@link ReservedTakes}), so a substitute never takes a key a task was planned to wait for; a slot leaves what
+ * the plan gave the job's other slots of a key alone ({@link Rule#kept}); and a slot the plan has wear a tool takes the
+ * worn one first ({@link Rule#wornFirst}), as the plan counted on it going on.
  */
 final class InputResolver {
     private final JobInventory inventory;
@@ -85,14 +87,21 @@ final class InputResolver {
         if (id == JobInventory.ABSENT) {
             return remaining;
         }
-        long left = remaining;
+        AEKey worn = rule.wornFirst() ? input.getRemainingKey(possible.what()) : null;
+        long left = worn == null ? remaining : remaining - held(worn, possible.amount(), remaining);
         for (AEKey key : inventory.alternatives(possible.what(), id)) {
-            left -= template(key, KeyIndex.GLOBAL.lookup(key), possible.amount(), left);
             if (left == 0L) {
                 return 0L;
             }
+            left -= key.equals(worn) ? 0L : template(key, KeyIndex.GLOBAL.lookup(key), possible.amount(), left);
         }
         return left;
+    }
+
+    /** What {@code key}, where the job holds it, takes of {@code remaining}. */
+    private long held(AEKey key, long amount, long remaining) {
+        int id = KeyIndex.GLOBAL.lookup(key);
+        return id < 0 ? 0L : template(key, id, amount, remaining);
     }
 
     /** AE2's {@code extractTemplates} without the extraction: the whole multiples of {@code key} left. */
@@ -103,7 +112,7 @@ final class InputResolver {
         CopyInputs merged = into.merged();
         int index = merged.indexOfId(id);
         long taken = index < 0 ? 0L : merged.amount(index);
-        long available = Math.min(stock(id) - taken, rule.room(key, id, taken));
+        long available = Math.min(stock(id) - taken - rule.kept(id), rule.room(key, id, taken));
         if (available < amount) {
             if (available > 0L) {
                 into.row(key, 0L);
@@ -169,5 +178,18 @@ final class InputResolver {
 
         /** {@code copies} copies of the last choice were pushed. */
         void pushed(long copies);
+
+        /**
+         * Whether the current slot takes the key its possible input leaves worn before the others it holds: a tool the plan
+         * has go on worn from craft to craft, as it counted its uses ({@code ToolUses}).
+         */
+        default boolean wornFirst() {
+            return false;
+        }
+
+        /** What the current slot leaves of key {@code id} (what the job holds) for the task's other slots. */
+        default long kept(int id) {
+            return 0L;
+        }
     }
 }

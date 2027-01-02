@@ -306,7 +306,7 @@ record RecipeGraph(Nodes nodes, Procs procs, Edges edges, RecipeByproducts gifts
             keys.add(key);
             targets.add(-1);
             units.add(input.getMultiplier());
-            templates.add(template, lasts);
+            templates.add(template, lasts, input.getMultiplier());
             inputs.add(input);
         }
     }
