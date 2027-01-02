@@ -5,9 +5,9 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.math.BigInteger;
-import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 
@@ -27,7 +27,8 @@ final class RecipeTakes {
     private final Int2ObjectOpenHashMap<Object2ObjectLinkedOpenHashMap<AEKey, BigInteger>> units =
             new Int2ObjectOpenHashMap<>();
     /** The slots that take a substitute they leave worn, a tool. */
-    private final BitSet free = new BitSet();
+    /** The substitutes each slot took as tools it leaves worn (their uses, not their items, are its takes). */
+    private final Int2ObjectOpenHashMap<ObjectOpenHashSet<AEKey>> tools = new Int2ObjectOpenHashMap<>();
     private final Reclaims reclaims = new Reclaims();
 
     /** Slot {@code edge} took {@code amount} more of substitute {@code key} for {@code met} of its units (fewer, negative). */
@@ -37,9 +38,9 @@ final class RecipeTakes {
         units.computeIfAbsent(edge, ignored -> new Object2ObjectLinkedOpenHashMap<>()).merge(key, met, BigInteger::add);
     }
 
-    /** Slot {@code edge} takes a tool it leaves worn. */
-    void free(int edge) {
-        free.set(edge);
+    /** Slot {@code edge} takes substitute {@code key} as a tool it leaves worn. */
+    void tool(int edge, AEKey key) {
+        tools.computeIfAbsent(edge, ignored -> new ObjectOpenHashSet<>()).add(key);
     }
 
     Reclaims reclaims() {
@@ -134,18 +135,29 @@ final class RecipeTakes {
         return substitutes.get(edge);
     }
 
+    /**
+     * Slot {@code edge}'s takes: its node's own key, in uses where the slot wears it, else in items; each substitute, in uses
+     * where the slot took it as a tool, else in the items it took (a substitute of a tool slot that is no tool is taken as
+     * any other item).
+     */
     private void fill(BigCounter counter, RecipeGraph graph, int edge, BigInteger crafts) {
         AEKey key = graph.nodes().key(graph.edges().target(edge));
-        if (graph.edges().lasts(edge) > 1 || free.get(edge)) {
+        if (graph.edges().lasts(edge) > 1) {
             BigInteger units = crafts.multiply(BigInteger.valueOf(graph.edges().units(edge)));
             tool(counter, key, units.subtract(replaced(edge)));
-            replacedBy(edge).forEach((other, met) -> tool(counter, other, met));
-            return;
+        } else {
+            counter.add(key, own(graph, edge, crafts));
         }
-        counter.add(key, own(graph, edge, crafts));
         Object2ObjectLinkedOpenHashMap<AEKey, BigInteger> took = substitutes.get(edge);
         if (took != null) {
-            took.forEach(counter::add);
+            ObjectOpenHashSet<AEKey> worn = tools.get(edge);
+            took.forEach((other, items) -> {
+                if (worn != null && worn.contains(other)) {
+                    tool(counter, other, replacedBy(edge).get(other));
+                } else {
+                    counter.add(other, items);
+                }
+            });
         }
     }
 

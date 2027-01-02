@@ -41,8 +41,6 @@ import net.minecraft.world.level.LevelAccessor;
  */
 public final class LiveHold extends LiveTerminal {
     private static final int RANDOM = 400;
-    /** The rounds of the stepped orders ({@link #cases}). */
-    private static final int ROUNDS = 20;
     private final AEKey top = key("top");
     private final AEKey mid = key("mid");
     private final AEKey leaf = key("leaf");
@@ -62,9 +60,7 @@ public final class LiveHold extends LiveTerminal {
         SharedConstants.setVersion(DetectedVersion.BUILT_IN);
         FixtureSupport.markBootstrapped();
         new LiveHold(20, 100).notOnTheNetwork();
-        for (int round = 0; round < ROUNDS; round++) {
-            cases();
-        }
+        cases();
         int started = 0;
         for (int seed = 0; seed < RANDOM; seed++) {
             Random random = new Random(seed);
@@ -75,8 +71,8 @@ public final class LiveHold extends LiveTerminal {
     }
 
     /**
-     * The orders whose start and planning the test steps through; run {@link #ROUNDS} times, as the planner thread may end a
-     * planning before or after the start waits for it.
+     * The orders whose start and planning the test steps through: what the start hands the server waits for the test to
+     * serve it ({@link #start}), however soon the planner thread ends a planning.
      */
     private static void cases() throws Exception {
         new LiveHold(20, 100).untouched();

@@ -111,7 +111,7 @@ final class RecipeSlotWalk {
         RecipeLedger.Uses met = ledger.wear(key, lasts, open, input.getMultiplier());
         if (met.units().signum() > 0) {
             own.took(key, met.items(), met.units());
-            own.tool();
+            own.tool(key);
             open = open.subtract(met.units());
         }
     }
@@ -143,8 +143,8 @@ final class RecipeSlotWalk {
             // a walk that only counts keeps no record of its substitutes
         }
 
-        /** The slot takes a tool that it leaves worn: which of them, worn how far, the job sees as it goes. */
-        default void tool() {
+        /** The slot takes tools {@code key} that it leaves worn: which of them, worn how far, the job sees as it goes. */
+        default void tool(AEKey key) {
             // a walk that only counts keeps no record of its tools
         }
 

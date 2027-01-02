@@ -28,7 +28,10 @@ final class PlanExecution {
     private static final BigInteger EMITTER = BigInteger.TEN.pow(1_100);
     private final Map<AEKey, BigInteger> pool = new LinkedHashMap<>();
     private final Map<IPatternDetails, BigInteger> left = new LinkedHashMap<>();
-    /** How often a slot still takes a tool of each kind that it leaves worn ({@link BigPlan.Items#slots}), no other there. */
+    /**
+     * How often a slot that wears a tool still takes each kind ({@link BigPlan.Items#slots}): its tools, and the other
+     * items the plan gave it there, in templates; no other kind.
+     */
     private final Map<IPatternDetails.IInput, Map<Object, BigInteger>> tools = new IdentityHashMap<>();
     /** What the crafts being fed take of them. */
     private final Map<IPatternDetails.IInput, Map<Object, BigInteger>> drawn = new IdentityHashMap<>();
@@ -53,14 +56,39 @@ final class PlanExecution {
         left.putAll(items.crafts());
         items.slots().forEach((pattern, slots) -> {
             for (int slot = 0; slot < slots.length; slot++) {
-                for (Object2ObjectMap.Entry<AEKey, BigInteger> entry : slots[slot].entries()) {
-                    if (entry.getValue().signum() < 0) {
-                        tools.computeIfAbsent(pattern.getInputs()[slot], ignored -> new HashMap<>())
-                                .merge(entry.getKey().getPrimaryKey(), entry.getValue().negate(), BigInteger::add);
-                    }
-                }
+                wears(pattern.getInputs()[slot], slots[slot].entries());
             }
         });
+    }
+
+    /**
+     * Where the plan has slot {@code input} wear a tool, of each kind it takes only what the plan gave it: how often, of its
+     * tools (below zero), and the templates of the items the plan gave it, of anything else it took there.
+     */
+    private void wears(IPatternDetails.IInput input, Iterable<Object2ObjectMap.Entry<AEKey, BigInteger>> takes) {
+        boolean tool = false;
+        for (Object2ObjectMap.Entry<AEKey, BigInteger> entry : takes) {
+            tool |= entry.getValue().signum() < 0;
+        }
+        if (!tool) {
+            return;
+        }
+        for (Object2ObjectMap.Entry<AEKey, BigInteger> entry : takes) {
+            BigInteger amount = entry.getValue();
+            BigInteger times = amount.signum() < 0 ? amount.negate() : amount.divide(template(input, entry.getKey()));
+            tools.computeIfAbsent(input, ignored -> new HashMap<>()).merge(entry.getKey().getPrimaryKey(), times,
+                    BigInteger::add);
+        }
+    }
+
+    /** What one template of slot {@code input} holds of {@code key}'s kind. */
+    private static BigInteger template(IPatternDetails.IInput input, AEKey key) {
+        for (GenericStack stack : input.getPossibleInputs()) {
+            if (stack.what().getPrimaryKey().equals(key.getPrimaryKey())) {
+                return BigInteger.valueOf(stack.amount());
+            }
+        }
+        return BigInteger.ONE;
     }
 
     /** Null when {@code plan} runs and leaves {@code amount} of {@code what}; else why not. */
